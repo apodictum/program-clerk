@@ -328,7 +328,7 @@ const digestText = ({
   deletions = []
 }) => {
   const p = bundle.project;
-  // Last, where the end of the output keeps it in view (apodictum-web D98).
+  // Last, where the end of the output keeps it in view.
   const deletion = titled('This account is to be deleted', deletions);
   if (!p.found) {
     return [

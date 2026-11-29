@@ -74,6 +74,19 @@ test('no text the plugin ships or the documents say names the old product', t =>
   t.deepEqual(found, []);
 });
 
+test('no text the plugin ships or the documents say cites an internal decision', t => {
+  // A decision (D98), a question (Q12, question 534), or an arc (arc 2, 7as-4) of the private notes.
+  const cited = /\b(?:[DQ]\d{2,4}|questions? \d{2,4}|arc \d+[a-z]?|\d+[a-z]{1,2}(?:-\d+[a-z]?)+)\b/;
+  const found = [];
+  for (const file of shipped()) {
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+    lines.forEach((line, i) => {
+      if (cited.test(line)) found.push(`${relative(ROOT, file)}:${i + 1}`);
+    });
+  }
+  t.deepEqual(found, []);
+});
+
 // Claude Code drops a skill's whole frontmatter when it does not parse, silently: a `: ` inside an
 // unquoted value's continuation lines reads as a new key.
 test("a skill's or an agent's frontmatter has no `: ` in an unquoted value's continuation lines", t => {
