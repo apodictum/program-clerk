@@ -173,6 +173,17 @@ test('a quiet project reads how it finished, and no empty section', t => {
   t.ok(digestOf(inputs()).includes('Did the thing.'));
 });
 
+test("the last log's data path follows its summary, so the next read needs no guess", t => {
+  t.ok(
+    digestOf(inputs()).includes(
+      '## How we finished\np: did a thing (2026-11-02)\nDid the thing.\nThe log: projects/p/data/sessions/logs/x.markdown, a data file (data_read).'
+    )
+  );
+  const [log] = project().logs;
+  const pathless = project({logs: [{...log, data_path: undefined}]});
+  t.notOk(digestOf(inputs({bundle: {project: pathless}})).includes('The log:'), 'none without one');
+});
+
 test('a project the account does not hold says so', t => {
   const text = digestOf(inputs({bundle: {project: {found: false}}}));
   t.equal(text, '# p\n\nProgram Clerk holds nothing for this project yet.');

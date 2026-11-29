@@ -79,8 +79,8 @@ the session goes on.
 on next is yours to say. `/program-clerk:pickup` always reaches it, should Claude Code ever add a
 command of the same name. The digest's sections:
 
-- **How we finished:** the last session log's title and summary, and any session that ended after it
-  with no log of its own.
+- **How we finished:** the last session log's title, summary, and the path of its data file, and any
+  session that ended after it with no log of its own.
 - **Upcoming:** the log's next steps, the queue's Active items, the plan or the first Backlog items,
   and what entered the Backlog since the last session.
 - **Open:** the log's open questions, handoffs waiting, each version a person marked wrong in a draw

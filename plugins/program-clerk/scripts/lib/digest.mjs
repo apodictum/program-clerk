@@ -98,6 +98,7 @@ export const newestOf = sessions => sessions.reduce((a, b) => (b.ended > a.ended
 const finishedLines = ({project: p, logBody, lastMessage}) => {
   const log = p.logs[0];
   const lines = log === undefined ? ['No session log yet.'] : [log.title, log.summary];
+  if (log?.data_path) lines.push(`The log: ${log.data_path}, a data file (data_read).`);
   const later = laterThanLog(p);
   if (later.length > 0) {
     lines.push(
