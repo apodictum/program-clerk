@@ -1,7 +1,7 @@
 // `/sweep`'s driver: options, the one-shots, the stages in order, floors, and the done report.
 
 import {spawn} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -153,6 +153,30 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
     t.deepEqual(plan.size_bound, [
       {file_path: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}
     ]);
+  } finally {
+    await done();
+  }
+});
+
+test('each agent gets a scratch folder of its own beside the state, and next removes them', async t => {
+  const {env, world, sweep, done} = await setUp();
+  try {
+    world.by = {new_tag: 150};
+    let plan = await sweep(['begin']);
+    const folders = plan.dispatch.flatMap(entry => entry.agents.map(agent => agent.scratch));
+    t.equal(folders.length, 2);
+    t.equal(new Set(folders).size, 2, 'one folder an agent');
+    for (const folder of folders) {
+      t.equal(dirname(folder ?? ''), sweepDir(env), 'in the sweep folder, beside the state');
+      t.ok(folder && existsSync(folder) && statSync(folder).isDirectory(), 'made before dispatch');
+    }
+    writeFileSync(join(folders[0], 'decisions.json'), '{}');
+
+    world.by = {new_tag: 0};
+    plan = await sweep(['next']);
+    t.equal(plan.status, 'done');
+    for (const folder of folders) t.notOk(existsSync(folder), 'next removes it, files and all');
+    t.ok(existsSync(join(sweepDir(env), 'state.json')), 'and keeps the state');
   } finally {
     await done();
   }

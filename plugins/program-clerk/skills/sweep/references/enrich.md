@@ -43,7 +43,8 @@ makes the writes, and releases the lease. You write the enrichment.
 
    Use `--limit=<limit>` in place of `--records` when you have no list. A sweep's agent takes the
    mode, the holder, and the records file or the limit from its prompt. Run alone, leave out
-   `--holder`, and the script names one. The script prints the worksheet's path and its counts.
+   `--holder`, and the script names one, and write a records list of your own in the folder step 3
+   names. The script prints the worksheet's path and its counts.
 
 2. **Read** each item whole, through the harness:
 
@@ -54,9 +55,10 @@ makes the writes, and releases the lease. You write the enrichment.
 
    The first prints a line per item; the second prints item `<n>` whole, a page at a time.
 
-3. **Judge.** Write the enrichments map as JSON to a file in a new temporary folder, starting from
-   the worksheet's `enrichments_template`, keyed by each item's `file_path` as the worksheet gives
-   it. `null` skips a note.
+3. **Judge.** Write the enrichments map as JSON to a file in a folder of your own (in a sweep, the
+   `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), starting from the
+   worksheet's `enrichments_template`, keyed by each item's `file_path` as the worksheet gives it.
+   `null` skips a note.
 
 4. **Apply:**
 
@@ -64,8 +66,9 @@ makes the writes, and releases the lease. You write the enrichment.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" apply --worksheet=<worksheet> --enrichments=<file>
    ```
 
-   Then remove the temporary folder. With `--dry-run`, `apply` lists what it would write and
-   confirm, and writes nothing.
+   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
+   sweep, the driver removes it. With `--dry-run`, `apply` lists what it would write and confirm,
+   and writes nothing.
 
 A pass that stops before `apply` gives its notes back with
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" release --worksheet=<worksheet>`.
@@ -295,9 +298,9 @@ The written, confirmed, skipped, `needs_a_body`, and `failures` figures come fro
 
 A sweep dispatches this pass to `program-clerk:sweep` agents, one Agent call for each agent of the
 plan's entry. Fill `<mode>` with the agent's `mode`, written `refresh with outline` when it has
-`outline: true`; `<holder>` with its `holder`; and `<count>` with its `records` or its `limit`. Keep
-`--records=<records_file>` when the agent has a `records_file`, and put `--limit=<limit>` in its
-place when it has a `limit` instead.
+`outline: true`; `<holder>` with its `holder`; `<scratch>` with its `scratch`; and `<count>` with
+its `records` or its `limit`. Keep `--records=<records_file>` when the agent has a `records_file`,
+and put `--limit=<limit>` in its place when it has a `limit` instead.
 
 ```text
 subagent_type: program-clerk:sweep
@@ -308,7 +311,7 @@ prompt: |
   worksheet where the script puts it. Read every item whole with show --item=N, every page of it,
   never through a cut of your own. Write the enrichment for every item by the field guide, whose
   rules bind you, and judge each kind of item as its section says. Answer null only for a note
-  you can't judge. Apply.
+  you can't judge. Write the enrichments file in <scratch>, and remove no file or folder. Apply.
   Return the apply report and at most five lines on skips and failures.
 ```
 

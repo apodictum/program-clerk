@@ -17,9 +17,9 @@
 // back (the triage harness's report names them) is floored at once, its items listed as skipped.
 
 import {randomBytes} from 'node:crypto';
-import {readFileSync, writeFileSync} from 'node:fs';
+import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
-import {NO_KEY, connectionOf} from './common.mjs';
+import {NO_KEY, connectionOf, fileSafe} from './common.mjs';
 import {request} from './http.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 
@@ -210,6 +210,9 @@ export const run = async (
   const holderFor = (state, kind, i) =>
     `sweep-${state.started.slice(0, 10)}-${state.nonce}${kind}-r${state.round}p${state.passes[kind]}${i > 0 ? `-${i}` : ''}`;
 
+  // The driver makes and removes each agent's folder, so no agent ever removes anything.
+  const scratchFor = (state, holder) => join(dirname(state.file), `scratch-${fileSafe(holder)}`);
+
   const shard = (state, entry, spec, records) => {
     const {kind} = entry;
     const label = kind.replace('enrich_', '');
@@ -316,6 +319,10 @@ export const run = async (
             state.floors[kind] = counts[kind];
             continue;
           }
+          for (const agent of entry.agents) {
+            agent.scratch = scratchFor(state, agent.holder);
+            mkdirSync(agent.scratch, {recursive: true, mode: 0o700});
+          }
           dispatch.push(entry);
           state.holders[kind] = entry.agents.map(agent => agent.holder).filter(Boolean);
         }
@@ -418,6 +425,10 @@ export const run = async (
 
   const file = resolve(opts.state ?? join(sweepDir(env), 'state.json'));
   const state = JSON.parse(readFileSync(file, 'utf8'));
+  // The last plan's agents have returned.
+  for (const holder of Object.values(state.holders ?? {}).flat()) {
+    rmSync(scratchFor(state, holder), {recursive: true, force: true});
+  }
   opts.include = state.include;
   opts.exclude = state.exclude;
   const {counts, lists} = await measure();

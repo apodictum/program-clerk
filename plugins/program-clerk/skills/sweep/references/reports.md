@@ -46,7 +46,9 @@ no harness.
      the queue of the project the session works in. Name the remediation in the item, such as a
      compaction or split target for a note that grew too many links, or tuning how long notes are
      kept, and say where the item came from: the report's id, signal, current level, and threshold.
-     Write the item's text to a file in a new temporary folder, then run:
+     Write the item's text to a file in a folder of your own (in a sweep, the `scratch` folder your
+     prompt names; run alone, one you make with `mktemp -d`, removed afterward by the path it
+     printed, never by a pattern), then run:
 
      ```bash
      node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" file <project> --title "<title>" --body-file <file>
@@ -82,7 +84,8 @@ prompt: |
   claim_suggestions and holder <holder>, keeping each claim's claim_token. Check each signal
   against live data, then resolve with resolve_suggestions_batch, resolved_by "<holder>", and
   that claim's claim_token: reject a by-design condition with a reason; accept a real one only
-  after filing its remediation as a Backlog item on the queue of project <project>. Never resolve
+  after filing its remediation as a Backlog item on the queue of project <project>, its text
+  written to a file in <scratch>; remove no file or folder. Never resolve
   infrastructure_upgrade: reopen it with reopen_suggestion and list it in your report.
   Return one line for each item: signal, current and threshold, decision, and reason.
 ```

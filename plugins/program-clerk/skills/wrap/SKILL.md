@@ -43,7 +43,7 @@ Write with `append`, `replace`, or `replace_section`, which change only what the
 
 ## 2. Write the log and the baseline
 
-Write one file, in a new temporary folder:
+Write one file, in a folder you make with `mktemp -d`:
 
 ```text
 title: <what the session did, in one line>
@@ -69,7 +69,8 @@ line for each. With `--project <name>`, it logs to another project and records n
 fails, the steps before it landed: run the script again only when the log or its line failed. When
 only the state failed, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" baseline`, which records
 the state alone; if that fails too, say so, since the next `/pickup` then shows this session's
-commits as moved.
+commits as moved. Once the log and its line have landed, remove the folder by the path `mktemp -d`
+printed, never by a pattern.
 
 ## 3. Report
 

@@ -20,8 +20,9 @@ reference's steps and rules bind you.
 - Read every item whole: never cut what you read to a prefix, since a judgment from part of a note
   goes out as if made from all of it, and the newest entries of a long note are the part a cut
   drops. Read an enrichment worksheet only through the harness's `show`, every page of each item.
-- Run the harness with the paths it prints; put any file of your own in a new temporary folder and
-  remove it after the step that used it succeeds.
+- Run the harness with the paths it prints. Write a file of your own only in the `scratch` folder
+  your prompt names, and remove no file or folder: the driver removes that folder after you return.
+  With no `scratch` named, write no file.
 - Run only the pass you were given: no second `prepare` to chase new items.
 - Reply with the harness's JSON report and at most five lines: counts, each item you skipped and
   why, and anything that failed. No narrative per item.

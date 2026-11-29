@@ -29,8 +29,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
 
 - `all` lists the open items of every project.
 - `file` writes a new item in the Backlog unless `--section` says otherwise, or replaces the open
-  item with the same title or source. Write the item's text to a file first; the text says where the
-  item came from. `file` starts a queue for a project that has none.
+  item with the same title or source. Write the item's text to a file first, in a folder you make
+  with `mktemp -d`, and remove that folder afterward by the path it printed, never by a pattern; the
+  text says where the item came from. `file` starts a queue for a project that has none.
 - `--source` names a ticket the item mirrors, and nothing else: `github owner/repo#15`,
   `github owner/repo discussion#15`, `github owner/repo GHSA-xxxx-xxxx-xxxx`, `linear ENG-123`, or
   `jira VS-7`.

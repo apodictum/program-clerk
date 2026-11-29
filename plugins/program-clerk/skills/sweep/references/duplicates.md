@@ -24,7 +24,8 @@ reports. You make the judgment. Only the merge is done by hand, and only by the 
    agents beside you never write the same file.
 
 2. **Judge.** Read the worksheet, every pair whole. Write the decisions map as JSON to a file in a
-   new temporary folder.
+   folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you make
+   with `mktemp -d`.
 
 3. **Resolve:**
 
@@ -32,7 +33,8 @@ reports. You make the judgment. Only the merge is done by hand, and only by the 
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve duplicate --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Then remove the temporary folder.
+   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
+   sweep, the driver removes it.
 
 Each worksheet item carries the pair's `distance` and both notes' briefs: title, type, status,
 dates, summary, and the first 30 or so lines of the body (`body_head`). That is usually enough to
@@ -131,8 +133,9 @@ description: Triage <limit> duplicate suggestions
 prompt: |
   Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/duplicates.md. Run its steps: prepare
   duplicate with --claim --holder=<holder> --limit=<limit>, judge every pair by its Judgment
-  table, write the decisions file, and resolve. Keep the worksheet where the script puts it: the
-  script names it by the holder, so agents beside you never collide.
+  table, write the decisions file in <scratch>, and resolve. Keep the worksheet where the script
+  puts it: the script names it by the holder, so agents beside you never collide. Remove no
+  file or folder.
   Never merge: mark a true duplicate "merge-candidate" for the main session. When in doubt between
   "related" and "reject", answer "reject": a cross-reference must reflect real kinship, not a
   coincidence of embeddings.

@@ -28,7 +28,8 @@ reports. You make the judgment.
    agents beside you never write the same file.
 
 2. **Judge.** Read the worksheet, every item whole. Write the decisions map as JSON to a file in a
-   new temporary folder, starting from the worksheet's `decisions_template`. `null` leaves an item
+   folder of your own (in a sweep, the `scratch` folder your prompt names; run alone, one you make
+   with `mktemp -d`), starting from the worksheet's `decisions_template`. `null` leaves an item
    pending.
 
 3. **Resolve:**
@@ -37,7 +38,8 @@ reports. You make the judgment.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve <kind> --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Then remove the temporary folder.
+   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
+   sweep, the driver removes it.
 
 The worksheet carries what the judgment needs. For `new_tag`: each tag's note briefs, its `taxonomy`
 status, and its `neighbors`, the nearest canonical tags, closest first. For `tag_suggestion`: each
@@ -163,10 +165,10 @@ description: Triage <limit> <kind> suggestions
 prompt: |
   Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/tags.md. Run its steps for kind <kind>:
   prepare with --claim --holder=<holder> --limit=<limit>, judge every worksheet item by its
-  Judgment sections, whose leanings bind you, write the decisions file, and resolve. Keep the
-  worksheet where the script puts it: the script names it by the holder, so agents beside you
-  never collide. Answer "defer" or null for an item you can't decide, never a forced answer:
-  resolve reopens it.
+  Judgment sections, whose leanings bind you, write the decisions file in <scratch>, and resolve.
+  Keep the worksheet where the script puts it: the script names it by the holder, so agents beside
+  you never collide. Remove no file or folder. Answer "defer" or null for an item you can't
+  decide, never a forced answer: resolve reopens it.
   Return the harness's JSON report and at most five lines on skips and failures.
 ```
 

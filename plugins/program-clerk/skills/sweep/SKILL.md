@@ -85,10 +85,11 @@ each claims its own batch under its holder, so their batches never overlap.
 2. **Dispatch** every agent entry of the plan's `dispatch` list in one message, one Agent call each,
    `subagent_type: "program-clerk:sweep"`, labeled with its kind. The prompt: the entry's `pass`
    names the reference to follow, `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/<pass>.md`, whose
-   sub-agent prompt takes the agent's fields: its `holder`; its `records_file` or its `limit`; for
-   the `enrich` pass its `mode` and `outline`; for a triage pass its `triage_kind` as `<kind>`; and,
-   for the `reports` pass, the project this session works in as `<project>`, the queue an accepted
-   report's follow-up goes on. An entry with `candidates` and no agents is compaction: follow
+   sub-agent prompt takes the agent's fields: its `holder`; its `scratch`, the folder the driver
+   made for its files and removes at `next`; its `records_file` or its `limit`; for the `enrich`
+   pass its `mode` and `outline`; for a triage pass its `triage_kind` as `<kind>`; and, for the
+   `reports` pass, the project this session works in as `<project>`, the queue an accepted report's
+   follow-up goes on. An entry with `candidates` and no agents is compaction: follow
    `references/compact.md` yourself for each folder it lists, and treat a folder whose `plan` exits
    3, another holder having one of its pieces, as skipped, naming the folder and the holder. Say the
    plan's `estimate_s` and the running `elapsed_s` when you dispatch.

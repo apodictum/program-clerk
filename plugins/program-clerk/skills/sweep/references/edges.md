@@ -25,7 +25,8 @@ The harness lists and claims the batch, builds each item's context, fetches the 
    worksheet's path, a file it names by the holder, so agents beside you never write the same file.
 
 2. **Judge.** Read the worksheet, every item whole. Write the decisions map as JSON to a file in a
-   new temporary folder.
+   folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you make
+   with `mktemp -d`.
 
 3. **Resolve:**
 
@@ -33,7 +34,8 @@ The harness lists and claims the batch, builds each item's context, fetches the 
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve edge_type --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Then remove the temporary folder.
+   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
+   sweep, the driver removes it.
 
 Each worksheet item carries the link's `snippet` (about 120 characters on each side), the `from` and
 `to` note briefs (title and summary), and a `prior` when the source note's
@@ -98,11 +100,11 @@ description: Triage <limit> edge_type suggestions
 prompt: |
   Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/edges.md. Run its steps: prepare edge_type
   with --claim --holder=<holder> --limit=<limit>, judge every worksheet item by its type table,
-  write the decisions file, and resolve. Keep the worksheet where the script puts it: the script
-  names it by the holder, so agents beside you never collide. When in doubt, answer "reject"
-  (cites is correct) and don't force a type; read a prior as the Judgment section says, accepting
-  its type only when the sentence around the link states it. Answer "skip" for an item you can't
-  judge.
+  write the decisions file in <scratch>, and resolve. Keep the worksheet where the script puts it:
+  the script names it by the holder, so agents beside you never collide. Remove no file or
+  folder. When in doubt, answer "reject" (cites is correct) and don't force a type; read a prior
+  as the Judgment section says, accepting its type only when the sentence around the link states
+  it. Answer "skip" for an item you can't judge.
   Return the harness's JSON report and at most five lines on skips and failures.
 ```
 
