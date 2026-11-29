@@ -184,11 +184,11 @@ const LOGIN_PROBLEMS = {
   'signed-out': 'gh has no valid login on this machine: run `gh auth login`.'
 };
 
-const fileThreads = async (api, project, threads, section) => {
+const fileThreads = async (api, project, threads) => {
   const filed = [];
   for (const thread of threads) {
     try {
-      await fileItem(api, project, {...thread, section});
+      await fileItem(api, project, thread);
     } catch (err) {
       const why = err.message.split(/\r?\n/)[0];
       return {filed, problem: `Filing ${thread.source} failed: ${why}. ${NOT_ADVANCED}`};
@@ -234,8 +234,7 @@ export const githubOf = async ({top, project, trackers, items, api, prepared, gh
       : await fileThreads(
           api,
           project,
-          section === null ? [] : threadsToFile(entry.events, items),
-          section
+          section === null ? [] : threadsToFile(entry.events, items, section)
         );
   let failure = problem;
   if (failure === undefined) {

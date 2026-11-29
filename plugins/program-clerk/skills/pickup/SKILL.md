@@ -63,6 +63,7 @@ not read.
 
 The digest reads, and does two things besides. It files each new GitHub thread a person opened, and
 each CVE that lands on an advisory, as a one-line item on the project's queue when no open item
-mirrors it, in the section the project's GitHub tracker names for intake. Then it advances the
-GitHub baseline, so the next pickup reports only what moved after it. It leaves the drift baseline
-to `/wrap`.
+mirrors it, in the section the project's GitHub tracker names for intake, or in the Inbox for a
+thread a stranger opened (anyone but the repository's owners, members, and collaborators) and for
+every CVE. Then it advances the GitHub baseline, so the next pickup reports only what moved after
+it. It leaves the drift baseline to `/wrap`.

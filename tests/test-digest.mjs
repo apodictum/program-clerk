@@ -156,16 +156,60 @@ test('a person’s new thread and a CVE, with no mirroring item, are filed', t =
     {kind: 'pr.comments', repo: 'o/r', number: 3, title: 'Mirrored'}
   ];
   const items = [{source: 'github o/r#3'}, {source: null}, {source: 'github o/r GHSA-z'}];
-  t.deepEqual(threadsToFile(events, items), [
-    {source: 'github o/r#1', title: 'GitHub: o/r #1 New.', body: 'issue.new #1, u'},
-    {source: 'github o/r discussion#4', title: 'GitHub: o/r #4 Talk.', body: 'discussion.new #4'},
-    {source: 'github o/r GHSA-x', title: 'GitHub: o/r GHSA-x Hole.', body: 'advisory.new GHSA-x'},
+  t.deepEqual(threadsToFile(events, items, 'active'), [
+    {
+      source: 'github o/r#1',
+      title: 'GitHub: o/r #1 New.',
+      body: 'issue.new #1, u',
+      section: 'inbox'
+    },
+    {
+      source: 'github o/r discussion#4',
+      title: 'GitHub: o/r #4 Talk.',
+      body: 'discussion.new #4',
+      section: 'inbox'
+    },
+    {
+      source: 'github o/r GHSA-x',
+      title: 'GitHub: o/r GHSA-x Hole.',
+      body: 'advisory.new GHSA-x',
+      section: 'inbox'
+    },
     {
       source: 'github o/r GHSA-y',
       title: 'GitHub: o/r GHSA-y CVE-1 Known.',
-      body: 'advisory.cve_assigned GHSA-y CVE-1, h'
+      body: 'advisory.cve_assigned GHSA-y CVE-1, h',
+      section: 'inbox'
     }
   ]);
+});
+
+test("a stranger's thread and every CVE file into the Inbox, a collaborator's where the tracker says", t => {
+  const events = [
+    {kind: 'issue.new', repo: 'o/r', number: 1, title: 'Owner', association: 'OWNER'},
+    {kind: 'pr.new', repo: 'o/r', number: 2, title: 'Member', association: 'MEMBER'},
+    {kind: 'discussion.new', repo: 'o/r', number: 3, title: 'Team', association: 'COLLABORATOR'},
+    {kind: 'issue.new', repo: 'o/r', number: 4, title: 'Merged once', association: 'CONTRIBUTOR'},
+    {kind: 'pr.new', repo: 'o/r', number: 5, title: 'First', association: 'FIRST_TIME_CONTRIBUTOR'},
+    {kind: 'issue.new', repo: 'o/r', number: 6, title: 'Stranger', association: 'NONE'},
+    {kind: 'issue.new', repo: 'o/r', number: 7, title: 'Unknown'},
+    {kind: 'advisory.new', repo: 'o/r', id: 'GHSA-x', summary: 'Hole'}
+  ];
+  const sections = threads => threads.map(thread => `${thread.source} → ${thread.section}`);
+  t.deepEqual(sections(threadsToFile(events, [], 'active')), [
+    'github o/r#1 → active',
+    'github o/r#2 → active',
+    'github o/r discussion#3 → active',
+    'github o/r#4 → inbox',
+    'github o/r#5 → inbox',
+    'github o/r#6 → inbox',
+    'github o/r#7 → inbox',
+    'github o/r GHSA-x → inbox'
+  ]);
+  t.ok(
+    threadsToFile(events, [], 'inbox').every(thread => thread.section === 'inbox'),
+    'a tracker that triages sends every thread to the Inbox'
+  );
 });
 
 test('a quiet project reads how it finished, and no empty section', t => {

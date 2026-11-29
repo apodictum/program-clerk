@@ -114,8 +114,9 @@ project named, use the checkout's.
    - `role`: `primary`, or `secondary` while the queue stays primary.
    - `create`: `here` when new work may be created in the tracker, `none` when not. A primary
      creates by default.
-   - `intake`, for a secondary: `reflect` files its threads as review items under Active, `triage`
-     files them in the Inbox until each is accepted or rejected, and `none` files nothing.
+   - `intake`, for a secondary: `reflect` files its threads as review items under Active, a
+     stranger's thread and every CVE in the Inbox; `triage` files them all in the Inbox until each
+     is accepted or rejected; and `none` files nothing.
    - `write`: the fields that may be written back to the tracker; empty keeps it read-only.
 3. **Check the access** before you write. For GitHub, run `gh auth status`, and
    `gh repo view <owner/repo> --json isPrivate`: a private repository is read only when this list

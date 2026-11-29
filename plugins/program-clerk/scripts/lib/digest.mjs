@@ -390,8 +390,15 @@ const itemTitle = text => {
   return /[.!?]$/.test(clean) ? clean : `${clean}.`;
 };
 
-/** A person's new threads and any CVE that no open item mirrors yet, each as an item to file. */
-export const threadsToFile = (events, items) => {
+// The associations GitHub gives a repository's own people; anyone else is a stranger.
+const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+
+/**
+ * A person's new threads and any CVE that no open item mirrors yet, each as an item to file in
+ * `section`, or in the Inbox when a stranger wrote its text: the brief prints active titles at every
+ * session start, so a stranger's words wait there for a person's triage.
+ */
+export const threadsToFile = (events, items, section) => {
   const mirrored = new Set(items.map(item => item.source));
   const threads = [];
   for (const e of events) {
@@ -399,13 +406,15 @@ export const threadsToFile = (events, items) => {
     if (sourceOf === undefined || e.bot) continue;
     const source = sourceOf(e);
     if (mirrored.has(source)) continue;
-    const name =
-      e.number === undefined ? [e.id, e.cve_id].filter(Boolean).join(' ') : `#${e.number}`;
+    const isThread = e.number !== undefined;
+    const name = isThread ? `#${e.number}` : [e.id, e.cve_id].filter(Boolean).join(' ');
     const url = e.url ?? e.html_url;
     threads.push({
       source,
       title: itemTitle(`GitHub: ${e.repo} ${name} ${e.title ?? e.summary ?? ''}`),
-      body: `${e.kind} ${name}${url ? `, ${url}` : ''}`
+      body: `${e.kind} ${name}${url ? `, ${url}` : ''}`,
+      // An advisory carries no association, and a private report's reporter writes its summary.
+      section: isThread && TRUSTED.has(e.association) ? section : 'inbox'
     });
   }
   return threads;

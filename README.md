@@ -96,10 +96,12 @@ command of the same name. The digest's sections:
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
 says so and shows the last stored view. A new issue, pull request, or discussion a person opened,
 and a CVE that lands on an advisory, are filed on the project's queue in the section its GitHub
-tracker names, and the GitHub baseline then moves forward, so the next digest shows only what moved
-after it. The last CI result is the default branch's newest run, or a newer pull request's run when
-one was merged after it, as for a repository that tests pull requests alone. A repository with no
-active workflow file has no CI, and the line leaves CI out. When a workflow file has no run the
+tracker names. A thread opened by anyone but the repository's owners, members, and collaborators,
+and every CVE, goes to the Inbox instead, so a stranger's words reach no session's start until a
+person triages them. The GitHub baseline then moves forward, so the next digest shows only what
+moved after it. The last CI result is the default branch's newest run, or a newer pull request's run
+when one was merged after it, as for a repository that tests pull requests alone. A repository with
+no active workflow file has no CI, and the line leaves CI out. When a workflow file has no run the
 reader finds, or the read fails, the line says `CI unknown` and why.
 
 A private repository is read only when the project's trackers name it, so the digest says when the

@@ -38,9 +38,13 @@ const preparedOf = (extra = {}) => ({project: 'p', run: runOf(entryOf(extra))});
 /** An API answering what a brief's GitHub step asks, each write recorded; `fail` names a path's start. */
 const fakeApi = ({fail = null, stored = STORED, down = false} = {}) => {
   const writes = [];
-  const api = async (path, {method = 'GET'} = {}) => {
+  const bodies = {};
+  const api = async (path, {method = 'GET', body} = {}) => {
     if (down) return null;
-    if (method !== 'GET') writes.push(`${method} ${path}`);
+    if (method !== 'GET') {
+      writes.push(`${method} ${path}`);
+      bodies[path] = body;
+    }
     if (fail !== null && path.startsWith(fail)) return {status: 500, text: '{"code":"broken"}'};
     if (method === 'POST' && path === '/notes/query') return {status: 200, text: '{"items":[]}'};
     if (method === 'POST' && path === '/resolve') {
@@ -53,13 +57,13 @@ const fakeApi = ({fail = null, stored = STORED, down = false} = {}) => {
     }
     return {status: 200, text: '{}'};
   };
-  return {api, writes};
+  return {api, writes, bodies};
 };
 
 const NO_TRACKERS = {trackers: []};
 
 test('a new thread is filed, then the baseline committed and the run appended', async t => {
-  const {api, writes} = fakeApi();
+  const {api, writes, bodies} = fakeApi();
   const result = await githubOf({
     project: 'p',
     trackers: NO_TRACKERS,
@@ -75,9 +79,32 @@ test('a new thread is filed, then the baseline committed and the run appended', 
     'POST /data/projects/p/data/github-runs/2026-11.jsonl'
   ]);
   t.deepEqual(result.filed, ['GitHub: o/r #1 New.']);
+  t.equal(
+    bodies['/vault/projects/p/queue/github-o-r-1-new.md']?.frontmatter?.section,
+    'inbox',
+    'an author GitHub names no association for files into the Inbox'
+  );
   t.equal(result.problem, undefined);
   t.equal(result.repo, 'o/r');
   t.ok(result.brief.length > 0, 'what moved, in brief');
+});
+
+test("a collaborator's new thread files where the tracker says, a stranger's into the Inbox", async t => {
+  const {api, bodies} = fakeApi();
+  const events = [
+    {...event, association: 'COLLABORATOR'},
+    {kind: 'issue.new', repo: 'o/r', number: 2, title: 'Odd', url: 'u2', association: 'NONE'}
+  ];
+  const result = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [],
+    api,
+    prepared: preparedOf({events})
+  });
+  t.deepEqual(result.filed, ['GitHub: o/r #1 New.', 'GitHub: o/r #2 Odd.']);
+  t.equal(bodies['/vault/projects/p/queue/github-o-r-1-new.md']?.frontmatter?.section, 'active');
+  t.equal(bodies['/vault/projects/p/queue/github-o-r-2-odd.md']?.frontmatter?.section, 'inbox');
 });
 
 test('a filing that fails keeps the fresh view, says so, and advances nothing', async t => {

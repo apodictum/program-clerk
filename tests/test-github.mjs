@@ -278,6 +278,7 @@ const storedItem = (number, title, extra) => ({
   state: 'open',
   author: 'mallory',
   bot: false,
+  association: 'NONE',
   created_at: '2026-11-01T00:00:00Z',
   updated_at: '2026-11-01T00:00:00Z',
   comments: 0,
@@ -477,6 +478,7 @@ const movedRoutes = () => ({
       title: 'Parser stops at depth 100',
       body: '<!-- template -->\r\nThe parser stops at [depth 100](https://example.com/x) and throws.',
       user: {login: 'nina', type: 'User'},
+      author_association: 'CONTRIBUTOR',
       created_at: '2026-11-14T00:00:00Z',
       updated_at: '2026-11-14T00:00:00Z',
       labels: [{name: 'bug'}],
@@ -574,6 +576,7 @@ const movedRoutes = () => ({
               closed: false,
               isAnswered: false,
               author: {login: 'rita', __typename: 'User'},
+              authorAssociation: 'NONE',
               category: {name: 'Q&A'},
               reactions: {totalCount: 0},
               reactionGroups: [{viewerHasReacted: false}],
@@ -697,8 +700,14 @@ test('a run against the baseline reports each family of events', async t => {
     state: 'open',
     comments: 0,
     reactions: 0,
-    excerpt: 'The parser stops at depth 100 and throws.'
+    excerpt: 'The parser stops at depth 100 and throws.',
+    association: 'CONTRIBUTOR'
   });
+  t.equal(
+    byKey['discussion.new 6']?.association,
+    'NONE',
+    "a new discussion names its author's association"
+  );
   t.equal(byKey['issue.updated 17'].note, 'not in baseline');
   t.equal(byKey['issue.updated 17'].last_comment.author, 'peggy');
   t.equal(byKey['issue.updated 14'].updated_at, '2026-11-13T00:00:00Z');
@@ -738,6 +747,9 @@ test('a run against the baseline reports each family of events', async t => {
   t.equal(items[13].review_comments, 1);
   t.deepEqual(items[15].labels, ['bug']);
   t.deepEqual(items[15].assignees, ['owner']);
+  t.equal(items[15].association, 'CONTRIBUTOR', 'the record keeps the author association');
+  t.equal(items[11].association, null, 'and none when GitHub sent none');
+  t.equal(discussions[6].association, 'NONE');
   t.equal(discussions[6].owner_reacted, false);
   t.equal(discussions[5].last_comment.author, 'quinn');
   t.equal(entry.snapshot.window.since, BASE_TIME);
@@ -762,6 +774,10 @@ test('a run against the baseline reports each family of events', async t => {
   );
   const query = calls.find(args => args[1] === 'graphql');
   t.notOk(/\bmutation\b/i.test(query.join(' ')), 'the GraphQL text is a query');
+  t.ok(
+    /\bauthorAssociation\b/.test(query.join(' ')),
+    "the query asks a discussion's author association"
+  );
 });
 
 const EVENT_CASES = [

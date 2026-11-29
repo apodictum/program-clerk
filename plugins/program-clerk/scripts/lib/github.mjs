@@ -56,6 +56,7 @@ const DISCUSSIONS_QUERY = `query($owner: String!, $name: String!, $after: String
       nodes {
         number title url body createdAt updatedAt closed isAnswered
         author { login __typename }
+        authorAssociation
         category { name }
         reactions { totalCount }
         reactionGroups { viewerHasReacted }
@@ -350,6 +351,7 @@ const readRepo = async ({
       state: isPr && it.pull_request?.merged_at ? 'merged' : it.state,
       author: it.user?.login ?? null,
       bot: isBot(it.user?.login, it.user?.type),
+      association: it.author_association ?? null,
       created_at: it.created_at,
       updated_at: it.updated_at,
       comments: it.comments ?? 0,
@@ -427,6 +429,7 @@ const readRepo = async ({
               answered: d.isAnswered,
               author: d.author?.login ?? null,
               bot: isBot(d.author?.login, d.author?.__typename),
+              association: d.authorAssociation ?? null,
               category: d.category?.name ?? null,
               created_at: d.createdAt,
               updated_at: d.updatedAt,
@@ -650,7 +653,14 @@ export const diff = (b, s, repo) => {
         prevReactions = o ? (o.reactions ?? 0) + (o.comment_reactions ?? 0) : 0;
       if (!o) {
         if (it.created_at >= b.collected_at)
-          push(`${type}.new`, {...ref, state, comments, reactions, excerpt: it.excerpt ?? null});
+          push(`${type}.new`, {
+            ...ref,
+            state,
+            comments,
+            reactions,
+            excerpt: it.excerpt ?? null,
+            association: it.association ?? null
+          });
         else
           push(`${type}.updated`, {
             ...ref,
