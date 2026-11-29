@@ -20,13 +20,16 @@ export const renewalOf = base =>
 export const refusedKeyLine = base =>
   `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(base)}`;
 
-const statusLine = brief => {
+const statusLine = (brief, base) => {
   const stalls = brief.stalls;
   const store = brief.store;
   const disk = brief.disk;
   return `[pc] ${present([
     brief.lint?.ok ? 'lint ok' : `lint: ${brief.lint?.total_issues} issues`,
     brief.suggestions_pending > 0 ? `${brief.suggestions_pending} pending suggestions` : null,
+    brief.proposalsOpen > 0
+      ? `${plural(brief.proposalsOpen, 'proposed rule')} waiting at ${base}/ui/proposals`
+      : null,
     stalls
       ? `loop stalls this week: ${stalls.count}, latest ${stalls.latestMs} ms at ${minute(stalls.latestAt)}, worst ${stalls.worstMs} ms${stalls.filedBy === 'server' ? ', filed by the server' : ''} (/system/events?log=stalls)`
       : null,
@@ -137,7 +140,7 @@ export const needsQueue = brief =>
 
 export const briefLines = (brief, {base, now = Date.now()}) =>
   [
-    statusLine(brief),
+    statusLine(brief, base),
     keyLine(brief.key, base, now),
     ...handoffLines(brief, now),
     projectLine(brief.project),

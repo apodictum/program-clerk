@@ -126,6 +126,12 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
     lines(plain({lint: {ok: false, total_issues: 3}, suggestions_pending: 21}))[0],
     '[pc] lint: 3 issues; 21 pending suggestions'
   );
+  t.equal(
+    lines(plain({suggestions_pending: 2, proposalsOpen: 1}))[0],
+    `[pc] lint ok; 2 pending suggestions; 1 proposed rule waiting at ${BASE}/ui/proposals`,
+    'the proposed rules a person settles'
+  );
+  t.equal(lines(plain({proposalsOpen: 0}))[0], '[pc] lint ok', 'none waiting, nothing said');
   const store = s => lines(plain({store: s}))[0];
   t.equal(
     store({remote: 'origin/main', ahead: 2, behind: 1, diverged: true, lastError: null}),

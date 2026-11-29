@@ -18,8 +18,12 @@ Read the project's notes first, with `resume_bundle` and
 `project_bodies: ["feedback", "learnings", "decisions", "stack"]`, so nothing is written twice. Then
 put each thing worth keeping where the next session reads it:
 
-- A rule the person gave for how to work on the project goes to `projects/<project>/feedback.md`,
-  with why and how to apply it.
+- A rule the person gave for how to work on the project is proposed for
+  `projects/<project>/feedback.md`, which only a person writes: call `propose_rule` with the rule's
+  `## ` heading and its body, the rule itself as the first paragraph, then why and how to apply it.
+  To change a rule the note holds, read its section with `read_section` first and send its `hash` as
+  `base_hash`. The wrap's report says the rule waits for the person on the account's `/ui/proposals`
+  page.
 - A rule the person meant for every project, or a way of working not tied to this one, goes where
   every session reads it: in Claude Code, a line in the person's `~/.claude/CLAUDE.md`. The wrap's
   report proposes the line, and it is written on the person's word; a topic note can hold the long

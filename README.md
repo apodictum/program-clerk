@@ -40,8 +40,9 @@ You need Node.js and git on your `PATH`: the hooks run `node` and read your chec
   `https://api.programclerk.dev/mcp`, so a session can search and edit the account's notes, take and
   release leases, and file handoffs.
 - **At session start**, it claims a lease on the checkout the session starts in, prints a brief of
-  the account and the project with any service notices, prints the project's feedback rules, keeps
-  the key where the plugin's scripts find it, and notes the state of the checkout.
+  the account and the project with any service notices and the proposed rules waiting for a person,
+  prints the project's feedback rules, keeps the key where the plugin's scripts find it, and notes
+  the state of the checkout.
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.
@@ -121,11 +122,12 @@ session has them. It files none of them on the queue.
 ## /wrap
 
 `/wrap` ends a stretch of work: a session can wrap more than once. The agent saves what the session
-learned to the project's notes (rules, decisions, lessons, and work for the queue), then writes a
-file with the log's title, summary, and body, and runs the plugin's `wrap.mjs` on it. The script
-writes the log, adds its line to the project's month of sessions, and records the checkout's state
-in `projects/<project>/state.md`. The next `/pickup` shows the log's open items and next steps as
-written, and reports what moved in the checkout since.
+learned to the project's notes (decisions, lessons, and work for the queue) and proposes the rules
+the person gave, which the person accepts on the account's proposed rules page, since only a person
+writes a project's rules. Then it writes a file with the log's title, summary, and body, and runs
+the plugin's `wrap.mjs` on it. The script writes the log, adds its line to the project's month of
+sessions, and records the checkout's state in `projects/<project>/state.md`. The next `/pickup`
+shows the log's open items and next steps as written, and reports what moved in the checkout since.
 
 ## /sweep
 
