@@ -41,6 +41,11 @@ code.
   session (only when `PROGRAM_CLERK_KEY` is unset), and removes it at session end. A script finds it
   by `CLAUDE_CODE_SESSION_ID` (`connectionOf`); nothing is exported, so a command the agent runs,
   and everything it starts, carries neither the key nor its path.
+- **claude-config reads six of the plugin's files from the installed copy.** Its scripts import
+  `scripts/lib/queue.mjs`, `common.mjs`, `http.mjs`, `queue-cli.mjs`, and `github.mjs`, and run
+  `scripts/sweep/enrich.mjs`; `tests/test-claude-config.mjs` pins the exports and command lines they
+  take. Change one of those together with claude-config's readers and its own test of these files,
+  before the release that carries it.
 
 ## Code style
 
