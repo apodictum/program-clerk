@@ -140,6 +140,19 @@ project's month of sessions, and records the checkout's state in `projects/<proj
 next `/pickup` shows the log's open items and next steps as written, and reports what moved in the
 checkout since.
 
+## /handoff
+
+A handoff asks the session that holds a repository's lease to take a change, a check, or a question.
+It is addressed to the repository, so it waits for the next session to hold the lease, one that
+starts tomorrow included. To send one, the agent does the work in a worktree on a branch of its own,
+files the handoff, attaches the patch with the plugin's `scripts/handoff.mjs`, and records the
+checks it ran. Then it sends a line to each session on the same machine that works in the target's
+project; with none, the next `/pickup` there lists the handoff. When the target project's rules say
+it takes pull requests, the agent opens one and files the handoff with its address instead of a
+patch. The holder applies the patch, runs the repository's checks, and resolves the handoff as done,
+or returns it for rework with a note. `/handoff` with no other request lists what waits in both
+directions: what arrived for the project, and what it sent that another session hasn't resolved.
+
 ## /sweep
 
 The server files suggestions as notes change: a summary to write or refresh, a new tag to place, a
