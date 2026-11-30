@@ -78,10 +78,18 @@ code.
   with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `sweep.md`,
   the sub-agent `/sweep` dispatches.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
-  keeps leases by the server's rules.
+  keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
+  Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run
+  them, and they hold no key and no host name.
 
 ## Commands
 
 - `npm test`: every test file.
 - `npm run lint` / `npm run lint:fix`: Prettier.
 - `claude plugin validate .` and `claude plugin validate plugins/program-clerk`: the manifests.
+- `tests/containers/build.sh`: the test images. `tests/containers/smoke.sh [<commit>]`: the plugin
+  installed from a commit in a fresh container, and a Claude Code session with no sign-in against a
+  stand-in API, which prints the requests the hooks made. `tests/containers/signed.sh [<commit>]`:
+  three signed-in sessions on the stand-in, which show the edit gate allow the session's own edit,
+  refuse one while another holder has the lease, and fail open with the API unreachable; it signs in
+  with the token in `~/.config/program-clerk-test/claude-token`.
