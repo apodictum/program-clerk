@@ -9,6 +9,8 @@ import {
   renewalOf,
   withQueue
 } from '../plugins/program-clerk/scripts/lib/brief.mjs';
+import {DEFAULT_URL, pagesOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {claimLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 
 const BASE = 'https://pc.example';
 const NOW = Date.parse('2026-11-16T12:00:00Z');
@@ -183,6 +185,23 @@ test("the caller's key, named within a week of its expiry", t => {
     /https:\/\/pc\.example\/ui\/keys/,
     'the Keys page on the account in use'
   );
+});
+
+test("the default server's pages are on the app's host, where a sign-in returns", t => {
+  t.equal(pagesOf(DEFAULT_URL), 'https://app.programclerk.dev');
+  t.equal(pagesOf(BASE), BASE, 'a server PROGRAM_CLERK_URL names serves its own');
+  t.matchString(renewalOf(DEFAULT_URL), /\(https:\/\/app\.programclerk\.dev\/ui\/keys,/);
+  t.matchString(
+    briefLines(plain({proposalsOpen: 1}), {base: DEFAULT_URL, now: NOW})[0],
+    /waiting at https:\/\/app\.programclerk\.dev\/ui\/proposals$/
+  );
+  const held = {
+    status: 409,
+    text: JSON.stringify({details: {current: {holder: 'h/x', takeover_after: 3600}}})
+  };
+  const line = claimLine(held, {resource: 'repo:r', role: 'repo:r', me: 'h/y', base: DEFAULT_URL});
+  t.matchString(line, /Agents page \(https:\/\/app\.programclerk\.dev\/ui\/agents\)/);
+  t.notOk(/api\.programclerk\.dev/.test(line), 'no link names the API host');
 });
 
 test('handoffs waiting in other projects, and returned to their filer', t => {

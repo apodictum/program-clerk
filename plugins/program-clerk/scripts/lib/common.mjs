@@ -6,6 +6,10 @@ import {harnessOf} from './harness.mjs';
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
 
+/** Where a person opens the account's pages: the app's host, where a sign-in returns, for the
+ * default server; a server `PROGRAM_CLERK_URL` names serves its own. */
+export const pagesOf = base => (base === DEFAULT_URL ? 'https://app.programclerk.dev' : base);
+
 // A hook runs under a 5 s timeout; its calls stop by this point, so a slow server never kills one.
 export const HOOK_BUDGET_MS = 4500;
 

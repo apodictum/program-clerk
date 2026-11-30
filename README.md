@@ -20,15 +20,15 @@ You need Node.js and git on your `PATH`: the hooks run `node` and read your chec
    ```
 
 2. When Claude Code asks for the plugin's **Program Clerk key**, paste an API key from your
-   account's Keys page. Claude Code keeps it in your system's credential store. The plugin's MCP
-   tools send this key, and so do the hooks. The hooks also read `PROGRAM_CLERK_KEY` when the option
-   is empty, but the tools don't. A script the agent runs in its shell never sees the option, so at
-   each session start the plugin keeps the key in a file only you can read, named by the session,
-   under its state folder (`~/.local/state/program-clerk/keys/`), and the plugin's scripts find it
-   there. The agent's shell gets neither the key nor the file's path, so the commands it runs, and
-   whatever they start, don't carry it. The file goes when the session ends, and one a crashed
-   session left goes after 30 days. When `PROGRAM_CLERK_KEY` is set, the plugin writes no file and
-   its scripts use the variable.
+   account's [Keys page](https://app.programclerk.dev/ui/keys). Claude Code keeps it in your
+   system's credential store. The plugin's MCP tools send this key, and so do the hooks. The hooks
+   also read `PROGRAM_CLERK_KEY` when the option is empty, but the tools don't. A script the agent
+   runs in its shell never sees the option, so at each session start the plugin keeps the key in a
+   file only you can read, named by the session, under its state folder
+   (`~/.local/state/program-clerk/keys/`), and the plugin's scripts find it there. The agent's shell
+   gets neither the key nor the file's path, so the commands it runs, and whatever they start, don't
+   carry it. The file goes when the session ends, and one a crashed session left goes after 30 days.
+   When `PROGRAM_CLERK_KEY` is set, the plugin writes no file and its scripts use the variable.
 3. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
    Auto-update is off by default for marketplaces that Anthropic doesn't publish.
 4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the

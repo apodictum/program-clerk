@@ -22,8 +22,9 @@ put each thing worth keeping where the next session reads it:
   `projects/<project>/feedback.md`, which only a person writes: call `propose_rule` with the rule's
   `## ` heading and its body, the rule itself as the first paragraph, then why and how to apply it.
   To change a rule the note holds, read its section with `read_section` first and send its `hash` as
-  `base_hash`. The wrap's report says the rule waits for the person on the account's `/ui/proposals`
-  page.
+  `base_hash`. The wrap's report says the rule waits for the person on the account's proposals page,
+  `https://app.programclerk.dev/ui/proposals`, or the same path on the server `PROGRAM_CLERK_URL`
+  names; never on `api.programclerk.dev`, where a sign-in can't finish.
 - A rule the person meant for every project, or a way of working not tied to this one, goes where
   every session reads it: in Claude Code, a line in the person's `~/.claude/CLAUDE.md`. The wrap's
   report proposes the line, and it is written on the person's word; a topic note can hold the long

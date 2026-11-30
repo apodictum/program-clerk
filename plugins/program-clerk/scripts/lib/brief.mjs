@@ -1,5 +1,7 @@
 // The session-start digest's lines, from the server's brief and the stored GitHub baseline.
 
+import {pagesOf} from './common.mjs';
+
 // The stored baseline keeps its items and advisories keyed by number.
 const valuesOf = items =>
   Array.isArray(items) ? items : items && typeof items === 'object' ? Object.values(items) : [];
@@ -15,7 +17,7 @@ const age = hours => (hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} day
 const minute = iso => `${String(iso).slice(0, 16).replace('T', ' ')}Z`;
 
 export const renewalOf = base =>
-  `make a new key on the account's Keys page (${base}/ui/keys, a fresh sign-in), put it where this machine keeps it (the plugin's key option, or PROGRAM_CLERK_KEY), and start a new session, since a running session keeps the key it started with`;
+  `make a new key on the account's Keys page (${pagesOf(base)}/ui/keys, a fresh sign-in), put it where this machine keeps it (the plugin's key option, or PROGRAM_CLERK_KEY), and start a new session, since a running session keeps the key it started with`;
 
 export const refusedKeyLine = base =>
   `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(base)}`;
@@ -28,7 +30,7 @@ const statusLine = (brief, base) => {
     brief.lint?.ok ? 'lint ok' : `lint: ${brief.lint?.total_issues} issues`,
     brief.suggestions_pending > 0 ? `${brief.suggestions_pending} pending suggestions` : null,
     brief.proposalsOpen > 0
-      ? `${plural(brief.proposalsOpen, 'proposed rule')} waiting at ${base}/ui/proposals`
+      ? `${plural(brief.proposalsOpen, 'proposed rule')} waiting at ${pagesOf(base)}/ui/proposals`
       : null,
     stalls
       ? `loop stalls this week: ${stalls.count}, latest ${stalls.latestMs} ms at ${minute(stalls.latestAt)}, worst ${stalls.worstMs} ms${stalls.filedBy === 'server' ? ', filed by the server' : ''} (/system/events?log=stalls)`

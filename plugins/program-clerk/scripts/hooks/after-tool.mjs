@@ -8,6 +8,7 @@ import {
   SESSION_ID,
   connectionOf,
   holderOf,
+  pagesOf,
   readPayload,
   readText,
   secondsNow,
@@ -71,7 +72,7 @@ const leaseNews = async (conn, payload, sessionId) => {
   if (before !== me) return '';
   return seen.kind === 'human'
     ? `[pc] lease: ${resource} is now held by ${seen.holder} (a person); this session (${me}) no longer holds it. Ask before editing this working tree; work goes in a worktree and a handoff to "${role}".`
-    : `[pc] lease: ${resource} is now held by ${seen.holder}; this session (${me}) no longer holds it (a cwd lease left unrenewed for an hour passes to the next session that starts in the checkout). You are SUBORDINATE now: read freely; every edit goes in a worktree and a handoff to "${role}" (SendMessage the holder if ListAgents shows it). Taking it back is a person's act, on the account's Agents page (${conn.base}/ui/agents).`;
+    : `[pc] lease: ${resource} is now held by ${seen.holder}; this session (${me}) no longer holds it (a cwd lease left unrenewed for an hour passes to the next session that starts in the checkout). You are SUBORDINATE now: read freely; every edit goes in a worktree and a handoff to "${role}" (SendMessage the holder if ListAgents shows it). Taking it back is a person's act, on the account's Agents page (${pagesOf(conn.base)}/ui/agents).`;
 };
 
 const main = async () => {
