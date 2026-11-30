@@ -11,6 +11,9 @@ const APPLIED_NOTHING = new Set([
   'data_busy'
 ]);
 
+// A suspended account's 503: final, since nothing is served until an operator resumes the account.
+const SUSPENDED = 'tenant_suspended';
+
 const delaysOf = (env = process.env) => {
   const text = env.PROGRAM_CLERK_RETRY_DELAYS;
   if (!text) return [1000, 2000];
@@ -47,6 +50,13 @@ const codeOf = text => {
   return body && typeof body === 'object' ? body.code : undefined;
 };
 
+/** The text a suspended account's 503 carries, which says why and whom to write to; or null. */
+export const suspensionOf = answer => {
+  if (answer?.status !== 503) return null;
+  const body = jsonOf(answer.text);
+  return body?.code === SUSPENDED && typeof body.error === 'string' ? body.error : null;
+};
+
 const failureOf = error => {
   const code = error?.cause?.code;
   if (code === 'ECONNREFUSED') return 'refused';
@@ -57,7 +67,7 @@ const failureOf = error => {
 /**
  * One call to the API, sent again while the server is between answers: a connection never made, or
  * a 503 whose code applied nothing, whatever the method; a read also after a 502, 503, or 504, a
- * timeout, or a dropped connection. After the last delay the outage is remembered, and while it is,
+ * timeout, or a dropped connection. A suspended account's 503 is never sent again. After the last delay the outage is remembered, and while it is,
  * a call tries once, until any answer ends it. Resolves to {status, text}, or null with no answer.
  */
 export const call = async (
@@ -93,10 +103,12 @@ export const call = async (
       failure = failureOf(error);
     }
     const status = answer?.status ?? 0;
+    const code = status === 503 ? codeOf(answer.text) : undefined;
     const repeat =
-      failure === 'refused' ||
-      (status === 503 && APPLIED_NOTHING.has(codeOf(answer.text))) ||
-      (isRead && (failure !== '' || status === 502 || status === 503 || status === 504));
+      code !== SUSPENDED &&
+      (failure === 'refused' ||
+        APPLIED_NOTHING.has(code) ||
+        (isRead && (failure !== '' || status === 502 || status === 503 || status === 504)));
     if (!repeat) {
       if (answer) rmSync(marker, {force: true});
       return answer;
@@ -151,7 +163,7 @@ const repeatable = (answer, failure, isRead) => {
   if (answer.status === 502 || answer.status === 504) return isRead;
   if (answer.status !== 503) return false;
   const code = codeOf(answer.text);
-  return code === undefined || APPLIED_NOTHING.has(code) || isRead;
+  return code !== SUSPENDED && (code === undefined || APPLIED_NOTHING.has(code) || isRead);
 };
 
 /**

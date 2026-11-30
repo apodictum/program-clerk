@@ -1,6 +1,6 @@
 // SessionStart: a few lines on the account and the project, and the service's notices. Fails open:
-// no key, an unreachable server, or an answer it cannot read prints nothing, except a refused key,
-// the one failure a session must hear of, since every hook goes quiet with it.
+// no key, an unreachable server, or an answer it cannot read prints nothing, except a refused key
+// and a suspended account, the failures a session must hear of, since every hook goes quiet with them.
 
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload, tell} from '../lib/common.mjs';
 import {call, jsonOf} from '../lib/http.mjs';
@@ -11,6 +11,7 @@ import {
   githubLine,
   needsQueue,
   refusedKeyLine,
+  suspendedLine,
   withQueue
 } from '../lib/brief.mjs';
 import {newNotices} from '../lib/notices.mjs';
@@ -45,8 +46,10 @@ const main = async () => {
     {deadline}
   );
   const lines = [];
-  if (answer?.status === 401) {
-    lines.push(refusedKeyLine(conn.base));
+  // A refused key and a suspension each stop every call, so their line stands alone.
+  const stop = answer?.status === 401 ? refusedKeyLine(conn.base) : suspendedLine(answer);
+  if (stop !== null) {
+    lines.push(stop);
   } else if (answer?.status === 200) {
     let brief = jsonOf(answer.text);
     if (brief && typeof brief === 'object') {
@@ -74,7 +77,7 @@ const main = async () => {
   await warm;
   if (!lines.length) return;
   // A title can quote a stranger, and hook output reads as the user's words.
-  if (answer?.status !== 401) lines.push(TRAILER);
+  if (stop === null) lines.push(TRAILER);
   tell('SessionStart', lines.join('\n') + '\n');
 };
 

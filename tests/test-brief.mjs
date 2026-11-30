@@ -7,6 +7,7 @@ import {
   githubLine,
   needsQueue,
   renewalOf,
+  suspendedLine,
   withQueue
 } from '../plugins/program-clerk/scripts/lib/brief.mjs';
 import {DEFAULT_URL, pagesOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
@@ -305,6 +306,28 @@ test('the hook: silent on failure, a refused key said, the trailer last', async 
     `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(server.base)}\n`,
     'a refused key is one line'
   );
+  await server.close();
+
+  const paused = "This account is paused for maintenance by Program Clerk's operators.";
+  server = await fakeServer({
+    'GET /system/resume-brief': {
+      status: 503,
+      body: {error: paused, code: 'tenant_suspended', details: {reason: 'maintenance'}}
+    },
+    'GET /system/notices': {status: 503, body: {error: paused, code: 'tenant_suspended'}},
+    'POST /maintenance/warm-embedder': {
+      status: 503,
+      body: {error: paused, code: 'tenant_suspended'}
+    }
+  });
+  r = await runHook('brief.mjs', {cwd: repo, session_id: 'abc123'}, hookEnv(home, server.base));
+  t.equal(
+    r.stdout,
+    `[pc] ${paused} Until the account is back, the plugin and its tools do nothing.\n`,
+    "a suspension is one line, the server's text first, and no trailer"
+  );
+  t.equal(server.requests.filter(q => q.path === '/system/resume-brief').length, 1, 'asked once');
+  t.equal(suspendedLine({status: 503, text: '{"code":"data_busy","error":"x"}'}), null);
   await server.close();
 
   server = await fakeServer({

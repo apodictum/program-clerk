@@ -8,7 +8,7 @@ import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync} from
 import {readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {refusedKeyLine} from './brief.mjs';
+import {refusedKeyLine, suspendedLine} from './brief.mjs';
 import {projectOf, topOf} from './checkout.mjs';
 import {cacheDir, connectionOf, fileSafe, shortHost, transcriptsDirOf} from './common.mjs';
 import {
@@ -346,6 +346,8 @@ export const digestRun = async ({
     method: 'POST'
   }).then(answer => {
     if (answer?.status === 401) throw new Error(refusedKeyLine(conn.base));
+    const suspended = suspendedLine(answer);
+    if (suspended !== null) throw new Error(suspended);
     return expectJson(answer, `the resume state of ${project}`);
   });
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');

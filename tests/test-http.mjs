@@ -1,8 +1,8 @@
 import test from 'tape-six';
-import {existsSync} from 'node:fs';
-import {join} from 'node:path';
+import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
 import {DEAD, fakeServer, removeAll, scratch} from './helpers.mjs';
-import {call, outageMarker} from '../plugins/program-clerk/scripts/lib/http.mjs';
+import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
 
 // Each path answers its script in turn, the last answer repeated: '503:tenant_unavailable' is a 503
 // whose body names that code, '503' one with no code, as a balancer's.
@@ -108,6 +108,40 @@ test('which answers a call sends again, how often, and the remembered outage', a
   t.equal(answer, null, 'a refused connection has no answer');
   t.ok(Date.now() - began >= 100, 'a refused write waits both delays');
   t.ok(existsSync(marker), 'and is remembered');
+  removeAll(home);
+});
+
+test("a suspended account's 503 is final: answered at once, and it ends a remembered outage", async t => {
+  const home = scratch();
+  const env = {XDG_CACHE_HOME: join(home, 'cache'), PROGRAM_CLERK_RETRY_DELAYS: '50 50'};
+  const marker = outageMarker(env);
+  const text = "This account is paused for maintenance by Program Clerk's operators.";
+  const suspended = {
+    status: 503,
+    body: {error: text, code: 'tenant_suspended', details: {reason: 'maintenance'}},
+    headers: {'retry-after': '5'}
+  };
+  const server = await fakeServer({'GET /r': suspended, 'POST /w': suspended});
+  const conn = {base: server.base, key: 'k'};
+  const sent = path => server.requests.filter(q => q.path === path).length;
+  const deadline = Date.now() + 4000;
+
+  let answer = await call(conn, '/r', {deadline, env});
+  t.deepEqual([answer?.status, sent('/r')], [503, 1], 'a read is sent once');
+  t.equal(suspensionOf(answer), text, 'and its text read as it stands');
+  t.notOk(existsSync(marker), 'no outage remembered');
+  answer = await call(conn, '/w', {method: 'POST', body: {}, deadline, env});
+  t.deepEqual([answer?.status, sent('/w')], [503, 1], 'a write is sent once');
+
+  mkdirSync(dirname(marker), {recursive: true});
+  writeFileSync(marker, `${new Date().toISOString()}\n`);
+  await call(conn, '/r', {deadline, env});
+  t.notOk(existsSync(marker), 'an outage another call remembered ends with it');
+
+  t.equal(suspensionOf({status: 503, text: '{"code":"tenant_unavailable","error":"x"}'}), null);
+  t.equal(suspensionOf({status: 503, text: 'Service Unavailable'}), null, "a balancer's page");
+  t.equal(suspensionOf(null), null, 'no answer');
+  await server.close();
   removeAll(home);
 });
 

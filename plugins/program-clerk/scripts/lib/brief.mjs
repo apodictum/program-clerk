@@ -1,6 +1,7 @@
 // The session-start digest's lines, from the server's brief and the stored GitHub baseline.
 
 import {pagesOf} from './common.mjs';
+import {suspensionOf} from './http.mjs';
 
 // The stored baseline keeps its items and advisories keyed by number.
 const valuesOf = items =>
@@ -21,6 +22,14 @@ export const renewalOf = base =>
 
 export const refusedKeyLine = base =>
   `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(base)}`;
+
+/** A suspended account's line, the server's text and what it stops; or null for any other answer. */
+export const suspendedLine = answer => {
+  const text = suspensionOf(answer);
+  return text === null
+    ? null
+    : `[pc] ${text} Until the account is back, the plugin and its tools do nothing.`;
+};
 
 const statusLine = (brief, base) => {
   const stalls = brief.stalls;
