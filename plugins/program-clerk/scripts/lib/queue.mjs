@@ -3,6 +3,8 @@
 // `blocked_by` when set; `queue/_about.md` declares where else the project's work is tracked.
 // The server stores and queries the notes; what the fields mean is here.
 
+import {createHash} from 'node:crypto';
+
 export const SECTIONS = ['inbox', 'active', 'backlog', 'watching'];
 export const CLOSE_REASONS = ['shipped', 'rejected', 'parked', 'deferred'];
 // A source names a ticket a brief checks, and filing replaces the open item that holds it.
@@ -22,7 +24,10 @@ export const expectJson = (answer, what) => {
   return answer.text ? JSON.parse(answer.text) : {};
 };
 
-/** A title as a file name's stem, as the server names a section's piece. */
+/**
+ * A title as a file name's stem, ASCII as the server names a section's piece; a title with no ASCII
+ * letter or digit is named by its hash, so each such title keeps a name of its own.
+ */
 export const slugOf = title => {
   const slug = title
     .normalize('NFKD')
@@ -31,7 +36,8 @@ export const slugOf = title => {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-  if (slug.length <= SLUG_MAX) return slug || 'item';
+  if (!slug) return `item-${createHash('sha1').update(title).digest('hex').slice(0, 8)}`;
+  if (slug.length <= SLUG_MAX) return slug;
   const cut = slug.slice(0, SLUG_MAX);
   const dash = cut.lastIndexOf('-');
   return dash > 0 ? cut.slice(0, dash) : cut;

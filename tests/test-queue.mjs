@@ -15,10 +15,23 @@ import {
   owedFrom,
   queueOf,
   readTrackers,
+  slugOf,
   trackerLine
 } from '../plugins/program-clerk/scripts/lib/queue.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
+
+test('a title as a file name: ASCII kebab-case, and a title with no ASCII letters named by its hash', t => {
+  t.equal(slugOf('Fix the search, then ship!'), 'fix-the-search-then-ship');
+  t.equal(slugOf('Ünïcödé café'), 'unicode-cafe', 'accented Latin keeps its letters');
+  t.equal(slugOf('Fix 検索 in the API'), 'fix-in-the-api', 'the Latin part names it');
+  const ru = slugOf('Исправить поиск по заметкам');
+  const ja = slugOf('メモの検索を直す');
+  t.matchString(ru, /^item-[0-9a-f]{8}$/);
+  t.matchString(ja, /^item-[0-9a-f]{8}$/);
+  t.notEqual(ru, ja, 'two such titles, two names');
+  t.equal(slugOf('メモの検索を直す'), ja, 'one title, one name');
+});
 
 const note = (slug, frontmatter) => ({
   path: `projects/p/queue/${slug}.md`,

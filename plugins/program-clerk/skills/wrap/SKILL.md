@@ -58,8 +58,9 @@ summary: <two to four sentences: what was done and what is open>
 
 The body says what was done, the decisions made, and the key files touched. End it with a `## Open`
 section, one bullet per unanswered question or pending item, and a `## Next` section naming the next
-task when one is set: the next `/pickup` shows both as written. Cite notes by their paths in
-backticks.
+task when one is set: the next `/pickup` shows both as written. Keep those two headings in English,
+whatever language the log is in, since `/pickup` finds the sections by them. Cite notes by their
+paths in backticks.
 
 Then run, from the project's checkout:
 
