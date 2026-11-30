@@ -18,7 +18,10 @@ const age = hours => (hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} day
 const minute = iso => `${String(iso).slice(0, 16).replace('T', ' ')}Z`;
 
 export const renewalOf = base =>
-  `make a new key on the account's Keys page (${pagesOf(base)}/ui/keys, a fresh sign-in), put it where this machine keeps it (the plugin's key option, or PROGRAM_CLERK_KEY), and start a new session, since a running session keeps the key it started with`;
+  `make a new key on the account's Keys page (${pagesOf(base)}/ui/keys, a fresh sign-in), put it where this machine keeps it (the plugin's key option, PROGRAM_CLERK_KEY, or the file scripts/key.mjs set saves), and start a new session, since a running session keeps the key it started with`;
+
+export const noKeyLine = (base, script) =>
+  `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools use the key from the plugin's setup. Tell the person: to turn the hooks on, run \`node "${script}" set\` in a terminal of their own, paste a key from the account's Keys page (${pagesOf(base)}/ui/keys), and start a new conversation.`;
 
 export const refusedKeyLine = base =>
   `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(base)}`;

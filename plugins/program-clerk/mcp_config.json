@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "program-clerk": {
+      "serverUrl": "https://api.programclerk.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer ${PROGRAM_CLERK_KEY}"
+      },
+      "variables": [
+        {
+          "name": "PROGRAM_CLERK_KEY",
+          "title": "Program Clerk key",
+          "description": "An API key from your account's Keys page, for the MCP tools. The hooks and scripts read the key you save once with scripts/key.mjs set, in the plugin's folder.",
+          "link": "https://app.programclerk.dev/ui/keys"
+        }
+      ]
+    }
+  }
+}

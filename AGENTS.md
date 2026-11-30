@@ -5,23 +5,34 @@
 The public marketplace for Program Clerk's Claude Code plugins, and the `program-clerk` plugin
 itself: the MCP connection to an account (`plugins/program-clerk/.mcp.json`), the hooks every
 session runs (`plugins/program-clerk/hooks/claude.json`, which the manifest names), and the skills
-(`plugins/program-clerk/skills/`). The server is a separate, private product; nothing here is server
-code.
+(`plugins/program-clerk/skills/`). The same folder is Antigravity's plugin: its manifest
+`.antigravity-plugin/plugin.json`, and `hooks.json` and `mcp_config.json` at the plugin's root,
+which Claude Code ignores. The server is a separate, private product; nothing here is server code.
 
 ## Critical rules
 
 - **The plugin's scripts use Node's built-in modules only.** Claude Code installs a plugin by
   copying its folder and runs no `npm install`, so `plugins/program-clerk/` has no dependencies. The
   repository's `devDependencies` serve the tests and the formatter.
-- **Every hook is exec form:** `"command": "node"` with the script in `args` under
+- **Every Claude Code hook is exec form:** `"command": "node"` with the script in `args` under
   `${CLAUDE_PLUGIN_ROOT}`, and an explicit `timeout`. It runs the same under Git Bash, PowerShell,
-  or no shell.
+  or no shell. Antigravity takes a command line, run from the plugin's folder:
+  `node ./scripts/hooks/<name>.mjs --harness=antigravity` with no quotes, since `cmd.exe` skips a
+  line with double quotes, and an explicit `timeout`. `after-tool.mjs` runs there on
+  `PreInvocation`, whose answer reaches the model, where `PostToolUse`'s doesn't.
+- **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
+  none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
+  `process.cwd()` or `git -C ''` would read as the session's checkout.
 - **Every hook fails open.** A missing key, an unreachable server, an answer it can't read, or a
-  folder outside a checkout means no output and exit 0. The one block is the edit gate's exit 2 for
-  a lease another holder has. A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with
-  two exceptions that read GitHub for `/pickup`: `digest-prepare.mjs` runs in the background at a
-  fresh start, and `digest.mjs` runs on the prompt `/pickup`, each with a 60 s timeout, since a
-  collection takes seconds. Every other prompt leaves `digest.mjs` before its modules load.
+  folder outside a checkout means no output and exit 0, except on Antigravity, which asks for no key
+  of the hooks' own: there `brief.mjs` says the hooks found none and how to save one with
+  `scripts/key.mjs set`. The one block is the edit gate's refusal of a lease another holder has:
+  exit 2 on Claude Code, and on Antigravity, which ignores a non-zero exit, a `deny` answer with
+  exit 0; there the gate prints nothing to allow, since it reads `{}` as a refusal. A hook's calls
+  stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with two exceptions that read GitHub for
+  `/pickup`: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on
+  the prompt `/pickup`, each with a 60 s timeout, since a collection takes seconds. Every other
+  prompt leaves `digest.mjs` before its modules load.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.
@@ -34,7 +45,12 @@ code.
   `<path>` is the checkout's real path with forward slashes. The handoff address is `repo:<remote>`
   in both modes.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`**, the version read from
-  `plugin.json`: bump the manifest's version with a release, and the server counts calls by it.
+  `.claude-plugin/plugin.json`: bump both manifests' version with a release
+  (`tests/test-harness.mjs` holds them equal), and the server counts calls by it.
+- **A session's lease lives as long as its harness says.** Claude Code releases it at session end,
+  so a claim takes the server's default; Antigravity has no session-end event, so its claims and
+  renewals send `ttl_seconds: 1200`, renewed every 5 minutes. A renewal without `ttl_seconds` resets
+  the lease to the default.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The key never enters the agent's environment.** Claude Code gives the option to hooks alone, so
   `key-file.mjs` keeps it at session start in a mode-600 file under the state folder, named by the
@@ -68,20 +84,21 @@ code.
   `/pc check`'s and `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`); `scripts/lib/`
   holds what they share: `common.mjs` (settings, paths, the holder id, and a hook's payload and
   answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
-  Code's by default: the payload in the shape the hooks read, and the context and refusal in the
-  harness's form), `http.mjs` (a hook's `call` and a script's `request`, with their retries),
-  `checkout.mjs` (a checkout's top, remote, keys, project, and the mark of its state that tells the
-  session record whether a session changed it), `lease.mjs` (the mode, tokens, claims, releases, and
-  the lines), `brief.mjs` (the session-start lines), `notices.mjs`, `transcript.mjs`, and
-  `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its text), `style.mjs`,
-  `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and
-  the baseline's write), `github.mjs` (a repository collected from GitHub), and the scripts' logic:
-  `wrap.mjs`, `queue-cli.mjs`, and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review
-  passes' harness), `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries'
-  harness), `compact.mjs` (a folder's compaction), and `sweep-files.mjs` (the session's working
-  folder). A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
-  `lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/`
-  holds `sweep.md`, the sub-agent `/sweep` dispatches.
+  Code's by default, and Antigravity's: the payload in the shape the hooks read, the tools that
+  edit, the lease's life, and the context and refusal in the harness's form), `http.mjs` (a hook's
+  `call` and a script's `request`, with their retries), `checkout.mjs` (a checkout's top, remote,
+  keys, project, and the mark of its state that tells the session record whether a session changed
+  it), `lease.mjs` (the mode, tokens, claims, releases, and the lines), `brief.mjs` (the
+  session-start lines), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it
+  gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and
+  trackers), `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs`
+  (a repository collected from GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, and
+  `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes' harness),
+  `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness), `compact.mjs`
+  (a folder's compaction), and `sweep-files.mjs` (the session's working folder). A script under
+  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
+  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `sweep.md`,
+  the sub-agent `/sweep` dispatches.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run

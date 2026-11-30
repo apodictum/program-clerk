@@ -1,0 +1,40 @@
+{
+  "program-clerk": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./scripts/hooks/lease-claim.mjs --harness=antigravity",
+        "timeout": 5
+      },
+      {
+        "type": "command",
+        "command": "node ./scripts/hooks/brief.mjs --harness=antigravity",
+        "timeout": 5
+      },
+      {
+        "type": "command",
+        "command": "node ./scripts/hooks/rules.mjs --harness=antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hooks/lease-gate.mjs --harness=antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./scripts/hooks/after-tool.mjs --harness=antigravity",
+        "timeout": 5
+      }
+    ]
+  }
+}

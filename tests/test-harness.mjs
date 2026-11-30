@@ -1,12 +1,16 @@
-// The harness layer: which adapter a hooks file names, Claude Code's shapes, and a name no adapter
-// has, which leaves a hook doing nothing.
+// The harness layer: which adapter a hooks file names, Claude Code's and Antigravity's shapes, their
+// hooks files and manifests, and a name no adapter has, which leaves a hook doing nothing.
 
-import {existsSync, readFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
+import {hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
-import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+
+const AGY = ['--harness=antigravity'];
+const CONVERSATION = '0c1d2e3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5';
 
 test('the hooks file names the adapter, and none is Claude Code', t => {
   t.equal(harnessOf([])?.name, 'claude-code');
@@ -83,11 +87,206 @@ test("Claude Code's hooks are at the path its manifest names, and nothing is at 
   t.equal(manifest.hooks, './hooks/claude.json');
   t.notOk(existsSync(join(PLUGIN, 'hooks/hooks.json')), 'the default path is empty');
   const {hooks} = JSON.parse(readFileSync(join(PLUGIN, 'hooks/claude.json'), 'utf8'));
+  t.equal(
+    hooks.PreToolUse.map(group => group.matcher).join(),
+    harnessOf([]).editTools.join('|'),
+    'the gate matches the tools the adapter names'
+  );
   const commands = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
   t.ok(commands.length > 0, 'hooks to run');
   for (const hook of commands) {
     t.deepEqual([hook.type, hook.command], ['command', 'node'], 'exec form');
     t.matchString(hook.args[0], /^\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/hooks\/[a-z-]+\.mjs$/);
     t.ok(hook.timeout > 0, 'an explicit timeout');
+  }
+});
+
+test("Antigravity's payload: the conversation, the workspace, and an edit's target", t => {
+  const agy = harnessOf(AGY);
+  const call = (name, args, extra = {}) => ({
+    conversationId: CONVERSATION,
+    toolCall: {name, args},
+    ...extra
+  });
+  t.deepEqual(
+    agy.payload(call('write_file', {Path: '/w/a.md'}, {cwd: '/w', workspacePaths: ['/x']})),
+    {session_id: CONVERSATION, cwd: '/w', tool_name: 'write_file', edit_targets: ['/w/a.md']}
+  );
+  t.deepEqual(
+    agy.payload(call('edit_file', {Path: 'a.md'}, {cwd: '/w'})).edit_targets,
+    [resolve('/w', 'a.md')],
+    'a relative path, against the workspace'
+  );
+  t.equal(agy.payload({workspacePaths: ['/x']}).cwd, '/x', 'the first workspace with no cwd');
+  t.deepEqual(
+    agy.payload(call('edit_file', {Path: 'a.md'})).edit_targets,
+    [],
+    'a relative path with no workspace'
+  );
+  t.deepEqual(
+    agy.payload(call('read_file', {Path: '/w/a.md'}, {cwd: '/w'})).edit_targets,
+    [],
+    'a tool that does not edit'
+  );
+  t.deepEqual(agy.payload({}), {session_id: '', cwd: '', tool_name: '', edit_targets: []});
+});
+
+test("Antigravity's answers: injected steps, and a refusal on stdout with exit 0", t => {
+  const agy = harnessOf(AGY);
+  const steps = text => ({injectSteps: [{systemMessage: {systemMessage: text}}]});
+  t.deepEqual(JSON.parse(agy.context('SessionStart', '[pc] a line\n')), steps('[pc] a line\n'));
+  t.deepEqual(
+    JSON.parse(agy.context('PostToolUse', 'news', {plain: 'plain', styled: 'styled'})),
+    steps('news'),
+    'no display of its own'
+  );
+  const {stdout, stderr, exitCode} = agy.deny('blocked');
+  t.deepEqual(
+    [JSON.parse(stdout), stderr, exitCode],
+    [{decision: 'deny', reason: 'blocked'}, '', 0]
+  );
+});
+
+test("Antigravity's hooks: one named group, run from the plugin's folder, the adapter's edit tools", t => {
+  const groups = JSON.parse(readFileSync(join(PLUGIN, 'hooks.json'), 'utf8'));
+  t.deepEqual(Object.keys(groups), ['program-clerk'], 'one group, never one named "hooks"');
+  const events = groups['program-clerk'];
+  t.deepEqual(Object.keys(events).sort(), ['PreInvocation', 'PreToolUse', 'SessionStart']);
+  t.deepEqual(
+    events.PreToolUse.map(group => group.matcher),
+    [harnessOf(AGY).editTools.join('|')],
+    'the gate matches the tools the adapter reads'
+  );
+  const commands = [
+    ...events.SessionStart,
+    ...events.PreInvocation,
+    ...events.PreToolUse.flatMap(group => group.hooks)
+  ];
+  for (const hook of commands) {
+    t.equal(hook.type, 'command');
+    // A shell runs the line as written; on Windows, cmd.exe skips one with double quotes.
+    const script = /^node \.\/scripts\/hooks\/([a-z-]+\.mjs) --harness=antigravity$/.exec(
+      hook.command
+    )?.[1];
+    t.ok(script && existsSync(join(PLUGIN, 'scripts/hooks', script)), hook.command);
+    t.ok(hook.timeout > 0, 'an explicit timeout');
+  }
+});
+
+test('the manifests name one plugin and version, and both harnesses reach one MCP endpoint', t => {
+  const read = path => JSON.parse(readFileSync(join(PLUGIN, path), 'utf8'));
+  const claude = read('.claude-plugin/plugin.json');
+  const agy = read('.antigravity-plugin/plugin.json');
+  t.deepEqual([agy.name, agy.version], [claude.name, claude.version]);
+  const claudeServer = read('.mcp.json').mcpServers['program-clerk'];
+  const agyServer = read('mcp_config.json').mcpServers['program-clerk'];
+  t.equal(agyServer.serverUrl, claudeServer.url);
+  const [variable] = agyServer.variables;
+  t.equal(
+    agyServer.headers.Authorization,
+    `Bearer \${${variable.name}}`,
+    'the key the dialog asks'
+  );
+});
+
+test('an Antigravity session takes a 20-minute lease from its workspace, and none without one', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
+  const env = hookEnv(home, server.base);
+  const me = `${host}/${CONVERSATION.slice(0, 8)}`;
+  const posts = path => server.requests.filter(q => q.path === path);
+  try {
+    let r = await runHook('lease-claim.mjs', {conversationId: CONVERSATION}, env, AGY);
+    t.deepEqual([r.code, r.stdout], [0, ''], 'no workspace: silent');
+    t.equal(posts('/leases/claim').length, 0, 'and no claim, though the hook runs in a checkout');
+
+    r = await runHook(
+      'lease-claim.mjs',
+      {conversationId: CONVERSATION, workspacePaths: [repo]},
+      env,
+      AGY
+    );
+    const [claim] = posts('/leases/claim');
+    t.deepEqual([claim?.json.holder, claim?.json.ttl_seconds], [me, 1200], 'a short lease');
+    const text = JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage;
+    t.matchString(text, /claimed \(cwd\) as \S+ \(TTL 20m\)\./);
+    t.matchString(text, /lapses within 20 minutes once the session goes quiet\./);
+
+    const {resource} = claim.json;
+    const lease = join(home, 'cache', 'program-clerk', 'lease', hashOf(resource));
+    writeFileSync(`${lease}.renew`, '0');
+    rmSync(lease, {force: true});
+    r = await runHook('after-tool.mjs', {conversationId: CONVERSATION, cwd: repo}, env, AGY);
+    const [renew] = posts('/leases/renew');
+    t.deepEqual([r.stdout, renew?.json.ttl_seconds], ['', 1200], 'a renewal keeps it short');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('the gate refuses on Antigravity in a deny answer with exit 0, and prints nothing to allow', async t => {
+  const home = scratch();
+  const held = makeRepo(join(home, 'held'));
+  const free = makeRepo(join(home, 'free'));
+  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
+  const env = hookEnv(home, server.base);
+  const edit = (cwd, name, Path) => ({
+    conversationId: CONVERSATION,
+    cwd,
+    toolCall: {name, args: {Path}}
+  });
+  try {
+    await runHook('lease-claim.mjs', {session_id: 'bbbb2222beef', cwd: held}, env);
+    let r = await runHook('lease-gate.mjs', edit(held, 'write_file', 'a.md'), env, AGY);
+    const answer = JSON.parse(r.stdout || '{}');
+    t.deepEqual([r.code, r.stderr, answer.decision], [0, '', 'deny']);
+    t.matchString(answer.reason ?? '', /^Edit blocked: \S+ is held by \S+\/bbbb2222\./);
+    t.matchString(answer.reason ?? '', /takeover_after: 3600, ttl_seconds: 1200\}\)/);
+
+    r = await runHook('lease-gate.mjs', edit(held, 'read_file', 'a.md'), env, AGY);
+    t.deepEqual([r.code, r.stdout, r.stderr], [0, '', ''], 'a tool that does not edit passes');
+
+    r = await runHook('lease-gate.mjs', edit(free, 'edit_file', 'b.md'), env, AGY);
+    t.deepEqual([r.code, r.stdout, r.stderr], [0, '', ''], 'an edit of its own checkout passes');
+    t.equal(
+      server.requests.filter(q => q.path === '/leases/claim').at(-1)?.json.ttl_seconds,
+      1200,
+      'having claimed it short'
+    );
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('an Antigravity session with no key says the hooks are off and how to turn them on', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const plugin = join(home, 'plugin');
+  try {
+    let r = await runHook(
+      'brief.mjs',
+      {conversationId: CONVERSATION, cwd: repo},
+      hookEnv(home, null, {PLUGIN_ROOT: plugin}),
+      AGY
+    );
+    const text = JSON.parse(r.stdout || '{}').injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
+    t.matchString(text, /^\[pc\] Program Clerk's hooks found no key/);
+    t.ok(
+      text.includes(`node "${join(plugin, 'scripts', 'key.mjs')}" set`),
+      "in the plugin's folder"
+    );
+    t.ok(text.includes('https://app.programclerk.dev/ui/keys'), 'the Keys page, on the app host');
+
+    r = await runHook('brief.mjs', {session_id: 'aaaa1111beef', cwd: repo}, hookEnv(home, null));
+    t.deepEqual(
+      [r.code, r.stdout],
+      [0, ''],
+      'Claude Code asks for its key option, so it stays silent'
+    );
+  } finally {
+    removeAll(home);
   }
 });

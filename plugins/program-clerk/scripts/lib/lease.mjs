@@ -1,6 +1,7 @@
 import {mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {cacheDir, fileSafe, hashOf, pagesOf, readText, stateDir} from './common.mjs';
+import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 
 export const MODES = ['checkout', 'repository'];
@@ -9,7 +10,12 @@ export const SETTINGS_PATH = 'program-clerk/settings.md';
 
 // A lookup is trusted this long, so a burst of edits costs one request.
 export const LOOKUP_TTL = 10;
-export const RENEW_EVERY = 900;
+// The hooks file names the harness, and the harness how long a session's lease lives.
+const POLICY = (harnessOf() ?? harnessOf([])).lease;
+export const RENEW_EVERY = POLICY.renewEvery;
+export const LEASE_TTL = POLICY.ttlSeconds;
+// A renewal with no TTL resets the lease to the server's default.
+const TTL = LEASE_TTL ? {ttl_seconds: LEASE_TTL} : {};
 
 const writeSafely = (file, text) => {
   try {
@@ -113,6 +119,7 @@ export const claimBody = (resource, holder, token) => ({
   kind: 'agent',
   rank: 10,
   takeover_after: 3600,
+  ...TTL,
   ...(token ? {claim_token: token} : {})
 });
 
@@ -263,7 +270,7 @@ export const renewIfDue = async (conn, resource, me, now, deadline) => {
   if (now - readStamp(resource) < RENEW_EVERY) return;
   await call(conn, '/leases/renew', {
     method: 'POST',
-    body: tokenBody(resource, me, tokenOf(me, resource)),
+    body: {...tokenBody(resource, me, tokenOf(me, resource)), ...TTL},
     deadline
   });
   saveStamp(resource, now);
@@ -281,24 +288,27 @@ export const refusedLine = (resource, status, text) => {
   return `[pc] lease: ${resource} — not claimed: the server answered HTTP ${status}${code ? ` (${code})` : ''}, so this session holds no lease. Behave as holding it, as when Program Clerk is unreachable; a 401 means the key is expired or recalled.`;
 };
 
-const hoursLeft = (expiresAt, now) => {
-  const at = Date.parse(expiresAt ?? '');
-  return Number.isFinite(at) ? ` (TTL ${Math.floor((at - now) / 3600000)}h)` : '';
+const timeLeft = (expiresAt, now) => {
+  const left = Date.parse(expiresAt ?? '') - now;
+  if (!Number.isFinite(left)) return '';
+  return left < 3600000
+    ? ` (TTL ${Math.round(left / 60000)}m)`
+    : ` (TTL ${Math.floor(left / 3600000)}h)`;
 };
 
 /** The line a session-start claim's answer earns, or '' for none. */
 export const claimLine = ({status, text}, {resource, role, me, base, now = Date.now()}) => {
   const body = jsonOf(text) ?? {};
   if (status === 200) {
-    const ttl = hoursLeft(body.lease?.expires_at, now);
+    const ttl = timeLeft(body.lease?.expires_at, now);
     const prior = body.prior ?? {};
-    const after = 'Renews on activity; released at session end.';
+    const after = `Renews on activity; ${POLICY.end}.`;
     if (body.status === 'preempted' && prior.takeover_after != null)
       return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, taking over from ${prior.holder}, unrenewed since ${prior.renewed_at} (a cwd lease yields after an hour without renewal). ${after}`;
     if (body.status === 'preempted')
       return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, preempting a side holder, which learns at its next edit. ${after}`;
     const verb = body.status === 'renewed' ? 'renewed' : 'claimed';
-    return `[pc] lease: ${resource} — ${verb} (cwd) as ${me}${ttl}. Yours; renews on activity; released at session end.`;
+    return `[pc] lease: ${resource} — ${verb} (cwd) as ${me}${ttl}. Yours; renews on activity; ${POLICY.end}.`;
   }
   if (status === 409) {
     if (body.code === 'claim_token_mismatch')

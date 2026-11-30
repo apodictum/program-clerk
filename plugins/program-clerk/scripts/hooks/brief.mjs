@@ -2,7 +2,15 @@
 // no key, an unreachable server, or an answer it cannot read prints nothing, except a refused key
 // and a suspended account, the failures a session must hear of, since every hook goes quiet with them.
 
-import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload, tell} from '../lib/common.mjs';
+import {
+  HOOK_BUDGET_MS,
+  SESSION_ID,
+  baseOf,
+  connectionOf,
+  readPayload,
+  tell
+} from '../lib/common.mjs';
+import {harnessOf} from '../lib/harness.mjs';
 import {call, jsonOf} from '../lib/http.mjs';
 import {PROJECT, projectOf, topOf} from '../lib/checkout.mjs';
 import {
@@ -10,6 +18,7 @@ import {
   briefLines,
   githubLine,
   needsQueue,
+  noKeyLine,
   refusedKeyLine,
   suspendedLine,
   withQueue
@@ -20,7 +29,11 @@ const deadline = Date.now() + HOOK_BUDGET_MS;
 
 const main = async () => {
   const conn = connectionOf();
-  if (!conn) return;
+  if (!conn) {
+    const script = harnessOf()?.keyScript?.();
+    if (script) tell('SessionStart', noKeyLine(baseOf(), script));
+    return;
+  }
   const payload = readPayload();
   const top = topOf(payload.cwd);
   const name = top ? projectOf(top) : '';

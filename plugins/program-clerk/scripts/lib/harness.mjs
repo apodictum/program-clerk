@@ -2,7 +2,10 @@
 // with `--harness=<name>`; none is Claude Code. Each adapter turns its harness's payload into the
 // shape the hooks read (Claude Code's, with `cwd` always text, '' for none, and `edit_targets`
 // added), names the tools that edit, and writes the hooks' answers in the harness's own form, so a
-// port adds an adapter here and no hook changes.
+// port adds an adapter here and no hook changes. `lease` is how long a session's lease lives and how
+// often the hooks renew it: a harness with no session-end event takes a short one.
+
+import {isAbsolute, join, resolve} from 'node:path';
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -10,9 +13,12 @@ const flagOf = (argv, name) => {
   return arg === undefined ? undefined : arg.slice(prefix.length);
 };
 
+const textOf = value => (typeof value === 'string' ? value : '');
+
 const CLAUDE_CODE = {
   name: 'claude-code',
   editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
+  lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
     const target = raw.tool_input?.file_path ?? raw.tool_input?.notebook_path;
     return {
@@ -38,7 +44,41 @@ const CLAUDE_CODE = {
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 
-const ADAPTERS = {[CLAUDE_CODE.name]: CLAUDE_CODE};
+// Antigravity runs a plugin's hooks in the plugin's own folder, so the workspace comes from the
+// payload alone. It ignores a non-zero exit, and its PreToolUse reads `{}` as a refusal, so the gate
+// prints nothing to allow.
+const ANTIGRAVITY = {
+  name: 'antigravity',
+  editTools: ['write_file', 'edit_file'],
+  lease: {
+    ttlSeconds: 1200,
+    renewEvery: 300,
+    end: 'lapses within 20 minutes once the session goes quiet'
+  },
+  // It asks for no key of the hooks' own, so a session without one says where to save it. A hook
+  // runs in the plugin's folder, which PLUGIN_ROOT names.
+  keyScript: () => join(process.env.PLUGIN_ROOT || process.cwd(), 'scripts', 'key.mjs'),
+  payload: raw => {
+    const cwd = textOf(raw.cwd) || textOf(raw.workspacePaths?.[0]);
+    const tool = textOf(raw.toolCall?.name);
+    const path = textOf(raw.toolCall?.args?.Path);
+    const target = path && (isAbsolute(path) ? path : cwd && resolve(cwd, path));
+    return {
+      session_id: textOf(raw.conversationId),
+      cwd,
+      tool_name: tool,
+      edit_targets: target && ANTIGRAVITY.editTools.includes(tool) ? [target] : []
+    };
+  },
+  context: (_, text) => JSON.stringify({injectSteps: [{systemMessage: {systemMessage: text}}]}),
+  deny: message => ({
+    stdout: JSON.stringify({decision: 'deny', reason: message}),
+    stderr: '',
+    exitCode: 0
+  })
+};
+
+const ADAPTERS = {[CLAUDE_CODE.name]: CLAUDE_CODE, [ANTIGRAVITY.name]: ANTIGRAVITY};
 
 /** The adapter the hooks file names, Claude Code's by default; null for a name no adapter has. */
 export const harnessOf = (argv = process.argv.slice(2)) =>

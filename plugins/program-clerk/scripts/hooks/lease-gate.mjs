@@ -18,6 +18,7 @@ import {harnessOf} from '../lib/harness.mjs';
 import {jsonOf} from '../lib/http.mjs';
 import {isLinkedWorktree, keysOf, topOf, topOfPath} from '../lib/checkout.mjs';
 import {
+  LEASE_TTL,
   RENEW_EVERY,
   addNote,
   claimOwn,
@@ -56,7 +57,7 @@ const blockMessage = ({resource, role, top, holder, kind, me}) =>
 A person's lease is never preempted and never expires, so taking work from it is ask-first.
 
 Ask before touching this working tree. If you have work for it, put it in a linked worktree and
-send it as a handoff addressed to "${role}": the handoff skill (/program-clerk:handoff) says how.
+send it as a handoff addressed to "${role}": the handoff skill says how.
 `
     : `Edit blocked: ${resource} is held by ${holder}.
 
@@ -64,13 +65,13 @@ This session is ${me}, so that lease is not yours: editing the working tree dire
 changes into whatever that agent has in flight.
 
 Do this instead: work in a linked worktree (git -C "${top}" worktree add <folder> -b <topic>), and
-send the change as a handoff addressed to "${role}". The handoff skill (/program-clerk:handoff)
-files it, attaches the patch, and rings the holder.
+send the change as a handoff addressed to "${role}". The handoff skill files it, attaches the
+patch, and rings the holder.
 
 If this checkout is your session's working directory, a session claim preempts an agent's side
 lease, so try
 
-  lease_claim({resource: "${resource}", holder: "${me}", rank: 10, takeover_after: 3600})
+  lease_claim({resource: "${resource}", holder: "${me}", rank: 10, takeover_after: 3600${LEASE_TTL ? `, ttl_seconds: ${LEASE_TTL}` : ''}})
 
 If that answers 409, the holder is another session working here and you are subordinate: read
 freely, and send edits through the worktree and handoff above. Taking the lease is a person's act.

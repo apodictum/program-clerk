@@ -80,7 +80,10 @@ export const contextOf = stdout => {
 };
 
 // The lease rules the hooks meet, as the server keeps them: a claim by the holder with its token
-// renews, a takeover_after lease yields only after that long unrenewed, a side lease yields to rank.
+// renews, a takeover_after lease yields only after that long unrenewed, a side lease yields to rank,
+// and a claim or renewal with no ttl_seconds takes the default.
+const expiryOf = (at, ttl) => new Date(at + (ttl ?? 3 * 3600 + 60) * 1000).toISOString();
+
 const leaseRoutes = (leases, now) => ({
   'GET /leases': ({url}) => {
     const resource = url.searchParams.get('resource');
@@ -102,7 +105,7 @@ const leaseRoutes = (leases, now) => ({
         priority: null,
         claimed_at: new Date(now()).toISOString(),
         renewed_at: new Date(now()).toISOString(),
-        expires_at: new Date(now() + 3 * 3600000 + 60000).toISOString(),
+        expires_at: expiryOf(now(), json.ttl_seconds),
         token: randomUUID()
       };
       leases.set(json.resource, lease);
@@ -118,7 +121,11 @@ const leaseRoutes = (leases, now) => ({
       if (json.claim_token !== token)
         return {status: 409, body: {code: 'claim_token_mismatch', details: {current: shown}}};
       current.renewed_at = new Date(now()).toISOString();
-      return {body: {status: 'renewed', lease: shown, claim_token: token}};
+      current.expires_at = expiryOf(now(), json.ttl_seconds);
+      const {renewed_at, expires_at} = current;
+      return {
+        body: {status: 'renewed', lease: {...shown, renewed_at, expires_at}, claim_token: token}
+      };
     }
     const idle = now() - Date.parse(current.renewed_at);
     const yields =
@@ -136,6 +143,7 @@ const leaseRoutes = (leases, now) => ({
     if (current.holder !== json.holder || current.token !== json.claim_token)
       return {status: 409, body: {code: 'claim_token_mismatch'}};
     current.renewed_at = new Date(now()).toISOString();
+    current.expires_at = expiryOf(now(), json.ttl_seconds);
     return {body: {status: 'ok'}};
   },
   'POST /leases/release': ({json}) => {

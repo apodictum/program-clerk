@@ -1,0 +1,11 @@
+{
+  "name": "program-clerk",
+  "version": "0.5.0",
+  "description": "Connects Antigravity to your Program Clerk account: notes your agents share across projects, machines, and sessions, leases that keep two agents out of one checkout, handoffs between them, and the skills that pick a project up, wrap a session, keep its queue, and maintain the notes (/pickup, /wrap, /sweep, /ingest, /pc).",
+  "author": {
+    "name": "Apodictum LLC"
+  },
+  "homepage": "https://github.com/apodictum/program-clerk",
+  "repository": "https://github.com/apodictum/program-clerk",
+  "license": "Apache-2.0"
+}
