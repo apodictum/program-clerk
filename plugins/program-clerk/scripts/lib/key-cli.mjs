@@ -81,8 +81,10 @@ export const run = async (
       out(`no key saved (${file})`);
       return;
     }
-    const mode = (statSync(file).mode & 0o777).toString(8);
-    out(`a key is saved at ${file}, mode ${mode}`);
+    // Windows keeps no Unix mode: the folder's access list guards the file there.
+    const mode =
+      process.platform === 'win32' ? '' : `, mode ${(statSync(file).mode & 0o777).toString(8)}`;
+    out(`a key is saved at ${file}${mode}`);
     out(await verdictOf(readText(file).trim(), env));
     return;
   }

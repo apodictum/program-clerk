@@ -14,6 +14,8 @@ import {run} from '../plugins/program-clerk/scripts/lib/key-cli.mjs';
 import {fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
 
 const SESSION = 'a1b2c3d4e5f6a7b8';
+// Windows keeps no Unix mode, so a file's mode reads 666 whatever was asked.
+const WINDOWS = process.platform === 'win32';
 
 const save = (file, text) => {
   mkdirSync(dirname(file), {recursive: true});
@@ -70,7 +72,7 @@ test('key.mjs set writes the key where only the person reads it, and asks the se
     await s.key(['set'], 'pck_ABCdef12_3456\n');
     const file = personKeyFileOf(s.env);
     t.ok(existsSync(file));
-    t.equal(statSync(file).mode & 0o777, 0o600, 'mode 600');
+    if (!WINDOWS) t.equal(statSync(file).mode & 0o777, 0o600, 'mode 600');
     t.equal(connectionOf(s.env)?.key, 'pck_ABCdef12_3456');
     t.equal(s.server.requests.at(-1).auth, 'Bearer pck_ABCdef12_3456', 'checked with the key');
     t.matchString(s.lines.join('\n'), /saved .*key/);
@@ -79,7 +81,8 @@ test('key.mjs set writes the key where only the person reads it, and asks the se
     writeFileSync(file, 'pck_old\n', {mode: 0o644});
     chmodSync(file, 0o644);
     await s.key(['set'], 'pck_new\n');
-    t.equal(statSync(file).mode & 0o777, 0o600, 'a looser file left there is made 600');
+    if (!WINDOWS)
+      t.equal(statSync(file).mode & 0o777, 0o600, 'a looser file left there is made 600');
     t.matchString(s.lines.join('\n'), /replaced the key/);
   } finally {
     await s.done();
@@ -106,7 +109,10 @@ test('key.mjs show says whether a key is set, and remove deletes it', async t =>
     await s.key(['set'], 'pck_shown\n');
     s.lines.length = 0;
     await s.key(['show']);
-    t.matchString(s.lines.join('\n'), /a key is saved at .*mode 600/);
+    t.matchString(
+      s.lines[0],
+      WINDOWS ? /^a key is saved at [^,]+$/ : /^a key is saved at .*mode 600$/
+    );
     t.matchString(s.lines.join('\n'), /Program Clerk accepts it/);
     t.notOk(s.lines.join('\n').includes('pck_shown'), 'never the key');
     await s.key(['remove']);
