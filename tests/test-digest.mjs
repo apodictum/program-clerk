@@ -217,6 +217,35 @@ test('a quiet project reads how it finished, and no empty section', t => {
   t.ok(digestOf(inputs()).includes('Did the thing.'));
 });
 
+test("a note past its size bound is named under Open with lint's remedy, the largest first", t => {
+  const past = [
+    {
+      id: 'r1',
+      file_path: 'projects/p/plans/big.md',
+      role: 'record',
+      bytes: 29990,
+      bound: 20480,
+      remedy: 'trim it by hand'
+    },
+    {
+      id: 'r2',
+      file_path: 'topics/t.md',
+      role: 'lessons',
+      bytes: 20531,
+      bound: 20480,
+      remedy: 'split'
+    }
+  ];
+  const text = digestOf(inputs({pastBound: past}));
+  t.ok(headings(text).includes('## Open'));
+  t.ok(
+    text.includes(
+      '- Past its size bound: projects/p/plans/big.md, 29,990 of 20,480 bytes; trim it by hand\n- Past its size bound: topics/t.md, 20,531 of 20,480 bytes; split'
+    )
+  );
+  t.deepEqual(headings(digestOf(inputs({pastBound: []}))), ['## How we finished'], 'none: no line');
+});
+
 test("the last log's data path follows its summary, so the next read needs no guess", t => {
   t.ok(
     digestOf(inputs()).includes(

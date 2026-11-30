@@ -230,7 +230,9 @@ export const owedOf = (bundle, items = [], draws = null) => {
 
 const lastLine = text => text.trim().split(/\r?\n/).at(-1);
 
-const openLines = ({project: p, owed, logBody, drift}) => {
+const bytes = n => n.toLocaleString('en-US');
+
+const openLines = ({project: p, owed, logBody, drift, pastBound}) => {
   const lines = [];
   const open = logBody === null ? null : sectionOf(logBody, 'open');
   if (open !== null) {
@@ -252,6 +254,11 @@ const openLines = ({project: p, owed, logBody, drift}) => {
   }
   for (const notice of p.notices) {
     lines.push(`- ${notice.by.title ?? notice.by.file_path} ${notice.type} ${notice.file}`);
+  }
+  for (const note of pastBound) {
+    lines.push(
+      `- Past its size bound: ${note.file_path}, ${bytes(note.bytes)} of ${bytes(note.bound)} bytes; ${note.remedy}`
+    );
   }
   if (drift.problem !== undefined) lines.push(`Drift not checked: ${lastLine(drift.problem)}`);
   else if (drift.drifted) lines.push('Drift:', drift.report);
@@ -338,7 +345,8 @@ const digestText = ({
   drift,
   github,
   problems = [],
-  deletions = []
+  deletions = [],
+  pastBound = []
 }) => {
   const p = bundle.project;
   // Last, where the end of the output keeps it in view.
@@ -356,7 +364,7 @@ const digestText = ({
     `# ${project}`,
     ...titled('How we finished', finished),
     ...titled('Upcoming', upcomingLines({items: items ?? [], owed, plans, next})),
-    ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift})]),
+    ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift, pastBound})]),
     ...titled('Outside', externalLines({project: p, github})),
     ...titled('Changed since the last session', changeLines(p)),
     ...deletion

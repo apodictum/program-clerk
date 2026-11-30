@@ -368,28 +368,37 @@ export const digestRun = async ({
           gh
         })
   );
-  const [state, queue, plansFolder, drift, githubPart, draws, notices] = await Promise.all([
-    statePromise,
-    queuePromise,
-    orElse(
-      api(`/vault/projects/${project}/plans/`).then(answer =>
-        answer?.status === 200 ? JSON.parse(answer.text) : {files: []}
+  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound] =
+    await Promise.all([
+      statePromise,
+      queuePromise,
+      orElse(
+        api(`/vault/projects/${project}/plans/`).then(answer =>
+          answer?.status === 200 ? JSON.parse(answer.text) : {files: []}
+        ),
+        {files: []},
+        'The plans'
       ),
-      {files: []},
-      'The plans'
-    ),
-    driftOf(api, top, project),
-    githubPromise,
-    orElse(api(`/draws?limit=${DRAWS_READ}`).then(drawsOf), null, 'The draws'),
-    // A server with no notices answers none.
-    orElse(
-      api('/system/notices').then(answer =>
-        answer?.status === 200 ? (jsonOf(answer.text)?.notices ?? null) : null
+      driftOf(api, top, project),
+      githubPromise,
+      orElse(api(`/draws?limit=${DRAWS_READ}`).then(drawsOf), null, 'The draws'),
+      // A server with no notices answers none.
+      orElse(
+        api('/system/notices').then(answer =>
+          answer?.status === 200 ? (jsonOf(answer.text)?.notices ?? null) : null
+        ),
+        null,
+        'The notices'
       ),
-      null,
-      'The notices'
-    )
-  ]);
+      // The account's notes past their size bound, which the integrity checks leave out of `ok`.
+      orElse(
+        api('/system/lint').then(answer =>
+          answer?.status === 200 ? (jsonOf(answer.text)?.checks?.size_bound?.samples ?? []) : []
+        ),
+        [],
+        'The size bounds'
+      )
+    ]);
   const p = state.project;
   const trackers = queue?.trackers ?? {trackers: [], problems: []};
   const bundle = {...state, project: p === null ? null : {...p, trackers}};
@@ -417,7 +426,8 @@ export const digestRun = async ({
     drift,
     github: githubPart,
     problems: [...problems],
-    deletions: deletionsOf(notices)
+    deletions: deletionsOf(notices),
+    pastBound
   });
   return {digest, styled: styledOf(digest)};
 };

@@ -48,6 +48,46 @@ test('another prompt leaves the hook at its first test, with no call', async t =
   });
 });
 
+test("/pickup names the notes lint finds past their size bound, and goes on when lint can't answer", async t => {
+  const sizeBound = {
+    count: 1,
+    advisory: true,
+    samples: [
+      {
+        id: 'r1',
+        file_path: 'projects/p/plans/big.md',
+        role: 'record',
+        bytes: 29990,
+        bound: 20480,
+        remedy: 'trim it by hand'
+      }
+    ]
+  };
+  const lint = {
+    'GET /system/lint': {body: {ok: true, total_issues: 0, checks: {size_bound: sizeBound}}}
+  };
+  const contextOf = async (home, server, repo) => {
+    const r = await runHook(
+      'digest.mjs',
+      {prompt: '/pickup', session_id: 's1', cwd: repo},
+      hookEnv(home, server.base)
+    );
+    return JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  };
+  await withRepo(async ({home, server, repo}) => {
+    t.ok(
+      (await contextOf(home, server, repo)).includes(
+        '- Past its size bound: projects/p/plans/big.md, 29,990 of 20,480 bytes; trim it by hand'
+      )
+    );
+  }, lint);
+  await withRepo(async ({home, server, repo}) => {
+    const context = await contextOf(home, server, repo);
+    t.ok(context.includes('# p\n'), 'a server with no lint answer still gets its digest');
+    t.notOk(context.includes('Past its size bound'));
+  });
+});
+
 test('/pickup shows the digest and puts it in the context behind a random tag', async t => {
   await withRepo(async ({home, server, repo}) => {
     const env = hookEnv(home, server.base, {CLAUDE_CODE_ENTRYPOINT: 'cli'});

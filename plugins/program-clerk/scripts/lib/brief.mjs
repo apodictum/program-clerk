@@ -40,6 +40,9 @@ const statusLine = (brief, base) => {
   const disk = brief.disk;
   return `[pc] ${present([
     brief.lint?.ok ? 'lint ok' : `lint: ${brief.lint?.total_issues} issues`,
+    brief.lint?.size_bound > 0
+      ? `${plural(brief.lint.size_bound, 'note')} past ${brief.lint.size_bound === 1 ? 'its' : 'their'} size bound (named at /pickup)`
+      : null,
     brief.suggestions_pending > 0 ? `${brief.suggestions_pending} pending suggestions` : null,
     brief.proposalsOpen > 0
       ? `${plural(brief.proposalsOpen, 'proposed rule')} waiting at ${pagesOf(base)}/ui/proposals`
