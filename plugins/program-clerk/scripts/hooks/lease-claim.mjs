@@ -37,7 +37,7 @@ const main = async () => {
   if (payload.agent_id) return;
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
-  const top = topOf(typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd());
+  const top = topOf(payload.cwd);
   if (!top) return;
   const me = holderOf(sessionId);
 

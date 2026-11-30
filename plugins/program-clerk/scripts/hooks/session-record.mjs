@@ -42,7 +42,7 @@ const main = async () => {
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
   const conn = connectionOf();
   if (!conn) return;
-  const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
+  const {cwd} = payload;
   if (!cwd || !existsSync(cwd)) return;
   const top = topOf(cwd);
   if (!top) return;

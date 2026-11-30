@@ -35,8 +35,10 @@ const realOf = path => {
   }
 };
 
-/** The top of the checkout holding `dir`, or '' outside one. */
+/** The top of the checkout holding `dir`, or '' outside one and for no folder. */
 export const topOf = dir => {
+  // `git -C ''` reads the process's own folder, a plugin's root under some harnesses.
+  if (!dir) return '';
   const top = git(dir, 'rev-parse', '--show-toplevel');
   return top ? realOf(top) : '';
 };

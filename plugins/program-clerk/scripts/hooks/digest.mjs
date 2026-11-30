@@ -12,12 +12,12 @@ const payload = readPayload();
 const session = typeof payload.session_id === 'string' ? payload.session_id : '';
 if (
   BRIEF.test(typeof payload.prompt === 'string' ? payload.prompt : '') &&
-  SESSION_ID.test(session)
+  SESSION_ID.test(session) &&
+  payload.cwd
 ) {
   try {
     const {digestRun} = await import('../lib/digest-run.mjs');
-    const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
-    const {digest, styled} = await digestRun({cwd, session, outageMs: OUTAGE_MS});
+    const {digest, styled} = await digestRun({cwd: payload.cwd, session, outageMs: OUTAGE_MS});
     // Hook output reads as the person's words, and a digest quotes strangers; a random tag cannot
     // be closed from inside.
     const tag = `pc-digest-${randomBytes(6).toString('hex')}`;

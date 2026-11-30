@@ -43,7 +43,7 @@ const leaseNews = async (conn, payload, sessionId) => {
   if (payload.agent_id) return '';
   let session = readSession(sessionId);
   if (!session?.resource) {
-    const top = topOf(typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : '.');
+    const top = topOf(payload.cwd);
     if (!top) return '';
     const mode = sessionMode(session, conn);
     session = {mode, source: 'last read', top, ...keysOf(top, mode)};

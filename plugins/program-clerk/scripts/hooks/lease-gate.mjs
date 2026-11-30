@@ -14,6 +14,7 @@ import {
   refuse,
   secondsNow
 } from '../lib/common.mjs';
+import {harnessOf} from '../lib/harness.mjs';
 import {jsonOf} from '../lib/http.mjs';
 import {isLinkedWorktree, keysOf, topOf, topOfPath} from '../lib/checkout.mjs';
 import {
@@ -27,7 +28,7 @@ import {
   sessionMode
 } from '../lib/lease.mjs';
 
-const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const EDIT_TOOLS = new Set(harnessOf()?.editTools);
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
 const noteRefused = (payload, me, resource, refused, now) => {
@@ -94,8 +95,7 @@ const refusalFor = async (conn, payload, target) => {
     return null;
   }
   if (!seen.holder) {
-    const cwdTop =
-      session?.top ?? topOf(typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : '.');
+    const cwdTop = session?.top ?? topOf(payload.cwd);
     if (top !== cwdTop) return null;
     seen = await claimOwn(conn, resource, me, now, deadline);
     if (!seen?.holder) return null;

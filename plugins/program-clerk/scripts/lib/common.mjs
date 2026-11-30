@@ -85,9 +85,9 @@ export const readPayload = (harness = harnessOf()) => {
   if (harness === null) process.exit(0);
   try {
     const payload = JSON.parse(readFileSync(0, 'utf8'));
-    return payload && typeof payload === 'object' ? harness.payload(payload) : {};
+    return harness.payload(payload && typeof payload === 'object' ? payload : {});
   } catch {
-    return {};
+    return harness.payload({});
   }
 };
 

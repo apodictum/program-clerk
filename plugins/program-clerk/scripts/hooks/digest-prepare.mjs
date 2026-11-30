@@ -7,7 +7,6 @@ import {prepareCollection} from '../lib/digest-run.mjs';
 
 const payload = readPayload();
 const session = typeof payload.session_id === 'string' ? payload.session_id : '';
-if (!payload.agent_id && SESSION_ID.test(session)) {
-  const cwd = typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd();
-  await prepareCollection({cwd, session}).catch(() => {});
+if (!payload.agent_id && SESSION_ID.test(session) && payload.cwd) {
+  await prepareCollection({cwd: payload.cwd, session}).catch(() => {});
 }

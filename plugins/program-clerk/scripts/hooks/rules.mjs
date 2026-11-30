@@ -12,7 +12,7 @@ const main = async () => {
   const conn = connectionOf();
   if (!conn) return;
   const payload = readPayload();
-  const top = topOf(typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : process.cwd());
+  const top = topOf(payload.cwd);
   if (!top) return;
   const project = projectOf(top);
   if (!PROJECT.test(project)) return;

@@ -11,7 +11,7 @@ const main = () => {
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
   if (!connectionOf()) return;
-  const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
+  const {cwd} = payload;
   if (!cwd || !existsSync(cwd)) return;
   const top = topOf(cwd);
   if (top) keepMark(sessionId, top);

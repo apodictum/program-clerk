@@ -1,7 +1,8 @@
 // What a hook reads from its harness and how it answers there. A harness's own hooks file names it
 // with `--harness=<name>`; none is Claude Code. Each adapter turns its harness's payload into the
-// shape the hooks read (Claude Code's, with `edit_targets` added) and writes their answers in the
-// harness's own form, so a port adds an adapter here and no hook changes.
+// shape the hooks read (Claude Code's, with `cwd` always text, '' for none, and `edit_targets`
+// added), names the tools that edit, and writes the hooks' answers in the harness's own form, so a
+// port adds an adapter here and no hook changes.
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -11,9 +12,14 @@ const flagOf = (argv, name) => {
 
 const CLAUDE_CODE = {
   name: 'claude-code',
+  editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   payload: raw => {
     const target = raw.tool_input?.file_path ?? raw.tool_input?.notebook_path;
-    return {...raw, edit_targets: typeof target === 'string' && target ? [target] : []};
+    return {
+      ...raw,
+      cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
+      edit_targets: typeof target === 'string' && target ? [target] : []
+    };
   },
   // Claude Code reads a session-start hook's plain stdout as context. `display`, when given, is what
   // the person sees beside it, `{plain, styled}`: only a terminal is known to draw ANSI codes.
