@@ -33,10 +33,10 @@ const copyTree = into => {
 };
 
 /**
- * Installs the plugin from the commit `ref` of the checkout mounted at /src, or from its working
- * tree when `ref` is `tree`, and says what it ran.
+ * The checkout mounted at /src as of the commit `ref`, or its working tree when `ref` is `tree`, in
+ * a folder of its own; its path. Says what it took.
  */
-export const installPlugin = ref => {
+export const pluginTree = ref => {
   if (!ref) throw new TypeError('REF names the commit to install, or tree for the working tree');
   const plugin = join(homedir(), 'program-clerk');
   if (ref === 'tree') {
@@ -46,6 +46,12 @@ export const installPlugin = ref => {
     run('git', ['-C', plugin, 'checkout', '-q', '--detach', ref]);
     console.log('plugin:', run('git', ['-C', plugin, 'log', '-1', '--format=%h %s']));
   }
+  return plugin;
+};
+
+/** Installs the plugin into Claude Code from `pluginTree(ref)`, and says what it ran. */
+export const installPlugin = ref => {
+  const plugin = pluginTree(ref);
   console.log('claude:', run('claude', ['--version']));
   console.log(run('claude', ['plugin', 'marketplace', 'add', plugin]));
   console.log(run('claude', ['plugin', 'install', 'program-clerk@program-clerk']));
@@ -62,10 +68,10 @@ export const makeSandbox = name => {
   return dir;
 };
 
-/** Runs `claude` with `args` in `cwd` to its end, capped; its exit and everything it printed. */
-export const session = (args, {cwd, env}) =>
+/** Runs `command` with `args` in `cwd` to its end, capped; its exit and everything it printed. */
+export const session = (args, {cwd, env, command = 'claude'}) =>
   new Promise(resolve => {
-    const child = spawn('claude', args, {
+    const child = spawn(command, args, {
       cwd,
       env: {...process.env, ...env},
       stdio: ['ignore', 'pipe', 'pipe']
