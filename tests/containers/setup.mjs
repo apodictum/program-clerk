@@ -3,9 +3,9 @@
 // with the report of its evidence.
 
 import {execFileSync, spawn} from 'node:child_process';
-import {existsSync, mkdirSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 
 const SESSION_CAP_MS = 180_000;
 
@@ -16,13 +16,36 @@ export const run = (command, args, options = {}) =>
     ...options
   }).trim();
 
-/** Installs the plugin from the commit `ref` of the checkout mounted at /src, and says what it ran. */
+// The working tree as git sees it: tracked and untracked files, the ignored ones left out.
+const copyTree = into => {
+  const files = run('git', ['-C', '/src', 'ls-files', '-co', '--exclude-standard'])
+    .split(/\r?\n/)
+    .filter(path => path && existsSync(join('/src', path)));
+  for (const path of files) {
+    mkdirSync(dirname(join(into, path)), {recursive: true});
+    copyFileSync(join('/src', path), join(into, path));
+  }
+  const changed = run('git', ['-C', '/src', 'status', '--porcelain'])
+    .split(/\r?\n/)
+    .filter(Boolean);
+  const head = run('git', ['-C', '/src', 'log', '-1', '--format=%h %s']);
+  console.log(`plugin: the working tree at ${head}, ${changed.length} path(s) changed`);
+};
+
+/**
+ * Installs the plugin from the commit `ref` of the checkout mounted at /src, or from its working
+ * tree when `ref` is `tree`, and says what it ran.
+ */
 export const installPlugin = ref => {
-  if (!ref) throw new TypeError('REF names the commit to install');
+  if (!ref) throw new TypeError('REF names the commit to install, or tree for the working tree');
   const plugin = join(homedir(), 'program-clerk');
-  run('git', ['clone', '-q', '/src', plugin]);
-  run('git', ['-C', plugin, 'checkout', '-q', '--detach', ref]);
-  console.log('plugin:', run('git', ['-C', plugin, 'log', '-1', '--format=%h %s']));
+  if (ref === 'tree') {
+    copyTree(plugin);
+  } else {
+    run('git', ['clone', '-q', '/src', plugin]);
+    run('git', ['-C', plugin, 'checkout', '-q', '--detach', ref]);
+    console.log('plugin:', run('git', ['-C', plugin, 'log', '-1', '--format=%h %s']));
+  }
   console.log('claude:', run('claude', ['--version']));
   console.log(run('claude', ['plugin', 'marketplace', 'add', plugin]));
   console.log(run('claude', ['plugin', 'install', 'program-clerk@program-clerk']));

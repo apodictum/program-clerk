@@ -8,6 +8,7 @@
   "homepage": "https://github.com/apodictum/program-clerk",
   "repository": "https://github.com/apodictum/program-clerk",
   "license": "Apache-2.0",
+  "hooks": "./hooks/claude.json",
   "userConfig": {
     "key": {
       "type": "string",

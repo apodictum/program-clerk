@@ -1,7 +1,9 @@
 // The harness layer: which adapter a hooks file names, Claude Code's shapes, and a name no adapter
 // has, which leaves a hook doing nothing.
 
+import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
@@ -70,5 +72,22 @@ test('a hook told a harness no adapter has does nothing and exits 0', async t =>
   } finally {
     await server.close();
     removeAll(home);
+  }
+});
+
+const PLUGIN = fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url));
+
+// Codex and Copilot read the default hooks/hooks.json, and would run Claude Code's hooks wrongly.
+test("Claude Code's hooks are at the path its manifest names, and nothing is at the default", t => {
+  const manifest = JSON.parse(readFileSync(join(PLUGIN, '.claude-plugin/plugin.json'), 'utf8'));
+  t.equal(manifest.hooks, './hooks/claude.json');
+  t.notOk(existsSync(join(PLUGIN, 'hooks/hooks.json')), 'the default path is empty');
+  const {hooks} = JSON.parse(readFileSync(join(PLUGIN, 'hooks/claude.json'), 'utf8'));
+  const commands = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
+  t.ok(commands.length > 0, 'hooks to run');
+  for (const hook of commands) {
+    t.deepEqual([hook.type, hook.command], ['command', 'node'], 'exec form');
+    t.matchString(hook.args[0], /^\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/hooks\/[a-z-]+\.mjs$/);
+    t.ok(hook.timeout > 0, 'an explicit timeout');
   }
 });

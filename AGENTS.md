@@ -4,7 +4,7 @@
 
 The public marketplace for Program Clerk's Claude Code plugins, and the `program-clerk` plugin
 itself: the MCP connection to an account (`plugins/program-clerk/.mcp.json`), the hooks every
-session runs (`plugins/program-clerk/hooks/hooks.json`), and the skills
+session runs (`plugins/program-clerk/hooks/claude.json`, which the manifest names), and the skills
 (`plugins/program-clerk/skills/`). The server is a separate, private product; nothing here is server
 code.
 
@@ -100,4 +100,6 @@ code.
   `/pickup`, a small piece of work with `/wrap`, and `/pickup` again, each session given only the
   tools its skill needs; on the real server it leaves the wrap's log, its line, the baseline note,
   and the session records under `pc-test-sandbox`, and `--stand-in` runs it on the stand-in API with
-  a made-up key and checks that commands outside the wrap's rules are refused.
+  a made-up key and checks that commands outside the wrap's rules are refused. Each run takes a
+  commit (HEAD by default), or `--tree` for the working tree as git sees it, untracked files
+  included; `tests/containers/lib.sh` holds what they share.

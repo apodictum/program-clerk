@@ -6,7 +6,7 @@
 # note, and the session records. With --stand-in it runs on a stand-in API with a made-up key, writes
 # nothing anywhere, and checks that commands outside the wrap's rules are refused.
 #
-#   tests/containers/wrap.sh [--stand-in] [<commit>]   (HEAD by default; uncommitted work is left out)
+#   tests/containers/wrap.sh [--stand-in] [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 
 set -euo pipefail
 
@@ -26,7 +26,8 @@ else
   host=(--add-host api.programclerk.dev:127.0.0.1)
 fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-ref=$(git -C "$repo" rev-parse --verify "${1:-HEAD}^{commit}")
+. "$(dirname "$0")/lib.sh"
+ref=$(ref_of "$repo" "${1:-}")
 docker run --rm -i --label program-clerk.test=1 --name "pc-test-wrap-$$" "${host[@]}" \
   --env-file <(printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(cat "$dir/claude-token")") \
   -v "$repo:/src:ro" -e REF="$ref" -e STAND_IN="$stand_in" \
