@@ -228,9 +228,33 @@ test("the last log's data path follows its summary, so the next read needs no gu
   t.notOk(digestOf(inputs({bundle: {project: pathless}})).includes('The log:'), 'none without one');
 });
 
+// What the server sends for a project with no notes: its logs, sessions, and handoffs come anyway.
+const bare = (extra = {}) =>
+  project({
+    found: false,
+    logs: [],
+    sessions: {recent: [], unlogged: []},
+    handoffs: {open: [], returned: [], claimed: 0},
+    ...extra
+  });
+
 test('a project the account does not hold says so', t => {
-  const text = digestOf(inputs({bundle: {project: {found: false}}}));
+  const text = digestOf(inputs({bundle: {project: bare()}}));
   t.equal(text, '# p\n\nProgram Clerk holds nothing for this project yet.');
+});
+
+test("a project's first /wrap shows before the project has a note", t => {
+  const {logs} = project();
+  const logged = digestOf(inputs({bundle: {project: bare({logs})}}));
+  t.ok(headings(logged).includes('## How we finished'), 'its log');
+  t.matchString(logged, /did a thing/);
+  t.notOk(/holds nothing/.test(logged));
+  const unlogged = bare({
+    sessions: {recent: [], unlogged: [{holder: 'h/s', ended: '2026-11-30T02:00:00Z'}]}
+  });
+  t.notOk(/holds nothing/.test(digestOf(inputs({bundle: {project: unlogged}}))), 'a session');
+  const handed = bare({handoffs: {open: [{id: 'h1'}], returned: [], claimed: 0}});
+  t.notOk(/holds nothing/.test(digestOf(inputs({bundle: {project: handed}}))), 'a handoff');
 });
 
 test("the account's deletion is the digest's last section, whether or not the project is held (apodictum-web D98)", t => {
@@ -242,7 +266,7 @@ test("the account's deletion is the digest's last section, whether or not the pr
     'after every other section'
   );
   t.equal(
-    digestOf(inputs({bundle: {project: {found: false}}, deletions})),
+    digestOf(inputs({bundle: {project: bare()}, deletions})),
     '# p\n\nProgram Clerk holds nothing for this project yet.\n\n## This account is to be deleted\nAn admin asked to delete this account.'
   );
 });

@@ -315,6 +315,18 @@ const changeLines = p => {
   return bullets([...capped(lines, CHANGES_SHOWN, n => `and ${n} more`), ...more]);
 };
 
+/**
+ * Whether the account holds anything for the project. The server's `found` counts its notes alone,
+ * and sends its logs, sessions, and handoffs whether or not it has any: a project's first /wrap
+ * writes a log before any note.
+ */
+export const holdsAnything = p =>
+  p.found ||
+  p.logs.length > 0 ||
+  p.sessions.unlogged.length > 0 ||
+  p.handoffs.open.length > 0 ||
+  p.handoffs.returned.length > 0;
+
 const digestText = ({
   project,
   bundle,
@@ -331,7 +343,7 @@ const digestText = ({
   const p = bundle.project;
   // Last, where the end of the output keeps it in view.
   const deletion = titled('This account is to be deleted', deletions);
-  if (!p.found) {
+  if (!holdsAnything(p)) {
     return [
       `# ${project}`,
       '',

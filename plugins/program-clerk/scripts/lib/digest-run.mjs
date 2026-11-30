@@ -11,7 +11,15 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
 import {projectOf, topOf} from './checkout.mjs';
 import {cacheDir, connectionOf, fileSafe, shortHost, transcriptsDirOf} from './common.mjs';
-import {DRAWS_READ, digestOf, intakeOf, lastMessageOf, laterThanLog, newestOf} from './digest.mjs';
+import {
+  DRAWS_READ,
+  digestOf,
+  holdsAnything,
+  intakeOf,
+  lastMessageOf,
+  laterThanLog,
+  newestOf
+} from './digest.mjs';
 import {deletionsOf, owedOf, threadsToFile} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
@@ -403,7 +411,7 @@ export const digestRun = async ({
     owed: owedOf(bundle, owedItems, draws),
     plans,
     logBody,
-    lastMessage: p?.found ? lastMessageOfUnlogged(p, cwd, env) : null,
+    lastMessage: p && holdsAnything(p) ? lastMessageOfUnlogged(p, cwd, env) : null,
     drift,
     github: githubPart,
     problems: [...problems],

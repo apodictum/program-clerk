@@ -123,6 +123,13 @@ export const report = (label, result, cwd) => {
           console.log(`    ${masked(line)}`);
         }
     }
+    if (e.type === 'assistant')
+      for (const part of e.message?.content ?? [])
+        if (part.type === 'tool_use') {
+          const input = part.input ?? {};
+          const what = input.command ?? input.file_path ?? input.skill ?? JSON.stringify(input);
+          console.log(`  tool call: ${part.name} ${masked(what).split(/\r?\n/)[0].slice(0, 200)}`);
+        }
     if (e.type === 'user')
       for (const part of e.message?.content ?? [])
         if (part.type === 'tool_result') {

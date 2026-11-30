@@ -96,4 +96,8 @@ code.
   `tests/containers/account.sh [<commit>]`: one signed-in session against the real server in the
   throwaway project `pc-test-sandbox`, its key option set from `~/.config/program-clerk-test/key`
   through stdin and kept out of the session's environment; it leaves a session record under that
-  project, which the run's checker deletes.
+  project, which the run's checker deletes. `tests/containers/wrap.sh [--stand-in] [<commit>]`:
+  `/pickup`, a small piece of work with `/wrap`, and `/pickup` again, each session given only the
+  tools its skill needs; on the real server it leaves the wrap's log, its line, the baseline note,
+  and the session records under `pc-test-sandbox`, and `--stand-in` runs it on the stand-in API with
+  a made-up key and checks that commands outside the wrap's rules are refused.
