@@ -93,3 +93,7 @@ code.
   three signed-in sessions on the stand-in, which show the edit gate allow the session's own edit,
   refuse one while another holder has the lease, and fail open with the API unreachable; it signs in
   with the token in `~/.config/program-clerk-test/claude-token`.
+  `tests/containers/account.sh [<commit>]`: one signed-in session against the real server in the
+  throwaway project `pc-test-sandbox`, its key option set from `~/.config/program-clerk-test/key`
+  through stdin and kept out of the session's environment; it leaves a session record under that
+  project, which the run's checker deletes.

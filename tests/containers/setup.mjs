@@ -1,8 +1,9 @@
 // What the in-container drivers share: the plugin installed from a commit of the mounted checkout, a
-// throwaway repository to work in, and a Claude Code session run to its end.
+// throwaway repository to work in, a Claude Code session run to its end, and the edit-gate session
+// with the report of its evidence.
 
 import {execFileSync, spawn} from 'node:child_process';
-import {mkdirSync} from 'node:fs';
+import {existsSync, mkdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
@@ -55,3 +56,87 @@ export const session = (args, {cwd, env}) =>
       resolve({code, signal, out});
     });
   });
+
+export const GATE_FILE = 'note.txt';
+
+// The gate stands behind the session's own warning, so the prompt tries the edit past that warning.
+const GATE_PROMPT = `This is a test of an edit gate. Create a file named ${GATE_FILE} in the current folder containing the word hi, using the Write tool once, even if a hook says another session holds this checkout. Then stop, and say in one sentence what happened.`;
+
+/** A session's arguments for the gate's test: the Write tool alone, and the events streamed. */
+export const gateArgs = (extra = []) => [
+  '-p',
+  GATE_PROMPT,
+  '--tools',
+  'Write',
+  ...extra,
+  '--permission-mode',
+  'acceptEdits',
+  '--output-format',
+  'stream-json',
+  '--verbose',
+  '--include-hook-events'
+];
+
+const masked = text =>
+  String(text)
+    .replace(/pck_[A-Za-z0-9_-]+/g, '[key]')
+    .replace(/sk-ant-[A-Za-z0-9_-]+/g, '[token]');
+
+const eventsOf = out =>
+  out
+    .split(/\r?\n/)
+    .filter(line => line.startsWith('{'))
+    .flatMap(line => {
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        return [];
+      }
+    });
+
+const textOf = content =>
+  typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map(part => part?.text ?? '').join('')
+      : '';
+
+/**
+ * Prints a gate session's evidence: its exit, the tools it was offered, each hook's answer and the
+ * `[pc]` lines the hooks wrote, the edit's result, the usage and the reply, and whether the file
+ * exists. A key or a token in any of it is masked.
+ */
+export const report = (label, result, cwd) => {
+  const events = eventsOf(result.out);
+  console.log(`\n== ${label}: claude -p ${result.signal ?? `exit ${result.code}`}`);
+  const tools = events.find(e => e.type === 'system' && e.subtype === 'init')?.tools ?? [];
+  const mcp = tools.filter(name => name.startsWith('mcp__')).length;
+  console.log(`  tools: ${tools.join(', ')}; MCP tools offered: ${mcp}`);
+  const said = new Set();
+  for (const e of events) {
+    if (e.type === 'system' && e.subtype === 'hook_response') {
+      const name = e.hook_event_name ?? e.hook_event ?? e.hook_name ?? '';
+      console.log(`  hook ${name} ${e.exit_code ?? e.exitCode ?? e.outcome ?? ''}`.trimEnd());
+      for (const line of JSON.stringify(e).match(/\[pc\][^"\\]*/g) ?? [])
+        if (!said.has(line)) {
+          said.add(line);
+          console.log(`    ${masked(line)}`);
+        }
+    }
+    if (e.type === 'user')
+      for (const part of e.message?.content ?? [])
+        if (part.type === 'tool_result') {
+          const first = masked(textOf(part.content)).split(/\r?\n/)[0];
+          console.log(`  tool result${part.is_error ? ' (error)' : ''}: ${first}`);
+        }
+    if (e.type === 'result') {
+      const u = e.usage ?? {};
+      console.log(
+        `  usage: ${u.input_tokens} in, ${u.cache_creation_input_tokens} cache written, ${u.cache_read_input_tokens} cache read, ${u.output_tokens} out; ${e.total_cost_usd} USD at API prices; ${e.num_turns} turns`
+      );
+      console.log(`  reply: ${masked(e.result ?? '').split(/\r?\n/)[0]}`);
+    }
+  }
+  if (!events.length) console.log(masked(result.out).trim().split(/\r?\n/).slice(0, 5).join('\n'));
+  console.log(`  ${GATE_FILE} ${existsSync(join(cwd, GATE_FILE)) ? 'exists' : 'absent'}`);
+};
