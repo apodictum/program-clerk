@@ -44,7 +44,7 @@ const noteRefused = (payload, me, resource, refused, now) => {
   addNote(
     payload.session_id,
     payload.agent_id,
-    `[pc] lease: the check of ${resource} was refused (HTTP ${refused.status}${code ? `, ${code}` : ''}), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${resource}, move the change to a worktree and a handoff addressed to it. Said once per ${RENEW_EVERY / 60} minutes a checkout.`
+    `[pc] lease: the check of ${resource} was refused (HTTP ${refused.status}${code ? `, ${code}` : ''}), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${resource}, move the change to a worktree and a handoff addressed to it (the handoff skill). Said once per ${RENEW_EVERY / 60} minutes a checkout.`
   );
 };
 
@@ -54,21 +54,17 @@ const blockMessage = ({resource, role, top, holder, kind, me}) =>
 
 A person's lease is never preempted and never expires, so taking work from it is ask-first.
 
-Ask before touching this working tree. If you have work for it, put it in a disposable worktree and
-file a handoff addressed to the repository:
-
-  handoff_create({idempotency_key, project, to: "${role}", kind, ref, from, body})
+Ask before touching this working tree. If you have work for it, put it in a linked worktree and
+send it as a handoff addressed to "${role}": the handoff skill (/program-clerk:handoff) says how.
 `
     : `Edit blocked: ${resource} is held by ${holder}.
 
 This session is ${me}, so that lease is not yours: editing the working tree directly would mix your
 changes into whatever that agent has in flight.
 
-Do this instead:
-  1. git -C "${top}" worktree add <scratch> -b <topic>
-  2. work there, and run the repository's checks there
-  3. git format-patch --base=$(git merge-base main HEAD) main..HEAD --stdout
-  4. handoff_create({... to: "${role}" ...}), then handoff_put_artifact
+Do this instead: work in a linked worktree (git -C "${top}" worktree add <folder> -b <topic>), and
+send the change as a handoff addressed to "${role}". The handoff skill (/program-clerk:handoff)
+files it, attaches the patch, and rings the holder.
 
 If this checkout is your session's working directory, a session claim preempts an agent's side
 lease, so try
@@ -76,8 +72,7 @@ lease, so try
   lease_claim({resource: "${resource}", holder: "${me}", rank: 10, takeover_after: 3600})
 
 If that answers 409, the holder is another session working here and you are subordinate: read
-freely, send edits through the worktree and handoff above, and SendMessage the holder if ListAgents
-shows it. Taking the lease is a person's act.
+freely, and send edits through the worktree and handoff above. Taking the lease is a person's act.
 `;
 
 /** The refusal for an edit into `target`, or null to let it through. */

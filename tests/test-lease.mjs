@@ -152,7 +152,7 @@ test("a refused lookup is said at that call's end, once a window; a restart is s
   r = await runHook('after-tool.mjs', after(elsewhere, 'feedfacecafe'), env);
   t.equal(
     contextOf(r.stdout).split(/\r?\n/)[0],
-    `[pc] lease: the check of ${key} was refused (HTTP 429, too_many_requests), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${key}, move the change to a worktree and a handoff addressed to it. Said once per 15 minutes a checkout.`
+    `[pc] lease: the check of ${key} was refused (HTTP 429, too_many_requests), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${key}, move the change to a worktree and a handoff addressed to it (the handoff skill). Said once per 15 minutes a checkout.`
   );
   r = await runHook('after-tool.mjs', after(elsewhere, 'feedfacecafe'), env);
   t.equal(contextOf(r.stdout), '', 'said once');
@@ -261,7 +261,7 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   t.matchString(r.stderr, new RegExp(`held by ${ME1}`));
   t.matchString(
     r.stderr,
-    new RegExp(`to: "${escaped(ROLE)}"`),
+    new RegExp(`a handoff addressed to "${escaped(ROLE)}"`),
     'the block names the handoff address'
   );
 

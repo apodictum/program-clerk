@@ -61,6 +61,10 @@ You need Node.js and git on your `PATH`: the hooks run `node` and read your chec
   `/pickup`.
 - **The `queue` skill** gives the agent the project's queue: list, file, move, and archive items,
   and show where the project's work is tracked.
+- **On `/handoff`** (or `/program-clerk:handoff`), the agent sends work in a repository to the
+  session that holds its lease, or takes in the work others sent to its own: it files a handoff with
+  its patch and tells the holder, and it applies, checks, and resolves the handoffs that arrive.
+  With no other request, it lists the handoffs waiting in both directions.
 - **On `/sweep`** (or `/program-clerk:sweep`), the agent runs the account's maintenance: it splits
   notes past their size bound, runs the server's one-shot cleanups, and drains the review queues
   with sub-agents of the plugin's `program-clerk:sweep` type.
@@ -189,7 +193,8 @@ Each session reads the setting when it starts and keeps it until it ends. A sess
 the setting uses the value it read last on that machine, or `checkout`.
 
 Handoffs are addressed to the repository (`repo:github.com/OWNER/NAME`) in both modes, so any
-session working in a clone of it can take one.
+session working in a clone of it can take one. The `handoff` skill files them, moves their patches,
+and applies them.
 
 ### What the gate doesn't check
 

@@ -306,9 +306,9 @@ export const claimLine = ({status, text}, {resource, role, me, base, now = Date.
     const current = body.details?.current ?? {};
     if (!current.holder) return '';
     if (current.holder_kind === 'human')
-      return `[pc] lease: ${resource} is held by ${current.holder} (a person). Ask before editing this working tree; work goes in a worktree and a handoff to "${role}".`;
+      return `[pc] lease: ${resource} is held by ${current.holder} (a person). Ask before editing this working tree; work goes in a worktree and a handoff to "${role}" (the handoff skill).`;
     const how = current.takeover_after != null ? 'cwd' : 'side';
-    return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimed_at ?? '?'}, renewed ${current.renewed_at ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (SendMessage the holder if ListAgents shows it). Taking the lease is a person's act, on the account's Agents page (${pagesOf(base)}/ui/agents). A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
+    return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimed_at ?? '?'}, renewed ${current.renewed_at ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking the lease is a person's act, on the account's Agents page (${pagesOf(base)}/ui/agents). A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
   }
   return refusedLine(resource, status, text);
 };

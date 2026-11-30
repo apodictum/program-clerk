@@ -1,7 +1,7 @@
 // The `queue` skill's commands, which `scripts/queue.mjs` runs.
 
 import {readFileSync} from 'node:fs';
-import {NO_KEY, connectionOf} from './common.mjs';
+import {NO_KEY, argsOf, connectionOf} from './common.mjs';
 import {request} from './http.mjs';
 import {
   archiveItem,
@@ -13,17 +13,6 @@ import {
   trackerLine
 } from './queue.mjs';
 
-const parseArgs = argv => {
-  const opts = {_: []};
-  for (let i = 0; i < argv.length; ++i) {
-    const a = argv[i];
-    if (a === '--json') opts.json = true;
-    else if (a.startsWith('--')) opts[a.slice(2)] = argv[++i];
-    else opts._.push(a);
-  }
-  return opts;
-};
-
 const numberOf = (value, name) => {
   if (value === undefined) return undefined;
   const n = Number(value);
@@ -32,7 +21,7 @@ const numberOf = (value, name) => {
 };
 
 export const run = async (argv, {env = process.env, out = line => console.log(line)} = {}) => {
-  const opts = parseArgs(argv);
+  const opts = argsOf(argv, ['json']);
   const [command, project, ref] = opts._;
   if (!command || (!project && command !== 'all')) {
     throw new TypeError('usage: queue.mjs list|file|move|archive|trackers <project> …, or all');
