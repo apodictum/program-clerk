@@ -9,6 +9,9 @@
   "repository": "https://github.com/apodictum/program-clerk",
   "license": "Apache-2.0",
   "hooks": "./hooks/claude.json",
+  "network": {
+    "hosts": ["api.programclerk.dev", "api.github.com", "registry.npmjs.org"]
+  },
   "userConfig": {
     "key": {
       "type": "string",

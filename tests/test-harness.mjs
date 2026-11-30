@@ -5,7 +5,7 @@ import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {DEFAULT_URL, hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
@@ -187,6 +187,10 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
     `Bearer \${${variable.name}}`,
     'the key the dialog asks'
   );
+  // `claude plugin validate` lists the declared hosts for the plugin directory's review.
+  const hosts = claude.network?.hosts ?? [];
+  for (const url of [DEFAULT_URL, claudeServer.url])
+    t.ok(hosts.includes(new URL(url).host), `${new URL(url).host} declared`);
 });
 
 test('an Antigravity session takes a 20-minute lease from its workspace, and none without one', async t => {
