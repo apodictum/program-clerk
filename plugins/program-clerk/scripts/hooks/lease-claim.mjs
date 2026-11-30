@@ -1,7 +1,14 @@
 // SessionStart: claim the session's checkout for its life, and say where the session stands. Fails
 // open: a session never waits on Program Clerk, and only a line it prints tells it its standing.
 
-import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, holderOf, readPayload} from '../lib/common.mjs';
+import {
+  HOOK_BUDGET_MS,
+  SESSION_ID,
+  connectionOf,
+  holderOf,
+  readPayload,
+  tell
+} from '../lib/common.mjs';
 import {call, jsonOf} from '../lib/http.mjs';
 import {keysOf, topOf} from '../lib/checkout.mjs';
 import {
@@ -72,7 +79,7 @@ const main = async () => {
     saveStamp(resource, now);
   }
   const line = claimLine(answer, {resource, role, me, base: conn.base});
-  if (line) process.stdout.write(`${line} ${modeClause(mode, resource)}\n`);
+  if (line) tell('SessionStart', `${line} ${modeClause(mode, resource)}\n`);
 };
 
 await main().catch(() => {});

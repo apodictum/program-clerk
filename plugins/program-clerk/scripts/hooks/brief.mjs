@@ -2,7 +2,7 @@
 // no key, an unreachable server, or an answer it cannot read prints nothing, except a refused key,
 // the one failure a session must hear of, since every hook goes quiet with it.
 
-import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
+import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload, tell} from '../lib/common.mjs';
 import {call, jsonOf} from '../lib/http.mjs';
 import {PROJECT, projectOf, topOf} from '../lib/checkout.mjs';
 import {
@@ -75,7 +75,7 @@ const main = async () => {
   if (!lines.length) return;
   // A title can quote a stranger, and hook output reads as the user's words.
   if (answer?.status !== 401) lines.push(TRAILER);
-  process.stdout.write(lines.join('\n') + '\n');
+  tell('SessionStart', lines.join('\n') + '\n');
 };
 
 await main().catch(() => {});

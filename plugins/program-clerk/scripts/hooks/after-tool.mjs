@@ -7,11 +7,11 @@ import {
   HOOK_BUDGET_MS,
   SESSION_ID,
   connectionOf,
-  contextFor,
   holderOf,
   readPayload,
   readText,
-  secondsNow
+  secondsNow,
+  tell
 } from '../lib/common.mjs';
 import {keysOf, topOf} from '../lib/checkout.mjs';
 import {
@@ -85,7 +85,7 @@ const main = async () => {
     payload.agent_id ? '' : newNotices(conn, sessionId, {atStart: false, deadline}).catch(() => '')
   ]);
   const text = [lease, notices].filter(Boolean).join('\n');
-  if (text) process.stdout.write(contextFor('PostToolUse', text));
+  if (text) tell('PostToolUse', text);
 };
 
 await main().catch(() => {});

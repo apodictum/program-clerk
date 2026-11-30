@@ -11,6 +11,7 @@ import {
   holderOf,
   readPayload,
   readText,
+  refuse,
   secondsNow
 } from '../lib/common.mjs';
 import {jsonOf} from '../lib/http.mjs';
@@ -79,44 +80,51 @@ freely, send edits through the worktree and handoff above, and SendMessage the h
 shows it. Taking the lease is a person's act.
 `;
 
+/** The refusal for an edit into `target`, or null to let it through. */
+const refusalFor = async (conn, payload, target) => {
+  const top = topOfPath(target);
+  if (!top) return null;
+  const sessionId = typeof payload.session_id === 'string' ? payload.session_id : '';
+  const session = SESSION_ID.test(sessionId) ? readSession(sessionId) : null;
+  const mode = sessionMode(session, conn);
+  // The protocol sends a non-holder to a worktree of the leased repository, which shares its key.
+  if (mode === 'repository' && isLinkedWorktree(top)) return null;
+  const {resource, role} = keysOf(top, mode);
+  const me = holderOf(sessionId);
+  const now = secondsNow();
+  let seen = await lookup(conn, resource, now, deadline);
+  if (!seen) return null;
+  if (seen.refused) {
+    noteRefused(payload, me, resource, seen.refused, now);
+    return null;
+  }
+  if (!seen.holder) {
+    const cwdTop =
+      session?.top ?? topOf(typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : '.');
+    if (top !== cwdTop) return null;
+    seen = await claimOwn(conn, resource, me, now, deadline);
+    if (!seen?.holder) return null;
+  }
+  if (seen.holder === me) {
+    await renewIfDue(conn, resource, me, now, deadline);
+    return null;
+  }
+  return blockMessage({resource, role, top, holder: seen.holder, kind: seen.kind, me});
+};
+
 const main = async () => {
   const conn = connectionOf();
   if (!conn) return;
   const payload = readPayload();
   if (!EDIT_TOOLS.has(payload.tool_name)) return;
-  const target = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
-  if (typeof target !== 'string' || !target) return;
-  const top = topOfPath(target);
-  if (!top) return;
-  const sessionId = typeof payload.session_id === 'string' ? payload.session_id : '';
-  const session = SESSION_ID.test(sessionId) ? readSession(sessionId) : null;
-  const mode = sessionMode(session, conn);
-  // The protocol sends a non-holder to a worktree of the leased repository, which shares its key.
-  if (mode === 'repository' && isLinkedWorktree(top)) return;
-  const {resource, role} = keysOf(top, mode);
-  const me = holderOf(sessionId);
-  const now = secondsNow();
-  let seen = await lookup(conn, resource, now, deadline);
-  if (!seen) return;
-  if (seen.refused) {
-    noteRefused(payload, me, resource, seen.refused, now);
-    return;
+  // One edit can write several files on some harnesses; the first refused one refuses the call.
+  for (const target of payload.edit_targets ?? []) {
+    const message = await refusalFor(conn, payload, target);
+    if (message !== null) {
+      refuse(message);
+      return;
+    }
   }
-  if (!seen.holder) {
-    const cwdTop =
-      session?.top ?? topOf(typeof payload.cwd === 'string' && payload.cwd ? payload.cwd : '.');
-    if (top !== cwdTop) return;
-    seen = await claimOwn(conn, resource, me, now, deadline);
-    if (!seen?.holder) return;
-  }
-  if (seen.holder === me) {
-    await renewIfDue(conn, resource, me, now, deadline);
-    return;
-  }
-  process.stderr.write(
-    blockMessage({resource, role, top, holder: seen.holder, kind: seen.kind, me})
-  );
-  process.exitCode = 2;
 };
 
 await main().catch(() => {});

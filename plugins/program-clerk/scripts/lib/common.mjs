@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {homedir, hostname} from 'node:os';
 import {join} from 'node:path';
+import {harnessOf} from './harness.mjs';
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
 
@@ -49,10 +50,13 @@ export const hashOf = text => createHash('sha1').update(text).digest('hex');
 
 export const fileSafe = text => text.replace(/[^A-Za-z0-9._-]/g, '_');
 
-export const readPayload = () => {
+// Every hook reads its payload before it calls out, so a harness no adapter names (the hooks file and
+// the plugin disagree) stops the hook here, having done nothing.
+export const readPayload = (harness = harnessOf()) => {
+  if (harness === null) process.exit(0);
   try {
     const payload = JSON.parse(readFileSync(0, 'utf8'));
-    return payload && typeof payload === 'object' ? payload : {};
+    return payload && typeof payload === 'object' ? harness.payload(payload) : {};
   } catch {
     return {};
   }
@@ -60,8 +64,19 @@ export const readPayload = () => {
 
 export const SESSION_ID = /^[A-Za-z0-9_-]+$/;
 
-export const contextFor = (event, text) =>
-  JSON.stringify({hookSpecificOutput: {hookEventName: event, additionalContext: text}});
+/** Writes text for the model, and `display` for the person, in the harness's form. */
+export const tell = (event, text, display, harness = harnessOf()) => {
+  if (harness !== null) process.stdout.write(harness.context(event, text, display));
+};
+
+/** Refuses the tool call the hook gates, in the harness's form. */
+export const refuse = (message, harness = harnessOf()) => {
+  if (harness === null) return;
+  const {stdout, stderr, exitCode} = harness.deny(message);
+  if (stdout) process.stdout.write(stdout);
+  if (stderr) process.stderr.write(stderr);
+  process.exitCode = exitCode;
+};
 
 export const readText = file => {
   try {

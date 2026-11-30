@@ -2,7 +2,7 @@
 // session starts with them. A hook of its own: Claude Code caps each hook's output at 10,000
 // characters, and the server fits the rules under that.
 
-import {HOOK_BUDGET_MS, connectionOf, readPayload} from '../lib/common.mjs';
+import {HOOK_BUDGET_MS, connectionOf, readPayload, tell} from '../lib/common.mjs';
 import {call, jsonOf} from '../lib/http.mjs';
 import {PROJECT, projectOf, topOf} from '../lib/checkout.mjs';
 
@@ -19,7 +19,7 @@ const main = async () => {
   const answer = await call(conn, `/projects/${project}/rules`, {deadline});
   const text = answer?.status === 200 ? jsonOf(answer.text)?.text : undefined;
   if (typeof text === 'string' && text)
-    process.stdout.write(text.endsWith('\n') ? text : text + '\n');
+    tell('SessionStart', text.endsWith('\n') ? text : text + '\n');
 };
 
 await main().catch(() => {});
