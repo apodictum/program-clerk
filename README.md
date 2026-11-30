@@ -20,15 +20,18 @@ You need Node.js and git on your `PATH`: the hooks run `node` and read your chec
    ```
 
 2. When Claude Code asks for the plugin's **Program Clerk key**, paste an API key from your
-   account's [Keys page](https://app.programclerk.dev/ui/keys). Claude Code keeps it in your
-   system's credential store. The plugin's MCP tools send this key, and so do the hooks. The hooks
-   also read `PROGRAM_CLERK_KEY` when the option is empty, but the tools don't. A script the agent
-   runs in its shell never sees the option, so at each session start the plugin keeps the key in a
-   file only you can read, named by the session, under its state folder
+   account's [Keys page](https://app.programclerk.dev/ui/keys). Claude Code stores it outside
+   `settings.json`, in its secure storage; on Linux, that's the file `~/.claude/.credentials.json`,
+   which only you can read. The plugin's MCP tools send this key, and so do the hooks. The hooks
+   also read `PROGRAM_CLERK_KEY` when the option is empty; the tools take the key from the option
+   alone. Claude Code gives the option only to hooks, so at each session start the plugin keeps the
+   key in a file only you can read, named by the session, under its state folder
    (`~/.local/state/program-clerk/keys/`), and the plugin's scripts find it there. The agent's shell
    gets neither the key nor the file's path, so the commands it runs, and whatever they start, don't
-   carry it. The file goes when the session ends, and one a crashed session left goes after 30 days.
-   When `PROGRAM_CLERK_KEY` is set, the plugin writes no file and its scripts use the variable.
+   carry it. A command you approve still runs as you, so it can read either file, as it can read
+   your other files. The file goes when the session ends, and one a crashed session left goes after
+   30 days. When `PROGRAM_CLERK_KEY` is set, the plugin writes no file and its scripts use the
+   variable.
 3. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
    Auto-update is off by default for marketplaces that Anthropic doesn't publish.
 4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
@@ -215,6 +218,11 @@ Without the `XDG_` variables, the hooks use `~/.cache/program-clerk/` and
 `~/.local/state/program-clerk/`.
 
 A running session keeps the key it started with. After you replace a key, start a new session.
+
+## Support
+
+For help with the plugin or your account, write to
+[support@apodictum.com](mailto:support@apodictum.com).
 
 ## License
 
