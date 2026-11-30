@@ -91,12 +91,12 @@ const handoffLines = (brief, now) => {
   return lines;
 };
 
-const projectLine = project => {
+const projectLine = (project, log) => {
   if (!project) return null;
   const queue = project.queue ?? {};
   const active = queue.active ?? [];
   const inFlight = queue.in_flight ?? active.map(title => ({title, source: null}));
-  return `[pc] ${project.name}: ${present([
+  const parts = present([
     active.length
       ? `ACTIVE: ${inFlight
           .map(
@@ -118,7 +118,12 @@ const projectLine = project => {
     project.handoffs_returned > 0
       ? `${project.handoffs_returned} of its handoffs returned for rework`
       : null
-  ])}`;
+  ]);
+  if (parts) return `[pc] ${project.name}: ${parts}`;
+  // A newcomer's first project: say what it has, and the first step.
+  return log && log.scope !== 'fleet'
+    ? `[pc] ${project.name}: nothing queued.`
+    : `[pc] ${project.name}: nothing here yet; a /wrap at the end of this session starts its log.`;
 };
 
 const logLine = log =>
@@ -160,7 +165,7 @@ export const briefLines = (brief, {base, now = Date.now()}) =>
     statusLine(brief, base),
     keyLine(brief.key, base, now),
     ...handoffLines(brief, now),
-    projectLine(brief.project),
+    projectLine(brief.project, brief.latest_log),
     logLine(brief.latest_log)
   ].filter(Boolean);
 

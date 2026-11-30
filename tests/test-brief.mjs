@@ -80,9 +80,15 @@ test('the project line: active items, their tickets, and the queue counts', t =>
   t.matchString(out[1], /ACTIVE: A\.;/, 'titles alone from a server without in_flight');
   t.doesNotMatchString(out.join('\n'), /inbox|loop stall/, 'no clause for a field not sent');
 
+  const fresh = '[pc] p: nothing here yet; a /wrap at the end of this session starts its log.';
   out = lines(plain({project: {name: 'p'}}));
-  t.equal(out[1], '[pc] p: ', 'no queue block, no queue clause');
+  t.equal(out[1], fresh, 'a new project: what it has, and the first step');
   t.doesNotMatchString(out[1], /null/);
+  const fleetLog = {updated: '2026-11-16T23:33:18Z', title: 'A log', scope: 'fleet'};
+  out = lines(plain({project: {name: 'p'}, latest_log: fleetLog}));
+  t.equal(out[1], fresh, "another project's log leaves it new");
+  out = lines(plain({project: {name: 'p'}, latest_log: {...fleetLog, scope: 'project'}}));
+  t.equal(out[1], '[pc] p: nothing queued.', 'a log of its own and an empty queue');
 
   out = lines(
     plain({
