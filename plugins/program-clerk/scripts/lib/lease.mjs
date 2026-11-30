@@ -1,6 +1,6 @@
 import {mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
-import {cacheDir, fileSafe, hashOf, pagesOf, readText, stateDir} from './common.mjs';
+import {cacheDir, fileSafe, hashOf, pageAt, readText, stateDir} from './common.mjs';
 import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 
@@ -297,7 +297,7 @@ const timeLeft = (expiresAt, now) => {
 };
 
 /** The line a session-start claim's answer earns, or '' for none. */
-export const claimLine = ({status, text}, {resource, role, me, base, now = Date.now()}) => {
+export const claimLine = ({status, text}, {resource, role, me, app, now = Date.now()}) => {
   const body = jsonOf(text) ?? {};
   if (status === 200) {
     const ttl = timeLeft(body.lease?.expires_at, now);
@@ -318,7 +318,7 @@ export const claimLine = ({status, text}, {resource, role, me, base, now = Date.
     if (current.holder_kind === 'human')
       return `[pc] lease: ${resource} is held by ${current.holder} (a person). Ask before editing this working tree; work goes in a worktree and a handoff to "${role}" (the handoff skill).`;
     const how = current.takeover_after != null ? 'cwd' : 'side';
-    return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimed_at ?? '?'}, renewed ${current.renewed_at ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking the lease is a person's act, on the account's Agents page (${pagesOf(base)}/ui/agents). A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
+    return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimed_at ?? '?'}, renewed ${current.renewed_at ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking the lease is a person's act, on the account's Agents page${pageAt(app, '/ui/agents')}. A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
   }
   return refusedLine(resource, status, text);
 };

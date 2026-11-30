@@ -123,6 +123,24 @@ export const call = async (
   }
 };
 
+/**
+ * The origin of the app whose pages belong to the account, as `GET /system/app` names it; null for
+ * any other answer, a server older than the route included, so no line links a page it guessed. The
+ * route takes no key, so a refused key's line can still link its Keys page.
+ */
+export const appOf = async (conn, {deadline, env = process.env} = {}) => {
+  const answer = await call(conn, '/system/app', {deadline, env});
+  if (answer?.status !== 200) return null;
+  const url = jsonOf(answer.text)?.url;
+  if (typeof url !== 'string' || !url) return null;
+  try {
+    const app = new URL(url, conn.base);
+    return app.protocol === 'https:' || app.protocol === 'http:' ? app.origin : null;
+  } catch {
+    return null;
+  }
+};
+
 const RATE_WAIT_MS = 5 * 60_000;
 export const OUTAGE_WAIT_MS = 90_000;
 const STEPS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];

@@ -11,7 +11,7 @@ import {
   tell
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
-import {call, jsonOf} from '../lib/http.mjs';
+import {appOf, call, jsonOf} from '../lib/http.mjs';
 import {PROJECT, projectOf, topOf} from '../lib/checkout.mjs';
 import {
   TRAILER,
@@ -31,7 +31,10 @@ const main = async () => {
   const conn = connectionOf();
   if (!conn) {
     const script = harnessOf()?.keyScript?.();
-    if (script) tell('SessionStart', noKeyLine(baseOf(), script));
+    if (script) {
+      const app = await appOf({base: baseOf(), key: ''}, {deadline});
+      tell('SessionStart', noKeyLine(app, script));
+    }
     return;
   }
   const payload = readPayload();
@@ -49,6 +52,8 @@ const main = async () => {
     sessionId && !payload.agent_id
       ? newNotices(conn, sessionId, {atStart: true, deadline}).catch(() => '')
       : Promise.resolve('');
+  // Its links name the app the server names; it takes no key, so it answers a refused one too.
+  const app = appOf(conn, {deadline});
   const github = project
     ? call(conn, `/data/projects/${project}/data/github.json`, {deadline})
     : Promise.resolve(null);
@@ -60,7 +65,7 @@ const main = async () => {
   );
   const lines = [];
   // A refused key and a suspension each stop every call, so their line stands alone.
-  const stop = answer?.status === 401 ? refusedKeyLine(conn.base) : suspendedLine(answer);
+  const stop = answer?.status === 401 ? refusedKeyLine(await app) : suspendedLine(answer);
   if (stop !== null) {
     lines.push(stop);
   } else if (answer?.status === 200) {
@@ -75,7 +80,7 @@ const main = async () => {
         });
         if (items?.status === 200) brief = withQueue(brief, jsonOf(items.text)?.items);
       }
-      lines.push(...briefLines(brief, {base: conn.base}));
+      lines.push(...briefLines(brief, {app: await app}));
       const stored = await github;
       try {
         const line = stored?.status === 200 ? githubLine(jsonOf(stored.text)) : null;

@@ -57,8 +57,9 @@ set to the `lease` that `who` printed, and its tree, `git -C <path> status --por
 
 A session that the start line or a later `[pc] lease:` line calls subordinate is in the second case
 for its own checkout: read freely, and send every edit as a handoff. Taking a lease back is a
-person's act, on the account's Agents page (`https://app.programclerk.dev/ui/agents`); never ask the
-server to release someone else's lease.
+person's act, on the account's Agents page (`https://app.programclerk.dev/ui/agents`, or for a
+server `PROGRAM_CLERK_URL` names, `/ui/agents` on the app its `GET /system/app` answers with); never
+ask the server to release someone else's lease.
 
 ## The target's own way
 

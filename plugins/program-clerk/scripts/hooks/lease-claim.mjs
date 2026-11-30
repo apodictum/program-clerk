@@ -9,7 +9,7 @@ import {
   readPayload,
   tell
 } from '../lib/common.mjs';
-import {call, jsonOf} from '../lib/http.mjs';
+import {appOf, call, jsonOf} from '../lib/http.mjs';
 import {keysOf, topOf} from '../lib/checkout.mjs';
 import {
   claimBody,
@@ -78,7 +78,9 @@ const main = async () => {
     saveHolder(resource, {at: now, holder: me, kind: 'agent'});
     saveStamp(resource, now);
   }
-  const line = claimLine(answer, {resource, role, me, base: conn.base});
+  // Only another holder's line links a page, the Agents page.
+  const app = answer.status === 409 ? await appOf(conn, {deadline}) : null;
+  const line = claimLine(answer, {resource, role, me, app});
   if (line) tell('SessionStart', `${line} ${modeClause(mode, resource)}\n`);
 };
 

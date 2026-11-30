@@ -51,6 +51,9 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   so a claim takes the server's default; Antigravity has no session-end event, so its claims and
   renewals send `ttl_seconds: 1200`, renewed every 5 minutes. A renewal without `ttl_seconds` resets
   the lease to the default.
+- **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`), read
+  only where a line needs the link; any other answer leaves the page named with no link, never an
+  address guessed from the API's. The route takes no key, so a refused key's line still links.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The key never enters the agent's environment.** Claude Code gives the option to hooks alone, so
   `key-file.mjs` keeps it at session start in a mode-600 file under the state folder, named by the

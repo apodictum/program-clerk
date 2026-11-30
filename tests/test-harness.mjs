@@ -269,11 +269,12 @@ test('an Antigravity session with no key says the hooks are off and how to turn 
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const plugin = join(home, 'plugin');
+  const server = await fakeServer({'GET /system/app': {body: {url: 'https://app.pc.example/'}}});
   try {
     let r = await runHook(
       'brief.mjs',
       {conversationId: CONVERSATION, cwd: repo},
-      hookEnv(home, null, {PLUGIN_ROOT: plugin}),
+      hookEnv(home, null, {PLUGIN_ROOT: plugin, PROGRAM_CLERK_URL: server.base}),
       AGY
     );
     const text = JSON.parse(r.stdout || '{}').injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
@@ -282,15 +283,21 @@ test('an Antigravity session with no key says the hooks are off and how to turn 
       text.includes(`node "${join(plugin, 'scripts', 'key.mjs')}" set`),
       "in the plugin's folder"
     );
-    t.ok(text.includes('https://app.programclerk.dev/ui/keys'), 'the Keys page, on the app host');
+    t.ok(text.includes('https://app.pc.example/ui/keys'), 'the Keys page, on the app it names');
 
-    r = await runHook('brief.mjs', {session_id: 'aaaa1111beef', cwd: repo}, hookEnv(home, null));
+    const asked = server.requests.length;
+    r = await runHook(
+      'brief.mjs',
+      {session_id: 'aaaa1111beef', cwd: repo},
+      hookEnv(home, null, {PROGRAM_CLERK_URL: server.base})
+    );
     t.deepEqual(
-      [r.code, r.stdout],
-      [0, ''],
-      'Claude Code asks for its key option, so it stays silent'
+      [r.code, r.stdout, server.requests.length],
+      [0, '', asked],
+      'Claude Code asks for its key option, so it stays silent and calls nothing'
     );
   } finally {
+    await server.close();
     removeAll(home);
   }
 });

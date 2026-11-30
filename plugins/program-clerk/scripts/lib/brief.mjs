@@ -1,6 +1,6 @@
 // The session-start digest's lines, from the server's brief and the stored GitHub baseline.
 
-import {pagesOf} from './common.mjs';
+import {pageAt} from './common.mjs';
 import {suspensionOf} from './http.mjs';
 
 // The stored baseline keeps its items and advisories keyed by number.
@@ -17,14 +17,15 @@ const age = hours => (hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} day
 
 const minute = iso => `${String(iso).slice(0, 16).replace('T', ' ')}Z`;
 
-export const renewalOf = base =>
-  `make a new key on the account's Keys page (${pagesOf(base)}/ui/keys, a fresh sign-in), put it where this machine keeps it (the plugin's key option, PROGRAM_CLERK_KEY, or the file scripts/key.mjs set saves), and start a new session, since a running session keeps the key it started with`;
+// `app` is the origin `appOf` read, or null: a page is then named with no link.
+export const renewalOf = app =>
+  `make a new key on the account's Keys page (${app ? `${app}/ui/keys, ` : ''}a fresh sign-in), put it where this machine keeps it (the plugin's key option, PROGRAM_CLERK_KEY, or the file scripts/key.mjs set saves), and start a new session, since a running session keeps the key it started with`;
 
-export const noKeyLine = (base, script) =>
-  `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools use the key from the plugin's setup. Tell the person: to turn the hooks on, run \`node "${script}" set\` in a terminal of their own, paste a key from the account's Keys page (${pagesOf(base)}/ui/keys), and start a new conversation.`;
+export const noKeyLine = (app, script) =>
+  `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools use the key from the plugin's setup. Tell the person: to turn the hooks on, run \`node "${script}" set\` in a terminal of their own, paste a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
 
-export const refusedKeyLine = base =>
-  `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(base)}`;
+export const refusedKeyLine = app =>
+  `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(app)}`;
 
 /** A suspended account's line, the server's text and what it stops; or null for any other answer. */
 export const suspendedLine = answer => {
@@ -34,7 +35,7 @@ export const suspendedLine = answer => {
     : `[pc] ${text} Until the account is back, the plugin and its tools do nothing.`;
 };
 
-const statusLine = (brief, base) => {
+const statusLine = (brief, app) => {
   const stalls = brief.stalls;
   const store = brief.store;
   const disk = brief.disk;
@@ -45,7 +46,7 @@ const statusLine = (brief, base) => {
       : null,
     brief.suggestions_pending > 0 ? `${brief.suggestions_pending} pending suggestions` : null,
     brief.proposalsOpen > 0
-      ? `${plural(brief.proposalsOpen, 'proposed rule')} waiting at ${pagesOf(base)}/ui/proposals`
+      ? `${plural(brief.proposalsOpen, 'proposed rule')} waiting ${app ? `at ${app}/ui/proposals` : "on the account's Proposals page"}`
       : null,
     stalls
       ? `loop stalls this week: ${stalls.count}, latest ${stalls.latestMs} ms at ${minute(stalls.latestAt)}, worst ${stalls.worstMs} ms${stalls.filedBy === 'server' ? ', filed by the server' : ''} (/system/events?log=stalls)`
@@ -63,13 +64,13 @@ const statusLine = (brief, base) => {
   ])}`;
 };
 
-const keyLine = (key, base, now) => {
+const keyLine = (key, app, now) => {
   if (!key?.expiresAt) return null;
   const left = Date.parse(key.expiresAt) - now;
   if (!(left <= 7 * 86400000)) return null;
   const when =
     left < 86400000 ? 'within a day' : `in ${plural(Math.floor(left / 86400000), 'day')}`;
-  return `[pc] key ${key.name} expires ${when} (${key.expiresAt.slice(0, 10)}); ${renewalOf(base)}`;
+  return `[pc] key ${key.name} expires ${when} (${key.expiresAt.slice(0, 10)}); ${renewalOf(app)}`;
 };
 
 const handoffLines = (brief, now) => {
@@ -160,10 +161,10 @@ export const needsQueue = brief =>
   (brief.project.queue?.active ?? []).length === 0 &&
   (brief.project.queue?.backlog ?? 0) === 0;
 
-export const briefLines = (brief, {base, now = Date.now()}) =>
+export const briefLines = (brief, {app, now = Date.now()}) =>
   [
-    statusLine(brief, base),
-    keyLine(brief.key, base, now),
+    statusLine(brief, app),
+    keyLine(brief.key, app, now),
     ...handoffLines(brief, now),
     projectLine(brief.project, brief.latest_log),
     logLine(brief.latest_log)

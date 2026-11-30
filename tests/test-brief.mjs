@@ -10,10 +10,10 @@ import {
   suspendedLine,
   withQueue
 } from '../plugins/program-clerk/scripts/lib/brief.mjs';
-import {DEFAULT_URL, pagesOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {appOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
 import {claimLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 
-const BASE = 'https://pc.example';
+const APP = 'https://app.pc.example';
 const NOW = Date.parse('2026-11-16T12:00:00Z');
 const hoursAgo = h => new Date(NOW - h * 3600000).toISOString();
 const ahead = h => new Date(NOW + h * 3600000).toISOString();
@@ -24,7 +24,7 @@ const plain = extra => ({
   project: null,
   ...extra
 });
-const lines = brief => briefLines(brief, {base: BASE, now: NOW});
+const lines = brief => briefLines(brief, {app: APP, now: NOW});
 
 test('the project line: active items, their tickets, and the queue counts', t => {
   let out = lines(
@@ -137,7 +137,7 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
   );
   t.equal(
     lines(plain({suggestions_pending: 2, proposalsOpen: 1}))[0],
-    `[pc] lint ok; 2 pending suggestions; 1 proposed rule waiting at ${BASE}/ui/proposals`,
+    `[pc] lint ok; 2 pending suggestions; 1 proposed rule waiting at ${APP}/ui/proposals`,
     'the proposed rules a person settles'
   );
   t.equal(lines(plain({proposalsOpen: 0}))[0], '[pc] lint ok', 'none waiting, nothing said');
@@ -195,34 +195,55 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
 test("the caller's key, named within a week of its expiry", t => {
   const key = h => lines(plain({key: {name: 'laptop', expiresAt: ahead(h)}}));
   const expected = (when, at) =>
-    `[pc] key laptop expires ${when} (${at.slice(0, 10)}); ${renewalOf(BASE)}`;
+    `[pc] key laptop expires ${when} (${at.slice(0, 10)}); ${renewalOf(APP)}`;
   t.deepEqual(key(73), ['[pc] lint ok', expected('in 3 days', ahead(73))]);
   t.equal(key(25)[1], expected('in 1 day', ahead(25)), 'one day, singular');
   t.equal(key(2)[1], expected('within a day', ahead(2)));
   t.deepEqual(key(240), ['[pc] lint ok'], 'ten days out: nothing yet');
   t.deepEqual(lines(plain({key: null})), ['[pc] lint ok'], 'a key that never expires');
   t.matchString(
-    renewalOf(BASE),
-    /https:\/\/pc\.example\/ui\/keys/,
-    'the Keys page on the account in use'
+    renewalOf(APP),
+    /\(https:\/\/app\.pc\.example\/ui\/keys, a fresh sign-in\)/,
+    "the Keys page on the account's app"
   );
 });
 
-test("the default server's pages are on the app's host, where a sign-in returns", t => {
-  t.equal(pagesOf(DEFAULT_URL), 'https://app.programclerk.dev');
-  t.equal(pagesOf(BASE), BASE, 'a server PROGRAM_CLERK_URL names serves its own');
-  t.matchString(renewalOf(DEFAULT_URL), /\(https:\/\/app\.programclerk\.dev\/ui\/keys,/);
-  t.matchString(
-    briefLines(plain({proposalsOpen: 1}), {base: DEFAULT_URL, now: NOW})[0],
-    /waiting at https:\/\/app\.programclerk\.dev\/ui\/proposals$/
+test('a page is linked on the app the server names, and named with no link when it names none', t => {
+  t.matchString(renewalOf(null), /the account's Keys page \(a fresh sign-in\), put it/);
+  t.equal(
+    briefLines(plain({proposalsOpen: 1}), {app: null, now: NOW})[0],
+    "[pc] lint ok; 1 proposed rule waiting on the account's Proposals page"
   );
   const held = {
     status: 409,
     text: JSON.stringify({details: {current: {holder: 'h/x', takeover_after: 3600}}})
   };
-  const line = claimLine(held, {resource: 'repo:r', role: 'repo:r', me: 'h/y', base: DEFAULT_URL});
-  t.matchString(line, /Agents page \(https:\/\/app\.programclerk\.dev\/ui\/agents\)/);
-  t.notOk(/api\.programclerk\.dev/.test(line), 'no link names the API host');
+  const at = app => claimLine(held, {resource: 'repo:r', role: 'repo:r', me: 'h/y', app});
+  t.matchString(at(APP), /Agents page \(https:\/\/app\.pc\.example\/ui\/agents\)\./);
+  t.matchString(at(null), /on the account's Agents page\. A cwd lease/);
+  t.notOk(/https?:/.test(at(null)), 'no guessed link');
+});
+
+test('the app the server names: its origin from a 200 with a web address, and none otherwise', async t => {
+  const answers = [
+    [{body: {url: 'https://app.pc.example/'}}, 'https://app.pc.example'],
+    [{body: {url: '/'}}, 'self'],
+    [{status: 404, body: {}}, null],
+    [{status: 401, body: {code: 'sign_in_required'}}, null],
+    [{body: {}}, null],
+    [{body: {url: 'mailto:someone@example.com'}}, null],
+    [{body: {url: 'http://['}}, null]
+  ];
+  for (const [answer, expected] of answers) {
+    const server = await fakeServer({'GET /system/app': answer});
+    try {
+      const app = await appOf({base: server.base, key: ''});
+      t.equal(app, expected === 'self' ? server.base : expected, JSON.stringify(answer));
+    } finally {
+      await server.close();
+    }
+  }
+  t.equal(await appOf({base: DEAD, key: ''}, {deadline: Date.now() + 500}), null, 'no answer');
 });
 
 test('handoffs waiting in other projects, and returned to their filer', t => {
@@ -319,12 +340,23 @@ test('the hook: silent on failure, a refused key said, the trailer last', async 
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, DEAD));
   t.deepEqual([r.code, r.stdout], [0, ''], 'an unreachable server is silent');
 
-  let server = await fakeServer({'GET /system/resume-brief': {status: 401, body: {}}});
+  let server = await fakeServer({
+    'GET /system/resume-brief': {status: 401, body: {}},
+    'GET /system/app': {body: {url: '/'}}
+  });
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
   t.equal(
     r.stdout,
     `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(server.base)}\n`,
-    'a refused key is one line'
+    'a refused key is one line, its Keys page on the app the server names'
+  );
+  await server.close();
+  server = await fakeServer({'GET /system/resume-brief': {status: 401, body: {}}});
+  r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
+  t.equal(
+    r.stdout,
+    `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(null)}\n`,
+    'a server that names no app: the page with no link'
   );
   await server.close();
 
