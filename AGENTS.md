@@ -60,6 +60,9 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   option reads the person's own key instead, which the person saves once with `scripts/key.mjs set`
   in a terminal of their own, at the state folder's `key`, mode 600; `connectionOf` reads it last,
   after the option, `PROGRAM_CLERK_KEY`, and the session's file.
+- **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, or Antigravity's
+  `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, so a script and the hooks
+  compute one holder.
 - **claude-config reads six of the plugin's files from the installed copy.** Its scripts import
   `scripts/lib/queue.mjs`, `common.mjs`, `http.mjs`, `queue-cli.mjs`, and `github.mjs`, and run
   `scripts/sweep/enrich.mjs`; `tests/test-claude-config.mjs` pins the exports and command lines they

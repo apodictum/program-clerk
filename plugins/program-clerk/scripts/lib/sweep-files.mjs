@@ -4,14 +4,14 @@
 
 import {mkdirSync, readdirSync, rmSync, statSync} from 'node:fs';
 import {join} from 'node:path';
-import {cacheDir, fileSafe} from './common.mjs';
+import {cacheDir, fileSafe, sessionOf} from './common.mjs';
 
 const KEEP_MS = 7 * 864e5;
 
 export const sweepRoot = (env = process.env) => join(cacheDir(env), 'sweep');
 
 export const sweepDir = (env = process.env) =>
-  join(sweepRoot(env), fileSafe(env.CLAUDE_CODE_SESSION_ID || 'manual'));
+  join(sweepRoot(env), fileSafe(sessionOf(env) || 'manual'));
 
 export const worksheetPathFor = (holder, env = process.env) =>
   join(sweepDir(env), `triage-${fileSafe(holder)}.json`);

@@ -5,7 +5,7 @@
 
 import {readFileSync} from 'node:fs';
 import {PROJECT, projectOf, topOf} from './checkout.mjs';
-import {NO_KEY, SESSION_ID, argsOf, connectionOf, holderOf} from './common.mjs';
+import {NO_KEY, SESSION_ID, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
 import {slugOf} from './queue.mjs';
@@ -72,9 +72,11 @@ export const run = async (
     out(`baseline: projects/${project}/state.md`);
     return;
   }
-  const session = env.CLAUDE_CODE_SESSION_ID ?? '';
+  const session = sessionOf(env);
   if (!SESSION_ID.test(session)) {
-    throw new Error('no session id: run this from a Claude Code session (CLAUDE_CODE_SESSION_ID)');
+    throw new Error(
+      "no session id: run this from an agent's session (CLAUDE_CODE_SESSION_ID or ANTIGRAVITY_CONVERSATION_ID)"
+    );
   }
   const top = topOf(cwd);
   const own = top ? projectOf(top) : null;

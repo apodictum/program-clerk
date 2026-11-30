@@ -5,7 +5,15 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {NO_KEY, SESSION_ID, argsOf, cacheDir, connectionOf, holderOf} from './common.mjs';
+import {
+  NO_KEY,
+  SESSION_ID,
+  argsOf,
+  cacheDir,
+  connectionOf,
+  holderOf,
+  sessionOf
+} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {keysOf, projectOf, remoteOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
@@ -17,8 +25,8 @@ const MODE_WAIT_MS = 10_000;
 const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
 
 const holderFrom = env => {
-  const id = env.CLAUDE_CODE_SESSION_ID;
-  return typeof id === 'string' && SESSION_ID.test(id) ? holderOf(id) : null;
+  const id = sessionOf(env);
+  return SESSION_ID.test(id) ? holderOf(id) : null;
 };
 
 const refusalOf = (answer, what) => {

@@ -92,6 +92,26 @@ test('a wrap writes the body, then its line, then the baseline, the line built h
   }
 });
 
+test("an Antigravity conversation's wrap is named by its id, as a Claude Code session's is", async t => {
+  const bodyPath = `projects/proj/data/sessions/logs/${DAY}-0123abcd-the-slug.markdown`;
+  const month = `projects/proj/data/sessions/${NOW.toISOString().slice(0, 7)}.jsonl`;
+  const {file, server, wrap, done} = await setUp({
+    [`PUT /data/${bodyPath}`]: ok,
+    [`POST /data/${month}`]: ok,
+    'PUT /vault/projects/proj/state.md': ok
+  });
+  try {
+    await wrap([file, '--slug', 'the slug'], {
+      CLAUDE_CODE_SESSION_ID: undefined,
+      ANTIGRAVITY_CONVERSATION_ID: SESSION
+    });
+    t.equal(server.requests[0]?.path, `/data/${bodyPath}`);
+    t.equal(JSON.parse(server.requests[1]?.body ?? '{}').holder, `${host}/0123abcd`);
+  } finally {
+    await done();
+  }
+});
+
 test('a failed step stops the next; another project gets the log and no baseline', async t => {
   const {file, server, wrap, lines, done} = await setUp({
     'POST /data/projects/proj/data/sessions/logs': ok

@@ -25,12 +25,16 @@ export const argsOf = (argv, flags = []) => {
   return opts;
 };
 
+/** The session a script the agent runs is in, as its harness names it to the agent's shell; '' for none. */
+export const sessionOf = (env = process.env) =>
+  env.CLAUDE_CODE_SESSION_ID || env.ANTIGRAVITY_CONVERSATION_ID || '';
+
 // The option reaches hooks alone, so the session-start hook keeps its key in a file only the
-// person can read, named by the session, which a script the agent runs finds by CLAUDE_CODE_SESSION_ID.
+// person can read, named by the session, which a script the agent runs finds by its session.
 export const keyFileOf = (session, env = process.env) => join(stateDir(env), 'keys', session);
 
 const sessionKey = env => {
-  const session = env.CLAUDE_CODE_SESSION_ID ?? '';
+  const session = sessionOf(env);
   return SESSION_ID.test(session) ? readText(keyFileOf(session, env)).trim() : '';
 };
 
