@@ -136,16 +136,16 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
   );
   t.equal(lines(plain({proposalsOpen: 0}))[0], '[pc] lint ok', 'none waiting, nothing said');
   t.equal(
-    lines(plain({lint: {ok: true, total_issues: 0, size_bound: 3}}))[0],
+    lines(plain({lint: {ok: true, total_issues: 0, sizeBound: 3}}))[0],
     '[pc] lint ok; 3 notes past their size bound (named at /pickup)',
     'the notes past their bound, which lint leaves out of ok'
   );
   t.equal(
-    lines(plain({lint: {ok: true, total_issues: 0, size_bound: 1}}))[0],
+    lines(plain({lint: {ok: true, total_issues: 0, sizeBound: 1}}))[0],
     '[pc] lint ok; 1 note past its size bound (named at /pickup)'
   );
   t.equal(
-    lines(plain({lint: {ok: true, total_issues: 0, size_bound: 0}}))[0],
+    lines(plain({lint: {ok: true, total_issues: 0, sizeBound: 0}}))[0],
     '[pc] lint ok',
     'none past, nothing said'
   );
