@@ -5,7 +5,7 @@
 
 import {readFileSync} from 'node:fs';
 import {PROJECT, projectOf, topOf} from './checkout.mjs';
-import {NO_KEY, SESSION_ID, connectionOf, holderOf} from './common.mjs';
+import {NO_KEY, SESSION_ID, argsOf, connectionOf, holderOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
 import {slugOf} from './queue.mjs';
@@ -34,16 +34,6 @@ export const logOf = text => {
   return {...log, body: `${log.body}\n`};
 };
 
-const parseArgs = argv => {
-  const opts = {_: []};
-  for (let i = 0; i < argv.length; ++i) {
-    const a = argv[i];
-    if (a.startsWith('--')) opts[a.slice(2)] = argv[++i];
-    else opts._.push(a);
-  }
-  return opts;
-};
-
 const landed = (answer, what) => {
   if (answer === null) throw new Error(`${what}: no answer`);
   if (answer.status >= 300)
@@ -67,7 +57,7 @@ export const run = async (
     versionsOf
   } = {}
 ) => {
-  const opts = parseArgs(argv);
+  const opts = argsOf(argv);
   const [file] = opts._;
   if (!file)
     throw new TypeError('usage: wrap.mjs <file> [--slug S] [--project P], or wrap.mjs baseline');

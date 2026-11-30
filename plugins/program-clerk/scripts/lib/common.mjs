@@ -13,6 +13,18 @@ export const pagesOf = base => (base === DEFAULT_URL ? 'https://app.programclerk
 // A hook runs under a 5 s timeout; its calls stop by this point, so a slow server never kills one.
 export const HOOK_BUDGET_MS = 4500;
 
+/** A script's arguments: `--name value` options, the `flags` named as booleans, the rest in `_`. */
+export const argsOf = (argv, flags = []) => {
+  const opts = {_: []};
+  for (let i = 0; i < argv.length; ++i) {
+    const a = argv[i];
+    if (!a.startsWith('--')) opts._.push(a);
+    else if (flags.includes(a.slice(2))) opts[a.slice(2)] = true;
+    else opts[a.slice(2)] = argv[++i];
+  }
+  return opts;
+};
+
 // The option reaches hooks alone, so the session-start hook keeps its key in a file only the
 // person can read, named by the session, which a script the agent runs finds by CLAUDE_CODE_SESSION_ID.
 export const keyFileOf = (session, env = process.env) => join(stateDir(env), 'keys', session);
