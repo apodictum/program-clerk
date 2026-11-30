@@ -34,14 +34,27 @@ const sessionKey = env => {
   return SESSION_ID.test(session) ? readText(keyFileOf(session, env)).trim() : '';
 };
 
+/**
+ * The person's own key, kept between sessions by `scripts/key.mjs`, for a harness that gives hooks
+ * no option and the agent's shell no session's file. Outside `keys/`, so no sweep removes it.
+ */
+export const personKeyFileOf = (env = process.env) => join(stateDir(env), 'key');
+
+export const baseOf = (env = process.env) =>
+  (env.PROGRAM_CLERK_URL || DEFAULT_URL).replace(/\/+$/, '');
+
 export const connectionOf = (env = process.env) => {
-  const key = env.CLAUDE_PLUGIN_OPTION_KEY || env.PROGRAM_CLERK_KEY || sessionKey(env);
+  const key =
+    env.CLAUDE_PLUGIN_OPTION_KEY ||
+    env.PROGRAM_CLERK_KEY ||
+    sessionKey(env) ||
+    readText(personKeyFileOf(env)).trim();
   if (!key) return null;
-  return {base: (env.PROGRAM_CLERK_URL || DEFAULT_URL).replace(/\/+$/, ''), key};
+  return {base: baseOf(env), key};
 };
 
 export const NO_KEY =
-  'no key: set the plugin key option with /plugin and start a new session, or set PROGRAM_CLERK_KEY';
+  'no key: set the plugin key option with /plugin and start a new session, set PROGRAM_CLERK_KEY, or save one with scripts/key.mjs set';
 
 // `hostname -s`: the house hooks that stay in Bash compare holders by this name.
 export const shortHost = () => hostname().split('.')[0];
