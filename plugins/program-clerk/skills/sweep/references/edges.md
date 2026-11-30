@@ -1,5 +1,8 @@
 # Edges
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 The server reads each wikilink in a note's body. A link with a cue ("derived from [[X]]") becomes a
 typed edge at once (`derived-from`); the rest become `cites`. This pass triages each default that
 waits in the `edge_type` queue: pick a more specific type, or confirm that `cites` is right.

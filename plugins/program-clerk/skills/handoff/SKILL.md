@@ -11,6 +11,9 @@ description:
 
 # Handoffs
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
+levels above this file's folder, before you run a command or open a path that holds it.
+
 A handoff asks the session that holds a repository's lease to take a change, a check, or a question.
 It is addressed to the repository's role, `repo:<remote>`, never to a session, so it waits for
 whoever holds the lease next, a session that starts tomorrow included. Nobody resolves a handoff but

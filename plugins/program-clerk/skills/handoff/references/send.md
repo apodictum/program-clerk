@@ -1,5 +1,8 @@
 # Sending a handoff
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 For a repository another session holds, or one whose tree is dirty with someone else's work.
 
 ## 1. Work in a worktree

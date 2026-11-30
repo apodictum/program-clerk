@@ -9,6 +9,9 @@ description:
 
 # /pc
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
+levels above this file's folder, before you run a command or open a path that holds it.
+
 ```text
 /pc                      the account's status
 /pc query <question>     an answer from the account's notes

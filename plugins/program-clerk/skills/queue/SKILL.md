@@ -8,6 +8,9 @@ description:
 
 # The queue
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
+levels above this file's folder, before you run a command or open a path that holds it.
+
 A project's queue is one note per open item, under `projects/<project>/queue/`. Each item has a
 `section` (`inbox`, `active`, `backlog`, or `watching`), a `sequence_key`, the day it was `filed`,
 and a `priority`, `source`, or `blocked_by` when set. Closed items move to

@@ -1,5 +1,8 @@
 # Compact
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 Some folders gather pieces that no longer earn their place one by one but still carry value as
 compressed history: a folder of session logs is the usual case. A compaction reads a folder's oldest
 pieces, distills them into one summary note, and moves the originals to `<folder>/archive/<YYYY>/`,

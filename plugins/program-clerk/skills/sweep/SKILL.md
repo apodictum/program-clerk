@@ -10,6 +10,9 @@ description:
 
 # /sweep
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
+levels above this file's folder, before you run a command or open a path that holds it.
+
 A sweep drains the queues the server fills as notes change. The driver,
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs"`, owns every count, stage, and round and keeps
 them in a state file; you dispatch the sub-agents each plan names, run `next`, and repeat until the

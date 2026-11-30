@@ -1,5 +1,8 @@
 # Tags
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 This pass triages two kinds of suggestion, both about tags:
 
 - **`new_tag`**: a tag in a note's `tags:` is not in the taxonomy and is not an alias of a tag that

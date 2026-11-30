@@ -1,5 +1,8 @@
 # Duplicates
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 The server's duplicate scan compares the embeddings of the account's notes and files a pending
 `duplicate` suggestion for each pair that is very similar (a cosine similarity of 0.90 or more, by
 default). A pair can be redundant (merge), distinct but related (cross-reference), contradicting

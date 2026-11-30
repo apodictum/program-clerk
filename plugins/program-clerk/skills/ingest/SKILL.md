@@ -8,6 +8,9 @@ description:
 
 # /ingest
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
+levels above this file's folder, before you run a command or open a path that holds it.
+
 The raw inbox, `raw/`, holds quick captures. A person marks a note ripe with `ready: true` in its
 frontmatter; a note without it is a draft the person is still working on. An ingest compiles each
 ready note into the notes the next session reads, then archives the source.

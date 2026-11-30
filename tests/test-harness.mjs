@@ -1,8 +1,8 @@
 // The harness layer: which adapter a hooks file names, Claude Code's and Antigravity's shapes, their
 // hooks files and manifests, and a name no adapter has, which leaves a hook doing nothing.
 
-import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {join, resolve} from 'node:path';
+import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
@@ -288,5 +288,30 @@ test('an Antigravity session with no key says the hooks are off and how to turn 
     );
   } finally {
     removeAll(home);
+  }
+});
+
+// Claude Code fills `${CLAUDE_PLUGIN_ROOT}` in a skill's body alone: a reference a sub-agent opens, and
+// every file on another harness, reach the agent as written.
+test("every skill file that names the plugin's root says what it stands for", t => {
+  const LEVELS = {2: 'two', 3: 'three'};
+  const files = ['skills', 'agents'].flatMap(dir =>
+    readdirSync(join(PLUGIN, dir), {recursive: true})
+      .filter(path => path.endsWith('.md'))
+      .map(path => join(PLUGIN, dir, path))
+  );
+  const naming = files.filter(file => readFileSync(file, 'utf8').includes('${CLAUDE_PLUGIN_ROOT}'));
+  t.ok(naming.length > 0, 'files that name it');
+  for (const file of naming) {
+    const levels = LEVELS[relative(PLUGIN, dirname(file)).split(sep).length];
+    // Prettier wraps a paragraph at any space.
+    t.ok(
+      readFileSync(file, 'utf8')
+        .replace(/\s+/g, ' ')
+        .includes(
+          `Where \`\${CLAUDE_PLUGIN_ROOT}\` still shows as written below, replace it with the plugin's folder, ${levels} levels above this file's folder, before you run a command or open a path that holds it.`
+        ),
+      relative(PLUGIN, file)
+    );
   }
 });

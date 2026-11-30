@@ -130,8 +130,12 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   plugin installed without `mcp_config.json`, since a headless run can't fill its key prompt, which
   keeps a plugin off. `tests/containers/agy-account.sh [<commit>]`: one Antigravity session against
   the real server in `pc-test-sandbox`, the hooks' key saved from `~/.config/program-clerk-test/key`
-  with `scripts/key.mjs set`; it releases its lease at the end. Both run as the Google sign-in in
-  the Docker volume `pc-test-agy-home`, made once with an interactive `agy` in the image, read none
-  of its files, and take the plugin out of it when they end. Each run takes a commit (HEAD by
-  default), or `--tree` for the working tree as git sees it, untracked files included;
+  with `scripts/key.mjs set`; it releases its lease at the end.
+  `tests/containers/agy-skills.sh [<commit>]`: `/pickup` and the queue skill's list in Antigravity
+  on the stand-in, the skills' scripts run by `node` from the path the skill names; `node` runs any
+  code, so the agent under test has a shell there, and the stage lifts Docker's seccomp filter for
+  `agy`'s command sandbox: keep it on the stand-in. All three run as the Google sign-in in the
+  Docker volume `pc-test-agy-home`, made once with an interactive `agy` in the image, read none of
+  its files themselves, and take the plugin out of it when they end. Each run takes a commit (HEAD
+  by default), or `--tree` for the working tree as git sees it, untracked files included;
   `tests/containers/lib.sh` holds what they share.

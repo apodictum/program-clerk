@@ -1,5 +1,8 @@
 # Receiving a handoff
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 For the session that holds the repository's lease. The `/pickup` digest lists the handoffs waiting
 under Open; between pickups, `handoff_list` with your project and `status: "open"` is the inbox.
 When a session rings you about one, take it up before the work in hand goes on.

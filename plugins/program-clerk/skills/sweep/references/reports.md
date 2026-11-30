@@ -1,5 +1,8 @@
 # Reports
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 The server checks the account's notes against thresholds as it scans, and files a report when one is
 passed:
 
