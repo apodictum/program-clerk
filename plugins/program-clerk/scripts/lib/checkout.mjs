@@ -8,19 +8,54 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs';
-import {basename, dirname, join} from 'node:path';
+import {basename, dirname, join, resolve} from 'node:path';
 import {cacheDir, hashOf, pruneOlder, readText, shortHost} from './common.mjs';
 
-const git = (dir, ...args) => {
+const GIT_MS = 2000;
+
+/**
+ * git's output, trimmed. An error status is git's answer for "none", '' where the caller takes one
+ * (`none`). Any other failure (a stall past its time, a signal, no git, or a status where the caller
+ * knows there is an answer) runs once more with twice the time, both within `until`, then throws: a
+ * caller never reads a failure as "none".
+ */
+const git = (dir, args, {until = Infinity, none = true} = {}) => {
+  let failure;
+  let how = 'did not answer';
+  for (const cap of [GIT_MS, 2 * GIT_MS]) {
+    const left = until - Date.now();
+    if (left <= 0) break;
+    try {
+      return execFileSync('git', ['-C', dir, ...args], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: Math.min(cap, left),
+        windowsHide: true
+      }).trim();
+    } catch (error) {
+      const exited = !error.code && !error.signal;
+      if (exited && none) return '';
+      failure = error;
+      how = exited ? `exited with status ${error.status}` : 'did not answer';
+    }
+  }
+  throw new Error(`git ${how}: git -C ${dir} ${args.join(' ')}`, {cause: failure});
+};
+
+const isDirectory = path => {
   try {
-    return execFileSync('git', ['-C', dir, ...args], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 2000,
-      windowsHide: true
-    }).trim();
+    return statSync(path).isDirectory();
   } catch {
-    return '';
+    return false;
+  }
+};
+
+const underGit = dir => {
+  for (let at = resolve(dir); ;) {
+    if (existsSync(join(at, '.git'))) return true;
+    const up = dirname(at);
+    if (up === at) return false;
+    at = up;
   }
 };
 
@@ -34,28 +69,26 @@ const realOf = path => {
   }
 };
 
-/** The top of the checkout holding `dir`, or '' outside one and for no folder. */
-export const topOf = dir => {
+/**
+ * The top of the checkout holding `dir`, or '' outside one and for no folder; throws when git does not
+ * answer by `until`.
+ */
+export const topOf = (dir, until) => {
   // `git -C ''` reads the process's own folder, a plugin's root under some harnesses.
-  if (!dir) return '';
-  const top = git(dir, 'rev-parse', '--show-toplevel');
+  if (!dir || !underGit(dir)) return '';
+  const top = git(dir, ['rev-parse', '--show-toplevel'], {until});
   return top ? realOf(top) : '';
 };
 
 // A Write may create a file whose folders do not exist yet.
-export const topOfPath = path => {
+export const topOfPath = (path, until) => {
   let dir = path;
-  for (;;) {
-    try {
-      if (statSync(dir).isDirectory()) break;
-    } catch {
-      // not there yet
-    }
+  while (!isDirectory(dir)) {
     const up = dirname(dir);
     if (up === dir) return '';
     dir = up;
   }
-  return topOf(dir);
+  return topOf(dir, until);
 };
 
 // Past this much `git status` output a checkout gets no mark, and its session is judged without one.
@@ -158,7 +191,51 @@ export const normalizeRemote = url =>
     .replace(/\.git$/, '')
     .replace(/\/$/, '');
 
-export const remoteOf = top => normalizeRemote(git(top, 'remote', 'get-url', 'origin'));
+/**
+ * Whether the checkout's own config names an origin URL; undefined when the file cannot say: a linked
+ * worktree's or a submodule's `.git` is a file, and an include may hold the remote.
+ */
+const originInConfig = top => {
+  let text;
+  try {
+    text = readFileSync(join(top, '.git', 'config'), 'utf8');
+  } catch {
+    return undefined;
+  }
+  let inOrigin = false;
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim();
+    const header = /^\[([^\]]*)\](.*)$/.exec(line);
+    if (header) {
+      const section = header[1].trim();
+      if (/^include(?:if)?\b/i.test(section)) return undefined;
+      inOrigin = isOrigin(section);
+      line = header[2].trim();
+    }
+    if (inOrigin && /^url\s*=/i.test(line)) return true;
+  }
+  return false;
+};
+
+// git matches a section's name in any case, and a quoted subsection's name as written.
+const isOrigin = section => {
+  const quoted = /^([\w.-]+)\s+"(.*)"$/.exec(section);
+  return quoted
+    ? quoted[1].toLowerCase() === 'remote' && quoted[2] === 'origin'
+    : section.toLowerCase() === 'remote.origin';
+};
+
+/**
+ * The checkout's origin, normalized, or '' with none; throws when git does not answer by `until`, or
+ * fails where the config names an origin. The config says whether there is one; git gives its URL,
+ * with its `insteadOf` rewrites.
+ */
+export const remoteOf = (top, until) => {
+  const named = originInConfig(top);
+  if (named === false) return '';
+  const url = git(top, ['remote', 'get-url', 'origin'], {until, none: named === undefined});
+  return normalizeRemote(url);
+};
 
 /**
  * A checkout's lease key in a mode, and the role its handoffs are addressed to. A repository with no
@@ -174,10 +251,11 @@ export const keysOf = (top, mode, remote = remoteOf(top)) => {
 };
 
 // A linked worktree's folder says nothing of its project, so its main checkout stands for it.
-export const projectOf = top => {
+export const projectOf = (top, until) => {
   const marker = join(top, '.claude', 'pc-project');
   if (existsSync(marker)) return readFileSync(marker, 'utf8').trim();
-  const common = git(top, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  if (isDirectory(join(top, '.git'))) return basename(top);
+  const common = git(top, ['rev-parse', '--path-format=absolute', '--git-common-dir'], {until});
   return basename(common && basename(common) === '.git' ? dirname(common) : top);
 };
 

@@ -1,9 +1,16 @@
 import test from 'tape-six';
-import {readFileSync, readdirSync, statSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {appendFileSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {host, makeRepo, removeAll, scratch} from './helpers.mjs';
-import {keysOf, normalizeRemote} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
+import {git, host, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {
+  keysOf,
+  normalizeRemote,
+  projectOf,
+  remoteOf,
+  topOf
+} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
 
 test('a remote URL normalizes as the shell hooks normalize it', t => {
   // Each pair is what `sed -e 's#^[a-zA-Z][a-zA-Z0-9+.-]*://##' -e 's#^[^/@]*@##' -e 's#:#/#'
@@ -40,6 +47,81 @@ test('the keys of a checkout in each mode', t => {
   });
   t.deepEqual(keysOf(local, 'repository'), keysOf(local, 'checkout'));
   removeAll(home);
+});
+
+// A deadline already gone leaves git no time: what still answers was read with no git at all.
+const gone = () => Date.now() - 1;
+const NO_ANSWER = /^git did not answer: /;
+
+test("a checkout's config says whether it has a remote, and git gives the URL", t => {
+  const home = scratch();
+  try {
+    const repo = makeRepo(join(home, 'repo'), 'https://github.com/example/demo.git');
+    const local = makeRepo(join(home, 'local'), null);
+    t.equal(remoteOf(repo), 'github.com/example/demo');
+    t.equal(remoteOf(local, gone()), '', 'no remote, read from the config');
+    t.matchString(t.throws(() => remoteOf(repo, gone()))?.message, NO_ANSWER);
+    appendFileSync(join(local, '.git', 'config'), '[include]\n\tpath = more.config\n');
+    t.matchString(t.throws(() => remoteOf(local, gone()))?.message, NO_ANSWER, 'an include');
+    t.equal(remoteOf(local), '', 'git says none');
+  } finally {
+    removeAll(home);
+  }
+});
+
+test('where the config names an origin, a failure of git is never "no remote"', t => {
+  const home = scratch();
+  try {
+    const broken = makeRepo(join(home, 'broken'));
+    appendFileSync(join(broken, '.git', 'config'), '[broken\n');
+    const failed = t.throws(() => remoteOf(broken));
+    t.matchString(failed?.message, /^git exited with status \d+: /);
+    const cased = makeRepo(join(home, 'cased'), null);
+    git(cased, 'remote', 'add', 'Origin', 'https://github.com/example/demo.git');
+    t.throws(() => git(cased, 'remote', 'get-url', 'origin'), 'git names no origin');
+    t.equal(remoteOf(cased, gone()), '', 'nor does the config');
+  } finally {
+    removeAll(home);
+  }
+});
+
+test("a checkout's folder gives its top and project, and git answers the rest", t => {
+  const home = scratch();
+  try {
+    const repo = makeRepo(join(home, 'repo'));
+    t.equal(topOf(home, gone()), '', 'no .git above it');
+    t.equal(topOf(repo), repo);
+    t.matchString(t.throws(() => topOf(repo, gone()))?.message, NO_ANSWER);
+    t.equal(projectOf(repo, gone()), 'repo', 'a .git folder');
+    git(repo, 'worktree', 'add', '-q', join(home, 'linked'));
+    const linked = topOf(join(home, 'linked'));
+    t.equal(projectOf(linked), 'repo', 'a linked worktree');
+    t.equal(remoteOf(linked), 'github.com/example/zz-lease-test');
+    t.matchString(t.throws(() => projectOf(linked, gone()))?.message, NO_ANSWER);
+    t.matchString(t.throws(() => remoteOf(linked, gone()))?.message, NO_ANSWER);
+  } finally {
+    removeAll(home);
+  }
+});
+
+// git blocks opening a FIFO no one writes to: a stall on demand. Windows has no FIFO.
+test('a git that stalls gives no answer, never "none"', {skip: process.platform === 'win32'}, t => {
+  const home = scratch();
+  try {
+    const repo = makeRepo(join(home, 'repo'));
+    const local = makeRepo(join(home, 'local'), null);
+    const fifo = join(home, 'fifo');
+    execFileSync('mkfifo', [fifo]);
+    for (const dir of [repo, local]) git(dir, 'config', 'include.path', fifo);
+    const soon = () => Date.now() + 300;
+    const stalled = t.throws(() => remoteOf(repo, soon()));
+    t.matchString(stalled?.message, NO_ANSWER);
+    t.equal(stalled?.cause?.code, 'ETIMEDOUT');
+    t.matchString(t.throws(() => remoteOf(local, soon()))?.message, NO_ANSWER, 'no remote');
+    t.matchString(t.throws(() => topOf(repo, soon()))?.message, NO_ANSWER, 'the top');
+  } finally {
+    removeAll(home);
+  }
 });
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));

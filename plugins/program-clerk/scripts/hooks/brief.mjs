@@ -38,8 +38,13 @@ const main = async () => {
     return;
   }
   const payload = readPayload();
-  const top = topOf(payload.cwd);
-  const name = top ? projectOf(top) : '';
+  let name = '';
+  try {
+    const top = topOf(payload.cwd, deadline);
+    name = top ? projectOf(top, deadline) : '';
+  } catch {
+    // git did not answer: the account's lines without the project's
+  }
   const project = PROJECT.test(name) ? name : '';
   const sessionId =
     typeof payload.session_id === 'string' && SESSION_ID.test(payload.session_id)

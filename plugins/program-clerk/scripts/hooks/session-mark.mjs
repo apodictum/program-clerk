@@ -17,8 +17,12 @@ const main = async () => {
   const conn = connectionOf();
   if (!conn) return;
   const {cwd} = payload;
-  const top = cwd && existsSync(cwd) ? topOf(cwd) : '';
-  if (top) keepMark(sessionId, top);
+  try {
+    const top = cwd && existsSync(cwd) ? topOf(cwd, deadline) : '';
+    if (top) keepMark(sessionId, top);
+  } catch {
+    // git did not answer: no mark, and the record judges the session without one
+  }
   await sendPendingEnds(conn, deadline);
 };
 

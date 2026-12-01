@@ -51,14 +51,15 @@ const preparedPaths = (session, dir) => ({
   pid: join(dir, `${fileSafe(session)}.pid`)
 });
 
+// An exit status is git's "none"; a stall, a signal, or no git is no answer, and never reads as none.
 const gitConfig = (top, key) =>
-  new Promise(resolve => {
-    execFile(
-      'git',
-      ['-C', top, 'config', '--get', key],
-      {encoding: 'utf8', timeout: 5_000, windowsHide: true},
-      (err, stdout) => resolve(err ? '' : stdout.trim())
-    );
+  new Promise((resolve, reject) => {
+    const args = ['-C', top, 'config', '--get', key];
+    execFile('git', args, {encoding: 'utf8', timeout: 5_000, windowsHide: true}, (err, stdout) => {
+      if (!err) resolve(stdout.trim());
+      else if (Number.isInteger(err.code) && !err.killed) resolve('');
+      else reject(new Error(`git did not answer: git ${args.join(' ')}`, {cause: err}));
+    });
   });
 
 const sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();

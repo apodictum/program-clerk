@@ -48,9 +48,9 @@ const main = async () => {
   if (!conn) return;
   const {cwd} = payload;
   if (!cwd || !existsSync(cwd)) return;
-  const top = topOf(cwd);
+  const top = topOf(cwd, deadline);
   if (!top) return;
-  const project = projectOf(top);
+  const project = projectOf(top, deadline);
   if (!PROJECT.test(project)) return;
   const reason = /^[a-z_-]+$/.test(payload.reason ?? '') ? payload.reason : 'other';
   const ended = new Date().toISOString().slice(0, 19) + 'Z';

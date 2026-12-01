@@ -12,9 +12,9 @@ const main = async () => {
   const conn = connectionOf();
   if (!conn) return;
   const payload = readPayload();
-  const top = topOf(payload.cwd);
+  const top = topOf(payload.cwd, deadline);
   if (!top) return;
-  const project = projectOf(top);
+  const project = projectOf(top, deadline);
   if (!PROJECT.test(project)) return;
   const answer = await call(conn, `/projects/${project}/rules`, {deadline});
   const text = answer?.status === 200 ? jsonOf(answer.text)?.text : undefined;

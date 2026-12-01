@@ -45,8 +45,8 @@ const who = async ({conn, path, env}) => {
   const top = topOf(resolve(path));
   if (!top) throw new Error(`not inside a git checkout: ${path}`);
   const {mode} = await readMode(conn, Date.now() + MODE_WAIT_MS, env);
-  const {resource, role} = keysOf(top, mode);
   const repo = remoteOf(top);
+  const {resource, role} = keysOf(top, mode, repo);
   return {
     holder: holderFrom(env),
     project: projectOf(top),

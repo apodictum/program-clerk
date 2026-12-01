@@ -16,7 +16,7 @@ import {
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {jsonOf} from '../lib/http.mjs';
-import {isLinkedWorktree, keysOf, topOf, topOfPath} from '../lib/checkout.mjs';
+import {isLinkedWorktree, keysOf, remoteOf, topOf, topOfPath} from '../lib/checkout.mjs';
 import {
   LEASE_TTL,
   RENEW_EVERY,
@@ -79,14 +79,14 @@ freely, and send edits through the worktree and handoff above. Taking the lease 
 
 /** The refusal for an edit into `target`, or null to let it through. */
 const refusalFor = async (conn, payload, target) => {
-  const top = topOfPath(target);
+  const top = topOfPath(target, deadline);
   if (!top) return null;
   const sessionId = typeof payload.session_id === 'string' ? payload.session_id : '';
   const session = SESSION_ID.test(sessionId) ? readSession(sessionId) : null;
   const mode = sessionMode(session, conn);
   // The protocol sends a non-holder to a worktree of the leased repository, which shares its key.
   if (mode === 'repository' && isLinkedWorktree(top)) return null;
-  const {resource, role} = keysOf(top, mode);
+  const {resource, role} = keysOf(top, mode, remoteOf(top, deadline));
   const me = holderOf(sessionId);
   const now = secondsNow();
   let seen = await lookup(conn, resource, now, deadline);
@@ -96,7 +96,7 @@ const refusalFor = async (conn, payload, target) => {
     return null;
   }
   if (!seen.holder) {
-    const cwdTop = session?.top ?? topOf(payload.cwd);
+    const cwdTop = session?.top ?? topOf(payload.cwd, deadline);
     if (top !== cwdTop) return null;
     seen = await claimOwn(conn, resource, me, now, deadline);
     if (!seen?.holder) return null;

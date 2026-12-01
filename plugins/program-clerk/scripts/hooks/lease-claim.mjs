@@ -10,7 +10,7 @@ import {
   tell
 } from '../lib/common.mjs';
 import {appOf, call, jsonOf} from '../lib/http.mjs';
-import {keysOf, topOf} from '../lib/checkout.mjs';
+import {keysOf, remoteOf, topOf} from '../lib/checkout.mjs';
 import {
   claimBody,
   claimLine,
@@ -43,7 +43,7 @@ const main = async () => {
   } catch {
     // kept tidy, never needed
   }
-  const top = topOf(payload.cwd);
+  const top = topOf(payload.cwd, deadline);
   if (!top) return;
   const me = holderOf(sessionId);
 
@@ -69,7 +69,7 @@ const main = async () => {
   // A compacted or resumed session keeps the mode it started with.
   const known = readSession(sessionId);
   const mode = known?.mode ? known : await readMode(conn, deadline);
-  const {resource, role} = keysOf(top, mode.mode);
+  const {resource, role} = keysOf(top, mode.mode, remoteOf(top, deadline));
   saveSession(sessionId, {mode: mode.mode, source: mode.source, top, resource, role});
 
   const answer = await call(conn, '/leases/claim', {

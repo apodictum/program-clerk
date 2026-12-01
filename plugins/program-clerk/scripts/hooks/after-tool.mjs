@@ -14,7 +14,7 @@ import {
   secondsNow,
   tell
 } from '../lib/common.mjs';
-import {keysOf, topOf} from '../lib/checkout.mjs';
+import {keysOf, remoteOf, topOf} from '../lib/checkout.mjs';
 import {appOf} from '../lib/http.mjs';
 import {
   RENEW_EVERY,
@@ -44,10 +44,10 @@ const leaseNews = async (conn, payload, sessionId) => {
   if (payload.agent_id) return '';
   let session = readSession(sessionId);
   if (!session?.resource) {
-    const top = topOf(payload.cwd);
+    const top = topOf(payload.cwd, deadline);
     if (!top) return '';
     const mode = sessionMode(session, conn);
-    session = {mode, source: 'last read', top, ...keysOf(top, mode)};
+    session = {mode, source: 'last read', top, ...keysOf(top, mode, remoteOf(top, deadline))};
     saveSession(sessionId, session);
   }
   const {resource, role} = session;
