@@ -308,6 +308,34 @@ test('an end line the server did not take waits on the machine for the next star
   removeAll(home);
 });
 
+test("the end hooks give up a server that never answers inside Claude Code's exit bound", async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'vs-demo'));
+  const month = new Date().toISOString().slice(0, 7);
+  let release;
+  const held = new Promise(resolve => (release = resolve));
+  const silent = () => held.then(() => ({body: {}}));
+  const server = await fakeServer({
+    'GET /leases': silent,
+    [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: silent
+  });
+  const env = hookEnv(home, server.base);
+  const payload = {session_id: '510e0000', cwd: repo, reason: 'prompt_input_exit'};
+  for (const hook of ['session-record.mjs', 'lease-release.mjs']) {
+    const began = Date.now();
+    const r = await runHook(hook, payload, env);
+    const took = Date.now() - began;
+    t.equal(r.code, 0, `${hook} exits 0`);
+    t.ok(took < 2000, `${hook} stops before one attempt's 2 s would end: ${took} ms`);
+  }
+  const state = join(home, 'state', 'program-clerk');
+  t.equal(readdirSync(join(state, 'pending-end')).length, 1, 'the end line waits for a start');
+  t.equal(readdirSync(join(state, 'pending-release')).length, 1, 'and so does the release');
+  release();
+  await server.close();
+  removeAll(home);
+});
+
 test("a checkout's mark moves with HEAD and with each changed or untracked file", t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));

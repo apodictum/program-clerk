@@ -12,6 +12,10 @@ export const pageAt = (app, path) => (app ? ` (${app}${path})` : '');
 // A hook runs under a 5 s timeout; its calls stop by this point, so a slow server never kills one.
 export const HOOK_BUDGET_MS = 4500;
 
+// Claude Code cuts a SessionEnd hook at 1.5 s, whatever its timeout; an end hook's calls stop by this
+// point, which leaves Node's start and exit inside that bound.
+export const SESSION_END_BUDGET_MS = 1000;
+
 /** A script's arguments: `--name value` options, the `flags` named as booleans, the rest in `_`. */
 export const argsOf = (argv, flags = []) => {
   const opts = {_: []};

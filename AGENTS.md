@@ -33,8 +33,9 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `/pickup`: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on
   the prompt `/pickup`, each with a 60 s timeout, since a collection takes seconds. Every other
   prompt leaves `digest.mjs` before its modules load. Claude Code cuts every SessionEnd hook at 1.5
-  s, whatever its `timeout`, so an end hook keeps what it must deliver on the machine before it
-  calls (`pending-release/`, `pending-end/`), and a session start sends it.
+  seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's calls stop by
+  `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
+  (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.

@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {
-  HOOK_BUDGET_MS,
+  SESSION_END_BUDGET_MS,
   SESSION_ID,
   connectionOf,
   holderOf,
@@ -18,14 +18,17 @@ import {PROJECT, changedSinceMark, projectOf, topOf} from '../lib/checkout.mjs';
 import {keepEnd, sendEnd} from '../lib/end-line.mjs';
 import {readTranscript} from '../lib/transcript.mjs';
 
-const deadline = Date.now() + HOOK_BUDGET_MS;
+const deadline = Date.now() + SESSION_END_BUDGET_MS;
+// The checkout's mark and the commits' read take a quarter of the budget each, so the line is kept
+// on the machine early and the append has the rest.
+const LOCAL_MS = SESSION_END_BUDGET_MS / 4;
 
 const commitsSince = (top, since) => {
   try {
     return execFileSync('git', ['-C', top, 'log', `--since=${since}`, '--format=%h'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 2000,
+      timeout: LOCAL_MS,
       windowsHide: true
     })
       .split(/\r?\n/)
@@ -61,8 +64,7 @@ const main = async () => {
     // no transcript: the session's end alone
   }
   started ||= ended;
-  // at most a second, so the commits' read and the append keep their share of the budget
-  const changed = changedSinceMark(sessionId, top, Math.min(1000, deadline - Date.now() - 3000));
+  const changed = changedSinceMark(sessionId, top, LOCAL_MS);
   const line = {
     kind: 'end',
     ended,

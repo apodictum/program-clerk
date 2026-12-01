@@ -3,10 +3,16 @@
 // timeout is finished by the next session start on this machine. Silent: no one reads SessionEnd's
 // output. Never forces: a lease another holder has is not this session's to drop.
 
-import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, holderOf, readPayload} from '../lib/common.mjs';
+import {
+  SESSION_END_BUDGET_MS,
+  SESSION_ID,
+  connectionOf,
+  holderOf,
+  readPayload
+} from '../lib/common.mjs';
 import {clearPending, dropSession, listLeases, markPending, releaseHeld} from '../lib/lease.mjs';
 
-const deadline = Date.now() + HOOK_BUDGET_MS;
+const deadline = Date.now() + SESSION_END_BUDGET_MS;
 
 const main = async () => {
   const payload = readPayload();
