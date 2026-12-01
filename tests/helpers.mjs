@@ -54,6 +54,9 @@ export const hookEnv = (home, base, extra = {}) => {
   };
 };
 
+// A closed pipe's write error: EPIPE, or EOF on Windows.
+const CLOSED_INPUT = new Set(['EPIPE', 'EOF']);
+
 /** Starts a hook as Claude Code does, the payload on stdin. */
 export const runHook = (name, payload, env, args = []) =>
   new Promise((resolve, reject) => {
@@ -69,7 +72,7 @@ export const runHook = (name, payload, env, args = []) =>
     child.on('error', reject);
     child.on('close', code => resolve({code, stdout, stderr}));
     // A hook may exit before it reads its payload, as one told a harness no adapter has does.
-    child.stdin.on('error', error => error.code === 'EPIPE' || reject(error));
+    child.stdin.on('error', error => CLOSED_INPUT.has(error.code) || reject(error));
     child.stdin.end(JSON.stringify(payload));
   });
 
