@@ -1,6 +1,15 @@
-import {mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
-import {cacheDir, fileSafe, hashOf, pageAt, readText, stateDir} from './common.mjs';
+import {mkdirSync, readdirSync, rmSync, rmdirSync, utimesSync, writeFileSync} from 'node:fs';
+import {basename, dirname, join} from 'node:path';
+import {
+  SESSION_FILES_KEPT_MS,
+  cacheDir,
+  fileSafe,
+  hashOf,
+  pageAt,
+  pruneOlder,
+  readText,
+  stateDir
+} from './common.mjs';
 import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 
@@ -44,6 +53,38 @@ export const dropSession = (sessionId, env = process.env) =>
 
 const lastModeFile = (conn, env) =>
   join(stateDir(env), `mode-${hashOf(`${conn.base}\t${conn.key}`).slice(0, 16)}`);
+
+/**
+ * Clears what sessions left past their files' age: a session that ended with no session-end event
+ * (Antigravity has none, and a crash runs none) leaves its record, its claim tokens, and its lease
+ * cache's stamps, and each key the machine used before `conn`'s left its mode. `conn`'s own mode
+ * stays however old: it answers when the setting can't be read.
+ */
+export const pruneSessionFiles = (conn, env = process.env, now = Date.now()) => {
+  const opts = {now};
+  pruneOlder(join(cacheDir(env), 'sessions'), SESSION_FILES_KEPT_MS, opts);
+  pruneOlder(leaseCache(env), SESSION_FILES_KEPT_MS, opts);
+  const own = basename(lastModeFile(conn, env));
+  const match = name => name.startsWith('mode-') && name !== own;
+  pruneOlder(stateDir(env), SESSION_FILES_KEPT_MS, {now, match});
+  const tokens = join(stateDir(env), 'tokens');
+  let holders;
+  try {
+    holders = readdirSync(tokens);
+  } catch {
+    return;
+  }
+  // A holder's folder changes only when a token is added or dropped, so its tokens are judged.
+  for (const holder of holders) {
+    const dir = join(tokens, holder);
+    pruneOlder(dir, SESSION_FILES_KEPT_MS, opts);
+    try {
+      rmdirSync(dir);
+    } catch {
+      // still holds a token
+    }
+  }
+};
 
 /** The account's lease mode: {mode, source, invalid?}. */
 export const readMode = async (conn, deadline, env = process.env) => {
@@ -108,6 +149,16 @@ export const tokenOf = (holder, resource, env = process.env) =>
 
 export const saveToken = (holder, resource, token, env = process.env) =>
   token && writeSafely(tokenFile(holder, resource, env), token);
+
+// A renewed token's age starts again, so a live session's token outlasts the prune.
+const keepToken = (holder, resource, env = process.env) => {
+  const now = new Date();
+  try {
+    utimesSync(tokenFile(holder, resource, env), now, now);
+  } catch {
+    // no token kept: the claim came through MCP
+  }
+};
 
 export const dropToken = (holder, resource, env = process.env) =>
   rmSync(tokenFile(holder, resource, env), {force: true});
@@ -268,11 +319,12 @@ export const claimOwn = async (conn, resource, me, now, deadline) => {
 
 export const renewIfDue = async (conn, resource, me, now, deadline) => {
   if (now - readStamp(resource) < RENEW_EVERY) return;
-  await call(conn, '/leases/renew', {
+  const answer = await call(conn, '/leases/renew', {
     method: 'POST',
     body: {...tokenBody(resource, me, tokenOf(me, resource)), ...TTL},
     deadline
   });
+  if (answer?.status === 200) keepToken(me, resource);
   saveStamp(resource, now);
 };
 

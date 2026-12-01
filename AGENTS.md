@@ -54,6 +54,15 @@ which Claude Code ignores. The server is a separate, private product; nothing he
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`), read
   only where a line needs the link; any other answer leaves the page named with no link, never an
   address guessed from the API's. The route takes no key, so a refused key's line still links.
+- **Every folder the plugin keeps on the machine has a bound.** A folder that gains a file a
+  session, a key, or a handoff is pruned by age with `pruneOlder`, where it is written or at session
+  start. A session's own files (its key file, its record, its claim tokens, the lease cache, and the
+  mode each earlier key read) last `SESSION_FILES_KEPT_MS`, cleared by `lease-claim.mjs`, since
+  Antigravity runs no session end and a crash runs none; a renewal starts its token's age again, and
+  the current key's mode stays however old, since it answers when the setting can't be read. Working
+  files (marks, notices, a sweep's folder, fetched patches, a prepared `/pickup`) each keep their
+  own shorter age. `pending-release/` is drained, not aged: each session start finishes what a
+  session end left. Never prune the state folder's root by age: the person's own `key` lives there.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The key never enters the agent's environment.** Claude Code gives the option to hooks alone, so
   `key-file.mjs` keeps it at session start in a mode-600 file under the state folder, named by the

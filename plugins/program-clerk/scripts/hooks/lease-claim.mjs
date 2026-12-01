@@ -18,6 +18,7 @@ import {
   listLeases,
   modeClause,
   pendingHolders,
+  pruneSessionFiles,
   readMode,
   readSession,
   releaseHeld,
@@ -37,6 +38,11 @@ const main = async () => {
   if (payload.agent_id) return;
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
+  try {
+    pruneSessionFiles(conn);
+  } catch {
+    // kept tidy, never needed
+  }
   const top = topOf(payload.cwd);
   if (!top) return;
   const me = holderOf(sessionId);

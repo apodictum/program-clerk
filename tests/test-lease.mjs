@@ -1,6 +1,14 @@
 import test from 'tape-six';
-import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs';
+import {dirname, join} from 'node:path';
 import {
   DEAD,
   contextOf,
@@ -381,6 +389,80 @@ test('a stranded release is finished by the next session, and a lost lease is sa
   removeAll(home);
 });
 
+test('a session start clears what ended sessions left, and keeps what live ones use', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const key = `${ROLE}@${host}:${repo}`;
+  const server = await fakeServer(settingsRoute(undefined));
+  const env = hookEnv(home, server.base);
+  const state = join(home, 'state', 'program-clerk');
+  const cache = join(home, 'cache', 'program-clerk');
+  const monthsAgo = new Date(Date.now() - 40 * 864e5);
+  const put = (file, old) => {
+    mkdirSync(dirname(file), {recursive: true});
+    writeFileSync(file, 'x');
+    if (old) utimesSync(file, monthsAgo, monthsAgo);
+    return file;
+  };
+  const ENDED = `${host}/0e0ded00`;
+  const gone = [
+    put(join(cache, 'sessions', '0e0ded00beef.json'), true),
+    put(join(cache, 'lease', 'old.refused'), true),
+    put(join(state, 'mode-0000000000000000'), true),
+    put(tokenFileOf(home, ENDED, key), true)
+  ];
+  const kept = [
+    put(join(cache, 'sessions', 'cccc3333beef.json'), false),
+    put(join(cache, 'lease', 'new.refused'), false),
+    put(tokenFileOf(home, `${host}/cccc3333`, key), false),
+    put(join(state, 'key'), true)
+  ];
+
+  await runHook('lease-claim.mjs', start(repo, S1), env);
+  t.deepEqual(gone.filter(existsSync), [], 'what ended sessions left goes');
+  t.notOk(existsSync(join(state, 'tokens', safe(ENDED))), 'with its emptied holder folder');
+  t.deepEqual(
+    kept.filter(file => !existsSync(file)),
+    [],
+    "what live sessions use stays, and the person's own key"
+  );
+  t.ok(existsSync(tokenFileOf(home, ME1, key)), "the starting session's own token");
+
+  utimesSync(tokenFileOf(home, ME1, key), monthsAgo, monthsAgo);
+  writeFileSync(stampOf(home, key), '0');
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  await runHook('lease-claim.mjs', start(repo, S2), env);
+  t.ok(existsSync(tokenFileOf(home, ME1, key)), "a renewal keeps a live session's token");
+
+  const AGY = ['--harness=antigravity'];
+  const conversation = '0c1d2e3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5';
+  const ME3 = `${host}/${conversation.slice(0, 8)}`;
+  const quiet = [
+    put(join(cache, 'sessions', '9a8b7c6d-0000-4000-8000-000000000000.json'), true),
+    put(tokenFileOf(home, `${host}/9a8b7c6d`, key), true)
+  ];
+  server.leases.clear();
+  removeAll(leaseDir(home));
+  await runHook(
+    'lease-claim.mjs',
+    {conversationId: conversation, workspacePaths: [repo]},
+    env,
+    AGY
+  );
+  t.equal(server.holderOf(key), ME3, 'an Antigravity conversation claims');
+  t.deepEqual(quiet.filter(existsSync), [], 'and a conversation long quiet leaves nothing behind');
+  utimesSync(tokenFileOf(home, ME3, key), monthsAgo, monthsAgo);
+  writeFileSync(stampOf(home, key), '0');
+  await runHook('after-tool.mjs', {conversationId: conversation, cwd: repo}, env, AGY);
+  t.ok(
+    Date.now() - statSync(tokenFileOf(home, ME3, key)).mtimeMs < 864e5,
+    "its renewal starts its token's age again"
+  );
+
+  await server.close();
+  removeAll(home);
+});
+
 test('the account setting picks the key: checkout by default, repository when set', async t => {
   const home = scratch();
   const one = makeRepo(join(home, 'one'));
@@ -446,12 +528,16 @@ test('the mode: kept for the session, the last read when unreadable, a bad value
     'and reads no setting again'
   );
 
+  const monthsAgo = new Date(Date.now() - 40 * 864e5);
+  const state = join(home, 'state', 'program-clerk');
+  for (const name of readdirSync(state).filter(name => name.startsWith('mode-')))
+    utimesSync(join(state, name), monthsAgo, monthsAgo);
   answer({'POST /notes/query': {status: 500, body: {}}});
   r = await runHook('lease-claim.mjs', start(repo, S2), env);
   t.matchString(
     r.stdout,
     /keyed by repository: the last value read on this machine/,
-    'an unreadable setting uses the last one read'
+    'an unreadable setting uses the last one read, however long ago'
   );
 
   answer(settingsRoute('per-branch'));

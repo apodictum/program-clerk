@@ -7,18 +7,22 @@
 
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
-import {SESSION_ID, keyFileOf, pruneOlder, readPayload} from '../lib/common.mjs';
+import {
+  SESSION_FILES_KEPT_MS,
+  SESSION_ID,
+  keyFileOf,
+  pruneOlder,
+  readPayload
+} from '../lib/common.mjs';
 
 const KEY = /^[A-Za-z0-9_-]+$/;
-// Claude Code clears its own per-session files after about as long.
-const STALE_MS = 30 * 864e5;
 
 const start = (session, env) => {
   const key = env.CLAUDE_PLUGIN_OPTION_KEY ?? '';
   if (!key || !KEY.test(key) || env.PROGRAM_CLERK_KEY) return;
   const file = keyFileOf(session, env);
   mkdirSync(dirname(file), {recursive: true, mode: 0o700});
-  pruneOlder(dirname(file), STALE_MS);
+  pruneOlder(dirname(file), SESSION_FILES_KEPT_MS);
   writeFileSync(file, `${key}\n`, {mode: 0o600});
 };
 

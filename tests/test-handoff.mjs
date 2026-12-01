@@ -2,7 +2,7 @@
 // server, its sha256 checked both ways.
 
 import {createHash} from 'node:crypto';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/handoff-cli.mjs';
@@ -120,9 +120,17 @@ test('fetch: the patch written to a file, checked against the server sha256', as
   const store = {body: 'From 0 Mon Sep 17 00:00:00 2001\nSubject: x\n'};
   const s = await setup(artifactRoutes(store));
   try {
+    const patches = join(s.home, 'cache', 'program-clerk', 'handoffs');
+    mkdirSync(patches, {recursive: true});
+    const [old, recent] = [join(patches, 'h0.patch'), join(patches, 'h2.patch')];
+    writeFileSync(old, 'x');
+    writeFileSync(recent, 'x');
+    const weeksAgo = new Date(Date.now() - 8 * 864e5);
+    utimesSync(old, weeksAgo, weeksAgo);
     await s.handoff(['fetch', 'h1']);
     const got = s.last();
     t.ok(existsSync(got.path), got.path);
+    t.deepEqual([existsSync(old), existsSync(recent)], [false, true], 'a patch past a week goes');
     t.equal(readFileSync(got.path, 'utf8'), store.body);
     t.equal(got.sha256, sha256Of(store.body));
     s.server.routes['GET /handoffs/h1/artifact'] = {body: store.body, headers: {etag: '"0000"'}};

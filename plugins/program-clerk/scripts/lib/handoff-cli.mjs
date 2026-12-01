@@ -12,6 +12,7 @@ import {
   cacheDir,
   connectionOf,
   holderOf,
+  pruneOlder,
   sessionOf
 } from './common.mjs';
 import {jsonOf, request} from './http.mjs';
@@ -21,6 +22,7 @@ import {readMode} from './lease.mjs';
 // The server's cap on an artifact (413 artifact_too_large past it).
 const MAX_BYTES = 10 * 1024 * 1024;
 const MODE_WAIT_MS = 10_000;
+const PATCHES_KEPT_MS = 7 * 864e5;
 
 const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -103,7 +105,10 @@ const fetchArtifact = async ({conn, id, file, env}) => {
   if (expected && !expected.startsWith(got)) {
     throw new Error(`the artifact read has sha256 ${got}, the server names ${expected}`);
   }
-  const path = file ?? join(cacheDir(env), 'handoffs', `${id}.patch`);
+  const patches = join(cacheDir(env), 'handoffs');
+  // A patch fetched is applied at once, and fetched again when needed.
+  pruneOlder(patches, PATCHES_KEPT_MS);
+  const path = file ?? join(patches, `${id}.patch`);
   mkdirSync(resolve(path, '..'), {recursive: true});
   writeFileSync(path, bytes);
   return {id, path, bytes: bytes.length, sha256: got};

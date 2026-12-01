@@ -82,15 +82,22 @@ export const hashOf = text => createHash('sha1').update(text).digest('hex');
 
 export const fileSafe = text => text.replace(/[^A-Za-z0-9._-]/g, '_');
 
-/** Removes each entry of `dir`, a file or a folder, last changed more than `keepMs` ago. */
-export const pruneOlder = (dir, keepMs, {now = Date.now()} = {}) => {
+// How long a session's own files outlive their last change: Claude Code clears its own per-session
+// files after about as long, so a session that can still be resumed finds them.
+export const SESSION_FILES_KEPT_MS = 30 * 864e5;
+
+/**
+ * Removes each entry of `dir` whose name `match` takes, a file or a folder, last changed more than
+ * `keepMs` ago.
+ */
+export const pruneOlder = (dir, keepMs, {now = Date.now(), match = () => true} = {}) => {
   let names;
   try {
     names = readdirSync(dir);
   } catch {
     return;
   }
-  for (const name of names) {
+  for (const name of names.filter(match)) {
     const path = join(dir, name);
     try {
       if (now - statSync(path).mtimeMs > keepMs) rmSync(path, {recursive: true, force: true});
