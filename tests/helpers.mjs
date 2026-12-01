@@ -68,6 +68,8 @@ export const runHook = (name, payload, env, args = []) =>
     child.stderr.on('data', chunk => (stderr += chunk));
     child.on('error', reject);
     child.on('close', code => resolve({code, stdout, stderr}));
+    // A hook may exit before it reads its payload, as one told a harness no adapter has does.
+    child.stdin.on('error', error => error.code === 'EPIPE' || reject(error));
     child.stdin.end(JSON.stringify(payload));
   });
 

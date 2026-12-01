@@ -68,7 +68,9 @@ test('a hook told a harness no adapter has does nothing and exits 0', async t =>
   });
   const env = hookEnv(home, server.base);
   try {
-    let r = await runHook('rules.mjs', {cwd: main}, env, ['--harness=nope']);
+    // A payload past the pipe's buffer, which a hook that leaves unread closes on its writer.
+    const unread = {cwd: main, pad: 'x'.repeat(1 << 20)};
+    let r = await runHook('rules.mjs', unread, env, ['--harness=nope']);
     t.deepEqual([r.code, r.stdout, r.stderr], [0, '', '']);
     t.equal(server.requests.length, 0, 'no call made');
     r = await runHook('rules.mjs', {cwd: main}, env, ['--harness=claude-code']);
