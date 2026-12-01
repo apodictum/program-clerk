@@ -8,7 +8,7 @@ import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync} from
 import {readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {refusedKeyLine, suspendedLine} from './brief.mjs';
+import {refusedKeyLine} from './brief.mjs';
 import {projectOf, topOf} from './checkout.mjs';
 import {
   cacheDir,
@@ -30,7 +30,7 @@ import {
 import {deletionsOf, owedOf, threadsToFile} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
-import {jsonOf, request} from './http.mjs';
+import {jsonOf, request, suspendedLine} from './http.mjs';
 import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {styledOf} from './style.mjs';
 

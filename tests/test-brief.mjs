@@ -7,10 +7,9 @@ import {
   githubLine,
   needsQueue,
   renewalOf,
-  suspendedLine,
   withQueue
 } from '../plugins/program-clerk/scripts/lib/brief.mjs';
-import {appOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
+import {appOf, suspendedLine} from '../plugins/program-clerk/scripts/lib/http.mjs';
 import {claimLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 
 const APP = 'https://app.pc.example';

@@ -57,6 +57,14 @@ export const suspensionOf = answer => {
   return body?.code === SUSPENDED && typeof body.error === 'string' ? body.error : null;
 };
 
+/** A suspended account's line, the server's text and what it stops; or null for any other answer. */
+export const suspendedLine = answer => {
+  const text = suspensionOf(answer);
+  return text === null
+    ? null
+    : `[pc] ${text} Until the account is back, the plugin and its tools do nothing.`;
+};
+
 const failureOf = error => {
   const code = error?.cause?.code;
   if (code === 'ECONNREFUSED') return 'refused';

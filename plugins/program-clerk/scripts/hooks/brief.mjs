@@ -11,7 +11,7 @@ import {
   tell
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
-import {appOf, call, jsonOf} from '../lib/http.mjs';
+import {appOf, call, jsonOf, suspendedLine} from '../lib/http.mjs';
 import {PROJECT, projectOf, topOf} from '../lib/checkout.mjs';
 import {
   TRAILER,
@@ -20,7 +20,6 @@ import {
   needsQueue,
   noKeyLine,
   refusedKeyLine,
-  suspendedLine,
   withQueue
 } from '../lib/brief.mjs';
 import {newNotices} from '../lib/notices.mjs';
