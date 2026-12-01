@@ -10,7 +10,14 @@ import {basename, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine, suspendedLine} from './brief.mjs';
 import {projectOf, topOf} from './checkout.mjs';
-import {cacheDir, connectionOf, fileSafe, shortHost, transcriptsDirOf} from './common.mjs';
+import {
+  cacheDir,
+  connectionOf,
+  fileSafe,
+  pruneOlder,
+  shortHost,
+  transcriptsDirOf
+} from './common.mjs';
 import {
   DRAWS_READ,
   digestOf,
@@ -98,17 +105,6 @@ const collectCapped = async options => {
   }
 };
 
-const sweepPrepared = (dir, now) => {
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
-    try {
-      if (now - statSync(path).mtimeMs > PREPARED_KEPT_MS) rmSync(path, {force: true});
-    } catch {
-      // gone already
-    }
-  }
-};
-
 /**
  * Collects ahead of a pickup. It only reads GitHub, since advancing the baseline here would spend
  * the movement of a session that never asks for its digest.
@@ -119,7 +115,7 @@ export const prepareCollection = async ({cwd, session, env = process.env, outage
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
   const dir = preparedDir(env);
   mkdirSync(dir, {recursive: true, mode: 0o700});
-  sweepPrepared(dir, Date.now());
+  pruneOlder(dir, PREPARED_KEPT_MS);
   const {json, pid} = preparedPaths(session, dir);
   writeFileSync(pid, String(process.pid));
   try {

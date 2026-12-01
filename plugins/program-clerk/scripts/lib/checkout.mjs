@@ -3,14 +3,13 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   rmSync,
   statSync,
   writeFileSync
 } from 'node:fs';
 import {basename, dirname, join} from 'node:path';
-import {cacheDir, hashOf, readText, shortHost} from './common.mjs';
+import {cacheDir, hashOf, pruneOlder, readText, shortHost} from './common.mjs';
 
 const git = (dir, ...args) => {
   try {
@@ -109,25 +108,13 @@ export const markOf = (top, budget = 2000) => {
 
 const markFileOf = (session, env) => join(cacheDir(env), 'marks', session);
 
-const pruneMarks = dir => {
-  const cutoff = Date.now() - MARK_KEEP_MS;
-  try {
-    for (const name of readdirSync(dir)) {
-      const file = join(dir, name);
-      if (statSync(file).mtimeMs < cutoff) rmSync(file, {force: true});
-    }
-  } catch {
-    // a crashed session's mark is only kept tidy
-  }
-};
-
 /** Keeps the checkout's mark for the session once: a compaction or a resume keeps the first. */
 export const keepMark = (session, top, env = process.env) => {
   const file = markFileOf(session, env);
   if (existsSync(file)) return;
   const mark = markOf(top);
   if (mark === null) return;
-  pruneMarks(dirname(file));
+  pruneOlder(dirname(file), MARK_KEEP_MS);
   try {
     mkdirSync(dirname(file), {recursive: true, mode: 0o700});
     writeFileSync(file, `${top}\t${mark}`, {flag: 'wx', mode: 0o600});

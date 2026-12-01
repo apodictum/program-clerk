@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync, rmSync, statSync} from 'node:fs';
 import {homedir, hostname} from 'node:os';
 import {join} from 'node:path';
 import {harnessOf} from './harness.mjs';
@@ -81,6 +81,24 @@ export const stateDir = (env = process.env) =>
 export const hashOf = text => createHash('sha1').update(text).digest('hex');
 
 export const fileSafe = text => text.replace(/[^A-Za-z0-9._-]/g, '_');
+
+/** Removes each entry of `dir`, a file or a folder, last changed more than `keepMs` ago. */
+export const pruneOlder = (dir, keepMs, {now = Date.now()} = {}) => {
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const path = join(dir, name);
+    try {
+      if (now - statSync(path).mtimeMs > keepMs) rmSync(path, {recursive: true, force: true});
+    } catch {
+      // gone already
+    }
+  }
+};
 
 // Every hook reads its payload before it calls out, so a harness no adapter names (the hooks file and
 // the plugin disagree) stops the hook here, having done nothing.

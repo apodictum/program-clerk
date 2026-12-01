@@ -2,9 +2,9 @@
 // a session under the plugin's cache, so the driver finds a pass's report from the holder alone, and
 // the session's sub-agents, which share its id, write beside it.
 
-import {mkdirSync, readdirSync, rmSync, statSync} from 'node:fs';
+import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {cacheDir, fileSafe, sessionOf} from './common.mjs';
+import {cacheDir, fileSafe, pruneOlder, sessionOf} from './common.mjs';
 
 const KEEP_MS = 7 * 864e5;
 
@@ -23,14 +23,7 @@ export const reportPathFor = (holder, env = process.env) =>
 export const readySweepDir = (env = process.env, now = Date.now()) => {
   const root = sweepRoot(env);
   mkdirSync(root, {recursive: true, mode: 0o700});
-  for (const name of readdirSync(root)) {
-    const dir = join(root, name);
-    try {
-      if (now - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, {recursive: true, force: true});
-    } catch {
-      // gone already
-    }
-  }
+  pruneOlder(root, KEEP_MS, {now});
   const dir = sweepDir(env);
   mkdirSync(dir, {recursive: true, mode: 0o700});
   return dir;

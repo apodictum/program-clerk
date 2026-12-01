@@ -1,6 +1,6 @@
-import {appendFileSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {appendFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {cacheDir, readText} from './common.mjs';
+import {cacheDir, pruneOlder, readText} from './common.mjs';
 import {call, jsonOf} from './http.mjs';
 
 export const CHECK_EVERY = 60;
@@ -24,18 +24,6 @@ export const noticeLines = (notices, seen, now = Date.now()) =>
       return [notice.id, line];
     });
 
-const prune = dir => {
-  const cutoff = Date.now() - KEEP_FOR_MS;
-  try {
-    for (const name of readdirSync(dir)) {
-      const file = join(dir, name);
-      if (statSync(file).mtimeMs < cutoff) rmSync(file, {force: true});
-    }
-  } catch {
-    // a week of sessions is only kept tidy, never needed
-  }
-};
-
 /**
  * The notices this session has not seen, as text, or ''. Outside session start, at most one check a
  * minute.
@@ -52,7 +40,7 @@ export const newNotices = async (conn, sessionId, {atStart, deadline, env = proc
   } catch {
     return '';
   }
-  prune(dir);
+  pruneOlder(dir, KEEP_FOR_MS);
   const answer = await call(conn, '/system/notices', {deadline, env});
   const notices = answer?.status === 200 ? jsonOf(answer.text)?.notices : undefined;
   if (!Array.isArray(notices)) return '';
