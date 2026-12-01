@@ -136,3 +136,26 @@ test('tags against npm over one window of the latest releases, capped', t => {
   t.equal(lines.length, 7);
   t.equal(lines.at(-1), '(+3 more; compare git tag with npm view)');
 });
+
+test("a release tagged with a v or the package's own prefix pairs with npm's version", t => {
+  t.deepEqual(reconcileLines(['v1.2.3', 'v1.2.2'], ['1.2.2', '1.2.3'], 'pkg'), [], 'v1.2.3');
+  t.deepEqual(
+    reconcileLines(
+      ['pkg-1.2.3', 'pkg@1.2.2', '@scope/pkg@1.2.1'],
+      ['1.2.1', '1.2.2', '1.2.3'],
+      '@scope/pkg'
+    ),
+    [],
+    "the package's name, with its scope or without, then a dash or an @"
+  );
+  t.deepEqual(
+    reconcileLines(['other-1.2.3'], ['1.2.3'], 'pkg'),
+    ['npm 1.2.3: no matching git tag'],
+    "another package's tag is not this one's release"
+  );
+  t.deepEqual(
+    reconcileLines(['v1.3.0', 'v1.2.0'], ['1.2.0'], 'pkg'),
+    ['tag v1.3.0: no matching npm publish'],
+    'a tag is named as it is written'
+  );
+});

@@ -142,20 +142,42 @@ const byVersion = (a, b) => {
 };
 
 /**
- * The tags and npm versions of the latest releases that do not match: one window over both lists,
- * since two lists cut apart misalign where one side has a gap.
+ * The version a tag releases for the package `name`, or null: `1.2.3`, `v1.2.3`, or the package's
+ * name, with its scope or without, then `-` or `@` (`pkg-1.2.3`, `@scope/pkg@1.2.3`).
  */
-export const reconcileLines = (tags, versions) => {
+const releaseOf = (tag, name) => {
+  const prefixes = ['', 'v'];
+  if (name) {
+    for (const base of new Set([name, name.replace(/^@[^/]+\//, '')]))
+      prefixes.push(`${base}-`, `${base}@`);
+  }
+  for (const prefix of prefixes) {
+    const rest = tag.slice(prefix.length);
+    if (tag.startsWith(prefix) && /^\d+\.\d+\.\d+/.test(rest)) return rest;
+  }
+  return null;
+};
+
+/**
+ * The tags and npm versions of the latest releases that do not match: one window over both lists,
+ * since two lists cut apart misalign where one side has a gap. `name` is the package's, whose own
+ * prefix a monorepo's tags carry.
+ */
+export const reconcileLines = (tags, versions, name = '') => {
   if (versions.length === 0) return [];
-  const releases = tags.filter(tag => /^\d+\.\d+\.\d+/.test(tag));
-  const window = [...new Set([...releases, ...versions])]
+  const tagOf = new Map();
+  for (const tag of tags) {
+    const version = releaseOf(tag, name);
+    if (version !== null && !tagOf.has(version)) tagOf.set(version, tag);
+  }
+  const window = [...new Set([...tagOf.keys(), ...versions])]
     .sort(byVersion)
     .reverse()
     .slice(0, RECONCILE_WINDOW);
   const lines = [];
   for (const v of window) {
-    if (!versions.includes(v)) lines.push(`tag ${v}: no matching npm publish`);
-    else if (!releases.includes(v)) lines.push(`npm ${v}: no matching git tag`);
+    if (!versions.includes(v)) lines.push(`tag ${tagOf.get(v)}: no matching npm publish`);
+    else if (!tagOf.has(v)) lines.push(`npm ${v}: no matching git tag`);
   }
   if (lines.length <= RECONCILE_SHOWN) return lines;
   const more = lines.length - RECONCILE_SHOWN;
@@ -242,7 +264,11 @@ export const driftReport = async ({top, project, baselineText, now, versionsOf})
     ...section('WORKING TREE', treeLines(current)),
     ...section(
       'RECONCILE tags ↔ npm',
-      reconcileLines(snapshot.repo.tags, snapshot.publishable.npm?.versions ?? [])
+      reconcileLines(
+        snapshot.repo.tags,
+        snapshot.publishable.npm?.versions ?? [],
+        snapshot.publishable.npm?.name ?? ''
+      )
     )
   ];
   if (report.length > 0) return {drifted: true, report: report.join('\n'), snapshot};
