@@ -82,6 +82,9 @@ export const hashOf = text => createHash('sha1').update(text).digest('hex');
 
 export const fileSafe = text => text.replace(/[^A-Za-z0-9._-]/g, '_');
 
+/** A connection's name in file names: one per key at one address. */
+export const connectionTag = conn => hashOf(`${conn.base}\t${conn.key}`).slice(0, 16);
+
 // How long a session's own files outlive their last change: Claude Code clears its own per-session
 // files after about as long, so a session that can still be resumed finds them.
 export const SESSION_FILES_KEPT_MS = 30 * 864e5;

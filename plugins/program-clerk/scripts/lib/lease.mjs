@@ -3,6 +3,7 @@ import {basename, dirname, join} from 'node:path';
 import {
   SESSION_FILES_KEPT_MS,
   cacheDir,
+  connectionTag,
   fileSafe,
   hashOf,
   pageAt,
@@ -51,8 +52,7 @@ export const saveSession = (sessionId, state, env = process.env) =>
 export const dropSession = (sessionId, env = process.env) =>
   rmSync(sessionFile(sessionId, env), {force: true});
 
-const lastModeFile = (conn, env) =>
-  join(stateDir(env), `mode-${hashOf(`${conn.base}\t${conn.key}`).slice(0, 16)}`);
+const lastModeFile = (conn, env) => join(stateDir(env), `mode-${connectionTag(conn)}`);
 
 /**
  * Clears what sessions left past their files' age: a session that ended with no session-end event
