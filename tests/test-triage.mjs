@@ -496,6 +496,30 @@ test('a claim taken before resolve: its items fail, the report is still written,
   }
 });
 
+test('a reopen that meets a suspended account stops resolve with its line', async t => {
+  const setup = await setUp(TAG_ROWS);
+  const {dir, server, triage, done} = setup;
+  try {
+    const worksheet = await claimed(setup);
+    server.routes['POST /suggestions/s3/reopen'] = {
+      status: 503,
+      body: {error: 'Paused.', code: 'tenant_suspended'}
+    };
+    const decisions = decide(dir, {s1: 'accept', s2: 'reject', s3: 'skip'});
+    const argv = ['resolve', 'tag_suggestion', `--worksheet=${worksheet}`];
+    const error = await triage([...argv, `--decisions=${decisions}`]).then(
+      () => null,
+      e => e
+    );
+    t.equal(
+      error?.message,
+      '[pc] Paused. Until the account is back, the plugin and its tools do nothing.'
+    );
+  } finally {
+    await done();
+  }
+});
+
 const NEW_TAG_ROWS = [
   ['t1', 'contract', 'r1', 'a.md'],
   ['t2', 'contract', 'r2', 'b.md'],

@@ -43,7 +43,13 @@ const readKey = (stdin, ask) =>
 
 // What the server says of a key, in a line that never holds the key.
 const verdictOf = async (key, env) => {
-  const answer = await request({base: baseOf(env), key}, '/system/resume-brief', {env});
+  let answer;
+  try {
+    answer = await request({base: baseOf(env), key}, '/system/resume-brief', {env});
+  } catch (error) {
+    // a suspended account's line, which says the state of the account, not of the key
+    return error.message;
+  }
   if (answer === null) return 'Program Clerk did not answer, so the key is unchecked';
   if (answer.status === 200) return 'Program Clerk accepts it';
   return `Program Clerk refused it (HTTP ${answer.status}): make a new one on the account's Keys page`;

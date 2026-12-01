@@ -79,12 +79,18 @@ test("an outage's deadline is shared: a call meeting another's mark waits only w
   await s.close();
 });
 
-test("a suspended account's 503 is answered at once, never waited out as an outage", async t => {
+test("a suspended account's 503 ends the call at once with its line, never waited out", async t => {
   const s = await serve([[503, {error: 'paused', code: 'tenant_suspended'}, {'retry-after': '5'}]]);
   await withHome(async env => {
     const c = clock();
-    const answer = await request(s.conn, '/x', {env, ...c});
-    t.equal(answer.status, 503);
+    const error = await request(s.conn, '/x', {env, ...c}).then(
+      () => null,
+      e => e
+    );
+    t.equal(
+      error?.message,
+      '[pc] paused Until the account is back, the plugin and its tools do nothing.'
+    );
     t.deepEqual([s.count(), c.waits], [1, []], 'sent once, with no wait');
     t.equal(existsSync(outageMarker(env)), false, 'no mark is left');
   });

@@ -1,12 +1,10 @@
 // `/wrap`'s script: the log's body, its line in the month of sessions, and the baseline, in order.
 
-import {spawn} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {logOf, run} from '../plugins/program-clerk/scripts/lib/wrap.mjs';
-import {fakeServer, host, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, host, makeRepo, removeAll, runScript, scratch} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const LOG =
@@ -149,25 +147,6 @@ test('no key, no session id, or no project: refused before any call', async t =>
     await done();
   }
 });
-
-const SCRIPTS = new URL('../plugins/program-clerk/scripts/', import.meta.url);
-
-/** Starts a script as the agent's shell does, in `cwd` with `env`. */
-const runScript = (name, args, {cwd, env}) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [fileURLToPath(new URL(name, SCRIPTS)), ...args], {
-      cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    child.on('error', reject);
-    child.on('close', code => resolve({code, stdout, stderr}));
-  });
 
 test('the scripts run as processes: their output, and exit 1 with the reason on a failure', async t => {
   const {top, env, file, server, done} = await setUp({'PUT /vault/projects/proj/state.md': ok});

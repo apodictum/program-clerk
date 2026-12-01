@@ -76,6 +76,25 @@ export const runHook = (name, payload, env, args = []) =>
     child.stdin.end(JSON.stringify(payload));
   });
 
+export const SCRIPTS = new URL('../plugins/program-clerk/scripts/', import.meta.url);
+
+/** Starts a script as the agent's shell does, in `cwd` with `env`. */
+export const runScript = (name, args, {cwd, env}) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [fileURLToPath(new URL(name, SCRIPTS)), ...args], {
+      cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => (stdout += chunk));
+    child.stderr.on('data', chunk => (stderr += chunk));
+    child.on('error', reject);
+    child.on('close', code => resolve({code, stdout, stderr}));
+  });
+
 export const contextOf = stdout => {
   try {
     return JSON.parse(stdout).hookSpecificOutput.additionalContext;

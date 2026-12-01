@@ -722,7 +722,7 @@ export const run = async (
           worksheet.claim_token ? {claim_token: worksheet.claim_token} : undefined
         );
       } catch (error) {
-        if (!(error instanceof ApiError)) continue;
+        if (!(error instanceof ApiError)) throw error;
         if (error.code !== 'already_pending') {
           failure(`reopen:${id}`, error);
           continue;

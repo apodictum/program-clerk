@@ -30,7 +30,7 @@ import {
 import {deletionsOf, owedOf, threadsToFile} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
-import {jsonOf, request, suspendedLine} from './http.mjs';
+import {jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {styledOf} from './style.mjs';
 
@@ -343,8 +343,6 @@ export const digestRun = async ({
     method: 'POST'
   }).then(answer => {
     if (answer?.status === 401) throw new Error(refusedKeyLine(conn.base));
-    const suspended = suspendedLine(answer);
-    if (suspended !== null) throw new Error(suspended);
     return expectJson(answer, `the resume state of ${project}`);
   });
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');
