@@ -26,7 +26,8 @@ import {
   saveSession,
   saveStamp,
   saveToken,
-  tokenOf
+  tokenOf,
+  unreadLine
 } from '../lib/lease.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
@@ -43,7 +44,15 @@ const main = async () => {
   } catch {
     // kept tidy, never needed
   }
-  const top = topOf(payload.cwd, deadline);
+  let top;
+  let remote = '';
+  try {
+    top = topOf(payload.cwd, deadline);
+    if (top) remote = remoteOf(top, deadline);
+  } catch (error) {
+    tell('SessionStart', `${unreadLine(error)}\n`);
+    return;
+  }
   if (!top) return;
   const me = holderOf(sessionId);
 
@@ -69,7 +78,7 @@ const main = async () => {
   // A compacted or resumed session keeps the mode it started with.
   const known = readSession(sessionId);
   const mode = known?.mode ? known : await readMode(conn, deadline);
-  const {resource, role} = keysOf(top, mode.mode, remoteOf(top, deadline));
+  const {resource, role} = keysOf(top, mode.mode, remote);
   saveSession(sessionId, {mode: mode.mode, source: mode.source, top, resource, role});
 
   const answer = await call(conn, '/leases/claim', {

@@ -107,6 +107,30 @@ test('every hook fails open on what it cannot know', async t => {
   removeAll(home);
 });
 
+test('a session start whose git fails holds no lease, and the next tool call claims it', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer();
+  const env = hookEnv(home, server.base);
+  // A PATH with no git on it: git cannot start, on every system.
+  const noGit = {...env};
+  for (const name of Object.keys(noGit)) if (/^path$/i.test(name)) delete noGit[name];
+  noGit.PATH = join(home, 'no-git');
+  mkdirSync(noGit.PATH);
+  const claims = () => server.requests.filter(q => q.path === '/leases/claim').length;
+  let r = await runHook('lease-claim.mjs', start(repo, S1), noGit);
+  t.equal(r.code, 0);
+  t.matchString(r.stdout, /^\[pc\] lease: not claimed, because git did not answer: /);
+  t.matchString(r.stdout, /holds no lease yet/);
+  t.equal(claims(), 0, 'no claim under a key git did not give');
+  r = await runHook('after-tool.mjs', after(repo, S1), env);
+  t.equal(r.code, 0);
+  t.equal(claims(), 1, 'the next tool call, with git, claims it');
+  t.equal(server.holderOf(`${ROLE}@${host}:${repo}`), ME1);
+  await server.close();
+  removeAll(home);
+});
+
 test('a refused claim is said once, and the edit still goes through', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));

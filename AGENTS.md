@@ -44,7 +44,8 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   origin URL and no include means no remote. `checkout.mjs`'s `git` takes an exit status as git's
   answer, except where the config names an origin, which makes any failure of `get-url` a failure; a
   failure gets one more run with twice the time, by the caller's deadline, and then a throw. A hook
-  then fails open, `brief.mjs` keeps the account's lines without the project's, and a script stops
+  then fails open; `lease-claim.mjs` alone says so, since the session holds no lease until a later
+  hook reads git, and `brief.mjs` keeps the account's lines without the project's. A script stops
   and says what git did.
 - **Lines a session reads start with `[pc]`.** No shipped text names the product's earlier name, a
   machine, or an internal decision; `tests/test-checkout.mjs` checks the shipped files and the

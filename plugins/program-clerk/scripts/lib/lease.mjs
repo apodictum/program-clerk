@@ -343,6 +343,10 @@ export const refusedLine = (resource, status, text) => {
   return `[pc] lease: ${resource} — not claimed: the server answered HTTP ${status}${code ? ` (${code})` : ''}, so this session holds no lease. Behave as holding it, as when Program Clerk is unreachable; a 401 means the key is expired or recalled.`;
 };
 
+/** A session start whose git failed: no key to claim, until a later hook reads it. */
+export const unreadLine = error =>
+  `[pc] lease: not claimed, because ${error.message}. This session holds no lease yet: behave as holding it, as when Program Clerk is unreachable, and the next tool call tries the claim again.`;
+
 const timeLeft = (expiresAt, now) => {
   const left = Date.parse(expiresAt ?? '') - now;
   if (!Number.isFinite(left)) return '';
