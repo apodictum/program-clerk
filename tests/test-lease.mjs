@@ -409,11 +409,13 @@ test('a session start clears what ended sessions left, and keeps what live ones 
     put(join(cache, 'sessions', '0e0ded00beef.json'), true),
     put(join(cache, 'lease', 'old.refused'), true),
     put(join(state, 'mode-0000000000000000'), true),
+    put(join(state, 'pending-end', '0000000000000000-old.json'), true),
     put(tokenFileOf(home, ENDED, key), true)
   ];
   const kept = [
     put(join(cache, 'sessions', 'cccc3333beef.json'), false),
     put(join(cache, 'lease', 'new.refused'), false),
+    put(join(state, 'pending-end', '0000000000000000-new.json'), false),
     put(tokenFileOf(home, `${host}/cccc3333`, key), false),
     put(join(state, 'key'), true)
   ];

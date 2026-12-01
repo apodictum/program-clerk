@@ -1,5 +1,5 @@
 import test from 'tape-six';
-import {existsSync, mkdirSync, utimesSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {
   DEAD,
@@ -14,6 +14,7 @@ import {
   scratch
 } from './helpers.mjs';
 import {markOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
+import {keepEnd} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
 import {ADVICE, noticeLines} from '../plugins/program-clerk/scripts/lib/notices.mjs';
 import {readTranscript} from '../plugins/program-clerk/scripts/lib/transcript.mjs';
 
@@ -226,6 +227,83 @@ test("the session record hook appends the end line to the project's month file",
     "a linked worktree records under its main checkout's project"
   );
   t.notOk('changed' in server.requests.at(-1).json, 'no mark kept at the start, no answer');
+  await server.close();
+  removeAll(home);
+});
+
+test('an end line the server did not take waits on the machine for the next start', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'vs-demo'));
+  const month = new Date().toISOString().slice(0, 7);
+  const monthPath = m => `/data/projects/vs-demo/data/sessions/${m}.jsonl`;
+  const pending = join(home, 'state', 'program-clerk', 'pending-end');
+  const left = () => (existsSync(pending) ? readdirSync(pending) : []);
+  const DOWN = {status: 503, body: {code: 'tenant_unavailable'}};
+  const store = {texts: {}, down: false, status: 200, keptDuringPost: []};
+  const routesOf = m => ({
+    [`GET ${monthPath(m)}`]: () => {
+      if (store.down) return DOWN;
+      if (!store.texts[m]) return {status: 404, body: {code: 'not_found'}};
+      return {body: store.texts[m]};
+    },
+    [`POST ${monthPath(m)}`]: ({body}) => {
+      if (store.down) return DOWN;
+      store.keptDuringPost.push(left().length);
+      store.texts[m] = (store.texts[m] ?? '') + body;
+      return {status: store.status, body: {}};
+    }
+  });
+  const server = await fakeServer({...routesOf(month), ...routesOf('2026-10')});
+  const env = hookEnv(home, server.base);
+  const end = session_id =>
+    runHook('session-record.mjs', {session_id, cwd: repo, reason: 'prompt_input_exit'}, env);
+  const start = (session_id, startEnv = env) =>
+    runHook('session-mark.mjs', {session_id, cwd: repo, source: 'startup'}, startEnv);
+  const holders = (m = month) =>
+    (store.texts[m] ?? '')
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map(line => JSON.parse(line).holder);
+  const posts = () => server.requests.filter(r => r.method === 'POST').length;
+
+  await end('aaaa0000');
+  t.deepEqual(store.keptDuringPost, [1], 'on the machine while the append is in flight');
+  t.deepEqual(left(), [], 'and gone once the server has it');
+
+  store.down = true;
+  await end('bbbb0000');
+  t.equal(left().length, 1, 'an end the server never took stays');
+  await start('cccc0000');
+  t.equal(left().length, 1, 'a start that cannot read the month file keeps it');
+  store.down = false;
+  await start('cccc0000');
+  t.deepEqual(holders(), [`${host}/aaaa0000`, `${host}/bbbb0000`], 'the next start sends it');
+  t.deepEqual(left(), [], 'and keeps nothing');
+
+  store.status = 504;
+  await end('dddd0000');
+  t.equal(left().length, 1, 'an end saved but answered badly stays too');
+  store.status = 200;
+  const before = posts();
+  await start('eeee0000');
+  t.equal(posts(), before, 'the next start finds it in the month file and sends nothing');
+  t.deepEqual(left(), [], 'and keeps nothing');
+
+  store.down = true;
+  await end('ffff0000');
+  store.down = false;
+  await start('abab0000', hookEnv(home, server.base, {PROGRAM_CLERK_KEY: 'other-key'}));
+  t.equal(left().length, 1, "another key's start leaves it for the key that wrote it");
+  await start('abab0000');
+  t.equal(holders().at(-1), `${host}/ffff0000`, 'which sends it');
+  t.deepEqual(left(), [], 'and keeps nothing');
+
+  const conn = {base: server.base, key: 'test-key'};
+  const line = {kind: 'end', ended: '2026-10-31T23:59:59Z', holder: `${host}/0c7o0000`};
+  keepEnd(conn, 'vs-demo', line, env);
+  await start('acac0000');
+  t.deepEqual(holders('2026-10'), [line.holder], "a month's last end goes to its own month");
+  t.deepEqual(left(), [], 'and keeps nothing');
   await server.close();
   removeAll(home);
 });

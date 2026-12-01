@@ -1,6 +1,7 @@
 // SessionEnd: append one JSON line about this session's end to the project's month file, so a
 // session that ends without a wrap leaves what it did where the next brief finds it. The line's
-// fields are the server's contract for projects/<name>/data/sessions/<YYYY-MM>.jsonl.
+// fields are the server's contract for projects/<name>/data/sessions/<YYYY-MM>.jsonl. The line is
+// kept on the machine first, so an end cut short is sent by the next session start.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
@@ -13,8 +14,8 @@ import {
   readPayload,
   transcriptsDirOf
 } from '../lib/common.mjs';
-import {call} from '../lib/http.mjs';
 import {PROJECT, changedSinceMark, projectOf, topOf} from '../lib/checkout.mjs';
+import {keepEnd, sendEnd} from '../lib/end-line.mjs';
 import {readTranscript} from '../lib/transcript.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
@@ -72,11 +73,7 @@ const main = async () => {
     wrote,
     ...(changed === undefined ? {} : {changed})
   };
-  await call(conn, `/data/projects/${project}/data/sessions/${ended.slice(0, 7)}.jsonl`, {
-    method: 'POST',
-    body: JSON.stringify(line) + '\n',
-    deadline
-  });
+  await sendEnd(conn, project, line, keepEnd(conn, project, line), deadline);
 };
 
 await main().catch(() => {});

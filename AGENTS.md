@@ -32,7 +32,9 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with two exceptions that read GitHub for
   `/pickup`: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on
   the prompt `/pickup`, each with a 60 s timeout, since a collection takes seconds. Every other
-  prompt leaves `digest.mjs` before its modules load.
+  prompt leaves `digest.mjs` before its modules load. Claude Code cuts every SessionEnd hook at 1.5
+  s, whatever its `timeout`, so an end hook keeps what it must deliver on the machine before it
+  calls (`pending-release/`, `pending-end/`), and a session start sends it.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.
@@ -62,7 +64,10 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   the current key's mode stays however old, since it answers when the setting can't be read. Working
   files (marks, notices, a sweep's folder, fetched patches, a prepared `/pickup`) each keep their
   own shorter age. `pending-release/` is drained, not aged: each session start finishes what a
-  session end left. Never prune the state folder's root by age: the person's own `key` lives there.
+  session end left. `pending-end/`, the end lines the server has not taken, is drained by
+  `session-mark.mjs` and aged with a session's own files, since a line kept under a key since
+  replaced has no start left to send it. Never prune the state folder's root by age: the person's
+  own `key` lives there.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The key never enters the agent's environment.** Claude Code gives the option to hooks alone, so
   `key-file.mjs` keeps it at session start in a mode-600 file under the state folder, named by the
@@ -103,11 +108,12 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   edit, the lease's life, and the context and refusal in the harness's form), `http.mjs` (a hook's
   `call` and a script's `request`, with their retries), `checkout.mjs` (a checkout's top, remote,
   keys, project, and the mark of its state that tells the session record whether a session changed
-  it), `lease.mjs` (the mode, tokens, claims, releases, and the lines), `brief.mjs` (the
-  session-start lines), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it
-  gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and
-  trackers), `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs`
-  (a repository collected from GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, and
+  it), `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
+  `lease.mjs` (the mode, tokens, claims, releases, and the lines), `brief.mjs` (the session-start
+  lines), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and
+  does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and trackers),
+  `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs` (a
+  repository collected from GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, and
   `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes' harness),
   `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness), `compact.mjs`
   (a folder's compaction), and `sweep-files.mjs` (the session's working folder). A script under

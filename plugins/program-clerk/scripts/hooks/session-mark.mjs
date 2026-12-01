@@ -1,24 +1,25 @@
 // SessionStart: keep a mark of the checkout as the session found it, so the session's record can
-// say whether the session changed it. A compaction or a resume keeps the first mark. Silent.
+// say whether the session changed it, and send the end lines that ended sessions' cut hooks left.
+// A compaction or a resume keeps the first mark. Silent.
 
 import {existsSync} from 'node:fs';
-import {SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
+import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
 import {keepMark, topOf} from '../lib/checkout.mjs';
+import {sendPendingEnds} from '../lib/end-line.mjs';
 
-const main = () => {
+const deadline = Date.now() + HOOK_BUDGET_MS;
+
+const main = async () => {
   const payload = readPayload();
   if (payload.agent_id) return;
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
-  if (!connectionOf()) return;
+  const conn = connectionOf();
+  if (!conn) return;
   const {cwd} = payload;
-  if (!cwd || !existsSync(cwd)) return;
-  const top = topOf(cwd);
+  const top = cwd && existsSync(cwd) ? topOf(cwd) : '';
   if (top) keepMark(sessionId, top);
+  await sendPendingEnds(conn, deadline);
 };
 
-try {
-  main();
-} catch {
-  // fails open
-}
+await main().catch(() => {});

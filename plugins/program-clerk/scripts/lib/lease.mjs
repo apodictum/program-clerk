@@ -11,6 +11,7 @@ import {
   readText,
   stateDir
 } from './common.mjs';
+import {pendingEndDir} from './end-line.mjs';
 import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 
@@ -57,13 +58,15 @@ const lastModeFile = (conn, env) => join(stateDir(env), `mode-${connectionTag(co
 /**
  * Clears what sessions left past their files' age: a session that ended with no session-end event
  * (Antigravity has none, and a crash runs none) leaves its record, its claim tokens, and its lease
- * cache's stamps, and each key the machine used before `conn`'s left its mode. `conn`'s own mode
- * stays however old: it answers when the setting can't be read.
+ * cache's stamps, and each key the machine used before `conn`'s left its mode. An end line no
+ * start sent (its key replaced, or its send cut) goes too. `conn`'s own mode stays however old: it
+ * answers when the setting can't be read.
  */
 export const pruneSessionFiles = (conn, env = process.env, now = Date.now()) => {
   const opts = {now};
   pruneOlder(join(cacheDir(env), 'sessions'), SESSION_FILES_KEPT_MS, opts);
   pruneOlder(leaseCache(env), SESSION_FILES_KEPT_MS, opts);
+  pruneOlder(pendingEndDir(env), SESSION_FILES_KEPT_MS, opts);
   const own = basename(lastModeFile(conn, env));
   const match = name => name.startsWith('mode-') && name !== own;
   pruneOlder(stateDir(env), SESSION_FILES_KEPT_MS, {now, match});

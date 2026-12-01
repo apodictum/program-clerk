@@ -53,7 +53,9 @@ You need Node.js and git on your `PATH`: the hooks run `node` and read your chec
   notices.
 - **At session end**, it releases the session's leases, records what the session did for the next
   session's brief (its commits, the notes it wrote, and whether it changed the checkout), and
-  removes the key's file.
+  removes the key's file. Claude Code stops these steps after 1.5 seconds, so the plugin keeps what
+  it must send on the machine first, and the next session start on that machine sends what didn't
+  reach the server.
 - **On `/pickup`** (or `/program-clerk:pickup`), it shows a digest of the project: how the last
   session finished, what is upcoming and open, drift in the checkout since its recorded baseline,
   the project's GitHub threads, and the notes changed since the last session. At a fresh start it
