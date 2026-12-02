@@ -30,6 +30,34 @@ test('/pickup with no key anywhere says where to make one, not to type /pickup a
   }
 });
 
+test("/pickup with a refused key links the Keys page on the app the server names, never on the API's host", async t => {
+  const home = scratch();
+  let server = await fakeServer({
+    'POST /system/resume-project': {status: 401, body: {}},
+    'GET /system/app': {body: {url: 'https://app.pc.example/'}}
+  });
+  // Outside a checkout, so no git read outlives the refusal.
+  const refused = () =>
+    digestRun({cwd: home, project: 'p', env: hookEnv(home, server.base), outageMs: 0}).then(
+      () => null,
+      e => e.message
+    );
+  try {
+    let message = await refused();
+    t.matchString(message, /^\[pc\] Program Clerk refused the key \(401\)/);
+    t.ok(message.includes('(https://app.pc.example/ui/keys, a fresh sign-in)'), 'the app named');
+    t.notOk(message.includes(server.base), "never the API's address");
+    await server.close();
+    server = await fakeServer({'POST /system/resume-project': {status: 401, body: {}}});
+    message = await refused();
+    t.ok(message.includes("the account's Keys page (a fresh sign-in)"), 'no app named: no link');
+    t.notOk(message.includes(server.base), "never the API's address");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
 const event = {kind: 'issue.new', repo: 'o/r', number: 1, title: 'New', url: 'u'};
 const STORED = {repo: 'o/r', collected_at: '2026-11-01T00:00:00Z', items: {}};
 

@@ -31,7 +31,7 @@ import {
 import {deletionsOf, owedOf, threadsToFile} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
-import {jsonOf, request} from './http.mjs';
+import {appOf, jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {styledOf} from './style.mjs';
 
@@ -337,8 +337,8 @@ export const digestRun = async ({
     });
   const statePromise = api(`/system/resume-project?project=${encodeURIComponent(project)}`, {
     method: 'POST'
-  }).then(answer => {
-    if (answer?.status === 401) throw new Error(refusedKeyLine(conn.base));
+  }).then(async answer => {
+    if (answer?.status === 401) throw new Error(refusedKeyLine(await appOf(conn, {env})));
     return expectJson(answer, `the resume state of ${project}`);
   });
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');
