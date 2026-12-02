@@ -152,7 +152,9 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `/pickup`, a small piece of work with `/wrap`, and `/pickup` again, each session given only the
   tools its skill needs; on the real server it leaves the wrap's log, its line, the baseline note,
   and the session records under `pc-test-sandbox`, and `--stand-in` runs it on the stand-in API with
-  a made-up key and checks that commands outside the wrap's rules are refused.
+  a made-up key, the stand-in keeping the wrap's writes for the second `/pickup` to read
+  (`tests/containers/stand-in.mjs`, which `tests/test-stand-in.mjs` runs the plugin's scripts
+  against), and checks that commands outside the wrap's rules are refused.
   `tests/containers/agy.sh [<commit>]`: `signed.sh`'s three sessions in Antigravity's CLI, the
   plugin installed without `mcp_config.json`, since a headless run can't fill its key prompt, which
   keeps a plugin off. `tests/containers/agy-account.sh [<commit>]`: one Antigravity session against

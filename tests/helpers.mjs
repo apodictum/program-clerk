@@ -180,9 +180,18 @@ const leaseRoutes = (leases, now) => ({
   }
 });
 
+// A key that ends in `*` answers every path under it: the exact key wins, then the longest.
+const routeOf = (routes, key) => {
+  if (Object.hasOwn(routes, key)) return routes[key];
+  let best = '';
+  for (const k of Object.keys(routes))
+    if (k.endsWith('*') && key.startsWith(k.slice(0, -1)) && k.length > best.length) best = k;
+  return best ? routes[best] : undefined;
+};
+
 /**
- * A stand-in for the API: lease routes by default, `routes` ('METHOD /path' → handler or answer)
- * over them, 404 elsewhere. Records every request.
+ * A stand-in for the API: lease routes by default, `routes` ('METHOD /path' or 'METHOD /path/*' →
+ * handler or answer) over them, 404 elsewhere. Records every request.
  */
 export const fakeServer = async (routes = {}) => {
   const leases = new Map();
@@ -208,7 +217,7 @@ export const fakeServer = async (routes = {}) => {
       body,
       json
     });
-    const route = all[`${req.method} ${url.pathname}`];
+    const route = routeOf(all, `${req.method} ${url.pathname}`);
     const answer =
       typeof route === 'function' ? await route({req, url, body, json}) : (route ?? null);
     const status = answer ? (answer.status ?? 200) : 404;
