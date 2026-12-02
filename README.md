@@ -10,31 +10,38 @@ account's other commands (`/pc`).
 
 ## Install
 
-You need Node.js and git on your `PATH`: the hooks run `node` and read your checkouts with `git`.
+You need a Program Clerk account, and Node.js and git on your `PATH`: the hooks run `node` and read
+your checkouts with `git`.
 
-1. In Claude Code, add the marketplace and install the plugin:
+1. Make a key for this machine. Sign in to your account's
+   [Keys page](https://app.programclerk.dev/ui/keys), type a name for the machine in **Name**, and
+   select **Make the key**. If your sign-in is more than an hour old, the page has you sign in again
+   first; it keeps the name, so select **Make the key** once more. The page shows the key once:
+   select **Copy**, and keep the key for step 3.
+2. In Claude Code, add the marketplace and install the plugin:
 
    ```text
    /plugin marketplace add apodictum/program-clerk
    /plugin install program-clerk@program-clerk
    ```
 
-2. When Claude Code asks for the plugin's **Program Clerk key**, paste an API key from your
-   account's [Keys page](https://app.programclerk.dev/ui/keys). Claude Code stores it outside
-   `settings.json`, in its secure storage; on Linux, that's the file `~/.claude/.credentials.json`,
-   which only you can read. The plugin's MCP tools send this key, and so do the hooks. The hooks
-   also read `PROGRAM_CLERK_KEY` when the option is empty; the tools take the key from the option
-   alone. Claude Code gives the option only to hooks, so at each session start the plugin keeps the
-   key in a file only you can read, named by the session, under its state folder
-   (`~/.local/state/program-clerk/keys/`), and the plugin's scripts find it there. The agent's shell
-   gets neither the key nor the file's path, so the commands it runs, and whatever they start, don't
-   carry it. A command you approve still runs as you, so it can read either file, as it can read
-   your other files. The file goes when the session ends, and one a crashed session left goes after
-   30 days. When `PROGRAM_CLERK_KEY` is set, the plugin writes no file and its scripts use the
-   variable.
-3. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
+3. When Claude Code asks for the plugin's **Program Clerk key**, paste the key you made. If you
+   installed from a shell with `claude plugin install`, which doesn't ask, run
+   `/plugin configure program-clerk@program-clerk` in Claude Code, paste the key there, and restart
+   Claude Code. Claude Code stores the key outside `settings.json`, in its secure storage; on Linux,
+   that's the file `~/.claude/.credentials.json`, which only you can read. The plugin's MCP tools
+   send this key, and so do the hooks. The hooks also read `PROGRAM_CLERK_KEY` when the option is
+   empty; the tools take the key from the option alone. Claude Code gives the option only to hooks,
+   so at each session start the plugin keeps the key in a file only you can read, named by the
+   session, under its state folder (`~/.local/state/program-clerk/keys/`), and the plugin's scripts
+   find it there. The agent's shell gets neither the key nor the file's path, so the commands it
+   runs, and whatever they start, don't carry it. A command you approve still runs as you, so it can
+   read either file, as it can read your other files. The file goes when the session ends, and one a
+   crashed session left goes after 30 days. When `PROGRAM_CLERK_KEY` is set, the plugin writes no
+   file and its scripts use the variable.
+4. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
    Auto-update is off by default for marketplaces that Anthropic doesn't publish.
-4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
+5. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
    checkout's lease.
 
 ## What the plugin does
