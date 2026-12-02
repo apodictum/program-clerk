@@ -1,11 +1,12 @@
 // `/pc check`: the report against the stored baseline, `--update`, and the script as a process.
 
 import {spawn} from 'node:child_process';
+import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/check.mjs';
-import {baselineNote, currentOf} from '../plugins/program-clerk/scripts/lib/drift.mjs';
+import {baselineNote, baselineOf, currentOf} from '../plugins/program-clerk/scripts/lib/drift.mjs';
 import {fakeServer, git, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const noVersions = async () => [];
@@ -89,6 +90,23 @@ test('refusals: an unknown option, no key, a baseline that cannot be read, no ch
   }
 });
 
+test('a checkout git fails to read stops the check before any report or write', async t => {
+  const {top, server, lines, check, done} = await setUp({
+    'PUT /vault/projects/proj/state.md': {body: {}}
+  });
+  try {
+    writeFileSync(join(top, '.git', 'index'), 'not an index');
+    await t.rejects(check(['--update']), /git exited with status 128: git -C .+ status/);
+    t.deepEqual(lines, [], 'no report');
+    t.notOk(
+      server.requests.some(r => r.method === 'PUT'),
+      'the stored baseline stays'
+    );
+  } finally {
+    await done();
+  }
+});
+
 test('the script runs as a process: exit 2 on a usage error', async t => {
   const {top, env, done} = await setUp();
   const script = fileURLToPath(
@@ -106,6 +124,38 @@ test('the script runs as a process: exit 2 on a usage error', async t => {
       child.on('close', resolve);
     });
     t.equal(code, 2);
+  } finally {
+    await done();
+  }
+});
+
+test("npm's registry down: the check says so after the report, and exits as git alone says", async t => {
+  const {top, env, server, done} = await setUp({'PUT /vault/projects/proj/state.md': {body: {}}});
+  try {
+    writeFileSync(join(top, 'package.json'), '{"name": "zz-pkg"}');
+    git(top, 'add', 'package.json');
+    git(top, 'commit', '-q', '-m', 'package');
+    const {snapshot} = await currentOf({top, project: 'proj', versionsOf: async () => ['1.0.0']});
+    server.routes['GET /vault/projects/proj/state.md'] = {
+      body: noteText(baselineNote('proj', snapshot))
+    };
+    const lines = [];
+    const registryDown = async name => {
+      throw new Error(`npm's registry did not answer for ${name}`);
+    };
+    const code = await run(['--update'], {
+      env,
+      cwd: top,
+      out: text => lines.push(text),
+      versionsOf: registryDown
+    });
+    t.equal(code, 0, 'no difference git can see');
+    t.equal(lines.length, 3, 'the line once, though the write read the registry again');
+    t.matchString(lines[0], /^project "proj": matches its baseline/);
+    t.matchString(lines[1], /^npm: cannot get the latest data .+ recorded 1\.0\.0 as the latest/);
+    t.equal(lines[2], 'baseline: projects/proj/state.md');
+    const put = server.requests.find(r => r.method === 'PUT');
+    t.deepEqual(baselineOf(put.json.body).publishable.npm, snapshot.publishable.npm, 'kept');
   } finally {
     await done();
   }

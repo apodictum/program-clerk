@@ -1,6 +1,7 @@
 // A checkout against its baseline: what moved since, the branch against its upstream, the working
 // tree, and git tags against npm's versions.
 
+import {execFileSync} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
@@ -9,6 +10,8 @@ import {
   baselineOf,
   currentOf,
   driftReport,
+  gitIn,
+  npmVersions,
   reconcileLines,
   refreshBaseline
 } from '../plugins/program-clerk/scripts/lib/drift.mjs';
@@ -158,4 +161,253 @@ test("a release tagged with a v or the package's own prefix pairs with npm's ver
     ['tag v1.3.0: no matching npm publish'],
     'a tag is named as it is written'
   );
+});
+
+test('a branch ahead of its upstream: the counts, the unpushed commit, and the line', async t => {
+  const dir = scratch();
+  try {
+    const upstream = makeRepo(join(dir, 'up'), null);
+    git(dir, 'clone', '-q', upstream, 'work');
+    const top = join(dir, 'work');
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'ahead');
+    const current = await currentOf({top, project: 'p', versionsOf: noVersions});
+    t.equal(current.ahead, 1);
+    t.equal(current.behind, 0);
+    t.equal(current.unpushed.length, 1);
+    t.matchString(current.unpushed[0], /^[0-9a-f]+ ahead$/);
+    const {report} = await driftReport({
+      top,
+      project: 'p',
+      baselineText: noteOf(current.snapshot),
+      versionsOf: noVersions
+    });
+    t.ok(report.includes(`${current.snapshot.repo.branch}: 1 ahead, 0 behind upstream`));
+  } finally {
+    removeAll(dir);
+  }
+});
+
+// A garbled index fails `git status` alone, with exit status 128.
+const garble = top => writeFileSync(join(top, '.git', 'index'), 'not an index');
+
+test("git's exit status is its 'none'; from a command that always answers, a failure", async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), null);
+    const run = gitIn(top);
+    t.equal(await run(['config', '--get', 'remote.origin.url']), null, 'no remote');
+    t.equal(
+      await run(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']),
+      null,
+      'no upstream'
+    );
+    garble(top);
+    await t.rejects(
+      run(['status', '--porcelain'], {none: false}),
+      /git exited with status 128: git -C .+ status --porcelain/
+    );
+  } finally {
+    removeAll(dir);
+  }
+});
+
+// git blocks opening a FIFO no one writes to: a stall on demand. Windows has no FIFO.
+test(
+  'a git that stalls gives no answer, never "none"',
+  {skip: process.platform === 'win32'},
+  async t => {
+    const dir = scratch();
+    try {
+      const top = makeRepo(join(dir, 'r'));
+      const fifo = join(dir, 'fifo');
+      execFileSync('mkfifo', [fifo]);
+      git(top, 'config', 'include.path', fifo);
+      const stalled = await gitIn(
+        top,
+        300
+      )(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).then(
+        () => null,
+        error => error
+      );
+      t.matchString(stalled?.message, /^git did not answer: git -C .+ rev-parse /);
+      t.equal(stalled?.cause?.signal, 'SIGTERM');
+    } finally {
+      removeAll(dir);
+    }
+  }
+);
+
+test('a snapshot with a field git failed to give fails whole, and no baseline is written', async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'));
+    garble(top);
+    const failed = /git exited with status 128: git -C .+ status --porcelain/;
+    await t.rejects(currentOf({top, project: 'p', versionsOf: noVersions}), failed);
+    await t.rejects(
+      driftReport({top, project: 'p', baselineText: null, versionsOf: noVersions}),
+      failed
+    );
+    const writes = [];
+    const api = async path => {
+      writes.push(path);
+      return {status: 200, text: '{}'};
+    };
+    await t.rejects(refreshBaseline({api, top, project: 'p', versionsOf: noVersions}), failed);
+    t.deepEqual(writes, [], 'the stored baseline stays');
+  } finally {
+    removeAll(dir);
+  }
+});
+
+test("npm's versions: a 404 is none; another answer, or none, is a failure", async t => {
+  const answer =
+    (status, body = {}) =>
+    async () =>
+      new Response(JSON.stringify(body), {status});
+  t.deepEqual(await npmVersions('zz-pkg', answer(200, {versions: {'1.0.0': {}, '1.1.0': {}}})), [
+    '1.0.0',
+    '1.1.0'
+  ]);
+  t.deepEqual(await npmVersions('zz-pkg', answer(404)), [], 'never published');
+  await t.rejects(npmVersions('zz-pkg', answer(503)), /npm's registry answered 503 for zz-pkg/);
+  await t.rejects(
+    npmVersions('zz-pkg', async () => {
+      throw new TypeError('fetch failed');
+    }),
+    /npm's registry did not answer for zz-pkg/
+  );
+});
+
+const registryDown = async name => {
+  throw new Error(`npm's registry did not answer for ${name}`);
+};
+
+const publicPackage = dir => {
+  const top = makeRepo(join(dir, 'r'));
+  writeFileSync(join(top, 'package.json'), '{"name": "zz-pkg"}');
+  git(top, 'add', 'package.json');
+  git(top, 'commit', '-q', '-m', 'package');
+  return top;
+};
+
+test("npm's registry down: the report says so, names what the baseline recorded, and compares no versions", async t => {
+  const dir = scratch();
+  try {
+    const top = publicPackage(dir);
+    git(top, 'tag', '1.1.0');
+    const recorded = await currentOf({top, project: 'p', versionsOf: async () => ['1.0.0']});
+    const {drifted, report, warning} = await driftReport({
+      top,
+      project: 'p',
+      baselineText: noteOf(recorded.snapshot),
+      versionsOf: registryDown
+    });
+    t.equal(drifted, false, 'git shows no difference, and the warning is not one');
+    t.matchString(
+      report,
+      /^project "p": matches its baseline/,
+      'no tag reconciled with a stale list'
+    );
+    t.equal(
+      warning,
+      `npm: cannot get the latest data (npm's registry did not answer for zz-pkg); the baseline recorded 1.0.0 as the latest, at ${recorded.snapshot.last_checked}`
+    );
+    const none = await driftReport({
+      top,
+      project: 'p',
+      baselineText: null,
+      versionsOf: registryDown
+    });
+    t.equal(
+      none.warning,
+      "npm: cannot get the latest data (npm's registry did not answer for zz-pkg), and the baseline holds no record of it"
+    );
+    const up = await driftReport({
+      top,
+      project: 'p',
+      baselineText: noteOf(recorded.snapshot),
+      versionsOf: async () => ['1.0.0', '1.1.0']
+    });
+    t.equal(up.warning, null, 'the registry answers: no line');
+  } finally {
+    removeAll(dir);
+  }
+});
+
+test("npm's registry down: the baseline keeps what it recorded, and a baseline it cannot read stops the write", async t => {
+  const dir = scratch();
+  try {
+    const top = publicPackage(dir);
+    const recorded = (await currentOf({top, project: 'p', versionsOf: async () => ['1.0.0']}))
+      .snapshot;
+    const apiOf = answer => {
+      const gets = [];
+      const puts = [];
+      const api = async (path, {method = 'GET', body} = {}) => {
+        if (method === 'PUT') {
+          puts.push(body);
+          return {status: 200, text: '{}'};
+        }
+        gets.push(path);
+        return answer;
+      };
+      return {api, gets, puts};
+    };
+    let {api, gets, puts} = apiOf({status: 200, text: noteOf(recorded)});
+    const kept = await refreshBaseline({api, top, project: 'p', versionsOf: registryDown});
+    t.equal(kept.status, 200);
+    t.deepEqual(gets, ['/vault/projects/p/state.md']);
+    t.deepEqual(baselineOf(puts[0].body).publishable.npm, recorded.publishable.npm, 'carried');
+    t.matchString(
+      kept.warning,
+      /^npm: cannot get the latest data .+ recorded 1\.0\.0 as the latest/
+    );
+    ({api, puts} = apiOf({status: 404, text: '{}'}));
+    const fresh = await refreshBaseline({api, top, project: 'p', versionsOf: registryDown});
+    t.deepEqual(
+      baselineOf(puts[0].body).publishable.npm,
+      {name: 'zz-pkg', latest: null, versions: null},
+      'no record: unknown, never none'
+    );
+    t.matchString(fresh.warning, /holds no record of it$/);
+    for (const answer of [{status: 500, text: '{}'}, null]) {
+      ({api, puts} = apiOf(answer));
+      await t.rejects(
+        refreshBaseline({api, top, project: 'p', versionsOf: registryDown}),
+        /the baseline could not be read/
+      );
+      t.deepEqual(puts, [], 'nothing written over a baseline it could not read');
+    }
+    ({api, gets} = apiOf({status: 200, text: noteOf(recorded)}));
+    const up = await refreshBaseline({
+      api,
+      top,
+      project: 'p',
+      versionsOf: async () => ['1.0.0', '1.1.0']
+    });
+    t.equal(up.warning, null);
+    t.deepEqual(gets, [], 'the registry answers: the stored baseline is not read');
+  } finally {
+    removeAll(dir);
+  }
+});
+
+test('a baseline that recorded no npm versions compares none, and says so', async t => {
+  const dir = scratch();
+  try {
+    const top = publicPackage(dir);
+    const {snapshot} = await currentOf({top, project: 'p', versionsOf: registryDown});
+    t.equal(snapshot.publishable.npm.versions, null);
+    const {report, warning} = await driftReport({
+      top,
+      project: 'p',
+      baselineText: noteOf(snapshot),
+      versionsOf: async () => ['1.0.0']
+    });
+    t.notOk(report.includes('npm: +'), 'no version listed as new');
+    t.equal(warning, 'npm: the baseline recorded no versions, so none can be compared');
+  } finally {
+    removeAll(dir);
+  }
 });

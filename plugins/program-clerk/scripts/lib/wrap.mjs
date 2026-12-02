@@ -68,8 +68,10 @@ export const run = async (
     const top = topOf(cwd);
     if (!top) throw new Error('no checkout here: run this in the project checkout');
     const project = projectOf(top);
-    landed(await refreshBaseline({api, top, project, versionsOf}), 'the baseline');
+    const written = await refreshBaseline({api, top, project, versionsOf});
+    landed(written, 'the baseline');
     out(`baseline: projects/${project}/state.md`);
+    if (written.warning !== null) out(written.warning);
     return;
   }
   const session = sessionOf(env);
@@ -110,6 +112,8 @@ export const run = async (
     out(`baseline: not written, since no checkout of ${project} is here`);
     return;
   }
-  landed(await refreshBaseline({api, top, project, versionsOf}), 'the baseline');
+  const written = await refreshBaseline({api, top, project, versionsOf});
+  landed(written, 'the baseline');
   out(`baseline: projects/${project}/state.md`);
+  if (written.warning !== null) out(written.warning);
 };

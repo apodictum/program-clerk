@@ -262,6 +262,7 @@ const openLines = ({project: p, owed, logBody, drift, pastBound}) => {
   }
   if (drift.problem !== undefined) lines.push(`Drift not checked: ${lastLine(drift.problem)}`);
   else if (drift.drifted) lines.push('Drift:', drift.report);
+  if (drift.warning) lines.push(drift.warning);
   return lines;
 };
 

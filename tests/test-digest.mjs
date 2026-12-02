@@ -639,6 +639,15 @@ test('a drift check that could not run says so, and a report stays a report', t 
   t.ok(!digestOf(inputs()).includes('Drift'), 'a clean checkout says nothing');
 });
 
+test('a drift warning shows beside the result, a clean checkout included', t => {
+  const warning = "npm: cannot get the latest data (npm's registry did not answer for zz-pkg)";
+  const clean = digestOf(inputs({drift: {drifted: false, report: 'matches', warning}}));
+  t.ok(clean.includes(warning));
+  t.ok(!clean.includes('Drift'), 'a warning is no drift');
+  const moved = digestOf(inputs({drift: {drifted: true, report: 'two new commits', warning}}));
+  t.ok(moved.includes(`Drift:\ntwo new commits\n${warning}`));
+});
+
 test('a tracker other than GitHub is named and never read', t => {
   const text = digestOf(
     inputs({

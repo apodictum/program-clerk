@@ -25,19 +25,21 @@ export const run = async (
   if (answer === null || (answer.status !== 200 && answer.status !== 404)) {
     throw new Error(`the baseline could not be read: ${answer?.status ?? 'no answer'}`);
   }
-  const {drifted, report} = await driftReport({
+  const {drifted, report, warning} = await driftReport({
     top,
     project,
     baselineText: answer.status === 404 ? null : answer.text,
     versionsOf
   });
   out(report);
+  if (warning !== null) out(warning);
   if (argv.includes('--update')) {
     const written = await refreshBaseline({api, top, project, versionsOf});
     if (written === null || written.status >= 300) {
       throw new Error(`the baseline could not be written: ${written?.status ?? 'no answer'}`);
     }
     out(`baseline: projects/${project}/state.md`);
+    if (written.warning !== null && written.warning !== warning) out(written.warning);
   }
   return drifted ? 1 : 0;
 };

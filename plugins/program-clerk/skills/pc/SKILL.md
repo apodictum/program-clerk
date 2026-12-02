@@ -62,7 +62,10 @@ the changes in the working tree, and each git tag without a matching npm version
 Exit 0 means the checkout matches its baseline; exit 1 means it drifted, or, with a message and no
 report, that the script could not run. A checkout with no baseline reports
 `(no baseline recorded yet)`. `--update` records the checkout's state as the new baseline after the
-report: use it after the person commits, pushes, or publishes during the session.
+report: use it after the person commits, pushes, or publishes during the session. A line starting
+`npm: cannot get the latest data` means npm's registry did not answer: the report compares no npm
+versions, the exit code follows the rest, and the baseline keeps the versions it recorded. Pass the
+line on to the person.
 
 Tell the person what moved, in a few lines, and treat it as information: what to do about drift is
 the person's call.

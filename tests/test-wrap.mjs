@@ -136,6 +136,27 @@ test('a failed step stops the next; another project gets the log and no baseline
   }
 });
 
+test("npm's registry down: the baseline's line, then one saying npm's latest was not read", async t => {
+  const {top, env, lines, done} = await setUp({'PUT /vault/projects/proj/state.md': ok});
+  try {
+    writeFileSync(join(top, 'package.json'), '{"name": "zz-pkg"}');
+    await run(['baseline'], {
+      env,
+      cwd: top,
+      out: line => lines.push(line),
+      versionsOf: async name => {
+        throw new Error(`npm's registry did not answer for ${name}`);
+      }
+    });
+    t.deepEqual(lines, [
+      'baseline: projects/proj/state.md',
+      "npm: cannot get the latest data (npm's registry did not answer for zz-pkg), and the baseline holds no record of it"
+    ]);
+  } finally {
+    await done();
+  }
+});
+
 test('no key, no session id, or no project: refused before any call', async t => {
   const {file, server, wrap, done} = await setUp();
   try {

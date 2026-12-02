@@ -75,8 +75,10 @@ line for each. With `--project <name>`, it logs to another project and records n
 fails, the steps before it landed: run the script again only when the log or its line failed. When
 only the state failed, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" baseline`, which records
 the state alone; if that fails too, say so, since the next `/pickup` then shows this session's
-commits as moved. Once the log and its line have landed, remove the folder by the path `mktemp -d`
-printed, never by a pattern.
+commits as moved. A line starting `npm: cannot get the latest data` after the state's line means
+npm's registry did not answer, and the state kept the npm versions recorded before: pass it on. Once
+the log and its line have landed, remove the folder by the path `mktemp -d` printed, never by a
+pattern.
 
 ## 3. Report
 

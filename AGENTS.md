@@ -47,7 +47,14 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   failure gets one more run with twice the time, by the caller's deadline, and then a throw. A hook
   then fails open; `lease-claim.mjs` alone says so, since the session holds no lease until a later
   hook reads git, and `brief.mjs` keeps the account's lines without the project's. A script stops
-  and says what git did.
+  and says what git did. `drift.mjs`'s `gitIn` takes an exit status the same way, except from a
+  command that always answers, and runs once within its cap; one failed git read fails the whole
+  snapshot, so no report shows and no baseline is written.
+- **A service outside the machine that does not answer is said, and its last record kept.** npm's
+  registry, like GitHub, is down at times: `drift.mjs` then compares no npm versions, the baseline
+  keeps the versions it recorded, and a line says the latest could not be read and what was
+  recorded. Only a 404 means a package has no versions. The baseline's write reads the stored note
+  only then, and a read that fails stops the write, so an outage never erases the record.
 - **Lines a session reads start with `[pc]`.** No shipped text names the product's earlier name, a
   machine, or an internal decision; `tests/test-checkout.mjs` checks the shipped files and the
   documents.
