@@ -17,8 +17,11 @@ const age = hours => (hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} day
 const minute = iso => `${String(iso).slice(0, 16).replace('T', ' ')}Z`;
 
 // `app` is the origin `appOf` read, or null: a page is then named with no link.
-export const renewalOf = app =>
-  `make a new key on the account's Keys page (${app ? `${app}/ui/keys, ` : ''}a fresh sign-in), put it where this machine keeps it (the plugin's key option, PROGRAM_CLERK_KEY, or the file scripts/key.mjs set saves), and start a new session, since a running session keeps the key it started with`;
+const newKeyOf = app =>
+  `make a new key on the account's Keys page (${app ? `${app}/ui/keys, ` : ''}a fresh sign-in) and put it where this machine keeps it (the plugin's key option, set with /plugin configure program-clerk@program-clerk; PROGRAM_CLERK_KEY; or the file scripts/key.mjs set saves)`;
+
+/** What to do once the key fails: a new one, then a new session. */
+export const renewalOf = app => `${newKeyOf(app)}, then start a new session`;
 
 // Claude Code's: its key option feeds the MCP tools and the hooks alike, and takes effect on a restart.
 export const noOptionLine = app =>
@@ -65,7 +68,9 @@ const keyLine = (key, app, now) => {
   if (!(left <= 7 * 86400000)) return null;
   const when =
     left < 86400000 ? 'within a day' : `in ${plural(Math.floor(left / 86400000), 'day')}`;
-  return `[pc] key ${key.name} expires ${when} (${key.expiresAt.slice(0, 10)}); ${renewalOf(app)}`;
+  const day = key.expiresAt.slice(0, 10);
+  // Making a key recalls none, so the old one serves what runs until its expiry.
+  return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app)}. Sessions started afterward take the new one; restart any still running on ${day}, and recall the old key once none uses it, or let it expire.`;
 };
 
 const handoffLines = (brief, now) => {

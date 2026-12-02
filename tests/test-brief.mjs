@@ -191,13 +191,22 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
   t.equal(disk({path: '/data', free_bytes: 1, total_bytes: 2, low: false}), '[pc] lint ok');
 });
 
-test("the caller's key, named within a week of its expiry", t => {
+test("the caller's key, named within a week of its expiry, says renewing stops nothing", t => {
   const key = h => lines(plain({key: {name: 'laptop', expiresAt: ahead(h)}}));
-  const expected = (when, at) =>
-    `[pc] key laptop expires ${when} (${at.slice(0, 10)}); ${renewalOf(APP)}`;
-  t.deepEqual(key(73), ['[pc] lint ok', expected('in 3 days', ahead(73))]);
-  t.equal(key(25)[1], expected('in 1 day', ahead(25)), 'one day, singular');
-  t.equal(key(2)[1], expected('within a day', ahead(2)));
+  const [ok, line] = key(73);
+  const day = ahead(73).slice(0, 10);
+  t.equal(ok, '[pc] lint ok');
+  t.matchString(
+    line,
+    new RegExp(`^\\[pc\\] key laptop expires in 3 days \\(${day}\\)\\. Renewing stops nothing, `)
+  );
+  t.ok(line.includes('(https://app.pc.example/ui/keys, a fresh sign-in)'), 'the Keys page');
+  t.ok(line.includes('/plugin configure program-clerk@program-clerk'), "Claude Code's option");
+  t.ok(line.includes('Sessions started afterward take the new one'), 'what takes the new key');
+  t.ok(line.includes(`restart any still running on ${day}`), 'what the expiry stops');
+  t.notOk(line.includes('a running session keeps'), 'no reading that renewing waits on sessions');
+  t.matchString(key(25)[1], /expires in 1 day \(/, 'one day, singular');
+  t.matchString(key(2)[1], /expires within a day \(/);
   t.deepEqual(key(240), ['[pc] lint ok'], 'ten days out: nothing yet');
   t.deepEqual(lines(plain({key: null})), ['[pc] lint ok'], 'a key that never expires');
   t.matchString(
@@ -208,7 +217,7 @@ test("the caller's key, named within a week of its expiry", t => {
 });
 
 test('a page is linked on the app the server names, and named with no link when it names none', t => {
-  t.matchString(renewalOf(null), /the account's Keys page \(a fresh sign-in\), put it/);
+  t.matchString(renewalOf(null), /the account's Keys page \(a fresh sign-in\) and put it/);
   t.equal(
     briefLines(plain({proposalsOpen: 1}), {app: null, now: NOW})[0],
     "[pc] lint ok; 1 proposed rule waiting on the account's Proposals page"

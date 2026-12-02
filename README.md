@@ -232,7 +232,9 @@ Windows, the same holds for the PowerShell tool.
 Without the `XDG_` variables, the hooks use `~/.cache/program-clerk/` and
 `~/.local/state/program-clerk/`.
 
-A running session keeps the key it started with. After you replace a key, start a new session.
+A running session keeps the key it started with, and sessions started after you replace a key use
+the new one. Making a new key leaves the old one working until it expires, so you can renew while
+sessions run; a session still running when the old key expires needs a restart.
 
 ## Support
 
