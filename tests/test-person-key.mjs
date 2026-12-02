@@ -8,6 +8,7 @@ import test from 'tape-six';
 import {
   connectionOf,
   keyFileOf,
+  keysDiffer,
   personKeyFileOf
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/key-cli.mjs';
@@ -49,6 +50,30 @@ test("the person's key is found last: after the option, the variable, and the se
   } finally {
     removeAll(home);
   }
+});
+
+test('a connection names where its key lives, the session file being the option kept', t => {
+  const home = scratch();
+  try {
+    const env = hookEnv(home, null, {CLAUDE_CODE_SESSION_ID: SESSION});
+    save(personKeyFileOf(env), 'pck_person');
+    t.equal(connectionOf(env).source, 'file', 'the person file');
+    save(keyFileOf(SESSION, env), 'pck_session');
+    t.equal(connectionOf(env).source, 'option', "the session's file, written from the option");
+    t.equal(connectionOf({...env, PROGRAM_CLERK_KEY: 'pck_var'}).source, 'variable');
+    t.equal(connectionOf({...env, CLAUDE_PLUGIN_OPTION_KEY: 'pck_opt'}).source, 'option');
+    t.equal(connectionOf.length, 0, 'still called with no arguments');
+  } finally {
+    removeAll(home);
+  }
+});
+
+test('the option and the variable differ only when both hold a key and the keys are not one', t => {
+  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: 'a', PROGRAM_CLERK_KEY: 'b'}), true);
+  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: 'a', PROGRAM_CLERK_KEY: 'a'}), false, 'one key');
+  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: 'a'}), false, 'the option alone');
+  t.equal(keysDiffer({PROGRAM_CLERK_KEY: 'b'}), false, 'the variable alone');
+  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: '', PROGRAM_CLERK_KEY: 'b'}), false, 'empty');
 });
 
 const setup = async status => {

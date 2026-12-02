@@ -16,12 +16,33 @@ const age = hours => (hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} day
 
 const minute = iso => `${String(iso).slice(0, 16).replace('T', ' ')}Z`;
 
-// `app` is the origin `appOf` read, or null: a page is then named with no link.
-const newKeyOf = app =>
-  `make a new key on the account's Keys page (${app ? `${app}/ui/keys, ` : ''}a fresh sign-in) and put it where this machine keeps it (the plugin's key option, set with /plugin configure program-clerk@program-clerk; PROGRAM_CLERK_KEY; or the file scripts/key.mjs set saves)`;
+// Where a new key goes, by the connection's `source`, and what takes it. A session reads the
+// variable from the shell it starts in.
+const ROUTES = {
+  option: {
+    place: 'set it with /plugin configure program-clerk@program-clerk',
+    takes: 'Sessions started afterward take the new one',
+    then: 'start a new session'
+  },
+  variable: {
+    place: 'set PROGRAM_CLERK_KEY to it where the shell sets it',
+    takes:
+      'A session reads PROGRAM_CLERK_KEY from the shell it starts in, so sessions started from a new shell take the new one',
+    then: 'start a new shell and a new session from it'
+  },
+  file: {
+    place: 'save it with scripts/key.mjs set',
+    takes: 'Sessions started afterward take the new one',
+    then: 'start a new session'
+  }
+};
 
-/** What to do once the key fails: a new one, then a new session. */
-export const renewalOf = app => `${newKeyOf(app)}, then start a new session`;
+// `app` is the origin `appOf` read, or null: a page is then named with no link.
+const newKeyOf = (app, source) =>
+  `make a new key on the account's Keys page (${app ? `${app}/ui/keys, ` : ''}a fresh sign-in) and ${ROUTES[source].place}`;
+
+/** What to do once the key fails: a new one where it came from, then a new session. */
+export const renewalOf = (app, source) => `${newKeyOf(app, source)}, then ${ROUTES[source].then}`;
 
 // Claude Code's: its key option feeds the MCP tools and the hooks alike, and takes effect on a restart.
 export const noOptionLine = app =>
@@ -30,8 +51,11 @@ export const noOptionLine = app =>
 export const noKeyLine = (app, script) =>
   `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools use the key from the plugin's setup. Tell the person: to turn the hooks on, run \`node "${script}" set\` in a terminal of their own, paste a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
 
-export const refusedKeyLine = app =>
-  `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(app)}`;
+export const refusedKeyLine = (app, source) =>
+  `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(app, source)}`;
+
+const KEYS_DIFFER =
+  "[pc] The plugin's key option and PROGRAM_CLERK_KEY hold different keys: the hooks and the MCP tools send the option's, and the scripts the agent runs send the variable's, so a key renewed in one leaves the other on the old one. Set both to the same key, or unset PROGRAM_CLERK_KEY.";
 
 const statusLine = (brief, app) => {
   const stalls = brief.stalls;
@@ -62,7 +86,7 @@ const statusLine = (brief, app) => {
   ])}`;
 };
 
-const keyLine = (key, app, now) => {
+const keyLine = (key, app, now, source) => {
   if (!key?.expiresAt) return null;
   const left = Date.parse(key.expiresAt) - now;
   if (!(left <= 7 * 86400000)) return null;
@@ -70,7 +94,7 @@ const keyLine = (key, app, now) => {
     left < 86400000 ? 'within a day' : `in ${plural(Math.floor(left / 86400000), 'day')}`;
   const day = key.expiresAt.slice(0, 10);
   // Making a key recalls none, so the old one serves what runs until its expiry.
-  return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app)}. Sessions started afterward take the new one; restart any still running on ${day}, and recall the old key once none uses it, or let it expire.`;
+  return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app, source)}. ${ROUTES[source].takes}; restart any still running on ${day}, and recall the old key once none uses it, or let it expire.`;
 };
 
 const handoffLines = (brief, now) => {
@@ -161,10 +185,11 @@ export const needsQueue = brief =>
   (brief.project.queue?.active ?? []).length === 0 &&
   (brief.project.queue?.backlog ?? 0) === 0;
 
-export const briefLines = (brief, {app, now = Date.now()}) =>
+export const briefLines = (brief, {app, source, split = false, now = Date.now()}) =>
   [
     statusLine(brief, app),
-    keyLine(brief.key, app, now),
+    keyLine(brief.key, app, now, source),
+    split ? KEYS_DIFFER : null,
     ...handoffLines(brief, now),
     projectLine(brief.project, brief.latest_log),
     logLine(brief.latest_log)

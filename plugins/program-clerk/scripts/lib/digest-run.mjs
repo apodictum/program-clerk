@@ -338,7 +338,8 @@ export const digestRun = async ({
   const statePromise = api(`/system/resume-project?project=${encodeURIComponent(project)}`, {
     method: 'POST'
   }).then(async answer => {
-    if (answer?.status === 401) throw new Error(refusedKeyLine(await appOf(conn, {env})));
+    if (answer?.status === 401)
+      throw new Error(refusedKeyLine(await appOf(conn, {env}), conn.source));
     return expectJson(answer, `the resume state of ${project}`);
   });
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');

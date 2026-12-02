@@ -8,6 +8,7 @@ import {
   SESSION_ID,
   baseOf,
   connectionOf,
+  keysDiffer,
   readPayload,
   tell
 } from '../lib/common.mjs';
@@ -71,7 +72,8 @@ const main = async () => {
   );
   const lines = [];
   // A refused key and a suspension each stop every call, so their line stands alone.
-  const stop = answer?.status === 401 ? refusedKeyLine(await app) : suspendedLine(answer);
+  const stop =
+    answer?.status === 401 ? refusedKeyLine(await app, conn.source) : suspendedLine(answer);
   if (stop !== null) {
     lines.push(stop);
   } else if (answer?.status === 200) {
@@ -86,7 +88,7 @@ const main = async () => {
         });
         if (items?.status === 200) brief = withQueue(brief, jsonOf(items.text)?.items);
       }
-      lines.push(...briefLines(brief, {app: await app}));
+      lines.push(...briefLines(brief, {app: await app, source: conn.source, split: keysDiffer()}));
       const stored = await github;
       try {
         const line = stored?.status === 200 ? githubLine(jsonOf(stored.text)) : null;

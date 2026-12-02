@@ -240,8 +240,14 @@ Without the `XDG_` variables, the hooks use `~/.cache/program-clerk/` and
 `~/.local/state/program-clerk/`.
 
 A running session keeps the key it started with, and sessions started after you replace a key use
-the new one. Making a new key leaves the old one working until it expires, so you can renew while
-sessions run; a session still running when the old key expires needs a restart.
+the new one. A session reads `PROGRAM_CLERK_KEY` from the shell it starts in, so after you change
+the variable, start a new shell before the new session. Making a new key leaves the old one working
+until it expires, so you can renew while sessions run; a session still running when the old key
+expires needs a restart.
+
+If the key option and `PROGRAM_CLERK_KEY` hold different keys, the hooks and the MCP tools send the
+option's key, and the scripts the agent runs send the variable's. Each session start then says so.
+Set both to the same key, or unset `PROGRAM_CLERK_KEY`.
 
 ## Support
 

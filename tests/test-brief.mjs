@@ -192,7 +192,12 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
 });
 
 test("the caller's key, named within a week of its expiry, says renewing stops nothing", t => {
-  const key = h => lines(plain({key: {name: 'laptop', expiresAt: ahead(h)}}));
+  const key = h =>
+    briefLines(plain({key: {name: 'laptop', expiresAt: ahead(h)}}), {
+      app: APP,
+      now: NOW,
+      source: 'option'
+    });
   const [ok, line] = key(73);
   const day = ahead(73).slice(0, 10);
   t.equal(ok, '[pc] lint ok');
@@ -201,7 +206,11 @@ test("the caller's key, named within a week of its expiry, says renewing stops n
     new RegExp(`^\\[pc\\] key laptop expires in 3 days \\(${day}\\)\\. Renewing stops nothing, `)
   );
   t.ok(line.includes('(https://app.pc.example/ui/keys, a fresh sign-in)'), 'the Keys page');
-  t.ok(line.includes('/plugin configure program-clerk@program-clerk'), "Claude Code's option");
+  t.ok(
+    line.includes('and set it with /plugin configure program-clerk@program-clerk.'),
+    "Claude Code's option"
+  );
+  t.notOk(line.includes('PROGRAM_CLERK_KEY'), 'no other route named');
   t.ok(line.includes('Sessions started afterward take the new one'), 'what takes the new key');
   t.ok(line.includes(`restart any still running on ${day}`), 'what the expiry stops');
   t.notOk(line.includes('a running session keeps'), 'no reading that renewing waits on sessions');
@@ -210,14 +219,71 @@ test("the caller's key, named within a week of its expiry, says renewing stops n
   t.deepEqual(key(240), ['[pc] lint ok'], 'ten days out: nothing yet');
   t.deepEqual(lines(plain({key: null})), ['[pc] lint ok'], 'a key that never expires');
   t.matchString(
-    renewalOf(APP),
+    renewalOf(APP, 'option'),
     /\(https:\/\/app\.pc\.example\/ui\/keys, a fresh sign-in\)/,
     "the Keys page on the account's app"
   );
 });
 
+test('the key lines name the route the key came by, and the variable takes a new shell', t => {
+  const line = source =>
+    briefLines(plain({key: {name: 'laptop', expiresAt: ahead(73)}}), {
+      app: APP,
+      now: NOW,
+      source
+    })[1];
+  const variable = line('variable');
+  t.ok(
+    variable.includes('a fresh sign-in) and set PROGRAM_CLERK_KEY to it where the shell sets it. '),
+    'the variable'
+  );
+  t.ok(
+    variable.includes('so sessions started from a new shell take the new one; restart any'),
+    'a new shell'
+  );
+  t.notOk(variable.includes('/plugin configure'), 'no other route named');
+  const file = line('file');
+  t.ok(
+    file.includes(
+      'a fresh sign-in) and save it with scripts/key.mjs set. Sessions started afterward take the new one; '
+    ),
+    "the person's file"
+  );
+  t.notOk(/\/plugin configure|PROGRAM_CLERK_KEY/.test(file), 'no other route named');
+  t.matchString(
+    renewalOf(APP, 'option'),
+    /and set it with \/plugin configure program-clerk@program-clerk, then start a new session$/
+  );
+  t.matchString(
+    renewalOf(APP, 'variable'),
+    /and set PROGRAM_CLERK_KEY to it where the shell sets it, then start a new shell and a new session from it$/
+  );
+  t.matchString(
+    renewalOf(APP, 'file'),
+    /and save it with scripts\/key\.mjs set, then start a new session$/
+  );
+});
+
+test('an option and a variable holding different keys are said at every start', t => {
+  const out = briefLines(plain({}), {app: APP, now: NOW, source: 'option', split: true});
+  t.equal(out.length, 2);
+  t.matchString(
+    out[1],
+    /^\[pc\] The plugin's key option and PROGRAM_CLERK_KEY hold different keys: the hooks and the MCP tools send the option's, /
+  );
+  t.ok(out[1].endsWith('Set both to the same key, or unset PROGRAM_CLERK_KEY.'), 'what to do');
+  t.deepEqual(
+    briefLines(plain({}), {app: APP, now: NOW, source: 'option', split: false}),
+    ['[pc] lint ok'],
+    'one key: no line'
+  );
+});
+
 test('a page is linked on the app the server names, and named with no link when it names none', t => {
-  t.matchString(renewalOf(null), /the account's Keys page \(a fresh sign-in\) and put it/);
+  t.matchString(
+    renewalOf(null, 'option'),
+    /the account's Keys page \(a fresh sign-in\) and set it/
+  );
   t.equal(
     briefLines(plain({proposalsOpen: 1}), {app: null, now: NOW})[0],
     "[pc] lint ok; 1 proposed rule waiting on the account's Proposals page"
@@ -373,7 +439,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
   t.equal(
     r.stdout,
-    `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(server.base)}\n`,
+    `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(server.base, 'variable')}\n`,
     'a refused key is one line, its Keys page on the app the server names'
   );
   await server.close();
@@ -381,7 +447,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
   t.equal(
     r.stdout,
-    `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(null)}\n`,
+    `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(null, 'variable')}\n`,
     'a server that names no app: the page with no link'
   );
   await server.close();
@@ -454,4 +520,42 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   t.equal(r.stdout.trimEnd().split(/\r?\n/).at(-1), TRAILER);
   await server.close();
   removeAll(home);
+});
+
+test('the hook names the route its key came by, and an option and a variable that differ', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'p'));
+  const expiresAt = new Date(Date.now() + 73 * 3600000).toISOString();
+  const server = await fakeServer({
+    'GET /system/resume-brief': {body: plain({key: {name: 'laptop', expiresAt}})}
+  });
+  const differ = "[pc] The plugin's key option and PROGRAM_CLERK_KEY hold different keys";
+  try {
+    let r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
+    t.ok(
+      r.stdout.includes('and set PROGRAM_CLERK_KEY to it where the shell sets it.'),
+      'the variable'
+    );
+    t.notOk(r.stdout.includes(differ), 'the variable alone');
+    const option = {CLAUDE_PLUGIN_OPTION_KEY: 'other-key'};
+    r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base, option));
+    t.ok(
+      r.stdout.includes('and set it with /plugin configure program-clerk@program-clerk.'),
+      "the option's route"
+    );
+    t.ok(r.stdout.includes(differ), 'the two keys said');
+    t.ok(
+      server.requests.some(q => q.path === '/system/resume-brief' && q.auth === 'Bearer other-key'),
+      "the option's key sent"
+    );
+    r = await runHook(
+      'brief.mjs',
+      {cwd: repo},
+      hookEnv(home, server.base, {CLAUDE_PLUGIN_OPTION_KEY: 'test-key'})
+    );
+    t.notOk(r.stdout.includes(differ), 'one key in both');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
 });

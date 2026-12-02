@@ -50,15 +50,26 @@ export const personKeyFileOf = (env = process.env) => join(stateDir(env), 'key')
 export const baseOf = (env = process.env) =>
   (env.PROGRAM_CLERK_URL || DEFAULT_URL).replace(/\/+$/, '');
 
-export const connectionOf = (env = process.env) => {
-  const key =
-    env.CLAUDE_PLUGIN_OPTION_KEY ||
-    env.PROGRAM_CLERK_KEY ||
-    sessionKey(env) ||
-    readText(personKeyFileOf(env)).trim();
-  if (!key) return null;
-  return {base: baseOf(env), key};
+// `source` is where a new key goes: the session's file is the option, kept for the scripts.
+const keyOf = env => {
+  if (env.CLAUDE_PLUGIN_OPTION_KEY) return {key: env.CLAUDE_PLUGIN_OPTION_KEY, source: 'option'};
+  if (env.PROGRAM_CLERK_KEY) return {key: env.PROGRAM_CLERK_KEY, source: 'variable'};
+  const session = sessionKey(env);
+  if (session) return {key: session, source: 'option'};
+  const person = readText(personKeyFileOf(env)).trim();
+  return person ? {key: person, source: 'file'} : null;
 };
+
+export const connectionOf = (env = process.env) => {
+  const found = keyOf(env);
+  return found && {base: baseOf(env), ...found};
+};
+
+/** The hooks send the option's key and the agent's scripts the variable's: true when they differ. */
+export const keysDiffer = (env = process.env) =>
+  !!env.CLAUDE_PLUGIN_OPTION_KEY &&
+  !!env.PROGRAM_CLERK_KEY &&
+  env.CLAUDE_PLUGIN_OPTION_KEY !== env.PROGRAM_CLERK_KEY;
 
 export const NO_KEY =
   "no key: make one on the account's Keys page, then set the plugin's key option with /plugin configure program-clerk@program-clerk and restart Claude Code, set PROGRAM_CLERK_KEY, or save one with scripts/key.mjs set";
