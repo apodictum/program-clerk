@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The stage that needs no account: the plugin installed from a commit of this checkout, a Claude Code
-# session with no sign-in, and a stand-in API whose requests show which hooks ran. The service's name
-# points at the container itself, so nothing reaches the real one.
+# session with no sign-in, and a stand-in API whose requests show which hooks ran; then a session with
+# no key, which shows its one line. The service's name points at the container itself, so nothing
+# reaches the real one.
 #
 #   tests/containers/smoke.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

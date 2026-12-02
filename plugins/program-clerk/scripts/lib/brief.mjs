@@ -20,6 +20,10 @@ const minute = iso => `${String(iso).slice(0, 16).replace('T', ' ')}Z`;
 export const renewalOf = app =>
   `make a new key on the account's Keys page (${app ? `${app}/ui/keys, ` : ''}a fresh sign-in), put it where this machine keeps it (the plugin's key option, PROGRAM_CLERK_KEY, or the file scripts/key.mjs set saves), and start a new session, since a running session keeps the key it started with`;
 
+// Claude Code's: its key option feeds the MCP tools and the hooks alike, and takes effect on a restart.
+export const noOptionLine = app =>
+  `[pc] Program Clerk has no key, so this session runs without its tools, a lease, the edit gate, or the project's brief. Tell the person: make a key on the account's Keys page${pageAt(app, '/ui/keys')}, set it with \`/plugin configure program-clerk@program-clerk\`, and restart Claude Code.`;
+
 export const noKeyLine = (app, script) =>
   `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools use the key from the plugin's setup. Tell the person: to turn the hooks on, run \`node "${script}" set\` in a terminal of their own, paste a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
 

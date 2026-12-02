@@ -23,19 +23,20 @@ which Claude Code ignores. The server is a separate, private product; nothing he
 - **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
   none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
   `process.cwd()` or `git -C ''` would read as the session's checkout.
-- **Every hook fails open.** A missing key, an unreachable server, an answer it can't read, a git
-  that does not answer, or a folder outside a checkout means no output and exit 0, except on
-  Antigravity, which asks for no key of the hooks' own: there `brief.mjs` says the hooks found none
-  and how to save one with `scripts/key.mjs set`. The one block is the edit gate's refusal of a
-  lease another holder has: exit 2 on Claude Code, and on Antigravity, which ignores a non-zero
-  exit, a `deny` answer with exit 0; there the gate prints nothing to allow, since it reads `{}` as
-  a refusal. A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with two exceptions
-  that read GitHub for `/pickup`: `digest-prepare.mjs` runs in the background at a fresh start, and
-  `digest.mjs` runs on the prompt `/pickup`, each with a 60 s timeout, since a collection takes
-  seconds. Every other prompt leaves `digest.mjs` before its modules load. Claude Code cuts every
-  SessionEnd hook at 1.5 seconds, whatever its `timeout`, and prints the cut as a failure, so an end
-  hook's calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine
-  before it calls (`pending-release/`, `pending-end/`), for a session start to send.
+- **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
+  answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
+  except that `brief.mjs` says so in one line, with where the key goes: Claude Code's key option,
+  set with `/plugin configure`, or on Antigravity, which asks for no key of the hooks' own, the file
+  `scripts/key.mjs set` saves. The one block is the edit gate's refusal of a lease another holder
+  has: exit 2 on Claude Code, and on Antigravity, which ignores a non-zero exit, a `deny` answer
+  with exit 0; there the gate prints nothing to allow, since it reads `{}` as a refusal. A hook's
+  calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with two exceptions that read GitHub for
+  `/pickup`: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on
+  the prompt `/pickup`, each with a 60 s timeout, since a collection takes seconds. Every other
+  prompt leaves `digest.mjs` before its modules load. Claude Code cuts every SessionEnd hook at 1.5
+  seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's calls stop by
+  `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
+  (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.
@@ -141,25 +142,25 @@ which Claude Code ignores. The server is a separate, private product; nothing he
 - `claude plugin validate .` and `claude plugin validate plugins/program-clerk`: the manifests.
 - `tests/containers/build.sh`: the test images. `tests/containers/smoke.sh [<commit>]`: the plugin
   installed from a commit in a fresh container, and a Claude Code session with no sign-in against a
-  stand-in API, which prints the requests the hooks made. `tests/containers/signed.sh [<commit>]`:
-  three signed-in sessions on the stand-in, which show the edit gate allow the session's own edit,
-  refuse one while another holder has the lease, and fail open with the API unreachable; it signs in
-  with the token in `~/.config/program-clerk-test/claude-token`.
-  `tests/containers/account.sh [<commit>]`: one signed-in session against the real server in the
-  throwaway project `pc-test-sandbox`, its key option set from `~/.config/program-clerk-test/key`
-  through stdin and kept out of the session's environment; it leaves a session record under that
-  project, which the run's checker deletes. `tests/containers/wrap.sh [--stand-in] [<commit>]`:
-  `/pickup`, a small piece of work with `/wrap`, and `/pickup` again, each session given only the
-  tools its skill needs; on the real server it leaves the wrap's log, its line, the baseline note,
-  and the session records under `pc-test-sandbox`, and `--stand-in` runs it on the stand-in API with
-  a made-up key, the stand-in keeping the wrap's writes for the second `/pickup` to read
-  (`tests/containers/stand-in.mjs`, which `tests/test-stand-in.mjs` runs the plugin's scripts
-  against), and checks that commands outside the wrap's rules are refused.
-  `tests/containers/agy.sh [<commit>]`: `signed.sh`'s three sessions in Antigravity's CLI, the
-  plugin installed without `mcp_config.json`, since a headless run can't fill its key prompt, which
-  keeps a plugin off. `tests/containers/agy-account.sh [<commit>]`: one Antigravity session against
-  the real server in `pc-test-sandbox`, the hooks' key saved from `~/.config/program-clerk-test/key`
-  with `scripts/key.mjs set`; it releases its lease at the end.
+  stand-in API, which prints the requests the hooks made, then a second session with no key, which
+  prints its `[pc]` line. `tests/containers/signed.sh [<commit>]`: three signed-in sessions on the
+  stand-in, which show the edit gate allow the session's own edit, refuse one while another holder
+  has the lease, and fail open with the API unreachable; it signs in with the token in
+  `~/.config/program-clerk-test/claude-token`. `tests/containers/account.sh [<commit>]`: one
+  signed-in session against the real server in the throwaway project `pc-test-sandbox`, its key
+  option set from `~/.config/program-clerk-test/key` through stdin and kept out of the session's
+  environment; it leaves a session record under that project, which the run's checker deletes.
+  `tests/containers/wrap.sh [--stand-in] [<commit>]`: `/pickup`, a small piece of work with `/wrap`,
+  and `/pickup` again, each session given only the tools its skill needs; on the real server it
+  leaves the wrap's log, its line, the baseline note, and the session records under
+  `pc-test-sandbox`, and `--stand-in` runs it on the stand-in API with a made-up key, the stand-in
+  keeping the wrap's writes for the second `/pickup` to read (`tests/containers/stand-in.mjs`, which
+  `tests/test-stand-in.mjs` runs the plugin's scripts against), and checks that commands outside the
+  wrap's rules are refused. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s three sessions in
+  Antigravity's CLI, the plugin installed without `mcp_config.json`, since a headless run can't fill
+  its key prompt, which keeps a plugin off. `tests/containers/agy-account.sh [<commit>]`: one
+  Antigravity session against the real server in `pc-test-sandbox`, the hooks' key saved from
+  `~/.config/program-clerk-test/key` with `scripts/key.mjs set`; it releases its lease at the end.
   `tests/containers/agy-skills.sh [<commit>]`: `/pickup` and the queue skill's list in Antigravity
   on the stand-in, the skills' scripts run by `node` from the path the skill names; `node` runs any
   code, so the agent under test has a shell there, and the stage lifts Docker's seccomp filter for

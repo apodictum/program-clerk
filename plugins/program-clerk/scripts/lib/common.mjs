@@ -61,7 +61,7 @@ export const connectionOf = (env = process.env) => {
 };
 
 export const NO_KEY =
-  'no key: set the plugin key option with /plugin and start a new session, set PROGRAM_CLERK_KEY, or save one with scripts/key.mjs set';
+  "no key: make one on the account's Keys page, then set the plugin's key option with /plugin configure program-clerk@program-clerk and restart Claude Code, set PROGRAM_CLERK_KEY, or save one with scripts/key.mjs set";
 
 // `hostname -s`: the house hooks that stay in Bash compare holders by this name.
 export const shortHost = () => hostname().split('.')[0];

@@ -328,14 +328,32 @@ test('the GitHub line from the stored baseline', t => {
   t.equal(githubLine(null, NOW), null);
 });
 
-test('the hook: silent on failure, a refused key said, the trailer last', async t => {
+test('the hook: a missing key and a refused key said, other failures silent, the trailer last', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'main-name'));
   const linked = join(home, 'other-name');
   git(repo, 'worktree', 'add', '-q', '--detach', linked);
 
-  let r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, null));
-  t.deepEqual([r.code, r.stdout], [0, ''], 'no key is silent');
+  const named = await fakeServer({'GET /system/app': {body: {url: 'https://app.pc.example/'}}});
+  let r = await runHook(
+    'brief.mjs',
+    {cwd: repo},
+    hookEnv(home, null, {PROGRAM_CLERK_URL: named.base})
+  );
+  t.equal(r.code, 0);
+  t.matchString(r.stdout, /^\[pc\] Program Clerk has no key, /, 'no key is one line');
+  t.ok(r.stdout.includes('/plugin configure program-clerk@program-clerk'), 'where the key goes');
+  t.ok(r.stdout.includes('(https://app.pc.example/ui/keys)'), 'the Keys page on the app named');
+  t.equal(r.stdout.split(/\r?\n/).length, 2, 'one line, ended');
+  t.deepEqual(
+    named.requests.map(q => `${q.method} ${q.path}`),
+    ['GET /system/app'],
+    'asking only for the app, which takes no key'
+  );
+  await named.close();
+  r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, null, {PROGRAM_CLERK_URL: DEAD}));
+  t.matchString(r.stdout, /account's Keys page, set it/, 'no app answer: the page with no link');
+
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, DEAD));
   t.deepEqual([r.code, r.stdout], [0, ''], 'an unreachable server is silent');
 

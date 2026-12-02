@@ -11,6 +11,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
 import {projectOf, topOf} from './checkout.mjs';
 import {
+  NO_KEY,
   cacheDir,
   connectionOf,
   fileSafe,
@@ -324,12 +325,7 @@ export const digestRun = async ({
   gh
 } = {}) => {
   const conn = connectionOf(env);
-  if (conn === null) {
-    // The plugin's key option reaches the hooks and never a script run through the agent's shell.
-    throw new Error(
-      "no key in this shell: type /pickup, whose hook reads the plugin's key option, or set the PROGRAM_CLERK_KEY variable"
-    );
-  }
+  if (conn === null) throw new Error(NO_KEY);
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
   const top = topOf(cwd);
   const project = named ?? (top ? projectOf(top) : basename(cwd));

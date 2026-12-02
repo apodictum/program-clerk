@@ -6,12 +6,29 @@ import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileS
 import {join} from 'node:path';
 import test from 'tape-six';
 import {
+  digestRun,
   githubOf,
   prepareCollection,
   privateLine,
   takePrepared
 } from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
+import {NO_KEY} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+
+test('/pickup with no key anywhere says where to make one, not to type /pickup again', async t => {
+  const home = scratch();
+  const top = makeRepo(join(home, 'repo'));
+  try {
+    const error = await digestRun({cwd: top, env: hookEnv(home, null)}).then(
+      () => null,
+      e => e
+    );
+    t.equal(error?.message, NO_KEY);
+    t.matchString(NO_KEY, /Keys page.*\/plugin configure program-clerk@program-clerk/);
+  } finally {
+    removeAll(home);
+  }
+});
 
 const event = {kind: 'issue.new', repo: 'o/r', number: 1, title: 'New', url: 'u'};
 const STORED = {repo: 'o/r', collected_at: '2026-11-01T00:00:00Z', items: {}};

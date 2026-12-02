@@ -267,7 +267,7 @@ test('the gate refuses on Antigravity in a deny answer with exit 0, and prints n
   }
 });
 
-test('an Antigravity session with no key says the hooks are off and how to turn them on', async t => {
+test('a session with no key says so: Antigravity names its key file, Claude Code its option', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const plugin = join(home, 'plugin');
@@ -287,16 +287,17 @@ test('an Antigravity session with no key says the hooks are off and how to turn 
     );
     t.ok(text.includes('https://app.pc.example/ui/keys'), 'the Keys page, on the app it names');
 
-    const asked = server.requests.length;
     r = await runHook(
       'brief.mjs',
       {session_id: 'aaaa1111beef', cwd: repo},
       hookEnv(home, null, {PROGRAM_CLERK_URL: server.base})
     );
-    t.deepEqual(
-      [r.code, r.stdout, server.requests.length],
-      [0, '', asked],
-      'Claude Code asks for its key option, so it stays silent and calls nothing'
+    t.equal(r.code, 0);
+    t.matchString(r.stdout, /^\[pc\] Program Clerk has no key, /, 'Claude Code says so too');
+    t.ok(
+      r.stdout.includes('/plugin configure program-clerk@program-clerk') &&
+        !r.stdout.includes('key.mjs'),
+      'naming its key option, not the file Antigravity reads'
     );
   } finally {
     await server.close();

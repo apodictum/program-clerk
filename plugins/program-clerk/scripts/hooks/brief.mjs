@@ -1,6 +1,7 @@
 // SessionStart: a few lines on the account and the project, and the service's notices. Fails open:
-// no key, an unreachable server, or an answer it cannot read prints nothing, except a refused key
-// and a suspended account, the failures a session must hear of, since every hook goes quiet with them.
+// an unreachable server or an answer it cannot read prints nothing. A missing key, a refused one, and
+// a suspended account each print one line, the failures a session must hear of, since every hook
+// goes quiet with them.
 
 import {
   HOOK_BUDGET_MS,
@@ -19,6 +20,7 @@ import {
   githubLine,
   needsQueue,
   noKeyLine,
+  noOptionLine,
   refusedKeyLine,
   withQueue
 } from '../lib/brief.mjs';
@@ -29,11 +31,11 @@ const deadline = Date.now() + HOOK_BUDGET_MS;
 const main = async () => {
   const conn = connectionOf();
   if (!conn) {
-    const script = harnessOf()?.keyScript?.();
-    if (script) {
-      const app = await appOf({base: baseOf(), key: ''}, {deadline});
-      tell('SessionStart', noKeyLine(app, script));
-    }
+    const harness = harnessOf();
+    if (!harness) return;
+    const app = await appOf({base: baseOf(), key: ''}, {deadline});
+    const script = harness.keyScript?.();
+    tell('SessionStart', `${script ? noKeyLine(app, script) : noOptionLine(app)}\n`);
     return;
   }
   const payload = readPayload();

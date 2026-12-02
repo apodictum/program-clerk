@@ -79,8 +79,8 @@ You need Node.js and git on your `PATH`: the hooks run `node` and read your chec
   the notes (`query`), reports the checkout's drift (`check`), runs both lints (`lint`), or declares
   where a project's work is tracked (`trackers`).
 
-Every hook fails open: when the server is unreachable or the key is missing, a hook stays silent and
-the session goes on.
+Every hook fails open: when the server is unreachable, a hook stays silent and the session goes on.
+With no key, a session starts with one `[pc]` line that says so and how to set one.
 
 ## /pickup
 
