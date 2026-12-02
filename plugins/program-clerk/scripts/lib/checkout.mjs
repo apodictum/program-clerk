@@ -19,7 +19,7 @@ const GIT_MS = 2000;
  * knows there is an answer) runs once more with twice the time, both within `until`, then throws: a
  * caller never reads a failure as "none".
  */
-const git = (dir, args, {until = Infinity, none = true} = {}) => {
+export const git = (dir, args, {until = Infinity, none = true} = {}) => {
   let failure;
   let how = 'did not answer';
   for (const cap of [GIT_MS, 2 * GIT_MS]) {

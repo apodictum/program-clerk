@@ -3,7 +3,6 @@
 // fields are the server's contract for projects/<name>/data/sessions/<YYYY-MM>.jsonl. The line is
 // kept on the machine first, so an end cut short is sent by the next session start.
 
-import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {
@@ -14,23 +13,15 @@ import {
   readPayload,
   transcriptsDirOf
 } from '../lib/common.mjs';
-import {PROJECT, changedSinceMark, projectOf, topOf} from '../lib/checkout.mjs';
+import {PROJECT, changedSinceMark, git, projectOf, topOf} from '../lib/checkout.mjs';
 import {keepEnd, sendEnd} from '../lib/end-line.mjs';
 import {readTranscript} from '../lib/transcript.mjs';
 
 const deadline = Date.now() + SESSION_END_BUDGET_MS;
-// The checkout's mark and the commits' read take a quarter of the budget each, so the line is kept
-// on the machine early and the append has the rest.
-const LOCAL_MS = SESSION_END_BUDGET_MS / 4;
 
 const commitsSince = (top, since) => {
   try {
-    return execFileSync('git', ['-C', top, 'log', `--since=${since}`, '--format=%h'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: LOCAL_MS,
-      windowsHide: true
-    })
+    return git(top, ['log', `--since=${since}`, '--format=%h'], {until: deadline})
       .split(/\r?\n/)
       .filter(Boolean)
       .slice(0, 20);
@@ -64,14 +55,18 @@ const main = async () => {
     // no transcript: the session's end alone
   }
   started ||= ended;
-  const changed = changedSinceMark(sessionId, top, LOCAL_MS);
+  // The reads may take the whole budget: the line is kept before the append, and the next session
+  // start sends what this end could not. Commits first: a late mark leaves `changed` out, and
+  // `commits` has no such form.
+  const commits = commitsSince(top, started);
+  const changed = changedSinceMark(sessionId, top, deadline - Date.now());
   const line = {
     kind: 'end',
     ended,
     holder: holderOf(sessionId),
     started,
     reason,
-    commits: commitsSince(top, started),
+    commits,
     wrote,
     ...(changed === undefined ? {} : {changed})
   };

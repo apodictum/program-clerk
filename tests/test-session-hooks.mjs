@@ -1,6 +1,6 @@
 import test from 'tape-six';
 import {existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {delimiter, join} from 'node:path';
 import {
   DEAD,
   contextOf,
@@ -419,6 +419,60 @@ test('the session record says whether the session changed the checkout', async t
   await server.close();
   removeAll(home);
 });
+
+// A git that answers one command late, as a slow machine's did on CI. Windows runs no sh script as git.
+const lateGit = (home, command) => {
+  const bin = join(home, `late-${command}`);
+  mkdirSync(bin, {recursive: true});
+  const path = process.env.PATH.replaceAll("'", "'\\''");
+  writeFileSync(
+    join(bin, 'git'),
+    `#!/bin/sh\ncase " $* " in *" ${command} "*) sleep 0.4 ;; esac\nPATH='${path}' exec git "$@"\n`,
+    {mode: 0o755}
+  );
+  return bin;
+};
+
+test(
+  'the session record waits for a late git within its budget',
+  {skip: process.platform === 'win32'},
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'vs-demo'));
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'during the session');
+    const transcript = join(home, 'session.jsonl');
+    writeFileSync(
+      transcript,
+      JSON.stringify({
+        timestamp: '2026-09-30T01:00:00.000Z',
+        message: {role: 'user', content: 'hi'}
+      }) + '\n'
+    );
+    const month = new Date().toISOString().slice(0, 7);
+    const server = await fakeServer({
+      [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: {body: {}}
+    });
+    const env = hookEnv(home, server.base);
+    const end = async (session_id, late) => {
+      await runHook('session-mark.mjs', {session_id, cwd: repo, source: 'startup'}, env);
+      const slow = {...env, PATH: `${lateGit(home, late)}${delimiter}${process.env.PATH}`};
+      const payload = {session_id, cwd: repo, transcript_path: transcript, reason: 'other'};
+      await runHook('session-record.mjs', payload, slow);
+      return server.requests.at(-1).json;
+    };
+    try {
+      const log = await end('eeee0000', 'log');
+      t.equal(log.commits.length, 2, 'a git log 400 ms late still counts both commits');
+      t.equal(log.changed, false);
+      const status = await end('ffff0000', 'status');
+      t.equal(status.changed, false, 'a git status 400 ms late still says nothing changed');
+      t.equal(status.commits.length, 2);
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  }
+);
 
 test('with no transcript path, the session record reads the transcript where Claude Code keeps it', async t => {
   const home = scratch();
