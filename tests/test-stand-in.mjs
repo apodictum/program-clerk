@@ -4,7 +4,7 @@
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
-import {wrapStandIn} from './containers/stand-in.mjs';
+import {BRIEF, wrapStandIn} from './containers/stand-in.mjs';
 import {
   contextOf,
   fakeServer,
@@ -17,6 +17,20 @@ import {
 } from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
+
+test("the stand-in's brief reads as an account with nothing to report", async t => {
+  const home = scratch();
+  const top = makeRepo(join(home, 'proj'), null);
+  const server = await fakeServer({'GET /system/resume-brief': BRIEF});
+  try {
+    const r = await runHook('brief.mjs', {cwd: top}, hookEnv(home, server.base));
+    t.matchString(r.stdout, /^\[pc\] lint ok$/m);
+    t.notOk(r.stdout.includes('undefined'), r.stdout);
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
 
 test("a wrap's log on the stand-in is the next /pickup's last log", async t => {
   const home = scratch();

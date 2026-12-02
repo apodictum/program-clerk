@@ -9,6 +9,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {DEAD, fakeServer} from '../helpers.mjs';
 import {GATE_FILE, gateArgs, installPlugin, makeSandbox, report, session} from './setup.mjs';
+import {BRIEF} from './stand-in.mjs';
 
 const OTHER = 'another-host/0a1b2c3d';
 
@@ -21,7 +22,7 @@ const ownState = label => ({
 installPlugin(process.env.REF);
 const cwd = makeSandbox('pc-test-sandbox');
 
-const control = await fakeServer({'GET /system/resume-brief': {body: {}}});
+const control = await fakeServer({'GET /system/resume-brief': BRIEF});
 let result = await session(gateArgs(), {
   cwd,
   env: {PROGRAM_CLERK_URL: control.base, PROGRAM_CLERK_KEY: 'fake-key', ...ownState('control')}
@@ -34,7 +35,7 @@ if (!resource)
   throw new Error('the control session made no lease claim, so the refusal has no lease');
 rmSync(join(cwd, GATE_FILE), {force: true});
 
-const held = await fakeServer({'GET /system/resume-brief': {body: {}}});
+const held = await fakeServer({'GET /system/resume-brief': BRIEF});
 const seeded = await fetch(`${held.base}/leases/claim`, {
   method: 'POST',
   headers: {'content-type': 'application/json'},

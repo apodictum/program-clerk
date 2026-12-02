@@ -3,10 +3,11 @@
 
 import {fakeServer} from '../helpers.mjs';
 import {installPlugin, makeSandbox, session} from './setup.mjs';
+import {BRIEF} from './stand-in.mjs';
 
 installPlugin(process.env.REF);
 const cwd = makeSandbox('demo');
-const api = await fakeServer({'GET /system/resume-brief': {body: {}}});
+const api = await fakeServer({'GET /system/resume-brief': BRIEF});
 const result = await session(['-p', 'Say hi.'], {
   cwd,
   env: {PROGRAM_CLERK_URL: api.base, PROGRAM_CLERK_KEY: 'fake-key'}

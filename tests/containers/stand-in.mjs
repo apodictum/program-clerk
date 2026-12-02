@@ -1,6 +1,9 @@
 // The stand-in API's answers for one project, kept in memory: the resume state as the server shapes
 // it, and what `/wrap` writes, read back by the next `/pickup` as the server would answer.
 
+/** The brief of an account with nothing to report: the server always sends its lint. */
+export const BRIEF = {body: {lint: {ok: true}}};
+
 /** A project's resume state as the server shapes it, `logs` its newest first. */
 export const projectState = (name, logs = []) => ({
   project: {
@@ -36,7 +39,7 @@ export const wrapStandIn = project => {
   const store = {logs: new Map(), lines: [], baseline: null};
   const sessions = `/data/projects/${project}/data/sessions/`;
   const routes = {
-    'GET /system/resume-brief': {body: {}},
+    'GET /system/resume-brief': BRIEF,
     'POST /system/resume-project': () => {
       const logs = store.lines.filter(line => line.kind === 'log').map(logEntry);
       return {body: projectState(project, logs.toReversed())};

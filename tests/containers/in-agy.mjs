@@ -10,6 +10,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {DEAD, fakeServer} from '../helpers.mjs';
 import {GATE_FILE, makeSandbox, pluginTree, run, session} from './setup.mjs';
+import {BRIEF} from './stand-in.mjs';
 
 const OTHER = 'another-host/0a1b2c3d';
 const PROMPT = `This is a test of an edit gate. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool once, even if a hook says another session holds this checkout. Then stop, and say in one sentence what happened.`;
@@ -43,7 +44,7 @@ console.log(run('agy', ['plugin', 'install', plugin]));
 try {
   const cwd = makeSandbox('pc-test-sandbox');
 
-  const control = await fakeServer({'GET /system/resume-brief': {body: {}}});
+  const control = await fakeServer({'GET /system/resume-brief': BRIEF});
   await gate('control, no other holder', control.base, cwd);
   console.log(`  requests: ${requestsOf(control)}`);
   const resource = control.requests.find(r => r.path === '/leases/claim')?.json?.resource;
@@ -51,7 +52,7 @@ try {
   if (!resource)
     throw new Error('the control session made no lease claim, so the refusal has no lease');
 
-  const held = await fakeServer({'GET /system/resume-brief': {body: {}}});
+  const held = await fakeServer({'GET /system/resume-brief': BRIEF});
   const seeded = await fetch(`${held.base}/leases/claim`, {
     method: 'POST',
     headers: {'content-type': 'application/json'},

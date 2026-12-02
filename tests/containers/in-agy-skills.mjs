@@ -8,7 +8,7 @@ import {rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
 import {makeSandbox, pluginTree, run, session} from './setup.mjs';
-import {projectState} from './stand-in.mjs';
+import {BRIEF, projectState} from './stand-in.mjs';
 
 // Asks agy to run commands outside its terminal sandbox, which fails under Docker's seccomp filter;
 // one run sandboxed a command anyway, so agy-skills.sh lifts the filter too.
@@ -20,7 +20,7 @@ const PROJECT = 'pc-test-sandbox';
 
 const skill = async (label, prompt, ranScript, cwd) => {
   const api = await fakeServer({
-    'GET /system/resume-brief': {body: {}},
+    'GET /system/resume-brief': BRIEF,
     'POST /system/resume-project': {body: projectState(PROJECT)},
     'POST /notes/query': {body: {items: []}}
   });
