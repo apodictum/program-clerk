@@ -291,8 +291,16 @@ const lastMessageOfUnlogged = (p, cwd, env) => {
 };
 
 // A server without the draw, or one on SQLite, has none to read.
-const drawsOf = answer =>
-  answer?.status === 404 || answer?.status === 501 ? null : expectJson(answer, 'the draws').draws;
+// A server older than the route, or whose store does not build it.
+const isUnserved = answer => answer?.status === 404 || answer?.status === 501;
+
+const drawsOf = answer => (isUnserved(answer) ? null : expectJson(answer, 'the draws').draws);
+
+const proposalsOf = async (answer, conn, env) => {
+  if (isUnserved(answer)) return null;
+  const {count} = expectJson(answer, 'the proposed rules');
+  return {count, app: count > 0 ? await appOf(conn, {env}) : null};
+};
 
 const driftOf = async (api, top, project) => {
   if (!top) return {problem: 'not inside a git checkout'};
@@ -360,7 +368,7 @@ export const digestRun = async ({
           gh
         })
   );
-  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound] =
+  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound, proposals] =
     await Promise.all([
       statePromise,
       queuePromise,
@@ -389,6 +397,11 @@ export const digestRun = async ({
         ),
         [],
         'The size bounds'
+      ),
+      orElse(
+        api('/proposals?status=open').then(answer => proposalsOf(answer, conn, env)),
+        null,
+        'The proposed rules'
       )
     ]);
   const p = state.project;
@@ -419,7 +432,8 @@ export const digestRun = async ({
     github: githubPart,
     problems: [...problems],
     deletions: deletionsOf(notices),
-    pastBound
+    pastBound,
+    proposals
   });
   return {digest, styled: styledOf(digest)};
 };

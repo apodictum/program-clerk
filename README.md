@@ -106,6 +106,9 @@ command of the same name. The digest's sections:
 - **Outside:** the project's trackers, and for its GitHub repository the last CI result, what moved
   since the last look, and each open thread's title.
 - **Changed since the last session:** the notes written since, by title.
+- **Waiting for you:** how many proposed rules the account holds for a person to accept or reject,
+  with the page's link, and how many items the project's Inbox holds to triage. It is left out when
+  nothing waits.
 - **This account is to be deleted:** when an admin asked the account system to delete the account,
   when it runs and where an admin stops it, last so the end of the output keeps it in view.
 

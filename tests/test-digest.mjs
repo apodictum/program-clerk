@@ -300,6 +300,49 @@ test("the account's deletion is the digest's last section, whether or not the pr
   );
 });
 
+test('what waits for the person closes the digest: the proposed rules with their page, then the Inbox', t => {
+  const owed = [
+    {kind: 'triage', why: 'New.'},
+    {kind: 'place', why: 'Placed.'},
+    {kind: 'triage', why: 'Newer.'}
+  ];
+  const proposals = {count: 2, app: 'https://app.pc.example'};
+  const deletions = ['An admin asked to delete this account.'];
+  const rules = '- 2 proposed rules to accept or reject (https://app.pc.example/ui/proposals)';
+  t.ok(
+    digestOf(inputs({owed, proposals})).endsWith(
+      `\n\n## Waiting for you\n${rules}\n- 2 items in the Inbox to triage, listed under Open`
+    ),
+    'after every other section'
+  );
+  t.ok(
+    digestOf(inputs({owed, proposals, deletions})).endsWith(
+      'listed under Open\n\n## This account is to be deleted\nAn admin asked to delete this account.'
+    ),
+    'and before a deletion'
+  );
+  t.ok(
+    digestOf(inputs({proposals: {count: 1, app: null}})).endsWith(
+      "\n\n## Waiting for you\n- 1 proposed rule to accept or reject, on the account's Proposals page"
+    ),
+    'with no app named, the page has no link'
+  );
+  t.ok(
+    digestOf(inputs({owed: owed.slice(0, 1)})).endsWith(
+      '\n\n## Waiting for you\n- 1 item in the Inbox to triage, listed under Open'
+    ),
+    'the Inbox alone'
+  );
+  for (const none of [null, {count: 0, app: null}]) {
+    t.notOk(digestOf(inputs({proposals: none})).includes('Waiting for you'), 'nothing waits');
+  }
+  t.equal(
+    digestOf(inputs({bundle: {project: bare()}, proposals})),
+    `# p\n\nProgram Clerk holds nothing for this project yet.\n\n## Waiting for you\n${rules}`,
+    "the proposals are the account's, so a project with nothing shows them"
+  );
+});
+
 test("deletionsOf: the server's deletion notices' texts, none from anything else", t => {
   t.deepEqual(
     deletionsOf([

@@ -180,6 +180,48 @@ test('/pickup lists a version marked wrong in a draw, and says nothing of a serv
   );
 });
 
+test('/pickup says how many proposed rules wait and where, and says nothing of a server without them', async t => {
+  const payload = repo => ({prompt: '/pickup', session_id: 's1', cwd: repo});
+  const digestWith = async routes => {
+    let seen;
+    await withRepo(async ({home, server, repo}) => {
+      const r = await runHook('digest.mjs', payload(repo), hookEnv(home, server.base));
+      const out = JSON.parse(r.stdout);
+      seen = {
+        context: out.hookSpecificOutput.additionalContext,
+        screen: out.systemMessage,
+        urls: server.requests.map(req => req.url)
+      };
+    }, routes);
+    return seen;
+  };
+  const line = '1 proposed rule to accept or reject (https://app.pc.example/ui/proposals)';
+  const app = {'GET /system/app': {body: {url: 'https://app.pc.example/'}}};
+  const open = {'GET /proposals': {body: {count: 1, items: [{heading: '## A rule'}]}}};
+
+  const waiting = await digestWith({...app, ...open});
+  t.ok(waiting.context.includes(`## Waiting for you\n- ${line}`), 'in the context');
+  t.ok(waiting.screen.includes(line), 'and on the screen');
+  t.ok(waiting.urls.includes('/proposals?status=open'), 'the open ones alone are read');
+
+  const none = await digestWith({...app, 'GET /proposals': {body: {count: 0, items: []}}});
+  t.notOk(none.context.includes('proposed rule'), 'none waits: no line');
+  t.notOk(none.urls.includes('/system/app'), 'and the app is not asked for');
+
+  for (const [status, routes] of [
+    [404, {}],
+    [501, {'GET /proposals': {status: 501, body: {code: 'not_supported'}}}]
+  ]) {
+    const {context} = await digestWith(routes);
+    t.notOk(context.includes('proposed rule'), `a ${status}: no line, and no problem`);
+  }
+  const broken = await digestWith({'GET /proposals': {status: 500, body: {code: 'broken'}}});
+  t.ok(
+    broken.context.includes('The proposed rules could not be read: the proposed rules: 500'),
+    'a 500 is a problem'
+  );
+});
+
 test("/pickup ends with the account's deletion an admin asked for, and says nothing of it when none waits (apodictum-web D98)", async t => {
   const deletion =
     'An admin asked to delete this account: it is deleted at 2026-12-27 14:00 UTC and is read-only until then. An admin can stop the deletion at https://accounts.apodictum.com/';
