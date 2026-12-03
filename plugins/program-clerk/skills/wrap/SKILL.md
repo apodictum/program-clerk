@@ -30,9 +30,10 @@ put each thing worth keeping where the next session reads it:
   path on the app its `GET /system/app` answers with; never on the API's own address, where a
   sign-in can't finish.
 - A rule the person meant for every project, or a way of working not tied to this one, goes where
-  every session reads it: in Claude Code, a line in the person's `~/.claude/CLAUDE.md`. The wrap's
-  report proposes the line, and it is written on the person's word; a topic note can hold the long
-  form.
+  every session reads it: in Claude Code, a line in the person's `~/.claude/CLAUDE.md`. File the
+  line in the project's Inbox with the `queue` skill, titled with the rule, with its full text and
+  the person's words in the body. The report names it and asks nothing. It is written or dropped on
+  the person's word in a later session; a topic note can hold the long form.
 - A decision and its reasons go to `projects/<project>/decisions.md`, appended as a section of its
   own.
 - A lesson about the code or the tools goes to `projects/<project>/learnings.md`, a fact about the
@@ -82,8 +83,8 @@ pattern.
 
 ## 3. Report
 
-In a few lines: the notes touched, the log's path, whether the state was recorded, and any line
-proposed for the person's `~/.claude/CLAUDE.md`, word for word.
+In a few lines: the notes touched, the log's path, whether the state was recorded, and the title of
+any line filed for the person's `~/.claude/CLAUDE.md`.
 
 ## When to wrap
 
