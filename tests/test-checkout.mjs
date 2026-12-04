@@ -1,12 +1,21 @@
 import test from 'tape-six';
 import {execFileSync} from 'node:child_process';
-import {appendFileSync, readFileSync, readdirSync, statSync} from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {git, host, makeRepo, removeAll, scratch} from './helpers.mjs';
 import {
+  PROJECT,
   keysOf,
   normalizeRemote,
+  projectNameOf,
   projectOf,
   remoteOf,
   topOf
@@ -80,6 +89,35 @@ test('where the config names an origin, a failure of git is never "no remote"', 
     git(cased, 'remote', 'add', 'Origin', 'https://github.com/example/demo.git');
     t.throws(() => git(cased, 'remote', 'get-url', 'origin'), 'git names no origin');
     t.equal(remoteOf(cased, gone()), '', 'nor does the config');
+  } finally {
+    removeAll(home);
+  }
+});
+
+test("a project's name comes from its folder's, in the form the server takes", t => {
+  const named = {
+    'my-app': 'my-app',
+    'app2.web': 'app2.web',
+    My_App: 'my-app',
+    'My App (old)': 'my-app--old-',
+    _private: 'private',
+    '.dotfiles': 'dotfiles',
+    café: 'caf-',
+    メモ: ''
+  };
+  for (const [folder, project] of Object.entries(named)) {
+    t.equal(projectNameOf(folder), project, folder);
+    t.equal(PROJECT.test(projectNameOf(folder)), project !== '', `${folder}: taken or none`);
+  }
+  const home = scratch();
+  try {
+    const repo = makeRepo(join(home, 'My_App'));
+    t.equal(projectOf(repo), 'my-app', 'a checkout');
+    git(repo, 'worktree', 'add', '-q', join(home, 'linked'));
+    t.equal(projectOf(topOf(join(home, 'linked'))), 'my-app', 'its linked worktree');
+    mkdirSync(join(repo, '.claude'));
+    writeFileSync(join(repo, '.claude', 'pc-project'), 'the-app\n');
+    t.equal(projectOf(repo), 'the-app', 'the name a person wrote');
   } finally {
     removeAll(home);
   }

@@ -45,6 +45,9 @@ test("the rules hook asks for the checkout's project, and fails open", async t =
   writeFileSync(join(linked, '.claude', 'pc-project'), 'named\n');
   r = await runHook('rules.mjs', {cwd: linked}, env);
   t.equal(r.stdout, '[pc] named rules\n', 'the marker names the project');
+  const cased = makeRepo(join(home, 'Main_Name'));
+  r = await runHook('rules.mjs', {cwd: cased}, env);
+  t.equal(r.stdout, '[pc] the rules\n- one\n', "a name the server doesn't take gives one it does");
   await server.close();
   removeAll(home);
 });

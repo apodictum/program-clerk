@@ -83,7 +83,12 @@ export const run = async (
   const top = topOf(cwd);
   const own = top ? projectOf(top) : null;
   const project = opts.project ?? own;
-  if (!project || !PROJECT.test(project)) {
+  if (project === '') {
+    throw new Error(
+      "no project: this folder's name has no letter or digit that can name one; write a name of lowercase letters, digits, dots, and hyphens in .claude/pc-project"
+    );
+  }
+  if (project === null || !PROJECT.test(project)) {
     throw new Error('no project: run this in the project checkout, or name it with --project');
   }
   const {title, summary, body} = logOf(readFileSync(file, 'utf8'));

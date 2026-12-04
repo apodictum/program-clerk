@@ -23,7 +23,7 @@ const plain = extra => ({
   project: null,
   ...extra
 });
-const lines = brief => briefLines(brief, {app: APP, now: NOW});
+const lines = (brief, more) => briefLines(brief, {app: APP, now: NOW, ...more});
 
 test('the project line: active items, their tickets, and the queue counts', t => {
   let out = lines(
@@ -83,6 +83,15 @@ test('the project line: active items, their tickets, and the queue counts', t =>
   out = lines(plain({project: {name: 'p'}}));
   t.equal(out[1], fresh, 'a new project: what it has, and the first step');
   t.doesNotMatchString(out[1], /null/);
+  const folder = {folder: 'My_App'};
+  out = lines(plain({project: {name: 'my-app'}}), folder);
+  t.equal(
+    out[1],
+    '[pc] my-app: nothing here yet; a /wrap at the end of this session starts its log. The name comes from the folder, My_App; to choose another, write it in .claude/pc-project first.',
+    "a new project whose name isn't its folder's: where the name is from"
+  );
+  out = lines(plain({project: {name: 'my-app', queue: {backlog: 1, ready: 1}}}), folder);
+  t.equal(out[1], '[pc] my-app: 1/1 backlog ready', 'a project with notes is past its naming');
   const fleetLog = {updated: '2026-11-16T23:33:18Z', title: 'A log', scope: 'fleet'};
   out = lines(plain({project: {name: 'p'}, latest_log: fleetLog}));
   t.equal(out[1], fresh, "another project's log leaves it new");

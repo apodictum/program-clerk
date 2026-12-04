@@ -58,6 +58,11 @@ which Claude Code ignores. The server is a separate, private product; nothing he
 - **Lines a session reads start with `[pc]`.** No shipped text names the product's earlier name, a
   machine, or an internal decision; `tests/test-checkout.mjs` checks the shipped files and the
   documents.
+- **A project's name comes from `projectOf` alone,** which puts the folder's name, or the one in
+  `.claude/pc-project`, in the form the server takes (`projectNameOf`). The `AGENTS.md` section in
+  the docs' page for other agents gives an agent without the plugin the same rule
+  (`docs.programclerk.dev/setup/other-agents/`, from `apodictum/web`), so a change to it is made in
+  both.
 - **The lease key has two forms, and both sides must compute the same one.** Repository mode:
   `repo:<remote>`; checkout mode: `repo:<remote>@<host>:<path>`; no remote: `repo:<host>:<path>`.
   `<remote>` is `normalizeRemote` over `git remote get-url origin`, `<host>` is the short host name,

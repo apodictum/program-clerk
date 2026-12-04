@@ -250,8 +250,11 @@ export const keysOf = (top, mode, remote = remoteOf(top)) => {
   return {resource: mode === 'repository' ? role : `${role}@${shortHost()}:${top}`, role};
 };
 
-// A linked worktree's folder says nothing of its project, so its main checkout stands for it.
-export const projectOf = (top, until) => {
+/**
+ * The name a person wrote for the project, or its folder's. A linked worktree's folder says nothing
+ * of its project, so its main checkout stands for it.
+ */
+export const folderNameOf = (top, until) => {
   const marker = join(top, '.claude', 'pc-project');
   if (existsSync(marker)) return readFileSync(marker, 'utf8').trim();
   if (isDirectory(join(top, '.git'))) return basename(top);
@@ -260,3 +263,15 @@ export const projectOf = (top, until) => {
 };
 
 export const PROJECT = /^[a-z0-9][a-z0-9.-]*$/;
+
+/**
+ * A project's name in the form the server takes: lowercase, a hyphen for each other character, a
+ * letter or a digit first; '' when none is left. The docs give agents without the plugin this rule.
+ */
+export const projectNameOf = folder =>
+  folder
+    .toLowerCase()
+    .replace(/[^a-z0-9.-]/gu, '-')
+    .replace(/^[.-]+/, '');
+
+export const projectOf = (top, until) => projectNameOf(folderNameOf(top, until));

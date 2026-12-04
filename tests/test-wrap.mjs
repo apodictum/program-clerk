@@ -163,6 +163,7 @@ test('no key, no session id, or no project: refused before any call', async t =>
     await t.rejects(wrap([file], {PROGRAM_CLERK_KEY: ''}), /no key/);
     await t.rejects(wrap([file], {CLAUDE_CODE_SESSION_ID: ''}), /no session id/);
     await t.rejects(wrap([file, '--project', 'Bad Name']), /no project/);
+    await t.rejects(wrap([file, '--project', '']), /write a name .* in \.claude\/pc-project/);
     t.equal(server.requests.length, 0);
   } finally {
     await done();

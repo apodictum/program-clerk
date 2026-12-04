@@ -14,7 +14,7 @@ import {
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {appOf, call, jsonOf, suspendedLine} from '../lib/http.mjs';
-import {PROJECT, projectOf, topOf} from '../lib/checkout.mjs';
+import {folderNameOf, projectNameOf, topOf} from '../lib/checkout.mjs';
 import {
   TRAILER,
   briefLines,
@@ -40,14 +40,14 @@ const main = async () => {
     return;
   }
   const payload = readPayload();
-  let name = '';
+  let folder = '';
   try {
     const top = topOf(payload.cwd, deadline);
-    name = top ? projectOf(top, deadline) : '';
+    folder = top ? folderNameOf(top, deadline) : '';
   } catch {
     // git did not answer: the account's lines without the project's
   }
-  const project = PROJECT.test(name) ? name : '';
+  const project = projectNameOf(folder);
   const sessionId =
     typeof payload.session_id === 'string' && SESSION_ID.test(payload.session_id)
       ? payload.session_id
@@ -88,7 +88,9 @@ const main = async () => {
         });
         if (items?.status === 200) brief = withQueue(brief, jsonOf(items.text)?.items);
       }
-      lines.push(...briefLines(brief, {app: await app, source: conn.source, split: keysDiffer()}));
+      lines.push(
+        ...briefLines(brief, {app: await app, source: conn.source, split: keysDiffer(), folder})
+      );
       const stored = await github;
       try {
         const line = stored?.status === 200 ? githubLine(jsonOf(stored.text)) : null;

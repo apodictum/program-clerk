@@ -9,7 +9,7 @@ import {readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {basename, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
-import {projectOf, topOf} from './checkout.mjs';
+import {projectNameOf, projectOf, topOf} from './checkout.mjs';
 import {
   NO_KEY,
   cacheDir,
@@ -122,7 +122,7 @@ export const prepareCollection = async ({cwd, session, env = process.env, outage
   writeFileSync(pid, String(process.pid));
   try {
     const top = topOf(cwd);
-    const project = top ? projectOf(top) : basename(cwd);
+    const project = top ? projectOf(top) : projectNameOf(basename(cwd));
     const {trackers} = await queueOf(api, project);
     const collected = await collectCapped({top, project, trackers, api});
     if (collected === null) return;
@@ -336,7 +336,7 @@ export const digestRun = async ({
   if (conn === null) throw new Error(NO_KEY);
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
   const top = topOf(cwd);
-  const project = named ?? (top ? projectOf(top) : basename(cwd));
+  const project = named ?? (top ? projectOf(top) : projectNameOf(basename(cwd)));
   const problems = new Set();
   const orElse = (promise, fallback, what) =>
     promise.catch(err => {

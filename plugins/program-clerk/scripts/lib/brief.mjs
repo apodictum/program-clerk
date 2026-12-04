@@ -116,7 +116,13 @@ const handoffLines = (brief, now) => {
   return lines;
 };
 
-const projectLine = (project, log) => {
+// A folder's name is printed only when it is plain text, since a session reads the line.
+const nameFrom = (project, folder) =>
+  folder !== project.name && /^[\w .()-]{1,64}$/.test(folder)
+    ? ` The name comes from the folder, ${folder}; to choose another, write it in .claude/pc-project first.`
+    : '';
+
+const projectLine = (project, log, folder) => {
   if (!project) return null;
   const queue = project.queue ?? {};
   const active = queue.active ?? [];
@@ -148,7 +154,7 @@ const projectLine = (project, log) => {
   // A newcomer's first project: say what it has, and the first step.
   return log && log.scope !== 'fleet'
     ? `[pc] ${project.name}: nothing queued.`
-    : `[pc] ${project.name}: nothing here yet; a /wrap at the end of this session starts its log.`;
+    : `[pc] ${project.name}: nothing here yet; a /wrap at the end of this session starts its log.${nameFrom(project, folder)}`;
 };
 
 const logLine = log =>
@@ -185,13 +191,13 @@ export const needsQueue = brief =>
   (brief.project.queue?.active ?? []).length === 0 &&
   (brief.project.queue?.backlog ?? 0) === 0;
 
-export const briefLines = (brief, {app, source, split = false, now = Date.now()}) =>
+export const briefLines = (brief, {app, source, split = false, now = Date.now(), folder = ''}) =>
   [
     statusLine(brief, app),
     keyLine(brief.key, app, now, source),
     split ? KEYS_DIFFER : null,
     ...handoffLines(brief, now),
-    projectLine(brief.project, brief.latest_log),
+    projectLine(brief.project, brief.latest_log, folder),
     logLine(brief.latest_log)
   ].filter(Boolean);
 

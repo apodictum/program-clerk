@@ -242,6 +242,11 @@ Windows, the same holds for the PowerShell tool.
 Without the `XDG_` variables, the hooks use `~/.cache/program-clerk/` and
 `~/.local/state/program-clerk/`.
 
+A project's notes are under the name of its checkout's folder, in lowercase, with a hyphen for each
+character that isn't a letter, a digit, or a dot: a checkout in `My_App` is the project `my-app`. To
+choose the name yourself, write it in a file named `.claude/pc-project` at the root of the checkout
+before the project's first `/wrap`. Checkouts that give one name share one project's notes.
+
 A running session keeps the key it started with, and sessions started after you replace a key use
 the new one. A session reads `PROGRAM_CLERK_KEY` from the shell it starts in, so after you change
 the variable, start a new shell before the new session. Making a new key leaves the old one working
