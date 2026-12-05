@@ -56,11 +56,95 @@ test('the file: a title, a summary, and the body after the rule; a part missing 
   t.deepEqual(logOf('title: T\r\nsummary: S\r\n---\r\nB\r\n'), {
     title: 'T',
     summary: 'S',
-    body: 'B\n'
+    body: 'B\n',
+    marks: []
   });
   t.throws(() => logOf('title: T\nsummary: S\nB\n'), /--- line/);
   t.throws(() => logOf('title: T\n---\nB\n'), /no summary/);
   t.throws(() => logOf('title: T\nsummary: S\n---\n\n'), /no body/);
+});
+
+test('the header marks a lesson used and a decision implemented; a mark not in its form is refused', t => {
+  const {marks} = logOf(
+    [
+      'title: T',
+      'summary: S',
+      'used: projects/proj/learnings/tools.md ## A trap with the runner',
+      'implemented: projects/proj/decisions/d12-the-cut.md 01a273f',
+      '---',
+      'used: a body line is no mark',
+      ''
+    ].join('\n')
+  );
+  t.deepEqual(marks, [
+    {kind: 'used', note: 'projects/proj/learnings/tools.md', heading: '## A trap with the runner'},
+    {kind: 'implemented', note: 'projects/proj/decisions/d12-the-cut.md', commit: '01a273f'}
+  ]);
+  t.throws(
+    () => logOf('title: T\nsummary: S\nused: projects/proj/learnings.md\n---\nB\n'),
+    /used line needs a note and its heading/
+  );
+  t.throws(
+    () => logOf('title: T\nsummary: S\nimplemented: projects/proj/decisions/d1.md soon\n---\nB\n'),
+    /implemented line needs a note and its commit/
+  );
+  t.throws(
+    () => logOf('title: T\nsummary: S\nused: topics/x.md ## H\n---\nB\n'),
+    /used line needs a note and its heading/,
+    "a note outside a project's folder"
+  );
+});
+
+test("a wrap appends each mark to its note's project's month of marks before the log", async t => {
+  const month = NOW.toISOString().slice(0, 7);
+  const own = `projects/proj/data/notes/marks/${month}.jsonl`;
+  const other = `projects/other/data/notes/marks/${month}.jsonl`;
+  const bodyPath = `projects/proj/data/sessions/logs/${DAY}-0123abcd-s.markdown`;
+  const {file, server, wrap, lines, done} = await setUp({
+    [`POST /data/${own}`]: ok,
+    [`POST /data/${other}`]: ok,
+    [`PUT /data/${bodyPath}`]: ok,
+    [`POST /data/projects/proj/data/sessions/${month}.jsonl`]: ok,
+    'PUT /vault/projects/proj/state.md': ok
+  });
+  try {
+    writeFileSync(
+      file,
+      [
+        'title: Built the thing',
+        'summary: The thing is built.',
+        'used: projects/proj/learnings/tools.md ## A trap with the runner',
+        'used: projects/other/learnings.md ## Another lesson',
+        'implemented: projects/proj/decisions/d12-the-cut.md 01a273f',
+        '---',
+        'Did it.',
+        ''
+      ].join('\n')
+    );
+    await wrap([file, '--slug', 's']);
+    t.deepEqual(
+      server.requests.map(r => `${r.method} ${r.path}`).slice(0, 3),
+      [`POST /data/${own}`, `POST /data/${other}`, `PUT /data/${bodyPath}`],
+      'the marks before the log'
+    );
+    const posts = server.requests.slice(0, 2);
+    const ownLines = posts[0].body
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map(l => JSON.parse(l));
+    t.deepEqual(
+      ownLines.map(({kind, note}) => [kind, note]),
+      [
+        ['used', 'projects/proj/learnings/tools.md'],
+        ['implemented', 'projects/proj/decisions/d12-the-cut.md']
+      ]
+    );
+    t.match(ownLines[1], {commit: '01a273f', day: DAY, holder: `${host}/0123abcd`});
+    t.ok(posts[0].body.endsWith('}\n'), 'a line a mark, ending in a newline');
+    t.ok(lines.includes(`marks: ${own} (2)`) && lines.includes(`marks: ${other} (1)`));
+  } finally {
+    await done();
+  }
 });
 
 test('a wrap writes the body, then its line, then the baseline, the line built here', async t => {

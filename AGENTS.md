@@ -132,7 +132,8 @@ which Claude Code ignores. The server is a separate, private product; nothing he
 - `.claude-plugin/marketplace.json`: the marketplace.
 - `plugins/program-clerk/`: the plugin. `skills/` holds one folder per skill; `scripts/hooks/` holds
   one file per hook; `scripts/digest.mjs` is `/pickup`'s script, `scripts/wrap.mjs` `/wrap`'s writes
-  (the log, its line, the baseline), `scripts/queue.mjs` the `queue` skill's commands,
+  (the data model's marks, the log, its line, the baseline; the model itself in
+  `skills/wrap/references/data-model.md`), `scripts/queue.mjs` the `queue` skill's commands,
   `scripts/handoff.mjs` the `handoff` skill's (who a session is to a checkout, and a handoff's patch
   moved to and from the server, in `lib/handoff-cli.mjs`), `scripts/key.mjs` the person's own key
   (`set`, `show`, `remove`, in `lib/key-cli.mjs`), and `scripts/check.mjs` and `scripts/lint.mjs`

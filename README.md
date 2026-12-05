@@ -139,10 +139,12 @@ learned to the project's notes (decisions, lessons, and work for the queue) and 
 the person gave, which the person accepts on the account's proposed rules page, since only a person
 writes a project's rules. For a rule meant for every project, it files a line for your
 `~/.claude/CLAUDE.md` in the project's Inbox, which the next `/pickup` counts, and the line is
-written on your word. Then it writes a file with the log's title, summary, and body, and runs the
-plugin's `wrap.mjs` on it. The script writes the log, adds its line to the project's month of
-sessions, and records the checkout's state in `projects/<project>/state.md`. The next `/pickup`
-shows the log's open items and next steps as written, and reports what moved in the checkout since.
+written on your word. Then it writes a file with the log's title, summary, and body, and the lessons
+the session relied on and the decisions whose work it shipped, and runs the plugin's `wrap.mjs` on
+it. The script marks those lessons and decisions, writes the log, adds its line to the project's
+month of sessions, and records the checkout's state in `projects/<project>/state.md`. The next
+`/pickup` shows the log's open items and next steps as written, and reports what moved in the
+checkout since.
 
 ## /handoff
 

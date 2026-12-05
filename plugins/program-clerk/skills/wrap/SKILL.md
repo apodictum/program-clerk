@@ -46,15 +46,29 @@ Then put each thing worth keeping where the next session reads it:
   the person's words in the body. The report names it and asks nothing. It is written or dropped on
   the person's word in a later session; a topic note can hold the long form.
 - A decision and its reasons go to `projects/<project>/decisions.md`, appended as a section of its
-  own.
-- A lesson about the code or the tools goes to `projects/<project>/learnings.md`, a fact about the
-  stack to `stack.md`.
+  own. A decision whose work this session shipped gets an `implemented:` line in the log's header
+  (step 2), with the commit.
+- A lesson about the code or the tools goes to `projects/<project>/learnings.md`. A lesson this
+  session relied on and found right gets a `used:` line in the log's header, which keeps it from
+  retiring; one it found in the project's `archive/learnings/` and used comes back first, by
+  `append` to its subject's piece with `agent: {}` or a new summary, then gets its `used:` line.
+- A fact about the stack goes to `stack.md` in place of the fact it changes: the stack says what the
+  project uses now, never a dated entry.
+- A feedback rule that a decision of this session absorbed, or that concerns finished work, is filed
+  in the project's Inbox with the `queue` skill, titled with the rule's heading, for its retirement.
 - Work that waits goes on the queue, with the `queue` skill.
 - A pattern that holds across projects goes to a note under `topics/`. Check its neighbors with
   `propose` first, and extend a note that covers it rather than writing a near copy.
 - This session's new or changed memories (Claude Code's memory files on this machine) that hold a
   durable rule or fact go to the notes above, once each. Leave the memory as a short pointer to the
   note.
+- What the wrap notices and does not do itself (a lesson it judged wrong, a stack fact it could not
+  check, a note past its size bound) goes in the project's Inbox with the `queue` skill, so the next
+  `/pickup` shows it. The person can exit as soon as the wrap reports.
+
+What each note holds, and how its entries retire, is the data model in `references/data-model.md`,
+beside this file; a rule of the person's own, in the project's `feedback.md` or their instructions,
+replaces any part of it.
 
 Write with `append`, `replace`, or `replace_section`, which change only what they name, and keep the
 note's summary true in the same write with its `agent` patch, so no later sweep has to read the note
@@ -80,9 +94,16 @@ Write one file, alone in a folder you make with `mktemp -d`:
 ```text
 title: <what the session did, in one line>
 summary: <two to four sentences: what was done and what is open>
+used: <a lesson's note path> <its heading, as written>
+implemented: <a decision's note path> <the commit that carried it out>
 ---
 <the log's body>
 ```
+
+Write a `used:` line for each lesson step 1 marks, and an `implemented:` line for each decision,
+none when there are none. A note path starts with `projects/`, such as
+`projects/<project>/learnings/tools.md ## A trap with the runner`. The script appends them to each
+project's month of marks, which `/sweep retire` reads.
 
 The body says what was done, the decisions made, and the key files touched. End it with a `## Open`
 section, one bullet per unanswered question or pending item, and a `## Next` section naming the next
@@ -97,20 +118,22 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" <file> --slug <a-short-slug>
 ```
 
 The script adds the project's name and the date to the title, so leave both out of it. It writes the
-log, adds its line to the project's month of sessions, and records the checkout's state, printing a
-line for each. With `--project <name>`, it logs to another project and records no state. When a step
-fails, the steps before it landed: run the script again only when the log or its line failed. When
-only the state failed, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" baseline`, which records
-the state alone; if that fails too, say so, since the next `/pickup` then shows this session's
-commits as moved. A line starting `npm: cannot get the latest data` after the state's line means
-npm's registry did not answer, and the state kept the npm versions recorded before: pass it on. Once
-the log and its line have landed, the script removes the file, and the folder when nothing else is
-in it, so remove nothing yourself.
+marks, the log, adds its line to the project's month of sessions, and records the checkout's state,
+printing a line for each. With `--project <name>`, it logs to another project and records no state.
+When a step fails, the steps before it landed: run the script again only when the marks, the log, or
+its line failed, since a mark written twice says nothing new. When only the state failed, run
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" baseline`, which records the state alone; if that
+fails too, say so, since the next `/pickup` then shows this session's commits as moved. A line
+starting `npm: cannot get the latest data` after the state's line means npm's registry did not
+answer, and the state kept the npm versions recorded before: pass it on. Once the log and its line
+have landed, the script removes the file, and the folder when nothing else is in it, so remove
+nothing yourself.
 
 ## 3. Report
 
-In a few lines: the notes touched, the log's path, whether the state was recorded, and the title of
-any line filed for the person's `~/.claude/CLAUDE.md`.
+In a few lines: the notes touched, the marks written, the log's path, whether the state was
+recorded, and the title of each item filed: a line for the person's `~/.claude/CLAUDE.md`, a rule to
+retire, or something noticed. The report asks nothing.
 
 ## When to wrap
 

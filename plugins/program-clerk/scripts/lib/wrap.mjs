@@ -12,14 +12,32 @@ import {request} from './http.mjs';
 import {personOf, projectAt, recordedOf} from './project.mjs';
 import {slugOf} from './queue.mjs';
 
-/** The file the agent writes, as {title, summary, body}; throws on a part missing. */
+// The data model's marks a header line can carry: a lesson the session used, by its note and its
+// heading, and a decision whose work it shipped, by its note and the commit.
+const MARKS = {
+  used: {form: /^(projects\/[^/\s]+\/\S+\.md) (#{1,6} \S.*)$/, second: 'heading'},
+  implemented: {form: /^(projects\/[^/\s]+\/\S+\.md) ([0-9a-f]{7,40})$/, second: 'commit'}
+};
+
+const markOf = line => {
+  const kind = /^(used|implemented):/.exec(line)?.[1];
+  if (kind === undefined) return [];
+  const {form, second} = MARKS[kind];
+  const parts = form.exec(line.slice(kind.length + 1).trim());
+  if (parts === null)
+    throw new SyntaxError(`the ${kind} line needs a note and its ${second}: ${line}`);
+  return [{kind, note: parts[1], [second]: parts[2]}];
+};
+
+/** The file the agent writes, as {title, summary, body, marks}; throws on a part missing. */
 export const logOf = text => {
   const lines = text.split(/\r?\n/);
   const rule = lines.indexOf('---');
   if (rule < 0) throw new SyntaxError('the file needs a --- line between its header and the body');
+  const header = lines.slice(0, rule);
   const field = name => {
     const prefix = `${name}:`;
-    const line = lines.slice(0, rule).find(l => l.startsWith(prefix));
+    const line = header.find(l => l.startsWith(prefix));
     return line === undefined ? '' : line.slice(prefix.length).trim();
   };
   const log = {
@@ -33,7 +51,7 @@ export const logOf = text => {
   for (const [name, value] of Object.entries(log)) {
     if (!value) throw new SyntaxError(`the file has no ${name}`);
   }
-  return {...log, body: `${log.body}\n`};
+  return {...log, body: `${log.body}\n`, marks: header.flatMap(markOf)};
 };
 
 const landed = (answer, what) => {
@@ -93,7 +111,7 @@ export const run = async (
         return null;
       })
     : null;
-  const {title, summary, body} = logOf(readFileSync(file, 'utf8'));
+  const {title, summary, body, marks} = logOf(readFileSync(file, 'utf8'));
   const own = found !== null && (named === undefined || named === found.name);
   const project = own ? (await recordedOf(conn, found, api, env)).name : named;
   const date = now();
@@ -101,12 +119,21 @@ export const run = async (
   const day = localDay(date);
   const sessions = `projects/${project}/data/sessions`;
   const bodyPath = `${sessions}/logs/${day}-${session.slice(0, 8)}-${slugOf(opts.slug ?? title)}.markdown`;
+  const holder = holderOf(session);
+  // Before the log: a run again after a later step failed repeats a mark, which says nothing new.
+  const byProject = Map.groupBy(marks, mark => mark.note.split('/')[1]);
+  for (const [name, group] of byProject) {
+    const path = `projects/${name}/data/notes/marks/${at.slice(0, 7)}.jsonl`;
+    const text = group.map(mark => JSON.stringify({...mark, day, at, holder}) + '\n').join('');
+    landed(await api(`/data/${path}`, {method: 'POST', body: text}), 'the marks');
+    out(`marks: ${path} (${group.length})`);
+  }
   landed(await api(`/data/${bodyPath}`, {method: 'PUT', body}), "the log's body");
   out(`log: ${bodyPath}`);
   const line = {
     kind: 'log',
     at,
-    holder: holderOf(session),
+    holder,
     ...personOf(conn, env),
     title: `${project}: ${title} (${day})`,
     summary,
