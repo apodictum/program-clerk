@@ -8,7 +8,7 @@ import {PROJECT, topOf} from './checkout.mjs';
 import {NO_KEY, SESSION_ID, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
-import {projectAt, recordedOf} from './project.mjs';
+import {personOf, projectAt, recordedOf} from './project.mjs';
 import {slugOf} from './queue.mjs';
 
 /** The file the agent writes, as {title, summary, body}; throws on a part missing. */
@@ -106,6 +106,7 @@ export const run = async (
     kind: 'log',
     at,
     holder: holderOf(session),
+    ...personOf(conn, env),
     title: `${project}: ${title} (${day})`,
     summary,
     body: bodyPath

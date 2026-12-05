@@ -268,6 +268,27 @@ test('/pickup records a new project, and collects nothing while another reposito
     t.matchString(digest, /^# shop$/m, 'the address added: the next /pickup is the project');
   }));
 
+test("a log says whose it is, once a start has heard it, and a session's end names no one", async t =>
+  using(async ({home, server, env}) => {
+    const repo = makeRepo(join(home, 'shop'), 'git@github.com:acme/shop.git');
+    const sent = () =>
+      server.requests
+        .filter(r => r.method === 'POST' && r.path.startsWith('/data/'))
+        .map(r => ({kind: r.json.kind, person: r.json.person}));
+    await wrapIn(repo, home, env);
+    t.deepEqual(sent(), [{kind: 'log', person: undefined}], 'before any start');
+    server.routes['GET /system/resume-brief'] = {
+      body: {lint: {ok: true}, project: {name: 'shop'}, person: {id: 'u1', name: 'Ann'}}
+    };
+    await runHook('brief.mjs', {session_id: 'bbbb0002', cwd: repo}, env);
+    await wrapIn(repo, home, env);
+    await runHook('session-record.mjs', {session_id: 'bbbb0002', cwd: repo, reason: 'other'}, env);
+    t.deepEqual(sent().slice(1), [
+      {kind: 'log', person: 'Ann'},
+      {kind: 'end', person: undefined}
+    ]);
+  }));
+
 if (process.platform !== 'win32') {
   test('an SSH alias is the host it stands for', async t =>
     using(async ({home, server, env}) => {

@@ -134,3 +134,26 @@ export const labelOf = ({name, identity, from}) => {
 /** What to ask the person about an undecided project, and what each answer calls. */
 export const questionOf = ({name, identity, taken}) =>
   `${taken.identity} is the project ${taken.name}, and this checkout is ${identity}. Ask the user whether it is the same project, as after a move to another organization, or one of its own, as a fork is. The same: call record_project with identity ${identity} and name ${taken.name}. Its own: call record_project with the identity alone, which makes it ${name}. Then run /pickup again. Until then nothing is saved to it.`;
+
+// Beside the kept projects, which are pruned by age.
+const personFile = (conn, env) => join(cacheDir(env), 'projects', `${connectionTag(conn)}-person`);
+
+/** Keeps whose key it is, as the session-start brief says, for the logs this machine writes. */
+export const keepPerson = (conn, person, env = process.env) => {
+  if (typeof person?.name !== 'string') return;
+  try {
+    mkdirSync(dirname(personFile(conn, env)), {recursive: true, mode: 0o700});
+    writeFileSync(personFile(conn, env), person.name, {mode: 0o600});
+  } catch {
+    // the logs go without it
+  }
+};
+
+/**
+ * `{person}`, the name of the person the key is, for a log's line; `{}` while none is known. A
+ * session's end names no one, since it would keep each person's hours for the whole account.
+ */
+export const personOf = (conn, env = process.env) => {
+  const person = readText(personFile(conn, env)).trim();
+  return person ? {person} : {};
+};

@@ -26,7 +26,7 @@ import {
   withQueue
 } from '../lib/brief.mjs';
 import {newNotices} from '../lib/notices.mjs';
-import {findProject, keptProject, loadFor} from '../lib/project.mjs';
+import {findProject, keepPerson, keptProject, loadFor} from '../lib/project.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -86,6 +86,7 @@ const main = async () => {
   } else if (answer?.status === 200) {
     let brief = jsonOf(answer.text);
     if (brief && typeof brief === 'object') {
+      keepPerson(conn, brief.person);
       if (needsQueue(brief)) {
         const items = await call(conn, '/notes/query', {
           method: 'POST',
