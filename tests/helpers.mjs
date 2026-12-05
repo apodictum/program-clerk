@@ -3,7 +3,7 @@ import {mkdtempSync, rmSync, realpathSync} from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import {hostname, tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 
@@ -31,8 +31,8 @@ export const git = (dir, ...args) =>
     }
   }).trim();
 
-/** A repository at `dir` with one commit and, unless null, an origin; its top as git reports it. */
-export const makeRepo = (dir, remote = 'git@github.com:example/zz-lease-test.git') => {
+/** A repository at `dir` with one commit and, unless null, an origin of its name; its top as git reports it. */
+export const makeRepo = (dir, remote = `git@github.com:example/${basename(dir)}.git`) => {
   git(tmpdir(), 'init', '-q', dir);
   git(dir, 'commit', '-q', '--allow-empty', '-m', 'first');
   if (remote) git(dir, 'remote', 'add', 'origin', remote);
@@ -180,6 +180,34 @@ const leaseRoutes = (leases, now) => ({
   }
 });
 
+// The server's find and record, for the addresses the plugin sends: an address it recorded, else the
+// repository's name, or its owner's and its own when another repository holds that.
+const projectRoutes = projects => {
+  const find = identity => {
+    const [owner, repo] = identity.split('/').slice(-2);
+    const name = repo.replace(/[^a-z0-9.-]/g, '-');
+    const own = projects.get(identity);
+    const holder = [...projects].find(([, held]) => held === name)?.[0];
+    return {
+      identity,
+      name: own ?? (holder ? `${owner}-${name}` : name),
+      known: own !== undefined,
+      taken: own === undefined && holder ? {name, identity: holder} : null
+    };
+  };
+  return {
+    'GET /projects/find': ({url}) => ({body: find(url.searchParams.get('identity'))}),
+    'POST /projects/record': ({json}) => {
+      const {name, known, taken} = find(json.identity);
+      projects.set(json.identity, json.name ?? name);
+      return {
+        status: known ? 200 : 201,
+        body: {identity: json.identity, name: json.name ?? name, known: true, taken}
+      };
+    }
+  };
+};
+
 // A key that ends in `*` answers every path under it: the exact key wins, then the longest.
 const routeOf = (routes, key) => {
   if (Object.hasOwn(routes, key)) return routes[key];
@@ -190,14 +218,15 @@ const routeOf = (routes, key) => {
 };
 
 /**
- * A stand-in for the API: lease routes by default, `routes` ('METHOD /path' or 'METHOD /path/*' →
+ * A stand-in for the API: lease and project routes by default, `routes` ('METHOD /path' or 'METHOD /path/*' →
  * handler or answer) over them, 404 elsewhere. Records every request.
  */
 export const fakeServer = async (routes = {}) => {
   const leases = new Map();
+  const projects = new Map();
   const state = {now: () => Date.now()};
   const requests = [];
-  const all = {...leaseRoutes(leases, () => state.now()), ...routes};
+  const all = {...leaseRoutes(leases, () => state.now()), ...projectRoutes(projects), ...routes};
   const server = http.createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -232,6 +261,7 @@ export const fakeServer = async (routes = {}) => {
     base: `http://127.0.0.1:${server.address().port}`,
     requests,
     leases,
+    projects,
     state,
     routes: all,
     holderOf: resource => leases.get(resource)?.holder ?? '',

@@ -39,9 +39,9 @@ test('who: the holder, the project, the role, and the lease in the account mode'
     t.deepEqual(s.last(), {
       holder: `${host}/${SESSION.slice(0, 8)}`,
       project: 'demo',
-      repo: 'github.com/example/zz-lease-test',
-      to: 'repo:github.com/example/zz-lease-test',
-      lease: 'repo:github.com/example/zz-lease-test',
+      repo: 'github.com/example/demo',
+      to: 'repo:github.com/example/demo',
+      lease: 'repo:github.com/example/demo',
       mode: 'repository',
       top
     });
@@ -56,8 +56,8 @@ test('who: in checkout mode the lease names the checkout, and the role stays the
     const top = makeRepo(join(s.home, 'demo'));
     await s.handoff(['who', top]);
     const me = s.last();
-    t.equal(me.to, 'repo:github.com/example/zz-lease-test');
-    t.equal(me.lease, `repo:github.com/example/zz-lease-test@${host}:${top}`);
+    t.equal(me.to, 'repo:github.com/example/demo');
+    t.equal(me.lease, `repo:github.com/example/demo@${host}:${top}`);
   } finally {
     await s.done();
   }

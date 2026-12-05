@@ -182,14 +182,57 @@ export const isLinkedWorktree = top => {
   }
 };
 
-// The same rewrite as the shell hooks' sed, so both sides compute one key for one repository.
-export const normalizeRemote = url =>
-  url
-    .replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, '')
-    .replace(/^[^/@]*@/, '')
-    .replace(':', '/')
-    .replace(/\.git$/, '')
-    .replace(/\/$/, '');
+// The names two hosts answer SSH under on port 443, as their docs give them.
+const SSH_HOSTS = {'ssh.github.com': 'github.com', 'altssh.gitlab.com': 'gitlab.com'};
+
+const HOST = '([a-z0-9][^/:@]*)';
+const URL_FORM = new RegExp(String.raw`^[a-z][a-z0-9+.-]*://(?:[^/]*@)?${HOST}(?::\d*)?/(.+)$`);
+// git's `user@host:path`, which has no port.
+const SCP_FORM = new RegExp(String.raw`^(?:[^/:]*@)?${HOST}:(?!//)(.+)$`);
+const BARE_FORM = new RegExp(String.raw`^(?:[^/:]*@)?${HOST}/(.+)$`);
+// `C:\repo` and `C:/repo`, which the second form would read as a host.
+const DRIVE = /^[a-z]:[\\/]/;
+
+/**
+ * A repository's address in one form, `host/path` in lowercase, whichever way git reaches it, with no
+ * scheme, user, password, port, or `.git`; '' for a path on this machine. The server puts an
+ * `identity` in the same form, and a lease is keyed by it, so every side keeps one rule (`AGENTS.md`).
+ * `hostOf` gives the host an SSH alias stands for.
+ */
+export const addressOf = (url, hostOf = host => host) => {
+  const text = url.trim().toLowerCase();
+  if (DRIVE.test(text)) return '';
+  const [, named, path] = URL_FORM.exec(text) ?? SCP_FORM.exec(text) ?? BARE_FORM.exec(text) ?? [];
+  if (named === undefined) return '';
+  const standard = path
+    .replace(/[?#].*$/, '')
+    .split('/')
+    .filter(Boolean)
+    .join('/')
+    .replace(/\.git$/, '');
+  if (!standard) return '';
+  const host = hostOf(named);
+  return `${SSH_HOSTS[host] ?? host}/${standard}`;
+};
+
+/**
+ * The host that `name` is in the person's SSH configuration, which `ssh -G` prints without
+ * connecting. A name with a dot is taken for a host.
+ */
+const sshHostOf = name => {
+  if (name.includes('.')) return name;
+  try {
+    const config = execFileSync('ssh', ['-G', name], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1000,
+      windowsHide: true
+    });
+    return /^hostname (\S+)$/im.exec(config)?.[1].toLowerCase() ?? name;
+  } catch {
+    return name;
+  }
+};
 
 /**
  * Whether the checkout's own config names an origin URL; undefined when the file cannot say: a linked
@@ -226,15 +269,15 @@ const isOrigin = section => {
 };
 
 /**
- * The checkout's origin, normalized, or '' with none; throws when git does not answer by `until`, or
- * fails where the config names an origin. The config says whether there is one; git gives its URL,
- * with its `insteadOf` rewrites.
+ * The checkout's origin as `addressOf` gives it, a path on this machine as git does, or '' with none;
+ * throws when git does not answer by `until`, or fails where the config names an origin. The config
+ * says whether there is one; git gives its URL, with its `insteadOf` rewrites.
  */
 export const remoteOf = (top, until) => {
   const named = originInConfig(top);
   if (named === false) return '';
   const url = git(top, ['remote', 'get-url', 'origin'], {until, none: named === undefined});
-  return normalizeRemote(url);
+  return addressOf(url, /^https?:/i.test(url) ? undefined : sshHostOf) || url;
 };
 
 /**
@@ -250,28 +293,35 @@ export const keysOf = (top, mode, remote = remoteOf(top)) => {
   return {resource: mode === 'repository' ? role : `${role}@${shortHost()}:${top}`, role};
 };
 
+export const PROJECT = /^[a-z0-9][a-z0-9.-]*$/;
+
 /**
- * The name a person wrote for the project, or its folder's. A linked worktree's folder says nothing
- * of its project, so its main checkout stands for it.
+ * A text as the name of a project, in the form the server takes: lowercase, a hyphen for each other
+ * character, a letter or a digit first; '' when none is left.
  */
-export const folderNameOf = (top, until) => {
-  const marker = join(top, '.claude', 'pc-project');
-  if (existsSync(marker)) return readFileSync(marker, 'utf8').trim();
+export const projectNameOf = text =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9.-]/gu, '-')
+    .replace(/^[.-]+/, '');
+
+export const NAMING_FILE = '.program-clerk/project';
+
+// A linked worktree's folder says nothing of its project, so its main checkout stands for it.
+const folderOf = (top, until) => {
   if (isDirectory(join(top, '.git'))) return basename(top);
   const common = git(top, ['rev-parse', '--path-format=absolute', '--git-common-dir'], {until});
   return basename(common && basename(common) === '.git' ? dirname(common) : top);
 };
 
-export const PROJECT = /^[a-z0-9][a-z0-9.-]*$/;
-
 /**
- * A project's name in the form the server takes: lowercase, a hyphen for each other character, a
- * letter or a digit first; '' when none is left. The docs give agents without the plugin this rule.
+ * What the checkout's project is found by, `{identity, from}`: the first line of its naming file, the
+ * address of its origin, or its folder's name. An address holds a slash, and a plain text none.
  */
-export const projectNameOf = folder =>
-  folder
-    .toLowerCase()
-    .replace(/[^a-z0-9.-]/gu, '-')
-    .replace(/^[.-]+/, '');
-
-export const projectOf = (top, until) => projectNameOf(folderNameOf(top, until));
+export const identityOf = (top, until) => {
+  const [written] = readText(join(top, NAMING_FILE)).trim().split(/\r?\n/);
+  if (written) return {identity: addressOf(written) || written, from: 'file'};
+  const address = addressOf(remoteOf(top, until));
+  if (address) return {identity: address, from: 'origin'};
+  return {identity: folderOf(top, until), from: 'folder'};
+};

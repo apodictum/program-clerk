@@ -83,15 +83,40 @@ test('the project line: active items, their tickets, and the queue counts', t =>
   out = lines(plain({project: {name: 'p'}}));
   t.equal(out[1], fresh, 'a new project: what it has, and the first step');
   t.doesNotMatchString(out[1], /null/);
-  const folder = {folder: 'My_App'};
+  const found = (identity, from, more = {}) => ({
+    project: {identity, name: 'my-app', known: true, taken: null, from, ...more}
+  });
+  const folder = found('My_App', 'folder');
   out = lines(plain({project: {name: 'my-app'}}), folder);
   t.equal(
     out[1],
-    '[pc] my-app: nothing here yet; a /wrap at the end of this session starts its log. The name comes from the folder, My_App; to choose another, write it in .claude/pc-project first.',
+    '[pc] my-app: nothing here yet; a /wrap at the end of this session starts its log. The name comes from the folder, My_App; to choose another, write it in .program-clerk/project first.',
     "a new project whose name isn't its folder's: where the name is from"
   );
   out = lines(plain({project: {name: 'my-app', queue: {backlog: 1, ready: 1}}}), folder);
   t.equal(out[1], '[pc] my-app: 1/1 backlog ready', 'a project with notes is past its naming');
+  const queued = plain({project: {name: 'my-app', queue: {backlog: 1, ready: 1}}});
+  const address = 'github.com/acme/my-app';
+  t.equal(
+    lines(queued, found(address, 'origin'))[1],
+    `[pc] my-app (${address}): 1/1 backlog ready`,
+    'the address beside the name'
+  );
+  t.equal(
+    lines(queued, found(address, 'file'))[1],
+    `[pc] my-app (${address}, named by .program-clerk/project): 1/1 backlog ready`
+  );
+  t.equal(
+    lines(queued, found('My App', 'file'))[1],
+    '[pc] my-app (named by .program-clerk/project): 1/1 backlog ready'
+  );
+  const taken = {known: false, taken: {name: 'app', identity: 'github.com/old/app'}};
+  out = lines(plain({project: {name: 'my-app'}}), found(address, 'origin', taken));
+  t.matchString(
+    out[2],
+    /^\[pc\] github\.com\/old\/app is the project app, and this checkout is github\.com\/acme\/my-app\. Ask the user /,
+    'another repository has the shorter name'
+  );
   const fleetLog = {updated: '2026-11-16T23:33:18Z', title: 'A log', scope: 'fleet'};
   out = lines(plain({project: {name: 'p'}, latest_log: fleetLog}));
   t.equal(out[1], fresh, "another project's log leaves it new");
@@ -511,7 +536,11 @@ test('the hook: a missing key and a refused key said, other failures silent, the
     server.requests.some(q => q.url === '/system/resume-brief?project=main-name'),
     "a linked worktree asks for its main checkout's project"
   );
-  t.equal(out[1], '[pc] main-name: 1/1 backlog ready', 'the queue counted from its items');
+  t.equal(
+    out[1],
+    '[pc] main-name (github.com/example/main-name): 1/1 backlog ready',
+    'the queue counted from its items'
+  );
   t.matchString(out[2], /^\[pc\] github example\/p: 0 open/);
   t.equal(out[3], '[pc] notice: Maintenance tonight.', 'the notices before the trailer');
   t.equal(out.at(-1), TRAILER, 'the trailer last');

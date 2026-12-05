@@ -16,8 +16,9 @@ import {
   sessionOf
 } from './common.mjs';
 import {jsonOf, request} from './http.mjs';
-import {keysOf, projectOf, remoteOf, topOf} from './checkout.mjs';
+import {keysOf, remoteOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
+import {projectAt} from './project.mjs';
 
 // The server's cap on an artifact (413 artifact_too_large past it).
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -47,9 +48,10 @@ const who = async ({conn, path, env}) => {
   const {mode} = await readMode(conn, Date.now() + MODE_WAIT_MS, env);
   const repo = remoteOf(top);
   const {resource, role} = keysOf(top, mode, repo);
+  const api = (path, o = {}) => request(conn, path, {...o, env});
   return {
     holder: holderFrom(env),
-    project: projectOf(top),
+    project: (await projectAt(conn, top, api, env)).name,
     repo: repo || null,
     to: role,
     lease: resource,

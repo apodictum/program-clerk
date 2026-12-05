@@ -1,6 +1,8 @@
 // The session-start digest's lines, from the server's brief and the stored GitHub baseline.
 
+import {NAMING_FILE} from './checkout.mjs';
 import {pageAt} from './common.mjs';
+import {isUndecided, labelOf, questionOf} from './project.mjs';
 
 // The stored baseline keeps its items and advisories keyed by number.
 const valuesOf = items =>
@@ -117,13 +119,16 @@ const handoffLines = (brief, now) => {
 };
 
 // A folder's name is printed only when it is plain text, since a session reads the line.
-const nameFrom = (project, folder) =>
-  folder !== project.name && /^[\w .()-]{1,64}$/.test(folder)
-    ? ` The name comes from the folder, ${folder}; to choose another, write it in .claude/pc-project first.`
+const nameFrom = found =>
+  found?.from === 'folder' &&
+  found.identity !== found.name &&
+  /^[\w .()-]{1,64}$/.test(found.identity)
+    ? ` The name comes from the folder, ${found.identity}; to choose another, write it in ${NAMING_FILE} first.`
     : '';
 
-const projectLine = (project, log, folder) => {
+const projectLine = (project, log, found) => {
   if (!project) return null;
+  const label = found ? labelOf(found) : project.name;
   const queue = project.queue ?? {};
   const active = queue.active ?? [];
   const inFlight = queue.in_flight ?? active.map(title => ({title, source: null}));
@@ -150,11 +155,11 @@ const projectLine = (project, log, folder) => {
       ? `${project.handoffs_returned} of its handoffs returned for rework`
       : null
   ]);
-  if (parts) return `[pc] ${project.name}: ${parts}`;
+  if (parts) return `[pc] ${label}: ${parts}`;
   // A newcomer's first project: say what it has, and the first step.
   return log && log.scope !== 'fleet'
-    ? `[pc] ${project.name}: nothing queued.`
-    : `[pc] ${project.name}: nothing here yet; a /wrap at the end of this session starts its log.${nameFrom(project, folder)}`;
+    ? `[pc] ${label}: nothing queued.`
+    : `[pc] ${label}: nothing here yet; a /wrap at the end of this session starts its log.${nameFrom(found)}`;
 };
 
 const logLine = log =>
@@ -191,13 +196,14 @@ export const needsQueue = brief =>
   (brief.project.queue?.active ?? []).length === 0 &&
   (brief.project.queue?.backlog ?? 0) === 0;
 
-export const briefLines = (brief, {app, source, split = false, now = Date.now(), folder = ''}) =>
+export const briefLines = (brief, {app, source, split = false, now = Date.now(), project = null}) =>
   [
     statusLine(brief, app),
     keyLine(brief.key, app, now, source),
     split ? KEYS_DIFFER : null,
     ...handoffLines(brief, now),
-    projectLine(brief.project, brief.latest_log, folder),
+    projectLine(brief.project, brief.latest_log, project),
+    project && isUndecided(project) ? `[pc] ${questionOf(project)}` : null,
     logLine(brief.latest_log)
   ].filter(Boolean);
 

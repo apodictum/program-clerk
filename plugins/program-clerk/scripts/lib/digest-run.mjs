@@ -9,7 +9,7 @@ import {readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {basename, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
-import {projectNameOf, projectOf, topOf} from './checkout.mjs';
+import {projectNameOf, topOf} from './checkout.mjs';
 import {
   NO_KEY,
   cacheDir,
@@ -33,6 +33,7 @@ import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
+import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
 import {styledOf} from './style.mjs';
 
 // Five times the 5 s a collection takes; past it the stored baseline answers.
@@ -122,7 +123,9 @@ export const prepareCollection = async ({cwd, session, env = process.env, outage
   writeFileSync(pid, String(process.pid));
   try {
     const top = topOf(cwd);
-    const project = top ? projectOf(top) : projectNameOf(basename(cwd));
+    const project = top
+      ? (await projectAt(conn, top, api, env)).name
+      : projectNameOf(basename(cwd));
     const {trackers} = await queueOf(api, project);
     const collected = await collectCapped({top, project, trackers, api});
     if (collected === null) return;
@@ -336,8 +339,15 @@ export const digestRun = async ({
   if (conn === null) throw new Error(NO_KEY);
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
   const top = topOf(cwd);
-  const project = named ?? (top ? projectOf(top) : projectNameOf(basename(cwd)));
+  const found = named === undefined && top ? await projectAt(conn, top, api, env) : null;
+  // A collection is written to the project, so its address is recorded first.
+  const recorded = found === null ? null : await recordProject(conn, found, api, env);
+  const collects = found === null || recorded !== null;
+  const project = named ?? (recorded ?? found)?.name ?? projectNameOf(basename(cwd));
+  const undecided = found && isUndecided(found) ? questionOf(found) : null;
   const problems = new Set();
+  if (!collects && undecided === null)
+    problems.add(`${found.identity} could not be recorded, so GitHub was not read.`);
   const orElse = (promise, fallback, what) =>
     promise.catch(err => {
       problems.add(`${what} could not be read: ${err.message}`);
@@ -356,17 +366,19 @@ export const digestRun = async ({
       ? Promise.resolve(null)
       : takePrepared(session, project, {dir: preparedDir(env)}).catch(() => null);
   const githubPromise = Promise.all([queuePromise, preparedPromise]).then(([queue, prepared]) =>
-    queue === null
-      ? githubOf({top, project, trackers: {trackers: []}, items: null, api, prepared, gh})
-      : githubOf({
-          top,
-          project,
-          trackers: queue.trackers,
-          items: itemsFrom(queue.notes),
-          api,
-          prepared,
-          gh
-        })
+    !collects
+      ? null
+      : queue === null
+        ? githubOf({top, project, trackers: {trackers: []}, items: null, api, prepared, gh})
+        : githubOf({
+            top,
+            project,
+            trackers: queue.trackers,
+            items: itemsFrom(queue.notes),
+            api,
+            prepared,
+            gh
+          })
   );
   const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound, proposals] =
     await Promise.all([
@@ -433,7 +445,8 @@ export const digestRun = async ({
     problems: [...problems],
     deletions: deletionsOf(notices),
     pastBound,
-    proposals
+    proposals,
+    undecided
   });
   return {digest, styled: styledOf(digest)};
 };

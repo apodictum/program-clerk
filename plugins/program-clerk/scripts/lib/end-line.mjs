@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {connectionTag, fileSafe, readText, stateDir} from './common.mjs';
 import {call, jsonOf} from './http.mjs';
 import {PROJECT} from './checkout.mjs';
+import {findProject, isUndecided, recordProject} from './project.mjs';
 
 export const pendingEndDir = (env = process.env) => join(stateDir(env), 'pending-end');
 
@@ -14,8 +15,10 @@ const monthPath = (project, line) =>
 
 const landed = answer => answer !== null && answer.status < 300;
 
-const post = (conn, project, line, deadline, env) =>
-  call(conn, monthPath(project, line), {
+const askOf = (conn, deadline, env) => (path, opts) => call(conn, path, {...opts, deadline, env});
+
+const post = (conn, name, line, deadline, env) =>
+  call(conn, monthPath(name, line), {
     method: 'POST',
     body: JSON.stringify(line) + '\n',
     deadline,
@@ -31,7 +34,8 @@ export const keepEnd = (conn, project, line, env = process.env) => {
   );
   try {
     mkdirSync(dir, {recursive: true, mode: 0o700});
-    writeFileSync(file, JSON.stringify({project, line}), {mode: 0o600});
+    const {name, identity, known} = project;
+    writeFileSync(file, JSON.stringify({project: name, identity, known, line}), {mode: 0o600});
     return file;
   } catch {
     return '';
@@ -40,7 +44,8 @@ export const keepEnd = (conn, project, line, env = process.env) => {
 
 /** Appends the line to its month file, and drops the kept `file` once the server has it. */
 export const sendEnd = async (conn, project, line, file, deadline, env = process.env) => {
-  if (!landed(await post(conn, project, line, deadline, env))) return;
+  const recorded = await recordProject(conn, project, askOf(conn, deadline, env), env);
+  if (recorded === null || !landed(await post(conn, recorded.name, line, deadline, env))) return;
   if (file) rmSync(file, {force: true});
 };
 
@@ -51,17 +56,28 @@ const holds = (text, line) =>
     return kept?.kind === 'end' && kept.holder === line.holder && kept.ended === line.ended;
   });
 
+/** The project a kept line goes to now, or null with `waits` true while the person has not said. */
+const goesTo = async (conn, {project, identity, known}, ask, env) => {
+  // A line an older plugin kept has a name alone.
+  if (known !== false) return {name: project};
+  const found = await findProject(conn, {identity, from: 'origin'}, ask, env);
+  if (found === null) return {name: null};
+  if (isUndecided(found)) return {name: null, waits: true};
+  return {name: (await recordProject(conn, found, ask, env))?.name ?? null};
+};
+
 // A line the month file holds already landed before its hook was cut, and is not sent again.
-const deliver = async (conn, project, line, deadline, env) => {
-  const answer = await call(conn, monthPath(project, line), {deadline, env});
+const deliver = async (conn, name, line, deadline, env) => {
+  const answer = await call(conn, monthPath(name, line), {deadline, env});
   if (answer?.status === 200 && holds(answer.text, line)) return true;
   if (answer?.status !== 200 && answer?.status !== 404) return false;
-  return landed(await post(conn, project, line, deadline, env));
+  return landed(await post(conn, name, line, deadline, env));
 };
 
 /**
  * Sends the lines this connection's ended sessions left. Each is taken by a rename, so two starts
- * never send one twice, and the first that cannot be told landed goes back for the next start.
+ * never send one twice. The first that cannot be told landed goes back for the next start, with those
+ * after it; one whose project the person has not decided goes back alone.
  */
 export const sendPendingEnds = async (conn, deadline, env = process.env) => {
   const dir = pendingEndDir(env);
@@ -82,8 +98,12 @@ export const sendPendingEnds = async (conn, deadline, env = process.env) => {
     }
     const kept = jsonOf(readText(taken));
     let done = true;
-    if (PROJECT.test(kept?.project ?? '') && typeof kept.line?.ended === 'string')
-      done = await deliver(conn, kept.project, kept.line, deadline, env);
+    let waits = false;
+    if (PROJECT.test(kept?.project ?? '') && typeof kept.line?.ended === 'string') {
+      const to = await goesTo(conn, kept, askOf(conn, deadline, env), env);
+      waits = to.waits === true;
+      done = to.name !== null && (await deliver(conn, to.name, kept.line, deadline, env));
+    }
     if (done) {
       rmSync(taken, {force: true});
       continue;
@@ -93,6 +113,6 @@ export const sendPendingEnds = async (conn, deadline, env = process.env) => {
     } catch {
       // left for the prune
     }
-    return;
+    if (!waits) return;
   }
 };

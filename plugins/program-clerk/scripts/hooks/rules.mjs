@@ -4,7 +4,8 @@
 
 import {HOOK_BUDGET_MS, connectionOf, readPayload, tell} from '../lib/common.mjs';
 import {call, jsonOf} from '../lib/http.mjs';
-import {PROJECT, projectOf, topOf} from '../lib/checkout.mjs';
+import {identityOf, topOf} from '../lib/checkout.mjs';
+import {findProject, keptProject, loadFor} from '../lib/project.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -14,9 +15,12 @@ const main = async () => {
   const payload = readPayload();
   const top = topOf(payload.cwd, deadline);
   if (!top) return;
-  const project = projectOf(top, deadline);
-  if (!PROJECT.test(project)) return;
-  const answer = await call(conn, `/projects/${project}/rules`, {deadline});
+  const who = identityOf(top, deadline);
+  const {loaded: answer} = await loadFor(
+    keptProject(conn, who),
+    findProject(conn, who, (path, opts) => call(conn, path, {...opts, deadline})),
+    name => (name ? call(conn, `/projects/${name}/rules`, {deadline}) : null)
+  );
   const text = answer?.status === 200 ? jsonOf(answer.text)?.text : undefined;
   if (typeof text === 'string' && text)
     tell('SessionStart', text.endsWith('\n') ? text : text + '\n');

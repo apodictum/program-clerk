@@ -58,14 +58,22 @@ which Claude Code ignores. The server is a separate, private product; nothing he
 - **Lines a session reads start with `[pc]`.** No shipped text names the product's earlier name, a
   machine, or an internal decision; `tests/test-checkout.mjs` checks the shipped files and the
   documents.
-- **A project's name comes from `projectOf` alone,** which puts the folder's name, or the one in
-  `.claude/pc-project`, in the form the server takes (`projectNameOf`). The `AGENTS.md` section in
-  the docs' page for other agents gives an agent without the plugin the same rule
-  (`docs.programclerk.dev/setup/other-agents/`, from `apodictum/web`), so a change to it is made in
-  both.
+- **A project comes from the server, through `lib/project.mjs` alone.** `identityOf`
+  (`checkout.mjs`) says what a checkout is found by: the first line of `.program-clerk/project`, the
+  address of its origin, or its folder's name. `findProject` asks `GET /projects/find` at a
+  session's start and for a script a person runs, and keeps the answer on the machine, which a start
+  begins with while it asks, and a session's end goes by. Out of reach with nothing kept, there is
+  no project, and the folder's name never stands in: it could write to another one. The address is
+  recorded before a first write (`recordProject`), and never while the project is undecided: another
+  repository holds the shorter name, and only the person says whether this is the same project. The
+  docs' page for other agents gives an agent without the plugin the same steps
+  (`docs.programclerk.dev/setup/other-agents/`, from `apodictum/web`), so a change is made in both.
+- **An address has one form, and every side computes it alike:** `addressOf` here, the server's
+  `src/records/project-identity.ts`, and claude-config's lease gate for shell commands, which keys a
+  lease by it. A change is made in all three, and the two test lists of forms hold it.
 - **The lease key has two forms, and both sides must compute the same one.** Repository mode:
   `repo:<remote>`; checkout mode: `repo:<remote>@<host>:<path>`; no remote: `repo:<host>:<path>`.
-  `<remote>` is `normalizeRemote` over `git remote get-url origin`, `<host>` is the short host name,
+  `<remote>` is `addressOf` over `git remote get-url origin`, `<host>` is the short host name,
   `<path>` is the checkout's real path with forward slashes. The handoff address is `repo:<remote>`
   in both modes.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`**, the version read from
@@ -129,19 +137,19 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   Code's by default, and Antigravity's: the payload in the shape the hooks read, the tools that
   edit, the lease's life, and the context and refusal in the harness's form), `http.mjs` (a hook's
   `call` and a script's `request`, with their retries), `checkout.mjs` (a checkout's top, remote,
-  keys, project, and the mark of its state that tells the session record whether a session changed
+  keys, identity, and the mark of its state that tells the session record whether a session changed
   it), `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
-  `lease.mjs` (the mode, tokens, claims, releases, and the lines), `brief.mjs` (the session-start
-  lines), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and
-  does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and trackers),
-  `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs` (a
-  repository collected from GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, and
-  `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes' harness),
-  `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness), `compact.mjs`
-  (a folder's compaction), and `sweep-files.mjs` (the session's working folder). A script under
-  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
-  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `sweep.md`,
-  the sub-agent `/sweep` dispatches.
+  `lease.mjs` (the mode, tokens, claims, releases, and the lines), `project.mjs` (the checkout's
+  project: found, kept, and recorded), `brief.mjs` (the session-start lines), `notices.mjs`,
+  `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its
+  text), `style.mjs`, `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout
+  against its baseline, and the baseline's write), `github.mjs` (a repository collected from
+  GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, and `/sweep`'s `sweep.mjs` (the
+  driver), `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
+  `worksheet-view.mjs` (the summaries' harness), `compact.mjs` (a folder's compaction), and
+  `sweep-files.mjs` (the session's working folder). A script under `scripts/` or `scripts/sweep/` is
+  a thin entry that imports its logic from `lib/` and calls it, with no `import.meta.main` guard,
+  which Node 22 lacks before 22.18. `agents/` holds `sweep.md`, the sub-agent `/sweep` dispatches.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run

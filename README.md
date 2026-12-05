@@ -242,10 +242,29 @@ Windows, the same holds for the PowerShell tool.
 Without the `XDG_` variables, the hooks use `~/.cache/program-clerk/` and
 `~/.local/state/program-clerk/`.
 
-A project's notes are under the name of its checkout's folder, in lowercase, with a hyphen for each
-character that isn't a letter, a digit, or a dot: a checkout in `My_App` is the project `my-app`. To
-choose the name yourself, write it in a file named `.claude/pc-project` at the root of the checkout
-before the project's first `/wrap`. Checkouts that give one name share one project's notes.
+### How a checkout finds its project
+
+A project goes by its repository's address, such as `github.com/acme/shop`, so everyone on a team
+who clones the repository shares its notes, whatever each folder is called, over SSH or HTTPS. An
+SSH alias for a host counts as that host. The notes are under the repository's name, `shop`; when
+another repository in your account has that name, the second gets a longer one, such as
+`other-shop`. The first line of a session shows both: `shop (github.com/acme/shop)`.
+
+- **A fork is a project of its own.** When a repository's name is taken, the session asks you
+  whether it is the same project or its own, and saves nothing to it until you answer.
+- **A repository that moves** to another organization or host keeps its project: tell your agent it
+  is the same project, or add the new address on your account's Projects page, where you also remove
+  the old one. To move many, have your agent add each new address before your team switches its
+  remotes.
+- **To choose the project yourself,** write it on the first line of a file named
+  `.program-clerk/project` at the root of the checkout, and commit it for your team. Write a
+  repository's address, the one whose project this is: several repositories can share a project that
+  way, and forks carry the file. A plain name works too, and means the project of that name in the
+  account of whoever has the clone, so keep it to a folder with no remote.
+- **A folder with no remote** is named after the folder, in lowercase, with a hyphen for each
+  character that isn't a letter, a digit, or a dot: `My_App` is the project `my-app`.
+
+A change on the Projects page reaches a session when it starts, and at `/pickup`.
 
 A running session keeps the key it started with, and sessions started after you replace a key use
 the new one. A session reads `PROGRAM_CLERK_KEY` from the shell it starts in, so after you change

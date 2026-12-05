@@ -13,29 +13,50 @@ import {fileURLToPath} from 'node:url';
 import {git, host, makeRepo, removeAll, scratch} from './helpers.mjs';
 import {
   PROJECT,
+  addressOf,
+  identityOf,
   keysOf,
-  normalizeRemote,
   projectNameOf,
-  projectOf,
   remoteOf,
   topOf
 } from '../plugins/program-clerk/scripts/lib/checkout.mjs';
 
-test('a remote URL normalizes as the shell hooks normalize it', t => {
-  // Each pair is what `sed -e 's#^[a-zA-Z][a-zA-Z0-9+.-]*://##' -e 's#^[^/@]*@##' -e 's#:#/#'
-  // -e 's#\.git$##' -e 's#/$##'` prints, so a key computed on either side matches.
-  const cases = [
-    ['git@github.com:example/demo.git', 'github.com/example/demo'],
-    ['https://github.com/example/demo.git', 'github.com/example/demo'],
-    ['https://github.com/example/demo', 'github.com/example/demo'],
-    ['https://github.com/example/demo/', 'github.com/example/demo'],
-    ['ssh://git@github.com/example/demo.git', 'github.com/example/demo'],
-    ['https://user@gitlab.example.com/group/sub/demo.git', 'gitlab.example.com/group/sub/demo'],
-    ['https://github.com:443/example/demo.git', 'github.com/443/example/demo'],
-    ['git+ssh://git@host.example:2222/x/y.git', 'host.example/2222/x/y'],
-    ['', '']
-  ];
-  for (const [url, key] of cases) t.equal(normalizeRemote(url), key, url || '(none)');
+test('every form of one repository is one address, and a path on this machine is none', t => {
+  // The server holds its own copy to the same forms (vault-storage's tests/test-project-identity.ts).
+  for (const url of [
+    'https://github.com/example/demo',
+    'https://github.com/example/demo.git',
+    'https://github.com/example/demo/',
+    'https://github.com:443/example/demo.git',
+    'https://GitHub.com/Example/Demo',
+    'https://user:secret@github.com/example/demo.git',
+    'git+ssh://git@github.com/example/demo.git',
+    'git@github.com:example/demo.git',
+    'ssh://git@github.com:22/example/demo.git',
+    'ssh://git@ssh.github.com:443/example/demo.git',
+    'github.com/example/demo'
+  ]) {
+    t.equal(addressOf(url), 'github.com/example/demo', url);
+  }
+  const others = {
+    'ssh://git@altssh.gitlab.com:443/group/sub/demo.git': 'gitlab.com/group/sub/demo',
+    'ssh://git@host.example:2222/x/y.git': 'host.example/x/y',
+    'git@gitserver:x/y.git': 'gitserver/x/y',
+    '/srv/git/demo.git': '',
+    '../demo': '',
+    'file:///srv/git/demo.git': '',
+    'C:\\git\\demo': '',
+    'C:/git/demo.git': '',
+    'my-app': '',
+    '': ''
+  };
+  for (const [url, address] of Object.entries(others))
+    t.equal(addressOf(url), address, url || '(none)');
+  t.equal(
+    addressOf('git@work:example/demo.git', host => (host === 'work' ? 'github.com' : host)),
+    'github.com/example/demo',
+    'the host an SSH alias stands for'
+  );
 });
 
 test('the keys of a checkout in each mode', t => {
@@ -94,7 +115,7 @@ test('where the config names an origin, a failure of git is never "no remote"', 
   }
 });
 
-test("a project's name comes from its folder's, in the form the server takes", t => {
+test("a text as a project's name, in the form the server takes", t => {
   const named = {
     'my-app': 'my-app',
     'app2.web': 'app2.web',
@@ -105,19 +126,42 @@ test("a project's name comes from its folder's, in the form the server takes", t
     café: 'caf-',
     メモ: ''
   };
-  for (const [folder, project] of Object.entries(named)) {
-    t.equal(projectNameOf(folder), project, folder);
-    t.equal(PROJECT.test(projectNameOf(folder)), project !== '', `${folder}: taken or none`);
+  for (const [text, project] of Object.entries(named)) {
+    t.equal(projectNameOf(text), project, text);
+    t.equal(PROJECT.test(projectNameOf(text)), project !== '', `${text}: taken or none`);
   }
+});
+
+test('a checkout is found by its naming file, else its origin, else its folder', t => {
   const home = scratch();
   try {
-    const repo = makeRepo(join(home, 'My_App'));
-    t.equal(projectOf(repo), 'my-app', 'a checkout');
+    const repo = makeRepo(join(home, 'shop-work'), 'git@github.com:Acme/shop.git');
+    const origin = {identity: 'github.com/acme/shop', from: 'origin'};
+    t.deepEqual(identityOf(repo), origin);
     git(repo, 'worktree', 'add', '-q', join(home, 'linked'));
-    t.equal(projectOf(topOf(join(home, 'linked'))), 'my-app', 'its linked worktree');
-    mkdirSync(join(repo, '.claude'));
-    writeFileSync(join(repo, '.claude', 'pc-project'), 'the-app\n');
-    t.equal(projectOf(repo), 'the-app', 'the name a person wrote');
+    t.deepEqual(identityOf(topOf(join(home, 'linked'))), origin, 'its linked worktree');
+    const file = text => {
+      mkdirSync(join(repo, '.program-clerk'), {recursive: true});
+      writeFileSync(join(repo, '.program-clerk', 'project'), text);
+      return identityOf(repo);
+    };
+    t.deepEqual(file('https://me:secret@github.com/oldco/shop.git\n'), {
+      identity: 'github.com/oldco/shop',
+      from: 'file'
+    });
+    t.deepEqual(file('Our shop\nand more\n'), {identity: 'Our shop', from: 'file'});
+    t.deepEqual(file(' \n'), origin, 'an empty file says nothing');
+
+    const local = makeRepo(join(home, 'My_App'), null);
+    t.deepEqual(identityOf(local), {identity: 'My_App', from: 'folder'});
+    git(local, 'worktree', 'add', '-q', join(home, 'other'));
+    t.equal(
+      identityOf(topOf(join(home, 'other'))).identity,
+      'My_App',
+      "its main checkout's folder"
+    );
+    git(local, 'remote', 'add', 'origin', '/srv/git/app.git');
+    t.equal(identityOf(local).from, 'folder', 'an origin on this machine');
   } finally {
     removeAll(home);
   }
@@ -130,12 +174,12 @@ test("a checkout's folder gives its top and project, and git answers the rest", 
     t.equal(topOf(home, gone()), '', 'no .git above it');
     t.equal(topOf(repo), repo);
     t.matchString(t.throws(() => topOf(repo, gone()))?.message, NO_ANSWER);
-    t.equal(projectOf(repo, gone()), 'repo', 'a .git folder');
+    const local = makeRepo(join(home, 'local'), null);
+    t.equal(identityOf(local, gone()).identity, 'local', 'a .git folder with no origin');
     git(repo, 'worktree', 'add', '-q', join(home, 'linked'));
     const linked = topOf(join(home, 'linked'));
-    t.equal(projectOf(linked), 'repo', 'a linked worktree');
-    t.equal(remoteOf(linked), 'github.com/example/zz-lease-test');
-    t.matchString(t.throws(() => projectOf(linked, gone()))?.message, NO_ANSWER);
+    t.equal(remoteOf(linked), 'github.com/example/repo');
+    t.matchString(t.throws(() => identityOf(linked, gone()))?.message, NO_ANSWER);
     t.matchString(t.throws(() => remoteOf(linked, gone()))?.message, NO_ANSWER);
   } finally {
     removeAll(home);

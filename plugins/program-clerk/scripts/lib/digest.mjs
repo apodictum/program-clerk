@@ -338,8 +338,8 @@ export const holdsAnything = p =>
 const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 // A count each: the proposals page shows the rules, and the Open section the Inbox's titles.
-const waitingLines = ({proposals, owed}) => {
-  const lines = [];
+const waitingLines = ({proposals, owed, undecided}) => {
+  const lines = undecided ? [undecided] : [];
   if (proposals?.count > 0) {
     const page = proposals.app
       ? ` (${proposals.app}/ui/proposals)`
@@ -364,7 +364,8 @@ const digestText = ({
   problems = [],
   deletions = [],
   pastBound = [],
-  proposals = null
+  proposals = null,
+  undecided = null
 }) => {
   const p = bundle.project;
   // Last, where the end of the output keeps it in view.
@@ -374,7 +375,7 @@ const digestText = ({
       `# ${project}`,
       '',
       'Program Clerk holds nothing for this project yet.',
-      ...titled('Waiting for you', waitingLines({proposals, owed: []})),
+      ...titled('Waiting for you', waitingLines({proposals, owed: [], undecided})),
       ...deletion
     ].join('\n');
   }
@@ -386,7 +387,7 @@ const digestText = ({
     ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift, pastBound})]),
     ...titled('Outside', externalLines({project: p, github})),
     ...titled('Changed since the last session', changeLines(p)),
-    ...titled('Waiting for you', waitingLines({proposals, owed})),
+    ...titled('Waiting for you', waitingLines({proposals, owed, undecided})),
     ...deletion
   ].join('\n');
 };

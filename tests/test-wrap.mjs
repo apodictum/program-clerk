@@ -39,7 +39,14 @@ const setUp = async (routes = {}) => {
     await server.close();
     removeAll(dir);
   };
-  return {dir, top, env, file, server, wrap, lines, done};
+  // What a wrap writes: its find and record have their own tests.
+  const writes = {
+    routes: server.routes,
+    get requests() {
+      return server.requests.filter(r => !r.path.startsWith('/projects/'));
+    }
+  };
+  return {dir, top, env, file, server: writes, api: server, wrap, lines, done};
 };
 
 const ok = {status: 200, body: {}};
@@ -163,7 +170,7 @@ test('no key, no session id, or no project: refused before any call', async t =>
     await t.rejects(wrap([file], {PROGRAM_CLERK_KEY: ''}), /no key/);
     await t.rejects(wrap([file], {CLAUDE_CODE_SESSION_ID: ''}), /no session id/);
     await t.rejects(wrap([file, '--project', 'Bad Name']), /no project/);
-    await t.rejects(wrap([file, '--project', '']), /write a name .* in \.claude\/pc-project/);
+    await t.rejects(wrap([file, '--project', '']), /no project: run this in the project checkout/);
     t.equal(server.requests.length, 0);
   } finally {
     await done();

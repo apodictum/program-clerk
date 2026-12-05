@@ -14,7 +14,7 @@ import {
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {appOf, call, jsonOf, suspendedLine} from '../lib/http.mjs';
-import {folderNameOf, projectNameOf, topOf} from '../lib/checkout.mjs';
+import {identityOf, topOf} from '../lib/checkout.mjs';
 import {
   TRAILER,
   briefLines,
@@ -26,6 +26,7 @@ import {
   withQueue
 } from '../lib/brief.mjs';
 import {newNotices} from '../lib/notices.mjs';
+import {findProject, keptProject, loadFor} from '../lib/project.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -40,14 +41,13 @@ const main = async () => {
     return;
   }
   const payload = readPayload();
-  let folder = '';
+  let who = null;
   try {
     const top = topOf(payload.cwd, deadline);
-    folder = top ? folderNameOf(top, deadline) : '';
+    who = top ? identityOf(top, deadline) : null;
   } catch {
     // git did not answer: the account's lines without the project's
   }
-  const project = projectNameOf(folder);
   const sessionId =
     typeof payload.session_id === 'string' && SESSION_ID.test(payload.session_id)
       ? payload.session_id
@@ -61,15 +61,22 @@ const main = async () => {
       : Promise.resolve('');
   // Its links name the app the server names; it takes no key, so it answers a refused one too.
   const app = appOf(conn, {deadline});
-  const github = project
-    ? call(conn, `/data/projects/${project}/data/github.json`, {deadline})
-    : Promise.resolve(null);
-
-  const answer = await call(
-    conn,
-    `/system/resume-brief${project ? `?project=${encodeURIComponent(project)}` : ''}`,
-    {deadline}
+  const {project, loaded} = await loadFor(
+    who && keptProject(conn, who),
+    who
+      ? findProject(conn, who, (path, opts) => call(conn, path, {...opts, deadline}))
+      : Promise.resolve(null),
+    async name => {
+      const [answer, github] = await Promise.all([
+        call(conn, `/system/resume-brief${name ? `?project=${encodeURIComponent(name)}` : ''}`, {
+          deadline
+        }),
+        name ? call(conn, `/data/projects/${name}/data/github.json`, {deadline}) : null
+      ]);
+      return {answer, github};
+    }
   );
+  const {answer, github} = loaded;
   const lines = [];
   // A refused key and a suspension each stop every call, so their line stands alone.
   const stop =
@@ -83,17 +90,16 @@ const main = async () => {
         const items = await call(conn, '/notes/query', {
           method: 'POST',
           read: true,
-          body: {folder: `projects/${project}/queue`, sort: 'sequence_key', limit: 500},
+          body: {folder: `projects/${brief.project.name}/queue`, sort: 'sequence_key', limit: 500},
           deadline
         });
         if (items?.status === 200) brief = withQueue(brief, jsonOf(items.text)?.items);
       }
       lines.push(
-        ...briefLines(brief, {app: await app, source: conn.source, split: keysDiffer(), folder})
+        ...briefLines(brief, {app: await app, source: conn.source, split: keysDiffer(), project})
       );
-      const stored = await github;
       try {
-        const line = stored?.status === 200 ? githubLine(jsonOf(stored.text)) : null;
+        const line = github?.status === 200 ? githubLine(jsonOf(github.text)) : null;
         if (line) lines.push(line);
       } catch {
         // a baseline this reader cannot read costs its own line, never the brief

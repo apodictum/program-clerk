@@ -28,7 +28,7 @@ const S1 = 'aaaa1111beef';
 const S2 = 'bbbb2222beef';
 const ME1 = `${host}/aaaa1111`;
 const ME2 = `${host}/bbbb2222`;
-const ROLE = 'repo:github.com/example/zz-lease-test';
+const ROLE = 'repo:github.com/example/repo';
 
 const escaped = text => text.replace(/[.^$*+?()[\]{}|\\/]/g, '\\$&');
 const start = (cwd, session_id, extra = {}) => ({session_id, cwd, ...extra});
@@ -491,8 +491,9 @@ test('a session start clears what ended sessions left, and keeps what live ones 
 
 test('the account setting picks the key: checkout by default, repository when set', async t => {
   const home = scratch();
-  const one = makeRepo(join(home, 'one'));
-  const two = makeRepo(join(home, 'two'));
+  const remote = 'git@github.com:example/repo.git';
+  const one = makeRepo(join(home, 'one'), remote);
+  const two = makeRepo(join(home, 'two'), remote);
   let server = await fakeServer(settingsRoute('repository'));
   let env = hookEnv(home, server.base);
 

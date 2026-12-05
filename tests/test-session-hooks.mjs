@@ -41,11 +41,11 @@ test("the rules hook asks for the checkout's project, and fails open", async t =
   t.equal(server.requests.at(-1).auth, 'Bearer test-key');
   r = await runHook('rules.mjs', {cwd: linked}, env);
   t.equal(r.stdout, '[pc] the rules\n- one\n', "a linked worktree is its main checkout's project");
-  mkdirSync(join(linked, '.claude'));
-  writeFileSync(join(linked, '.claude', 'pc-project'), 'named\n');
+  mkdirSync(join(linked, '.program-clerk'));
+  writeFileSync(join(linked, '.program-clerk', 'project'), 'named\n');
   r = await runHook('rules.mjs', {cwd: linked}, env);
-  t.equal(r.stdout, '[pc] named rules\n', 'the marker names the project');
-  const cased = makeRepo(join(home, 'Main_Name'));
+  t.equal(r.stdout, '[pc] named rules\n', 'the naming file names the project');
+  const cased = makeRepo(join(home, 'Main_Name'), null);
   r = await runHook('rules.mjs', {cwd: cased}, env);
   t.equal(r.stdout, '[pc] the rules\n- one\n', "a name the server doesn't take gives one it does");
   await server.close();
@@ -182,8 +182,11 @@ test("the session record hook appends the end line to the project's month file",
   r = await runHook('session-record.mjs', end(repo, 'deadbeef-0000', {agent_id: 'sub'}), env);
   t.equal(server.requests.length, 0, 'a sub-agent records nothing');
 
+  server.projects.set('github.com/example/vs-demo', 'vs-demo');
+  await runHook('rules.mjs', {cwd: repo}, env);
+  server.requests.length = 0;
   r = await runHook('session-record.mjs', end(repo, 'deadbeef-0000'), env);
-  t.equal(server.requests.length, 1, 'one request, the append');
+  t.equal(server.requests.length, 1, 'one request, the append: the start kept the project');
   const month = new Date().toISOString().slice(0, 7);
   const request = server.requests[0];
   t.equal(request.method, 'POST');
@@ -303,7 +306,7 @@ test('an end line the server did not take waits on the machine for the next star
 
   const conn = {base: server.base, key: 'test-key'};
   const line = {kind: 'end', ended: '2026-10-31T23:59:59Z', holder: `${host}/0c7o0000`};
-  keepEnd(conn, 'vs-demo', line, env);
+  keepEnd(conn, {name: 'vs-demo', identity: 'vs-demo', known: true}, line, env);
   await start('acac0000');
   t.deepEqual(holders('2026-10'), [line.holder], "a month's last end goes to its own month");
   t.deepEqual(left(), [], 'and keeps nothing');

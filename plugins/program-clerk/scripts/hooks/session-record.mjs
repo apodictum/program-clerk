@@ -13,8 +13,10 @@ import {
   readPayload,
   transcriptsDirOf
 } from '../lib/common.mjs';
-import {PROJECT, changedSinceMark, git, projectOf, topOf} from '../lib/checkout.mjs';
+import {call} from '../lib/http.mjs';
+import {changedSinceMark, git, identityOf, topOf} from '../lib/checkout.mjs';
 import {keepEnd, sendEnd} from '../lib/end-line.mjs';
+import {findProject, keptProject} from '../lib/project.mjs';
 import {readTranscript} from '../lib/transcript.mjs';
 
 const deadline = Date.now() + SESSION_END_BUDGET_MS;
@@ -41,8 +43,11 @@ const main = async () => {
   if (!cwd || !existsSync(cwd)) return;
   const top = topOf(cwd, deadline);
   if (!top) return;
-  const project = projectOf(top, deadline);
-  if (!PROJECT.test(project)) return;
+  const who = identityOf(top, deadline);
+  const project =
+    keptProject(conn, who) ??
+    (await findProject(conn, who, (path, opts) => call(conn, path, {...opts, deadline})));
+  if (!project) return;
   const reason = /^[a-z_-]+$/.test(payload.reason ?? '') ? payload.reason : 'other';
   const ended = new Date().toISOString().slice(0, 19) + 'Z';
   let transcript = typeof payload.transcript_path === 'string' ? payload.transcript_path : '';

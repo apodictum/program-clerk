@@ -1,10 +1,11 @@
 // `/pc check`: the checkout against the baseline `/wrap` recorded, and with `--update` the checkout
 // recorded as the new baseline after the report.
 
-import {projectOf, topOf} from './checkout.mjs';
+import {topOf} from './checkout.mjs';
 import {NO_KEY, connectionOf} from './common.mjs';
 import {driftReport, refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
+import {projectAt, recordedOf} from './project.mjs';
 
 export const USAGE = 'usage: check.mjs [--update]';
 
@@ -19,8 +20,10 @@ export const run = async (
   if (conn === null) throw new Error(NO_KEY);
   const top = topOf(cwd);
   if (!top) throw new Error('no checkout here: run this in the project checkout');
-  const project = projectOf(top);
   const api = (path, o = {}) => request(conn, path, {...o, env});
+  const updates = argv.includes('--update');
+  const found = await projectAt(conn, top, api, env);
+  const {name: project} = updates ? await recordedOf(conn, found, api, env) : found;
   const answer = await api(`/vault/projects/${project}/state.md`);
   if (answer === null || (answer.status !== 200 && answer.status !== 404)) {
     throw new Error(`the baseline could not be read: ${answer?.status ?? 'no answer'}`);
@@ -33,7 +36,7 @@ export const run = async (
   });
   out(report);
   if (warning !== null) out(warning);
-  if (argv.includes('--update')) {
+  if (updates) {
     const written = await refreshBaseline({api, top, project, versionsOf});
     if (written === null || written.status >= 300) {
       throw new Error(`the baseline could not be written: ${written?.status ?? 'no answer'}`);

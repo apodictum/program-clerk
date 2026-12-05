@@ -4,10 +4,11 @@
 // its session's end by them.
 
 import {readFileSync} from 'node:fs';
-import {PROJECT, projectOf, topOf} from './checkout.mjs';
+import {PROJECT, topOf} from './checkout.mjs';
 import {NO_KEY, SESSION_ID, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
+import {projectAt, recordedOf} from './project.mjs';
 import {slugOf} from './queue.mjs';
 
 /** The file the agent writes, as {title, summary, body}; throws on a part missing. */
@@ -67,7 +68,7 @@ export const run = async (
   if (file === 'baseline') {
     const top = topOf(cwd);
     if (!top) throw new Error('no checkout here: run this in the project checkout');
-    const project = projectOf(top);
+    const {name: project} = await recordedOf(conn, await projectAt(conn, top, api, env), api, env);
     const written = await refreshBaseline({api, top, project, versionsOf});
     landed(written, 'the baseline');
     out(`baseline: projects/${project}/state.md`);
@@ -81,17 +82,19 @@ export const run = async (
     );
   }
   const top = topOf(cwd);
-  const own = top ? projectOf(top) : null;
-  const project = opts.project ?? own;
-  if (project === '') {
-    throw new Error(
-      "no project: this folder's name has no letter or digit that can name one; write a name of lowercase letters, digits, dots, and hyphens in .claude/pc-project"
-    );
-  }
-  if (project === null || !PROJECT.test(project)) {
+  const named = opts.project;
+  if (named === undefined ? !top : !PROJECT.test(named)) {
     throw new Error('no project: run this in the project checkout, or name it with --project');
   }
+  const found = top
+    ? await projectAt(conn, top, api, env).catch(error => {
+        if (named === undefined) throw error;
+        return null;
+      })
+    : null;
   const {title, summary, body} = logOf(readFileSync(file, 'utf8'));
+  const own = found !== null && (named === undefined || named === found.name);
+  const project = own ? (await recordedOf(conn, found, api, env)).name : named;
   const date = now();
   const at = date.toISOString().slice(0, 19) + 'Z';
   const day = localDay(date);
@@ -113,7 +116,7 @@ export const run = async (
     "the log's line"
   );
   out(`line: ${month}`);
-  if (own !== project) {
+  if (!own) {
     out(`baseline: not written, since no checkout of ${project} is here`);
     return;
   }
