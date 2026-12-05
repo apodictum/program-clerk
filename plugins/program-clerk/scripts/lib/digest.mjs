@@ -266,14 +266,41 @@ const openLines = ({project: p, owed, logBody, drift, pastBound}) => {
   return lines;
 };
 
+// A tracker's name in a line: a described tool by its own title.
+const trackerName = ({kind, ref, about}) =>
+  kind === 'tool' ? (about?.title ?? ref) : `${kind} ${ref}`;
+
+// How an agent reads a described tool, from its description.
+const routeOf = ({read}) => {
+  if (read.mcp) {
+    return `its MCP server ${read.mcp}${read.tools.length ? ` (${read.tools.join(', ')})` : ''}`;
+  }
+  return read.cli ? `\`${read.cli}\`` : null;
+};
+
+const toolLine = tracker => {
+  const {ref, about} = tracker;
+  if (!about) {
+    return `Also tracked in ${ref}, whose description tools/${ref}.md is missing: describe it with /pc trackers.`;
+  }
+  const what = about.what ? ` (${about.what})` : '';
+  const lacks = about.lacks.length ? `, which has no ${about.lacks.join(' or ')}` : '';
+  const route = routeOf(about);
+  const read = route ? `read it with ${route}, as` : 'read it as';
+  return `Also tracked in ${about.title}${what}${lacks}; ${read} tools/${ref}.md describes.`;
+};
+
 // Only GitHub is collected; another tracker's own tool reports it, so it is named and not read.
 const trackerLines = ({primary, trackers = []}) => {
   const lines = [];
   if (primary && primary.kind !== QUEUE_KIND) {
-    lines.push(`New work goes to ${primary.kind} ${primary.ref}, the primary tracker.`);
+    lines.push(`New work goes to ${trackerName(primary)}, the primary tracker.`);
   }
-  for (const {kind, ref} of trackers) {
-    if (kind !== QUEUE_KIND && kind !== 'github') lines.push(`Also tracked in ${kind} ${ref}.`);
+  for (const tracker of trackers) {
+    const {kind, ref} = tracker;
+    if (kind === 'tool') lines.push(toolLine(tracker));
+    else if (kind !== QUEUE_KIND && kind !== 'github')
+      lines.push(`Also tracked in ${kind} ${ref}.`);
   }
   return lines;
 };

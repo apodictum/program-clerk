@@ -725,6 +725,42 @@ test('a tracker other than GitHub is named and never read', t => {
   t.ok(!text.includes('Also tracked in vault'));
 });
 
+test('a described tool is named with what it lacks and how to read it', t => {
+  const about = (extra = {}) => ({
+    name: 'zzz',
+    title: 'ZZZ',
+    what: 'tickets',
+    has: ['tickets'],
+    lacks: ['discussions'],
+    links: {},
+    read: {mcp: 'https://zzz.example/mcp', tools: ['get_ticket', 'search_tickets'], cli: null},
+    ...extra
+  });
+  const text = trackers =>
+    digestOf(inputs({bundle: {project: project({trackers: {primary: trackers[0], trackers}})}}));
+  t.ok(
+    text([{kind: 'tool', ref: 'zzz', role: 'primary', about: about()}]).includes(
+      'New work goes to ZZZ, the primary tracker.'
+    )
+  );
+  t.ok(
+    text([{kind: 'tool', ref: 'zzz', about: about()}]).includes(
+      'Also tracked in ZZZ (tickets), which has no discussions; read it with its MCP server https://zzz.example/mcp (get_ticket, search_tickets), as tools/zzz.md describes.'
+    )
+  );
+  const cli = about({lacks: [], read: {mcp: null, tools: [], cli: 'zzz ticket view {id}'}});
+  t.ok(
+    text([{kind: 'tool', ref: 'zzz', about: cli}]).includes(
+      'Also tracked in ZZZ (tickets); read it with `zzz ticket view {id}`, as tools/zzz.md describes.'
+    )
+  );
+  t.ok(
+    text([{kind: 'tool', ref: 'gone', about: null}]).includes(
+      'Also tracked in gone, whose description tools/gone.md is missing: describe it with /pc trackers.'
+    )
+  );
+});
+
 const planWith = (extra = {}) => ({
   first: false,
   lessons: {total: 3, stale: [], due: []},

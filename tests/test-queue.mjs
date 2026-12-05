@@ -104,6 +104,48 @@ test('the queue in one query: its items, and its declaration from the folder not
   t.deepEqual(githubRefs(trackers), ['o/r']);
 });
 
+test("a described tool's entry names its note, and the queue brings its description", async t => {
+  const zzz = {
+    path: 'tools/zzz.md',
+    title: 'zzz',
+    frontmatter: {
+      title: 'ZZZ',
+      type: 'meta',
+      what: 'tickets',
+      has: ['tickets', 'comments'],
+      lacks: ['discussions'],
+      links: {ticket: 'https://zzz.example/t/{id}', short: 'ZZZ-{id}', none: ''},
+      read: {mcp: 'https://zzz.example/mcp', tools: ['get_ticket']}
+    }
+  };
+  const {api} = fakeApi([
+    note('_about', {
+      trackers: [
+        {kind: 'vault', role: 'primary'},
+        {kind: 'tool', ref: 'zzz'},
+        {kind: 'tool', ref: 'gone'}
+      ]
+    }),
+    zzz
+  ]);
+  const {trackers} = await queueOf(api, 'p');
+  const [found, missing] = trackers.trackers.filter(entry => entry.kind === 'tool');
+  t.deepEqual(found.about, {
+    name: 'zzz',
+    title: 'ZZZ',
+    what: 'tickets',
+    has: ['tickets', 'comments'],
+    lacks: ['discussions'],
+    links: {ticket: 'https://zzz.example/t/{id}', short: 'ZZZ-{id}'},
+    read: {mcp: 'https://zzz.example/mcp', tools: ['get_ticket'], cli: null}
+  });
+  t.equal(missing.about, null, 'a note that is missing');
+  t.deepEqual(trackers.problems, []);
+  const bad = readTrackers('p', [{kind: 'tool', ref: 'Z Z'}]);
+  t.equal(bad.trackers.filter(entry => entry.kind === 'tool').length, 0);
+  t.matchString(bad.problems[0], /tools\/<name>\.md: a lowercase name with hyphens/);
+});
+
 test('what the queue owes: tickets mirrored, the Inbox, and the Backlog filed since', t => {
   const owed = owedFrom(
     [

@@ -114,8 +114,8 @@ The lints report and never fix. Decide on each finding:
 ## /pc trackers [project]
 
 A project's `trackers:` list, in the frontmatter of `projects/<project>/queue/_about.md`, says where
-its work is tracked: the queue, a GitHub repository, a Linear team, or a Jira project. With no
-project named, use the checkout's.
+its work is tracked: the queue, a GitHub repository, a Linear team, a Jira project, or any other
+tool the person describes. With no project named, use the checkout's.
 
 1. **Read what stands**, and report the `primary`, the list, and any `problems`:
 
@@ -124,9 +124,10 @@ project named, use the checkout's.
    ```
 
 2. **Ask** with `AskUserQuestion`, one tracker at a time:
-   - `kind`: `github`, `linear`, or `jira`. The queue needs no question.
+   - `kind`: `github`, `linear`, `jira`, or `tool` for any other. The queue needs no question.
    - `ref`: `owner/repo` for GitHub, read from `git remote get-url origin` before you ask; a Linear
-     team key; a Jira project key.
+     team key; a Jira project key; for a `tool`, its description's name, `tools/<name>.md`, in
+     lowercase with hyphens.
    - `role`: `primary`, or `secondary` while the queue stays primary.
    - `create`: `here` when new work may be created in the tracker, `none` when not. A primary
      creates by default.
@@ -137,7 +138,28 @@ project named, use the checkout's.
 3. **Check the access** before you write. For GitHub, run `gh auth status`, and
    `gh repo view <owner/repo> --json isPrivate`: a private repository is read only when this list
    names it. For Linear or Jira, look for that tracker's tools, such as its MCP server, in this
-   session. Report missing access beside the declaration, and write the declaration anyway.
+   session. Report missing access beside the declaration, and write the declaration anyway. For a
+   `tool`, make sure its description exists first (`read_file` on `tools/<name>.md`). With none,
+   learn the tool from its own documentation, or ask the person, and write the note with
+   `write_file`, `type: meta`, and these frontmatter keys beside `title` and `status`:
+
+   ```yaml
+   what: tickets # what the tool holds: tickets, changes, ci, docs, chat
+   has: [tickets, comments]
+   lacks: [discussions] # what the person said it lacks
+   links:
+     ticket: https://zzz.example/t/{id}
+     short: ZZZ-{id} # a short reference in notes
+   read:
+     mcp: https://zzz.example/mcp # the tool's MCP server, and the tools that read it
+     tools: [get_ticket, search_tickets]
+     cli: zzz ticket view {id} # or a command that reads one item
+   ```
+
+   Its body holds what the frontmatter can't, such as "Discussions are tickets labeled
+   `discussion`." Show the person the note and write it once they confirm it. Program Clerk reads
+   what you write; it looks up nothing about the tool itself.
+
 4. **Write** with `patch_fm` on the queue's folder note. `list_pieces` with
    `file_prefix: "projects/<project>/queue/_about.md"` gives its `record_id`. Add an entry with the
    op `add`, the path `/trackers`, and the object as its value; `remove` with the same object drops

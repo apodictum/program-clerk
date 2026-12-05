@@ -94,7 +94,7 @@ const isItem = n => !SPECIAL.has(n.path.slice(n.path.lastIndexOf('/') + 1));
 
 // Where a project's work is tracked, from `trackers:` in `queue/_about.md`. With no declaration the
 // queue is the primary tracker; its kind on the wire keeps the product's earlier name.
-export const TRACKER_KINDS = ['vault', 'github', 'linear', 'jira'];
+export const TRACKER_KINDS = ['vault', 'github', 'linear', 'jira', 'tool'];
 const QUEUE_KIND = TRACKER_KINDS[0];
 const KINDS = new Set(TRACKER_KINDS);
 const ROLES = new Set(['primary', 'secondary']);
@@ -139,6 +139,12 @@ const entryOf = (entry, i, problems) => {
   const ref = typeof entry.ref === 'string' && entry.ref.trim() ? entry.ref.trim() : null;
   if (kind !== QUEUE_KIND && ref === null) {
     problems.push(`trackers[${i}] (${kind}) needs a ref`);
+    return null;
+  }
+  if (kind === 'tool' && !TOOL_NAME.test(ref)) {
+    problems.push(
+      `trackers[${i}] (tool) names its description, tools/<name>.md: a lowercase name with hyphens (got ${JSON.stringify(ref)})`
+    );
     return null;
   }
   if (entry.role === 'mirror') problems.push(`trackers[${i}].role mirror is called secondary now`);
@@ -222,14 +228,51 @@ export const githubRefs = view =>
     .filter(t => t.kind === 'github' && /^[^/\s]+\/[^/\s]+$/.test(t.ref ?? ''))
     .map(t => t.ref);
 
-/** The open item notes and the tracker declaration, in one query. */
+// A described tool's tracker entry names its description, `tools/<name>.md`, shared by every project.
+const TOOL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const TOOLS_FOLDER = 'tools';
+
+const textsOf = value =>
+  Array.isArray(value) ? value.filter(v => typeof v === 'string' && v.trim()) : [];
+
+const textOf = value => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+/**
+ * A tool's description as the plugin reads it, from its note's frontmatter: what it is, what it has
+ * and lacks, its link patterns, and how an agent reads it (its MCP server and tools, or a command).
+ */
+export const describedTool = (name, frontmatter) => {
+  const fm = frontmatter ?? {};
+  const links = fm.links && typeof fm.links === 'object' ? fm.links : {};
+  const read = fm.read && typeof fm.read === 'object' ? fm.read : {};
+  return {
+    name,
+    title: textOf(fm.title) ?? name,
+    what: textOf(fm.what),
+    has: textsOf(fm.has),
+    lacks: textsOf(fm.lacks),
+    links: Object.fromEntries(Object.entries(links).filter(([, v]) => textOf(v) !== null)),
+    read: {mcp: textOf(read.mcp), tools: textsOf(read.tools), cli: textOf(read.cli)}
+  };
+};
+
+/**
+ * The open item notes and the tracker declaration, in one query; a described tool's entry carries
+ * its description (`about`), or null when its note is missing, from one more query.
+ */
 export const queueOf = async (api, project) => {
   const notes = await queryAll(api, folderOf(project));
   const about = notes.find(n => n.path === `${folderOf(project)}/_about.md`);
-  return {
-    notes: notes.filter(isItem),
-    trackers: readTrackers(project, about?.frontmatter.trackers)
-  };
+  const trackers = readTrackers(project, about?.frontmatter.trackers);
+  const tools = trackers.trackers.filter(t => t.kind === 'tool');
+  if (tools.length) {
+    const described = await queryAll(api, TOOLS_FOLDER);
+    for (const tool of tools) {
+      const note = described.find(n => n.path === `${TOOLS_FOLDER}/${tool.ref}.md`);
+      tool.about = note ? describedTool(tool.ref, note.frontmatter) : null;
+    }
+  }
+  return {notes: notes.filter(isItem), trackers};
 };
 
 const shaped = n => ({

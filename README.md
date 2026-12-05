@@ -142,6 +142,13 @@ When the trackers name Linear or Jira, the digest names the tracker, and the age
 items updated since the last session through that tracker's tools, such as its MCP server, when the
 session has them. It files none of them on the queue.
 
+For any other tool, tell your agent about it, such as "I use ZZZ for tickets; it has no separate
+discussions". With `/pc trackers`, the agent learns the tool from its documentation or from you, and
+writes its description, `tools/<name>.md`, for you to confirm: what the tool has and lacks, how its
+links look, and how an agent reads it (its MCP server and tools, or a command). Every project that
+uses the tool shares that note. From then on, `/pickup` names the tool and how to read it, and the
+agent reads it that way.
+
 ## /wrap
 
 `/wrap` ends a stretch of work: a session can wrap more than once. The agent saves what the session

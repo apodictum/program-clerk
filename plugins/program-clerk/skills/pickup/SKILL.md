@@ -36,15 +36,16 @@ To pick up another project than the checkout's, add its name as the argument. Th
 where the project stands, in the digest's order, in a few short lines a section. Name items by
 title, and quote an open question as it was asked.
 
-## Linear and Jira
+## Linear, Jira, and described tools
 
 The digest reads GitHub alone. When its Outside section names a Linear or Jira tracker ("Also
-tracked in linear ENG." or "New work goes to jira VS, the primary tracker."), and this session has
-tools for that tracker, such as its MCP server, read the tracker's open items updated since the last
-session's log, or in the last seven days when the digest shows no log. After the reply's first
-lines, list at most ten by key, title, and state, with the count of the rest. File none of them on
-the queue, since the tracker holds them. With no tools for the tracker, say in one line that it was
-not read.
+tracked in linear ENG." or "New work goes to jira VS, the primary tracker."), or a tool by its
+description ("…; read it with its MCP server …, as tools/zzz.md describes."), and this session has
+tools for that tracker, such as its MCP server, or the route the description names, read the
+tracker's open items updated since the last session's log, or in the last seven days when the digest
+shows no log. After the reply's first lines, list at most ten by key, title, and state, with the
+count of the rest. File none of them on the queue, since the tracker holds them. With no tools for
+the tracker, say in one line that it was not read.
 
 ## Rules for the reply
 

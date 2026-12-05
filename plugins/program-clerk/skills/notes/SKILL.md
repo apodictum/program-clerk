@@ -23,6 +23,7 @@ their instructions, comes first.
 raw/                     the person's drafts; /ingest compiles those marked ready
 topics/                  one concept a note, shared by every project
 queries/                 answers /pc query keeps
+tools/                   one note a tool the person uses, its description, which /pc trackers writes
 projects/<project>/
   decisions.md           the project notes: what each holds and when an entry
   learnings.md           leaves is the data model, in the wrap skill's
