@@ -62,9 +62,15 @@ once, and a note that replaces one supersedes it.
 A project's marks are data, a JSON line each in
 `projects/<project>/data/notes/marks/<YYYY-MM>.jsonl`:
 `{kind, note, heading or commit, day, at, holder}`, the kind `used` (a lesson, by its note and
-heading), `implemented` (a decision, by its note and commit), or `stale` (a lesson past its first
-window). `/wrap` writes `used` and `implemented` from its log's header. A retirement pass reads the
-marks and the session records; until one runs, marks accumulate and nothing retires by itself.
+heading), `implemented` (a decision, by its note and commit), `stale` (a lesson past its first
+window), or `start` (the day the first retirement pass ran). `/wrap` writes `used` and `implemented`
+from its log's header; `scripts/sweep/retire.mjs` plans a project's retirement from the marks and
+the session records, and writes `start` and `stale`.
+
+The first pass starts an existing lesson's clock at the day its heading names, and spreads the
+undated ones over the first 90 active days, so they never all come due together; it moves each
+existing decision older than 30 days that no current view cites by number and no live note links to.
+Until a pass runs, marks accumulate and nothing retires by itself.
 
 ## Symptoms
 

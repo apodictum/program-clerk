@@ -150,8 +150,9 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its
   text), `style.mjs`, `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout
   against its baseline, and the baseline's write), `github.mjs` (a repository collected from
-  GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, and `/sweep`'s `sweep.mjs` (the
-  driver), `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
+  GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
+  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
+  `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
   `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written
   since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's working
   folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A script under

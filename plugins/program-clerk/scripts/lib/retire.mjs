@@ -1,0 +1,339 @@
+// The data model's retirement for one project (`skills/wrap/references/data-model.md`): which of
+// its lessons go stale or come due, and which of its decisions leave the working set, read from its
+// notes, its marks, and its session records. The plan is pure; `gather` reads what it needs and
+// `apply` takes the mechanical steps, leaving every judgment to an agent.
+
+import {readFileSync, writeFileSync} from 'node:fs';
+import {NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
+import {jsonOf, request} from './http.mjs';
+
+export const STALE_DAYS = 180;
+export const ARCHIVE_DAYS = 90;
+export const SPREAD_DAYS = 90;
+export const DECISION_DAYS = 30;
+// The months read back from today for marks and session records.
+export const MONTHS_BACK = 24;
+
+const DATE = /\b(\d{4}-\d{2}-\d{2})\b/;
+const STAMP = /^\d{4}-\d{2}-\d{2}/;
+const DAY_MS = 86400000;
+
+const bodyOf = text => {
+  const doc = String(text);
+  if (!doc.startsWith('---\n') && !doc.startsWith('---\r\n')) return doc;
+  const end = doc.search(/\r?\n---\r?\n/);
+  return end < 0 ? doc : doc.slice(end).replace(/^\r?\n---\r?\n/, '');
+};
+
+/** A note's lessons: each `## ` heading of its body outside a code fence, with the day it names. */
+export const lessonsOf = (note, text) => {
+  const lessons = [];
+  let fenced = false;
+  for (const line of bodyOf(text).split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced || !line.startsWith('## ')) continue;
+    const heading = line.trimEnd();
+    lessons.push({note, heading, dated: DATE.exec(heading)?.[1] ?? null});
+  }
+  return lessons;
+};
+
+/** The JSON objects of month files' lines; a line that is no object is left out. */
+export const linesOf = texts =>
+  texts.flatMap(text =>
+    String(text)
+      .split(/\r?\n/)
+      .flatMap(line => {
+        if (!line.trim()) return [];
+        try {
+          const value = JSON.parse(line);
+          return value !== null && typeof value === 'object' && !Array.isArray(value)
+            ? [value]
+            : [];
+        } catch {
+          return [];
+        }
+      })
+  );
+
+/** The project's active days: the distinct UTC days its session records name, in order. */
+export const activeDaysOf = lines =>
+  [
+    ...new Set(
+      lines.flatMap(line => {
+        const when = line.ended ?? line.at;
+        return typeof when === 'string' && STAMP.test(when) ? [when.slice(0, 10)] : [];
+      })
+    )
+  ].sort();
+
+/** The decision numbers the texts cite, each a `D` and its digits. */
+export const citedOf = texts =>
+  new Set(texts.flatMap(text => String(text).match(/\bD\d+\b/g) ?? []));
+
+/** A decision note's number, a `D` and the digits its file name starts with, or null. */
+export const decisionNumber = path => {
+  const found = /(?:^|\/)d(\d+)-[^/]*\.md$/.exec(path);
+  return found === null ? null : `D${Number(found[1])}`;
+};
+
+// A stable spread over the first SPREAD_DAYS active days for a lesson with no day of its own.
+const spreadOf = key => {
+  let hash = 0x811c9dc5;
+  for (let i = 0, n = key.length; i < n; ++i)
+    hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
+  return (hash >>> 0) % SPREAD_DAYS;
+};
+
+const keyOf = (note, heading) => `${note}\t${heading}`;
+
+const latest = (marks, kind) => {
+  const by = new Map();
+  for (const mark of marks) {
+    if (mark.kind !== kind || typeof mark.day !== 'string') continue;
+    const key = kind === 'implemented' ? mark.note : keyOf(mark.note, mark.heading);
+    if (!(by.get(key) >= mark.day)) by.set(key, mark.day);
+  }
+  return by;
+};
+
+const daysBefore = (day, n) => new Date(Date.parse(day) - n * DAY_MS).toISOString().slice(0, 10);
+
+/**
+ * What retirement does now. `lessons` as `lessonsOf` gives them; `decisions` as {path, created,
+ * inbound}, `inbound` the live notes that link to it, or null when not read; `marks` and `sessions`
+ * the month files' lines; `cited` the decision numbers the project's current views name; `today` a
+ * day. `use` counts the wraps since the start and those that marked a lesson used, since a lesson
+ * no wrap marks looks unused however much it is relied on.
+ */
+export const planOf = ({project, today, lessons, decisions, marks, sessions, cited}) => {
+  const start = marks.find(mark => mark.kind === 'start')?.day ?? null;
+  const begin = start ?? today;
+  const days = activeDaysOf(sessions);
+  const wraps = sessions.filter(
+    line => line.kind === 'log' && String(line.at).slice(0, 10) >= begin
+  );
+  const marking = new Set(
+    marks.filter(mark => mark.kind === 'used' && mark.day >= begin).map(mark => mark.holder)
+  );
+  const after = from => days.filter(day => day > from).length;
+  const used = latest(marks, 'used');
+  const staled = latest(marks, 'stale');
+
+  const stale = [];
+  const due = [];
+  for (const {note, heading, dated} of lessons) {
+    const key = keyOf(note, heading);
+    const mark = used.get(key) ?? null;
+    const clock = [dated, mark].filter(Boolean).sort().at(-1) ?? begin;
+    const offset = dated === null && mark === null ? spreadOf(key) : 0;
+    const since = staled.get(key) ?? null;
+    if (since !== null && since >= clock) {
+      if (after(since) >= ARCHIVE_DAYS) due.push({note, heading, stale_since: since});
+    } else if (after(clock) - offset >= STALE_DAYS) {
+      stale.push({note, heading, since: clock});
+    }
+  }
+
+  const implemented = latest(marks, 'implemented');
+  const cutoff = daysBefore(today, DECISION_DAYS);
+  const archive = [];
+  const kept = [];
+  const decided = [];
+  for (const {path, created, inbound} of decisions) {
+    const shipped = implemented.get(path);
+    if (shipped !== undefined) {
+      if (shipped <= cutoff) decided.push({path, implemented: shipped});
+      continue;
+    }
+    if (start !== null || !(String(created).slice(0, 10) <= cutoff)) continue;
+    const number = decisionNumber(path);
+    const by = number !== null && cited.has(number) ? 'cited' : inbound?.length ? 'linked' : null;
+    if (by === null) archive.push({path, to: archivePath(project, path)});
+    else kept.push({path, by});
+  }
+
+  return {
+    project,
+    today,
+    first: start === null,
+    active_days: days.length,
+    use: {wraps: wraps.length, marking: wraps.filter(line => marking.has(line.holder)).length},
+    lessons: {total: lessons.length, stale, due},
+    decisions: {total: decisions.length, archive, kept, due: decided}
+  };
+};
+
+/** Where a retired decision goes: the project's `archive/decisions/`, under its own name. */
+export const archivePath = (project, path) =>
+  `projects/${project}/archive/decisions/${path.slice(path.lastIndexOf('/') + 1)}`;
+
+const monthsBack = (today, n) => {
+  const months = [];
+  const [year, month] = today.split('-').map(Number);
+  for (let i = 0; i < n; ++i) {
+    const date = new Date(Date.UTC(year, month - 1 - i, 1));
+    months.push(date.toISOString().slice(0, 7));
+  }
+  return months;
+};
+
+// The notes directly in a folder, never its `_about.md` or a subfolder's.
+const piecesIn = async (api, folder) => {
+  const prefix = `${folder}/`;
+  const rows = [];
+  for (let offset = 0; ;) {
+    const page = await api(
+      'GET',
+      `/sections?file_prefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&exclude=body&sort=created`
+    );
+    if (!page?.items?.length) return rows;
+    for (const row of page.items) {
+      const name = row.file_path.slice(prefix.length);
+      if (!name.includes('/') && name !== '_about.md') rows.push(row);
+    }
+    offset += page.items.length;
+    if (offset >= page.total) return rows;
+  }
+};
+
+/**
+ * Reads what `planOf` needs through `api(method, path, body)`, which answers JSON and throws
+ * `<status> on <method> <path>` past 299, and `text(path)`, which answers a note or a month file as
+ * it is stored, '' for one not there, since a month of one line would read as JSON. `agents` is the
+ * text of the project's `AGENTS.md` when the run has it, else ''.
+ */
+export const gather = async ({api, text, project, today, agents = ''}) => {
+  const base = `projects/${project}`;
+  const pieces = await piecesIn(api, `${base}/learnings`);
+  const notes = pieces.length ? pieces.map(row => row.file_path) : [`${base}/learnings.md`];
+  const lessons = (
+    await Promise.all(notes.map(async note => lessonsOf(note, await text(`/vault/${note}`))))
+  ).flat();
+  const months = monthsBack(today, MONTHS_BACK);
+  const read = folder =>
+    Promise.all(months.map(month => text(`/data/${base}/data/${folder}/${month}.jsonl`)));
+  const [markTexts, sessionTexts] = await Promise.all([read('notes/marks'), read('sessions')]);
+  const marks = linesOf(markTexts);
+  const sessions = linesOf(sessionTexts);
+  const plans = await piecesIn(api, `${base}/plans`);
+  const views = await Promise.all([
+    text(`/vault/${base}/feedback.md`),
+    ...plans.map(row => text(`/vault/${row.file_path}`))
+  ]);
+  const cited = citedOf([...views, agents]);
+  const start = marks.some(mark => mark.kind === 'start');
+  const cutoff = daysBefore(today, DECISION_DAYS);
+  const decisions = await Promise.all(
+    (await piecesIn(api, `${base}/decisions`)).map(async row => {
+      const number = decisionNumber(row.file_path);
+      const asked =
+        !start && String(row.created).slice(0, 10) <= cutoff && !cited.has(number ?? '');
+      const inbound = asked ? await liveLinks(api, row.record_id) : null;
+      return {path: row.file_path, created: row.created, inbound};
+    })
+  );
+  return {project, today, lessons, decisions, marks, sessions, cited};
+};
+
+// The notes outside any archive that link to a record.
+const liveLinks = async (api, id) => {
+  const page = await api('GET', `/sections/${id}/backlinks?limit=100`);
+  return (page?.items ?? [])
+    .map(item => item.from_record?.file_path)
+    .filter(path => typeof path === 'string' && !`/${path}`.includes('/archive/'));
+};
+
+/**
+ * The mechanical steps of `plan`: on the first pass the project's start mark, then a `stale` mark
+ * for each lesson past its first window, then each existing decision's move. A failed move is
+ * reported and the rest go on; the report says what was done.
+ */
+export const apply = async ({api, plan, holder, now = new Date()}) => {
+  const at = now.toISOString().slice(0, 19) + 'Z';
+  const day = plan.today;
+  const marks = [
+    ...(plan.first ? [{kind: 'start', day, at, holder}] : []),
+    ...plan.lessons.stale.map(({note, heading}) => ({
+      kind: 'stale',
+      note,
+      heading,
+      day,
+      at,
+      holder
+    }))
+  ];
+  const report = {marks: 0, moved: [], failed: []};
+  if (marks.length) {
+    const path = `/data/projects/${plan.project}/data/notes/marks/${at.slice(0, 7)}.jsonl`;
+    await api('POST', path, marks.map(mark => JSON.stringify(mark) + '\n').join(''));
+    report.marks = marks.length;
+  }
+  for (const {path, to} of plan.decisions.archive) {
+    try {
+      await api('POST', `/vault/move`, {from: path, to});
+      report.moved.push({from: path, to});
+    } catch (error) {
+      report.failed.push({from: path, to, error: error.message});
+    }
+  }
+  return report;
+};
+
+export const USAGE = `usage:
+  retire.mjs plan <project> [--out FILE] [--agents FILE]
+  retire.mjs apply <FILE>`;
+
+const localDay = date =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, '0'))
+    .join('-');
+
+/** The command line: `plan` writes the plan and prints its counts; `apply` takes its steps. */
+export const run = async (
+  argv,
+  {env = process.env, out = line => console.log(line), now = () => new Date()} = {}
+) => {
+  const opts = argsOf(argv);
+  const [command, target] = opts._;
+  if (!['plan', 'apply'].includes(command) || !target) throw new TypeError(USAGE);
+  const conn = connectionOf(env);
+  if (conn === null) throw new Error(NO_KEY);
+  const api = async (method, path, body) => {
+    const answer = await request(conn, path, {method, body, env});
+    if (answer === null) throw new Error(`no answer on ${method} ${path}`);
+    if (answer.status >= 300) {
+      throw new Error(`${answer.status} on ${method} ${path}: ${answer.text.slice(0, 300)}`);
+    }
+    return jsonOf(answer.text);
+  };
+  const text = async path => {
+    const answer = await request(conn, path, {method: 'GET', env});
+    if (answer === null) throw new Error(`no answer on GET ${path}`);
+    if (answer.status === 404) return '';
+    if (answer.status >= 300) {
+      throw new Error(`${answer.status} on GET ${path}: ${answer.text.slice(0, 300)}`);
+    }
+    return answer.text;
+  };
+  if (command === 'plan') {
+    const agents = opts.agents ? readFileSync(opts.agents, 'utf8') : '';
+    const today = localDay(now());
+    const plan = planOf(await gather({api, text, project: target, today, agents}));
+    const json = JSON.stringify(plan, null, 2) + '\n';
+    if (opts.out) writeFileSync(opts.out, json);
+    else out(json.trimEnd());
+    const {lessons, decisions, use} = plan;
+    out(
+      `${plan.project}: ${plan.first ? 'first pass' : 'a later pass'}, ${plan.active_days} active days; lessons ${lessons.total}, stale ${lessons.stale.length}, due ${lessons.due.length}; decisions ${decisions.total}, to archive ${decisions.archive.length}, kept ${decisions.kept.length}, due ${decisions.due.length}; wraps ${use.wraps}, marking a lesson used ${use.marking}`
+    );
+    return;
+  }
+  const plan = JSON.parse(readFileSync(target, 'utf8'));
+  const holder = holderOf(sessionOf(env) || 'manual');
+  const report = await apply({api, plan, holder, now: now()});
+  out(`marks: ${report.marks}`);
+  out(`moved: ${report.moved.length} of ${plan.decisions.archive.length}`);
+  for (const failure of report.failed) out(`not moved: ${failure.from}: ${failure.error}`);
+  if (report.failed.length) process.exitCode = 1;
+};

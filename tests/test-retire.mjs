@@ -1,0 +1,328 @@
+// The data model's retirement: the plan's rules for lessons and decisions, what it reads, and the
+// mechanical steps it takes.
+
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import test from 'tape-six';
+import {
+  ARCHIVE_DAYS,
+  DECISION_DAYS,
+  STALE_DAYS,
+  activeDaysOf,
+  apply,
+  citedOf,
+  decisionNumber,
+  gather,
+  lessonsOf,
+  linesOf,
+  planOf,
+  run
+} from '../plugins/program-clerk/scripts/lib/retire.mjs';
+import {fakeServer, removeAll, scratch} from './helpers.mjs';
+
+const TODAY = '2026-12-05';
+const dayOf = (from, n) => new Date(Date.parse(from) + n * 86400000).toISOString().slice(0, 10);
+// One session a day on each of `n` days, the last of them yesterday.
+const sessionsFor = n =>
+  Array.from({length: n}, (_, i) => ({kind: 'end', ended: `${dayOf(TODAY, i - n)}T12:00:00Z`}));
+
+test('a note\'s lessons are its "## " headings outside code, each with the day it names', t => {
+  const text = [
+    '---',
+    'title: L',
+    '---',
+    '## A trap with the runner (2026-08-04)',
+    'text',
+    '```',
+    '## not a lesson',
+    '```',
+    '## Undated lesson  ',
+    '### a subsection'
+  ].join('\r\n');
+  t.deepEqual(lessonsOf('projects/p/learnings.md', text), [
+    {
+      note: 'projects/p/learnings.md',
+      heading: '## A trap with the runner (2026-08-04)',
+      dated: '2026-08-04'
+    },
+    {note: 'projects/p/learnings.md', heading: '## Undated lesson', dated: null}
+  ]);
+});
+
+test("month files: their lines, the active days, the decisions cited, and a decision note's number", t => {
+  const lines = linesOf([
+    '{"kind":"end","ended":"2026-12-01T05:00:00Z"}\n{"kind":"log","at":"2026-12-01T06:00:00Z"}\nnot json\n[1]\n',
+    '{"kind":"end","ended":"2026-11-30T23:00:00Z"}\n'
+  ]);
+  t.equal(lines.length, 3, 'a line that is no object is left out');
+  t.deepEqual(activeDaysOf(lines), ['2026-11-30', '2026-12-01']);
+  t.deepEqual([...citedOf(['see D745 and D12', 'nothing', 'D7x'])], ['D745', 'D12']);
+  t.equal(decisionNumber('projects/p/decisions/d0745-a-cut.md'), 'D745');
+  t.equal(decisionNumber('projects/p/decisions/_about.md'), null);
+});
+
+test('a lesson goes stale past its window of active days, then comes due; a use starts it again', t => {
+  const sessions = sessionsFor(STALE_DAYS + ARCHIVE_DAYS + 10);
+  const note = 'projects/p/learnings/tools.md';
+  const old = dayOf(TODAY, -(STALE_DAYS + ARCHIVE_DAYS + 20));
+  const lessons = [
+    {note, heading: `## Old (${old})`, dated: old},
+    {note, heading: '## Recent (2026-12-01)', dated: '2026-12-01'},
+    {note, heading: '## Used lately', dated: null},
+    {note, heading: '## Stale and unused', dated: null},
+    {note, heading: '## Stale, then used', dated: null}
+  ];
+  const staleDay = dayOf(TODAY, -(ARCHIVE_DAYS + 5));
+  const marks = [
+    {kind: 'start', day: old},
+    {kind: 'used', note, heading: '## Used lately', day: dayOf(TODAY, -3)},
+    {kind: 'stale', note, heading: '## Stale and unused', day: staleDay},
+    {kind: 'stale', note, heading: '## Stale, then used', day: staleDay},
+    {kind: 'used', note, heading: '## Stale, then used', day: dayOf(TODAY, -2)}
+  ];
+  const plan = planOf({
+    project: 'p',
+    today: TODAY,
+    lessons,
+    decisions: [],
+    marks,
+    sessions,
+    cited: new Set()
+  });
+  t.notOk(plan.first);
+  t.deepEqual(
+    plan.lessons.stale.map(l => l.heading),
+    [`## Old (${old})`],
+    'only the lesson past its window with no stale mark yet'
+  );
+  t.deepEqual(plan.lessons.due, [{note, heading: '## Stale and unused', stale_since: staleDay}]);
+});
+
+test("the first pass starts an undated lesson's clock that day, spread, so none goes stale at once", t => {
+  const sessions = sessionsFor(400);
+  const lessons = Array.from({length: 50}, (_, i) => ({
+    note: 'projects/p/learnings.md',
+    heading: `## Lesson ${i}`,
+    dated: null
+  }));
+  const plan = planOf({
+    project: 'p',
+    today: TODAY,
+    lessons,
+    decisions: [],
+    marks: [],
+    sessions,
+    cited: new Set()
+  });
+  t.ok(plan.first);
+  t.deepEqual(plan.lessons.stale, [], 'the clock starts today, however many days came before');
+});
+
+test('the first pass archives existing decisions past 30 days that no current view cites or links to', t => {
+  const old = dayOf(TODAY, -(DECISION_DAYS + 1));
+  const young = dayOf(TODAY, -(DECISION_DAYS - 1));
+  const dir = 'projects/p/decisions';
+  const decisions = [
+    {path: `${dir}/d1-old.md`, created: `${old}T00:00:00Z`, inbound: []},
+    {path: `${dir}/d2-cited.md`, created: `${old}T00:00:00Z`, inbound: null},
+    {path: `${dir}/d3-linked.md`, created: `${old}T00:00:00Z`, inbound: ['projects/p/queue/x.md']},
+    {path: `${dir}/d4-young.md`, created: `${young}T00:00:00Z`, inbound: null}
+  ];
+  const plan = planOf({
+    project: 'p',
+    today: TODAY,
+    lessons: [],
+    decisions,
+    marks: [],
+    sessions: [],
+    cited: new Set(['D2'])
+  });
+  t.deepEqual(plan.decisions.archive, [
+    {path: `${dir}/d1-old.md`, to: 'projects/p/archive/decisions/d1-old.md'}
+  ]);
+  t.deepEqual(plan.decisions.kept, [
+    {path: `${dir}/d2-cited.md`, by: 'cited'},
+    {path: `${dir}/d3-linked.md`, by: 'linked'}
+  ]);
+});
+
+test('after the first pass, a decision comes due 30 days after it was marked implemented', t => {
+  const dir = 'projects/p/decisions';
+  const old = `${dayOf(TODAY, -400)}T00:00:00Z`;
+  const decisions = [
+    {path: `${dir}/d5-shipped-long-ago.md`, created: old, inbound: null},
+    {path: `${dir}/d6-shipped-lately.md`, created: old, inbound: null},
+    {path: `${dir}/d7-never-marked.md`, created: old, inbound: null}
+  ];
+  const shipped = dayOf(TODAY, -DECISION_DAYS);
+  const marks = [
+    {kind: 'start', day: dayOf(TODAY, -100)},
+    {kind: 'implemented', note: `${dir}/d5-shipped-long-ago.md`, day: shipped},
+    {kind: 'implemented', note: `${dir}/d6-shipped-lately.md`, day: dayOf(TODAY, -1)}
+  ];
+  const plan = planOf({
+    project: 'p',
+    today: TODAY,
+    lessons: [],
+    decisions,
+    marks,
+    sessions: [],
+    cited: new Set()
+  });
+  t.deepEqual(plan.decisions.due, [{path: `${dir}/d5-shipped-long-ago.md`, implemented: shipped}]);
+  t.deepEqual(plan.decisions.archive, [], 'an unmarked decision waits for its mark');
+});
+
+test('the plan counts the wraps since the start and those that marked a lesson used', t => {
+  const sessions = [
+    {kind: 'log', at: '2026-12-01T10:00:00Z', holder: 'h/1'},
+    {kind: 'log', at: '2026-12-02T10:00:00Z', holder: 'h/2'},
+    {kind: 'log', at: '2026-11-01T10:00:00Z', holder: 'h/0'}
+  ];
+  const marks = [
+    {kind: 'start', day: '2026-11-15'},
+    {kind: 'used', note: 'n', heading: '## H', day: '2026-12-01', holder: 'h/1'}
+  ];
+  const plan = planOf({
+    project: 'p',
+    today: TODAY,
+    lessons: [],
+    decisions: [],
+    marks,
+    sessions,
+    cited: new Set()
+  });
+  t.deepEqual(plan.use, {wraps: 2, marking: 1});
+});
+
+test('gather reads the notes, the months, and the links; apply writes the marks and moves', async t => {
+  const old = `${dayOf(TODAY, -60)}T00:00:00Z`;
+  const server = await fakeServer({
+    'GET /sections': ({url}) => {
+      const prefix = url.searchParams.get('file_prefix');
+      const rows =
+        {
+          'projects/p/learnings/': [
+            {file_path: 'projects/p/learnings/_about.md'},
+            {file_path: 'projects/p/learnings/tools.md'}
+          ],
+          'projects/p/plans/': [{file_path: 'projects/p/plans/plan.md'}],
+          'projects/p/decisions/': [
+            {record_id: 'r1', file_path: 'projects/p/decisions/d1-a.md', created: old},
+            {record_id: 'r2', file_path: 'projects/p/decisions/d2-b.md', created: old},
+            {record_id: 'r3', file_path: 'projects/p/decisions/d3-c.md', created: old}
+          ]
+        }[prefix] ?? [];
+      return {body: {items: rows, total: rows.length}};
+    },
+    'GET /vault/projects/p/learnings/tools.md': {body: '## Old lesson (2025-01-01)\n'},
+    'GET /vault/projects/p/feedback.md': {body: 'Per D2.'},
+    'GET /vault/projects/p/plans/plan.md': {body: 'nothing cited'},
+    'GET /data/projects/p/data/sessions/2026-12.jsonl': {
+      body: '{"kind":"end","ended":"2026-12-01T00:00:00Z"}\n'
+    },
+    'GET /sections/r1/backlinks': {
+      body: {items: [{from_record: {file_path: 'projects/p/archive/x.md'}}]}
+    },
+    'GET /sections/r3/backlinks': {
+      body: {items: [{from_record: {file_path: 'projects/p/plans/plan.md'}}]}
+    },
+    'POST /data/projects/p/data/notes/marks/2026-12.jsonl': {body: {}},
+    'POST /vault/move': ({json}) =>
+      json.from.endsWith('d1-a.md') ? {body: {}} : {status: 409, body: {}}
+  });
+  try {
+    const api = async (method, path, body) => {
+      const answer = await fetch(server.base + path, {
+        method,
+        body:
+          body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
+      });
+      const text = await answer.text();
+      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
+      try {
+        return JSON.parse(text);
+      } catch {
+        return text;
+      }
+    };
+    const text = async path => {
+      const answer = await fetch(server.base + path);
+      return answer.status === 404 ? '' : answer.text();
+    };
+    const read = await gather({api, text, project: 'p', today: TODAY, agents: ''});
+    t.deepEqual(
+      read.lessons.map(l => l.heading),
+      ['## Old lesson (2025-01-01)'],
+      'the _about.md is no piece'
+    );
+    t.equal(read.sessions.length, 1, 'a month with no file reads as none');
+    t.deepEqual(
+      read.decisions.map(d => [d.path.slice(-7), d.inbound]),
+      [
+        ['d1-a.md', []],
+        ['d2-b.md', null],
+        ['d3-c.md', ['projects/p/plans/plan.md']]
+      ],
+      'a link from the archive is no live link, and a cited decision is not asked'
+    );
+    const plan = planOf(read);
+    t.deepEqual(
+      plan.decisions.archive.map(d => d.path),
+      ['projects/p/decisions/d1-a.md']
+    );
+    plan.decisions.archive.push({
+      path: 'projects/p/decisions/d9-z.md',
+      to: 'projects/p/archive/decisions/d9-z.md'
+    });
+    const report = await apply({api, plan, holder: 'h/s', now: new Date(`${TODAY}T12:00:00Z`)});
+    t.deepEqual(
+      report.moved.map(m => m.from),
+      ['projects/p/decisions/d1-a.md']
+    );
+    t.equal(report.failed.length, 1, 'a failed move is reported, and the rest go on');
+    const posted = server.requests.find(
+      r => r.method === 'POST' && r.path.endsWith('/marks/2026-12.jsonl')
+    );
+    const marks = linesOf([posted.body]);
+    t.deepEqual(
+      marks.map(m => m.kind),
+      ['start'],
+      'the first pass writes its start, and no lesson is stale on its first day'
+    );
+  } finally {
+    await server.close();
+  }
+});
+
+test('the command line plans a project and prints its counts; a usage error is a TypeError', async t => {
+  const server = await fakeServer({
+    'GET /sections': {body: {items: [], total: 0}},
+    'GET /vault/projects/p/learnings.md': {body: '## One lesson\n'}
+  });
+  const dir = scratch();
+  const env = {
+    PROGRAM_CLERK_URL: server.base,
+    PROGRAM_CLERK_KEY: 'test-key',
+    XDG_STATE_HOME: join(dir, 'state'),
+    XDG_CACHE_HOME: join(dir, 'cache')
+  };
+  try {
+    const lines = [];
+    const out = join(dir, 'plan.json');
+    await run(['plan', 'p', '--out', out], {
+      env,
+      out: line => lines.push(line),
+      now: () => new Date(`${TODAY}T12:00:00`)
+    });
+    t.matchString(
+      lines.at(-1),
+      /^p: first pass, 0 active days; lessons 1, stale 0, due 0; decisions 0/
+    );
+    t.equal(JSON.parse(readFileSync(out, 'utf8')).lessons.total, 1);
+    await t.rejects(run(['plan'], {env}), TypeError);
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
