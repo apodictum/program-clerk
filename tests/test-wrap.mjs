@@ -1,6 +1,6 @@
 // `/wrap`'s script: the log's body, its line in the month of sessions, and the baseline, in order.
 
-import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {logOf, run} from '../plugins/program-clerk/scripts/lib/wrap.mjs';
@@ -227,4 +227,14 @@ test('the scripts run as processes: their output, and exit 1 with the reason on 
   } finally {
     await done();
   }
+});
+
+test('no skill asks resume_bundle for whole notes, which pass the tool-result limit on a long-lived project', t => {
+  const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
+  const asking = readdirSync(skills, {recursive: true})
+    .filter(name => name.endsWith('.md'))
+    .filter(name =>
+      readFileSync(new URL(name.replaceAll('\\', '/'), skills), 'utf8').includes('project_bodies')
+    );
+  t.deepEqual(asking, []);
 });

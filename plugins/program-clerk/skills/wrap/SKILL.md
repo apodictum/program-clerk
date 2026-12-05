@@ -17,9 +17,20 @@ three steps in order.
 
 ## 1. Save what the session learned
 
-Read the project's notes first, with `resume_bundle` and
-`project_bodies: ["feedback", "learnings", "decisions", "stack"]`, so nothing is written twice. Then
-put each thing worth keeping where the next session reads it:
+Before adding to a note, read what it already holds, so nothing is written twice, and read no more
+than that write needs: a long-lived project's notes pass a tool result's limit. Call `resume_bundle`
+for the project with `logs: 0`: it gives each note's summary, its size (`body_bytes`), and whether
+it is split into pieces (`composed`). Then, before each write:
+
+- A note that is not split: read it whole with `read_file`.
+- A split note: list its folder, `projects/<project>/<note>/`, with `list_folder`, and read the
+  piece whose subject matches what you are saving.
+- Decisions: read none for a duplicate, since a decision this session made is new; `search` for an
+  earlier one it changes, and cite it.
+- Feedback: the session started with each rule's heading and first paragraph, and the bundle lists
+  the headings when the note is long.
+
+Then put each thing worth keeping where the next session reads it:
 
 - A rule the person gave for how to work on the project is proposed for
   `projects/<project>/feedback.md`, which only a person writes: call `propose_rule` with the rule's
