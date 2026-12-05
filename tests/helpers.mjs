@@ -48,6 +48,8 @@ export const hookEnv = (home, base, extra = {}) => {
     XDG_CACHE_HOME: join(home, 'cache'),
     XDG_STATE_HOME: join(home, 'state'),
     PROGRAM_CLERK_RETRY_DELAYS: '20 20',
+    // A slow runner's git takes an end hook's second; the tests of that budget set it back.
+    PROGRAM_CLERK_END_BUDGET_MS: '10000',
     ...(base === null ? {} : {PROGRAM_CLERK_URL: base, PROGRAM_CLERK_KEY: 'test-key'}),
     ...extra
   };

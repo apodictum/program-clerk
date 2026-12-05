@@ -27,6 +27,14 @@ export const HOOK_BUDGET_MS = 4500;
 // point, which leaves Node's start and exit inside that bound.
 export const SESSION_END_BUDGET_MS = 1000;
 
+/**
+ * An end hook's budget: `SESSION_END_BUDGET_MS`, or `PROGRAM_CLERK_END_BUDGET_MS`, which the tests
+ * set so a slow runner's git leaves their end lines sent, as `PROGRAM_CLERK_RETRY_DELAYS` shortens
+ * their retries.
+ */
+export const sessionEndBudgetOf = (env = process.env) =>
+  Number(env.PROGRAM_CLERK_END_BUDGET_MS) || SESSION_END_BUDGET_MS;
+
 /** A script's arguments: `--name value` options, the `flags` named as booleans, the rest in `_`. */
 export const argsOf = (argv, flags = []) => {
   const opts = {_: []};

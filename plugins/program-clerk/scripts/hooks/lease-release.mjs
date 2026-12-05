@@ -4,15 +4,15 @@
 // output. Never forces: a lease another holder has is not this session's to drop.
 
 import {
-  SESSION_END_BUDGET_MS,
   SESSION_ID,
   connectionOf,
   holderOf,
-  readPayload
+  readPayload,
+  sessionEndBudgetOf
 } from '../lib/common.mjs';
 import {clearPending, dropSession, listLeases, markPending, releaseHeld} from '../lib/lease.mjs';
 
-const deadline = Date.now() + SESSION_END_BUDGET_MS;
+const deadline = Date.now() + sessionEndBudgetOf();
 
 const main = async () => {
   const payload = readPayload();

@@ -6,11 +6,11 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {
-  SESSION_END_BUDGET_MS,
   SESSION_ID,
   connectionOf,
   holderOf,
   readPayload,
+  sessionEndBudgetOf,
   transcriptsDirOf
 } from '../lib/common.mjs';
 import {call} from '../lib/http.mjs';
@@ -19,7 +19,7 @@ import {keepEnd, sendEnd} from '../lib/end-line.mjs';
 import {findProject, keptProject} from '../lib/project.mjs';
 import {readTranscript} from '../lib/transcript.mjs';
 
-const deadline = Date.now() + SESSION_END_BUDGET_MS;
+const deadline = Date.now() + sessionEndBudgetOf();
 
 /** The commits since `since`, or undefined when git does not answer. */
 const commitsSince = (top, since) => {

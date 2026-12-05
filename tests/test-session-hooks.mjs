@@ -14,6 +14,7 @@ import {
   runHook,
   scratch
 } from './helpers.mjs';
+import {SESSION_END_BUDGET_MS} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {markOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
 import {keepEnd, pendingEndDir} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
 import {ADVICE, noticeLines} from '../plugins/program-clerk/scripts/lib/notices.mjs';
@@ -352,7 +353,10 @@ test("the end hooks give up a server that never answers inside Claude Code's exi
     'GET /leases': silent,
     [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: silent
   });
-  const env = hookEnv(home, server.base);
+  // The real budget: what these tests check.
+  const env = hookEnv(home, server.base, {
+    PROGRAM_CLERK_END_BUDGET_MS: String(SESSION_END_BUDGET_MS)
+  });
   const payload = {session_id: '510e0000', cwd: repo, reason: 'prompt_input_exit'};
   for (const hook of ['session-record.mjs', 'lease-release.mjs']) {
     const began = Date.now();
@@ -589,7 +593,12 @@ test('with no transcript path, the session record reads the transcript where Cla
       server.projects.set('github.com/example/vs-demo', 'vs-demo');
       const env = hookEnv(home, server.base);
       await runHook('rules.mjs', {cwd: repo}, env);
-      const slow = {...env, PATH: `${bin}${delimiter}${env.PATH}`};
+      // The real budget: what this test checks.
+      const slow = {
+        ...env,
+        PATH: `${bin}${delimiter}${env.PATH}`,
+        PROGRAM_CLERK_END_BUDGET_MS: String(SESSION_END_BUDGET_MS)
+      };
       const before = server.requests.length;
       await runHook(
         'session-record.mjs',
