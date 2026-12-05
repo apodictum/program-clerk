@@ -233,7 +233,9 @@ test('gh missing or signed out: a line naming the fix, beside the stored view', 
   const dir = scratch();
   try {
     const top = makeRepo(join(dir, 'r'), 'git@github.com:o/r.git');
-    const missing = ghStub({'auth status': {code: null, out: '', err: 'x', missing: true}});
+    const missing = ghStub({
+      'auth status --hostname github.com': {code: null, out: '', err: 'x', missing: true}
+    });
     let result = await githubOf({
       top,
       project: 'p',
@@ -247,7 +249,9 @@ test('gh missing or signed out: a line naming the fix, beside the stored view', 
       'GitHub was not read: the gh command is not installed on this machine.'
     );
     t.equal(result.stored, true);
-    const signedOut = ghStub({'auth status': {code: 1, out: '', err: 'not logged in'}});
+    const signedOut = ghStub({
+      'auth status --hostname github.com': {code: 1, out: '', err: 'not logged in'}
+    });
     result = await githubOf({
       top,
       project: 'p',
@@ -294,9 +298,13 @@ test('a private repository the trackers do not name is not read, and a line says
   try {
     const top = makeRepo(join(dir, 'r'), 'git@github.com:o/r.git');
     const gh = ghStub({
-      'auth status': {code: 0, out: '', err: ''},
-      'api user': {code: 0, out: '{"login":"me"}', err: ''},
-      'api repos/o/r': {code: 0, out: '{"private":true,"default_branch":"main"}', err: ''}
+      'auth status --hostname github.com': {code: 0, out: '', err: ''},
+      'api --hostname github.com user': {code: 0, out: '{"login":"me"}', err: ''},
+      'api --hostname github.com repos/o/r': {
+        code: 0,
+        out: '{"private":true,"default_branch":"main"}',
+        err: ''
+      }
     });
     const result = await githubOf({
       top,

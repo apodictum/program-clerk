@@ -146,6 +146,18 @@ test("a described tool's entry names its note, and the queue brings its descript
   t.matchString(bad.problems[0], /tools\/<name>\.md: a lowercase name with hyphens/);
 });
 
+test('a github entry names an Enterprise host, which its link takes', t => {
+  const view = readTrackers('p', [
+    {kind: 'vault', role: 'primary'},
+    {kind: 'github', ref: 'team/app', host: 'GitHub.Example.com'}
+  ]);
+  const entry = view.trackers.find(e => e.kind === 'github');
+  t.equal(entry.host, 'github.example.com');
+  t.equal(entry.url, 'https://github.example.com/team/app/issues');
+  const bad = readTrackers('p', [{kind: 'github', ref: 'team/app', host: 'not a host'}]);
+  t.matchString(bad.problems[0], /host must be a host name/);
+});
+
 test('what the queue owes: tickets mirrored, the Inbox, and the Backlog filed since', t => {
   const owed = owedFrom(
     [

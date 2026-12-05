@@ -680,6 +680,22 @@ test('the GitHub line says CI when it ran, unknown when unread, and nothing when
   );
 });
 
+test('an Enterprise repository is named with its host, and what its server lacks', t => {
+  const text = digestOf(
+    inputs({
+      github: {
+        repo: 'team/app',
+        host: 'github.example.com',
+        absent: ['advisories'],
+        filed: [],
+        snapshot: {ci: {conclusion: 'success'}}
+      }
+    })
+  );
+  t.ok(text.includes('GitHub Enterprise github.example.com/team/app: CI success.'));
+  t.ok(text.includes('Enterprise Server has no security advisories, so none are read.'));
+});
+
 test('a drift check that could not run says so, and a report stays a report', t => {
   const refused = digestOf(
     inputs({drift: {problem: 'retrying.\nthe baseline could not be read: 401'}})

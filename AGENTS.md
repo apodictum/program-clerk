@@ -181,8 +181,10 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and
   the baseline's write), `github.mjs` (a repository collected from GitHub, and the digest's, runs',
   and baseline's shapes every forge shares), `forges/` (one module a forge behind one interface,
-  `repoOf`, `signIn`, and `collect`, which `index.mjs` picks by the checkout's remote; github.com's
-  alone so far), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
+  `repoOf`, `signIn`, and `collect`, which `index.mjs` picks by the checkout's remote; GitHub's
+  alone so far, for github.com, GitHub Enterprise Cloud on `*.ghe.com`, and an Enterprise Server
+  host the person's `gh` login or a `github` tracker's `host` names, every `gh` call naming its
+  host), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
   retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
   `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
   `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written

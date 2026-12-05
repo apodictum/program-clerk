@@ -138,6 +138,13 @@ trackers:
 `intake: triage` files a person's new threads in the Inbox; leave it out to list them without
 filing.
 
+On GitHub Enterprise, sign in with `gh auth login --hostname <your host>` in a terminal of your own.
+A repository on GitHub Enterprise Cloud (`*.ghe.com`) is known from its address. One on GitHub
+Enterprise Server is read once your `gh` is signed in to its host, or once the project's tracker
+list names the host on its `github` entry:
+`{kind: github, ref: team/app, host: github.example.com}`. Enterprise Server has no security
+advisories, and the digest says so.
+
 When the trackers name Linear or Jira, the digest names the tracker, and the agent reads its open
 items updated since the last session through that tracker's tools, such as its MCP server, when the
 session has them. It files none of them on the queue.

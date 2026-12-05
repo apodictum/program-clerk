@@ -113,13 +113,16 @@ const QUEUE_PRIMARY = {
   url: null
 };
 
-const urlFor = (kind, ref, given) => {
+const urlFor = (kind, ref, given, host = 'github.com') => {
   if (typeof given === 'string' && /^https?:\/\//.test(given)) return given;
   if (kind === 'github' && ref && /^[\w.-]+\/[\w.-]+$/.test(ref)) {
-    return `https://github.com/${ref}/issues`;
+    return `https://${host}/${ref}/issues`;
   }
   return null;
 };
+
+// A GitHub Enterprise host a `github` entry names, for a host no `gh` login of the person's names.
+const HOST_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 const stringIn = (set, value) => (typeof value === 'string' && set.has(value) ? value : null);
 
@@ -139,6 +142,12 @@ const entryOf = (entry, i, problems) => {
   const ref = typeof entry.ref === 'string' && entry.ref.trim() ? entry.ref.trim() : null;
   if (kind !== QUEUE_KIND && ref === null) {
     problems.push(`trackers[${i}] (${kind}) needs a ref`);
+    return null;
+  }
+  const host =
+    kind === 'github' && typeof entry.host === 'string' ? entry.host.trim().toLowerCase() : null;
+  if (host !== null && !HOST_NAME.test(host)) {
+    problems.push(`trackers[${i}].host must be a host name, such as github.example.com`);
     return null;
   }
   if (kind === 'tool' && !TOOL_NAME.test(ref)) {
@@ -175,7 +184,8 @@ const entryOf = (entry, i, problems) => {
     write: Array.isArray(entry.write)
       ? entry.write.filter(w => typeof w === 'string' && w.length > 0)
       : [],
-    url: urlFor(kind, ref, entry.url)
+    url: urlFor(kind, ref, entry.url, host ?? undefined),
+    ...(host ? {host} : {})
   };
 };
 

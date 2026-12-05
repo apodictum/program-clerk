@@ -317,9 +317,15 @@ const externalLines = ({project: p, github}) => {
   if (github.problem !== undefined) lines.push(github.problem);
   if (github.repo === undefined) return lines;
   const {snapshot} = github;
+  const where = github.host
+    ? `GitHub Enterprise ${github.host}/${github.repo}`
+    : `GitHub ${github.repo}`;
   lines.push(
-    `GitHub ${github.repo}${ciClause(github)}${github.stored ? `, as stored ${day(snapshot.collected_at)}` : ''}.`
+    `${where}${ciClause(github)}${github.stored ? `, as stored ${day(snapshot.collected_at)}` : ''}.`
   );
+  if (github.absent?.includes('advisories')) {
+    lines.push('Enterprise Server has no security advisories, so none are read.');
+  }
   const threads = threadLines(snapshot);
   if (github.brief || threads.length > 0 || github.filed.length > 0) lines.push(FROM_OUTSIDE);
   if (github.firstRun) lines.push('First collection, so no movement to report.');

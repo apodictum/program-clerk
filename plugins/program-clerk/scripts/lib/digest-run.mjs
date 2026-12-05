@@ -32,6 +32,7 @@ import {deletionsOf, owedOf, threadsToFile, upkeepLines} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {forgeOfRemote} from './forges/index.mjs';
+import {serverHostsOf} from './forges/github.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
@@ -73,9 +74,11 @@ const sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();
  * remote, `{problem}` when `gh` is missing or signed out, else `{run}`, the run to show and commit.
  */
 export const collectCheckout = async ({top, project, trackers, api, gh = github.runGh}) => {
-  const target = top ? forgeOfRemote(await gitConfig(top, 'remote.origin.url')) : null;
+  const remote = top ? await gitConfig(top, 'remote.origin.url') : '';
+  const servers = remote ? await serverHostsOf(remote, trackers, gh) : new Set();
+  const target = remote ? forgeOfRemote(remote, {servers}) : null;
   if (target === null) return {skipped: true};
-  const {forge, host, path: repo} = target;
+  const {forge, host, path: repo, server} = target;
   const login = await forge.signIn(host, {gh});
   if (login.problem !== undefined) return {problem: login.problem};
   const tracked = githubRefs(trackers).some(ref => sameRepo(ref, repo));
@@ -85,6 +88,7 @@ export const collectCheckout = async ({top, project, trackers, api, gh = github.
     entry = await forge.collect({
       host,
       path: repo,
+      server,
       project,
       tracked,
       baseline,
@@ -259,6 +263,8 @@ export const githubOf = async ({top, project, trackers, items, api, prepared, gh
   }
   return {
     repo: entry.repo,
+    ...(entry.host ? {host: entry.host} : {}),
+    ...(entry.absent ? {absent: entry.absent} : {}),
     snapshot: entry.snapshot,
     ciError: entry.errors.find(e => e.where === 'ci')?.message,
     firstRun: entry.first_run,

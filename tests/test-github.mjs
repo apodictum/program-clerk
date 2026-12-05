@@ -1031,6 +1031,43 @@ test('a partial failure is listed and the read goes on', async t => {
   });
 });
 
+test('an Enterprise Server repository is read at its host, with no advisories asked', async t => {
+  const SERVER = 'github.example.com';
+  const page2 = `${R}/dependabot/alerts?state=open&per_page=100&page=2`;
+  const atServer = (data, next) => ({
+    code: 0,
+    out: `HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n${next ? `Link: <https://${SERVER}/api/v3/${next}>; rel="next"\r\n` : ''}\r\n${JSON.stringify(data)}`,
+    err: ''
+  });
+  const routes = quietRoutes();
+  routes[`${R}/dependabot/alerts?state=open`] = route =>
+    route.includes('page=2')
+      ? atServer([{security_advisory: {severity: 'low'}}])
+      : atServer([{security_advisory: {severity: 'high'}}], page2);
+  const {gh, calls} = ghStub(routes);
+  const entry = await collect(gh, {host: SERVER, server: true});
+  const api = calls.filter(args => args[0] === 'api');
+  t.ok(api.length > 0);
+  t.ok(
+    api.every(args => args.join(' ').includes(`--hostname ${SERVER}`)),
+    'every call names the host'
+  );
+  t.notOk(
+    api.some(args => args.at(-1).includes('security-advisories')),
+    'Enterprise Server has no advisories to ask'
+  );
+  t.equal(entry.host, SERVER);
+  t.deepEqual(entry.absent, ['advisories']);
+  t.equal(entry.snapshot.alerts.dependabot.open, 2, "the next page from the server's own link");
+  const signIn = ghStub({user: {login: 'me'}});
+  t.deepEqual(await ghLogin(signIn.gh, SERVER), {login: 'me'});
+  t.deepEqual(
+    signIn.calls.map(args => args.join(' ')),
+    [`auth status --hostname ${SERVER}`, `api --hostname ${SERVER} user`],
+    "the sign-in asks the server's own host"
+  );
+});
+
 test("another repository's baseline counts as none", async t => {
   const {gh} = ghStub(quietRoutes());
   const entry = await collect(gh, {baseline: {...baselineFixture(), repo: 'example/old'}});

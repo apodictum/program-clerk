@@ -71,12 +71,17 @@ const DISCUSSIONS_QUERY = `query($owner: String!, $name: String!, $after: String
 
 const CURSOR_PAGES_MAX = 20;
 
-const readerOf = gh => {
+// Every call names its host: `gh api` never takes it from the checkout's remote, and with no
+// `--hostname` it goes to whichever host the person configured alone.
+export const GITHUB_HOST = 'github.com';
+
+const readerOf = (gh, host = GITHUB_HOST) => {
+  const at = ['--hostname', host];
   // Walks `page=` until a short page, never `--paginate`, whose output shape depends on gh's version.
   const api = async (route, {paginate = false, headers = []} = {}) => {
     const sep = route.includes('?') ? '&' : '?';
     const page = async n => {
-      const argv = ['api'];
+      const argv = ['api', ...at];
       for (const h of headers) argv.push('-H', h);
       argv.push(paginate ? `${route}${sep}per_page=100&page=${n}` : route);
       const r = await gh(argv);
@@ -100,14 +105,15 @@ const readerOf = gh => {
     const list = [];
     let next = route;
     for (let n = 0; next && n < CURSOR_PAGES_MAX; ++n) {
-      const r = await gh(['api', '-i', next]);
+      const r = await gh(['api', '-i', ...at, next]);
       const split = r.out.search(/\r?\n\r?\n/);
       const head = split < 0 ? r.out : r.out.slice(0, split),
         body = split < 0 ? '' : r.out.slice(split).trim();
       if (r.code !== 0) throw ghError(r, route, body);
       list.push(...(body ? JSON.parse(body) : []));
       const link = head.split(/\r?\n/).find(line => /^link:/i.test(line)) ?? '';
-      next = /<https:\/\/api\.github\.com\/([^>]+)>;\s*rel="next"/.exec(link)?.[1] ?? null;
+      // api.github.com, api.<sub>.ghe.com, or an Enterprise Server's <host>/api/v3
+      next = /<https?:\/\/[^/>]+(?:\/api\/v3)?\/([^>]+)>;\s*rel="next"/.exec(link)?.[1] ?? null;
     }
     return {list, complete: !next};
   };
@@ -115,7 +121,7 @@ const readerOf = gh => {
   const graphql = async (query, variables) => {
     if (/\bmutation\b/i.test(query))
       throw new Error('GitHub is only read: refusing GraphQL text that contains "mutation"');
-    const argv = ['api', 'graphql', '-f', `query=${query}`];
+    const argv = ['api', 'graphql', ...at, '-f', `query=${query}`];
     for (const [k, v] of Object.entries(variables))
       if (v !== null && v !== undefined) argv.push('-F', `${k}=${v}`);
     const r = await gh(argv);
@@ -141,15 +147,15 @@ const readerOf = gh => {
  * not installed or has no valid login (the fix is `gh auth login`). Throws when the login is valid
  * and GitHub still does not answer.
  */
-export const ghLogin = async (gh = runGh) => {
-  const status = await gh(['auth', 'status']);
+export const ghLogin = async (gh = runGh, host = GITHUB_HOST) => {
+  const status = await gh(['auth', 'status', '--hostname', host]);
   if (status.missing) return {problem: 'missing', message: status.err};
   if (status.code !== 0)
     return {
       problem: 'signed-out',
       message: (status.err || status.out || 'gh auth status failed').split(/\r?\n/)[0]
     };
-  return {login: (await readerOf(gh).api('user')).login};
+  return {login: (await readerOf(gh, host).api('user')).login};
 };
 
 /** The owner and name of a github.com remote URL, else null. */
@@ -277,10 +283,12 @@ const readRepo = async ({
   sinceDays = 30,
   starLogins = false,
   ghUser,
+  host = GITHUB_HOST,
+  server = false,
   gh = runGh,
   now = Date.now()
 }) => {
-  const {api, cursor, graphql} = readerOf(gh);
+  const {api, cursor, graphql} = readerOf(gh, host);
   const repo = `${owner}/${name}`,
     R = `repos/${owner}/${name}`;
   // A diff across repositories would report every difference, so another repository's baseline is none.
@@ -309,9 +317,9 @@ const readRepo = async ({
     default_branch: repoMeta.default_branch
   };
 
-  // GitHub answers 404 for a private repository's advisories.
+  // GitHub answers 404 for a private repository's advisories, and Enterprise Server has none.
   const advisories = {};
-  for (const a of repoMeta.private
+  for (const a of repoMeta.private || server
     ? []
     : await guard('advisories', () => api(`${R}/security-advisories`, {paginate: true}), []))
     advisories[a.ghsa_id] = {
@@ -574,7 +582,9 @@ const readRepo = async ({
   const events = diff(baseline, snapshot, repo);
   return {
     repo,
+    ...(host === GITHUB_HOST ? {} : {host}),
     project,
+    ...(server ? {absent: ['advisories']} : {}),
     first_run: !baseline,
     ...(baseline !== stored ? {replaced_baseline: stored.repo} : {}),
     collected_at: collectedAt,
