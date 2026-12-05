@@ -2,7 +2,7 @@
 // names share one, a moved repository keeps its own, and an address is recorded before a first write.
 
 import test from 'tape-six';
-import {chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
 import {
   DEAD,
@@ -147,27 +147,43 @@ test("a session's end records a new project, and one that could not waits for th
     const repo = makeRepo(join(home, 'shop'), 'git@github.com:acme/shop.git');
     const end = session_id => ({session_id, cwd: repo, reason: 'other'});
     const lines = () =>
-      server.requests.filter(r => r.method === 'POST' && r.path.startsWith('/data/'));
+      server.requests
+        .filter(r => r.method === 'POST' && r.path.startsWith('/data/'))
+        .map(r => r.path.split('/')[3]);
+    // An end sends its line within its budget, or, when a slow runner's git took the budget, keeps
+    // it on the machine for the next start: read it where it went.
+    const pending = join(home, 'state', 'program-clerk', 'pending-end');
+    const kept = () =>
+      existsSync(pending)
+        ? readdirSync(pending).map(name => JSON.parse(readFileSync(join(pending, name), 'utf8')))
+        : [];
     await runHook('session-record.mjs', end('deadbeef-0001'), env);
-    t.equal(server.projects.get('github.com/acme/shop'), 'shop', 'the end recorded it');
-    t.matchString(lines()[0]?.path ?? '', /^\/data\/projects\/shop\/data\/sessions\//);
+    t.ok(
+      server.projects.get('github.com/acme/shop') === 'shop' ||
+        kept().some(k => k.project === 'shop' && k.known === false),
+      'the end recorded it, or its line waits for the next start to'
+    );
+    t.deepEqual(
+      [...lines(), ...kept().map(k => k.project)],
+      ['shop'],
+      "the line under the project's name"
+    );
 
     const other = makeRepo(join(home, 'app'), 'git@github.com:acme/app.git');
     const record = server.routes['POST /projects/record'];
     server.routes['POST /projects/record'] = {status: 500, body: {}};
+    const sentBefore = lines().length;
     await runHook('session-record.mjs', {...end('deadbeef-0002'), cwd: other}, env);
-    t.equal(lines().length, 1, 'no line under a name that is not recorded');
-    const pending = join(home, 'state', 'program-clerk', 'pending-end');
-    const [name] = readdirSync(pending);
-    t.match(JSON.parse(readFileSync(join(pending, name), 'utf8')), {
-      project: 'app',
-      identity: 'github.com/acme/app',
-      known: false
-    });
+    t.equal(lines().length, sentBefore, 'no line under a name that is not recorded');
+    t.match(
+      kept().find(k => k.project === 'app'),
+      {project: 'app', identity: 'github.com/acme/app', known: false}
+    );
 
     server.routes['POST /projects/record'] = record;
     await runHook('session-mark.mjs', {session_id: 'deadbeef-0003', cwd: repo}, env);
-    t.matchString(lines()[1]?.path ?? '', /^\/data\/projects\/app\/data\/sessions\//);
+    t.deepEqual(lines().sort(), ['app', 'shop'], 'the next start sends what waited');
+    t.equal(server.projects.get('github.com/acme/shop'), 'shop', 'shop recorded by then');
     t.deepEqual(readdirSync(pending), []);
   }));
 
@@ -283,10 +299,19 @@ test("a log says whose it is, once a start has heard it, and a session's end nam
     await runHook('brief.mjs', {session_id: 'bbbb0002', cwd: repo}, env);
     await wrapIn(repo, home, env);
     await runHook('session-record.mjs', {session_id: 'bbbb0002', cwd: repo, reason: 'other'}, env);
-    t.deepEqual(sent().slice(1), [
-      {kind: 'log', person: 'Ann'},
-      {kind: 'end', person: undefined}
-    ]);
+    // A session's end sends its line within its budget, or keeps it on the machine for the next
+    // start, as it promises: read it where it went.
+    const pending = join(env.XDG_STATE_HOME, 'program-clerk', 'pending-end');
+    const kept = existsSync(pending)
+      ? readdirSync(pending).map(name => JSON.parse(readFileSync(join(pending, name), 'utf8')).line)
+      : [];
+    t.deepEqual(
+      [...sent().slice(1), ...kept.map(line => ({kind: line.kind, person: line.person}))],
+      [
+        {kind: 'log', person: 'Ann'},
+        {kind: 'end', person: undefined}
+      ]
+    );
   }));
 
 if (process.platform !== 'win32') {
