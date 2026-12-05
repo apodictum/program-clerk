@@ -388,7 +388,6 @@ test('the script runs as a process: exit 0, 1, and 2', async t => {
     note('topics/b.md', {body: '[[c]]'})
   ]);
   const all = {...process.env, ...env};
-  for (const name of Object.keys(all)) if (/^CLAUDE_PLUGIN_OPTION_/.test(name)) delete all[name];
   try {
     let r = await runEntry(['--quiet', '--category=wikilinks'], all);
     t.deepEqual(

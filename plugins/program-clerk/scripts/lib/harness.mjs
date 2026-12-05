@@ -15,8 +15,10 @@ const flagOf = (argv, name) => {
 
 const textOf = value => (typeof value === 'string' ? value : '');
 
+// `toolsReadKeyFile`: the MCP tools read the person's key file, through Claude Code's headersHelper.
 const CLAUDE_CODE = {
   name: 'claude-code',
+  toolsReadKeyFile: true,
   editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
@@ -55,9 +57,8 @@ const ANTIGRAVITY = {
     renewEvery: 300,
     end: 'lapses within 20 minutes once the session goes quiet'
   },
-  // It asks for no key of the hooks' own, so a session without one says where to save it. A hook
-  // runs in the plugin's folder, which PLUGIN_ROOT names.
-  keyScript: () => join(process.env.PLUGIN_ROOT || process.cwd(), 'scripts', 'key.mjs'),
+  // Its MCP tools take their key from the setup dialog, apart from the hooks' key file.
+  toolsReadKeyFile: false,
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(raw.workspacePaths?.[0]);
     const tool = textOf(raw.toolCall?.name);

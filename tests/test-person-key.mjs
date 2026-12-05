@@ -1,20 +1,21 @@
-// The person's own key, kept between sessions for a harness whose shell carries no session's key
-// file: where the hooks and scripts find it, and `scripts/key.mjs`, which sets, shows, and removes it.
+// The person's own key, kept between sessions in a file only they can read: where the hooks and the
+// scripts find it, the MCP tools' helper that reads it, and `scripts/key.mjs`, which sets, shows, and
+// removes it.
 
+import {spawnSync} from 'node:child_process';
 import {chmodSync, existsSync, mkdirSync, statSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {Readable} from 'node:stream';
+import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {
   connectionOf,
-  keyFileOf,
-  keysDiffer,
-  personKeyFileOf
+  personKeyFileOf,
+  sessionKeysDirOf
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/key-cli.mjs';
 import {fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
 
-const SESSION = 'a1b2c3d4e5f6a7b8';
 // Windows keeps no Unix mode, so a file's mode reads 666 whatever was asked.
 const WINDOWS = process.platform === 'win32';
 
@@ -23,57 +24,52 @@ const save = (file, text) => {
   writeFileSync(file, `${text}\n`, {mode: 0o600});
 };
 
-test("the person's key is found last: after the option, the variable, and the session's file", t => {
+test("the person's key file comes first, then the variable", t => {
   const home = scratch();
   try {
-    const env = hookEnv(home, null, {CLAUDE_CODE_SESSION_ID: SESSION});
+    const env = hookEnv(home, null);
     t.equal(connectionOf(env), null, 'none anywhere');
+    t.match(connectionOf({...env, PROGRAM_CLERK_KEY: 'pck_var'}), {
+      key: 'pck_var',
+      source: 'variable'
+    });
     save(personKeyFileOf(env), 'pck_person');
-    t.equal(connectionOf(env)?.key, 'pck_person', 'the person file alone');
-    save(keyFileOf(SESSION, env), 'pck_session');
-    t.equal(connectionOf(env).key, 'pck_session', "the session's file first");
-    t.equal(
-      connectionOf({...env, PROGRAM_CLERK_KEY: 'pck_var'}).key,
-      'pck_var',
-      'the variable before it'
-    );
-    t.equal(
-      connectionOf({...env, CLAUDE_PLUGIN_OPTION_KEY: 'pck_opt'}).key,
-      'pck_opt',
-      'the option first'
+    t.match(connectionOf(env), {key: 'pck_person', source: 'file'}, 'the file alone');
+    t.match(
+      connectionOf({...env, PROGRAM_CLERK_KEY: 'pck_var'}),
+      {key: 'pck_person', source: 'file'},
+      'the file before the variable, since the MCP tools read it alone'
     );
     t.notEqual(
       dirname(personKeyFileOf(env)),
-      dirname(keyFileOf(SESSION, env)),
-      "outside the sessions' folder"
+      sessionKeysDirOf(env),
+      'outside the folder of the session key files an earlier version kept'
     );
-  } finally {
-    removeAll(home);
-  }
-});
-
-test('a connection names where its key lives, the session file being the option kept', t => {
-  const home = scratch();
-  try {
-    const env = hookEnv(home, null, {CLAUDE_CODE_SESSION_ID: SESSION});
-    save(personKeyFileOf(env), 'pck_person');
-    t.equal(connectionOf(env).source, 'file', 'the person file');
-    save(keyFileOf(SESSION, env), 'pck_session');
-    t.equal(connectionOf(env).source, 'option', "the session's file, written from the option");
-    t.equal(connectionOf({...env, PROGRAM_CLERK_KEY: 'pck_var'}).source, 'variable');
-    t.equal(connectionOf({...env, CLAUDE_PLUGIN_OPTION_KEY: 'pck_opt'}).source, 'option');
     t.equal(connectionOf.length, 0, 'still called with no arguments');
   } finally {
     removeAll(home);
   }
 });
 
-test('the option and the variable differ only when both hold a key and the keys are not one', t => {
-  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: 'a', PROGRAM_CLERK_KEY: 'b'}), true);
-  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: 'a', PROGRAM_CLERK_KEY: 'a'}), false, 'one key');
-  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: 'a'}), false, 'the option alone');
-  t.equal(keysDiffer({PROGRAM_CLERK_KEY: 'b'}), false, 'the variable alone');
-  t.equal(keysDiffer({CLAUDE_PLUGIN_OPTION_KEY: '', PROGRAM_CLERK_KEY: 'b'}), false, 'empty');
+const HELPER = fileURLToPath(
+  new URL('../plugins/program-clerk/scripts/mcp-headers.mjs', import.meta.url)
+);
+
+test("the MCP tools' helper prints the key file as a bearer header, and {} with none", t => {
+  const home = scratch();
+  try {
+    // Claude Code runs it with no credential-named variable, from the plugin's folder.
+    const env = hookEnv(home, null);
+    const headers = () => {
+      const r = spawnSync(process.execPath, [HELPER], {env, encoding: 'utf8'});
+      return [r.status, JSON.parse(r.stdout)];
+    };
+    t.deepEqual(headers(), [0, {}], 'no key: Claude Code keeps its own sign-in');
+    save(personKeyFileOf(env), 'pck_person');
+    t.deepEqual(headers(), [0, {Authorization: 'Bearer pck_person'}]);
+  } finally {
+    removeAll(home);
+  }
 });
 
 const setup = async status => {

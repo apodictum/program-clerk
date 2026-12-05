@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One signed-in session against the real server: the plugin installed from a commit of this
-# checkout, its key option set from ~/.config/program-clerk-test/key through stdin, and the session
+# checkout, its key saved from ~/.config/program-clerk-test/key through stdin, and the session
 # signed in with ~/.config/program-clerk-test/claude-token. It works in the throwaway project
 # pc-test-sandbox and writes there: a lease while it runs, and the project's session record.
 #

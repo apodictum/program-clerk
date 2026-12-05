@@ -8,7 +8,6 @@ import {
   SESSION_ID,
   baseOf,
   connectionOf,
-  keysDiffer,
   readPayload,
   tell
 } from '../lib/common.mjs';
@@ -21,7 +20,6 @@ import {
   githubLine,
   needsQueue,
   noKeyLine,
-  noOptionLine,
   refusedKeyLine,
   withQueue
 } from '../lib/brief.mjs';
@@ -36,8 +34,7 @@ const main = async () => {
     const harness = harnessOf();
     if (!harness) return;
     const app = await appOf({base: baseOf(), key: ''}, {deadline});
-    const script = harness.keyScript?.();
-    tell('SessionStart', `${script ? noKeyLine(app, script) : noOptionLine(app)}\n`);
+    tell('SessionStart', `${noKeyLine(app, harness.toolsReadKeyFile)}\n`);
     return;
   }
   const payload = readPayload();
@@ -97,7 +94,12 @@ const main = async () => {
         if (items?.status === 200) brief = withQueue(brief, jsonOf(items.text)?.items);
       }
       lines.push(
-        ...briefLines(brief, {app: await app, source: conn.source, split: keysDiffer(), project})
+        ...briefLines(brief, {
+          app: await app,
+          source: conn.source,
+          tools: harnessOf()?.toolsReadKeyFile === true,
+          project
+        })
       );
       try {
         const line = github?.status === 200 ? githubLine(jsonOf(github.text)) : null;

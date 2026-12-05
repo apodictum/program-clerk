@@ -1,7 +1,7 @@
 // The session-start digest's lines, from the server's brief and the stored GitHub baseline.
 
 import {NAMING_FILE} from './checkout.mjs';
-import {pageAt} from './common.mjs';
+import {KEY_SCRIPT, pageAt} from './common.mjs';
 import {isUndecided, labelOf, questionOf} from './project.mjs';
 
 // The stored baseline keeps its items and advisories keyed by number.
@@ -18,23 +18,21 @@ const age = hours => (hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} day
 
 const minute = iso => `${String(iso).slice(0, 16).replace('T', ' ')}Z`;
 
+const SAVE = `save it with \`node "${KEY_SCRIPT}" set\` in a terminal of your own`;
+
 // Where a new key goes, by the connection's `source`, and what takes it. A session reads the
-// variable from the shell it starts in.
+// variable from the shell it starts in; the file at each call, the tools when the old key stops.
 const ROUTES = {
-  option: {
-    place: 'set it with /plugin configure program-clerk@program-clerk',
-    takes: 'Sessions started afterward take the new one',
-    then: 'start a new session'
-  },
   variable: {
     place: 'set PROGRAM_CLERK_KEY to it where the shell sets it',
-    takes:
-      'A session reads PROGRAM_CLERK_KEY from the shell it starts in, so sessions started from a new shell take the new one',
+    takes: day =>
+      `A session reads PROGRAM_CLERK_KEY from the shell it starts in, so sessions started from a new shell take the new one; restart any still running on ${day}`,
     then: 'start a new shell and a new session from it'
   },
   file: {
-    place: 'save it with scripts/key.mjs set',
-    takes: 'Sessions started afterward take the new one',
+    place: SAVE,
+    takes: () =>
+      'Running sessions take it by themselves, the MCP tools once the old key stops working',
     then: 'start a new session'
   }
 };
@@ -46,18 +44,16 @@ const newKeyOf = (app, source) =>
 /** What to do once the key fails: a new one where it came from, then a new session. */
 export const renewalOf = (app, source) => `${newKeyOf(app, source)}, then ${ROUTES[source].then}`;
 
-// Claude Code's: its key option feeds the MCP tools and the hooks alike, and takes effect on a restart.
-export const noOptionLine = app =>
-  `[pc] Program Clerk has no key, so this session runs without its tools, a lease, the edit gate, or the project's brief. Tell the person: make a key on the account's Keys page${pageAt(app, '/ui/keys')}, set it with \`/plugin configure program-clerk@program-clerk\`, and restart Claude Code.`;
-
-export const noKeyLine = (app, script) =>
-  `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools use the key from the plugin's setup. Tell the person: to turn the hooks on, run \`node "${script}" set\` in a terminal of their own, paste a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
+// `tools` says the MCP tools read the same key file, as Claude Code's do; Antigravity's have their own.
+export const noKeyLine = (app, tools) =>
+  tools
+    ? `[pc] Program Clerk has no key, so this session runs without its tools, a lease, the edit gate, or the project's brief. Tell the person: run \`node "${KEY_SCRIPT}" set\` in a terminal of their own, paste a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new session.`
+    : `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools use the key from the plugin's setup. Tell the person: to turn the hooks on, run \`node "${KEY_SCRIPT}" set\` in a terminal of their own, paste a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
 
 export const refusedKeyLine = (app, source) =>
   `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(app, source)}`;
 
-const KEYS_DIFFER =
-  "[pc] The plugin's key option and PROGRAM_CLERK_KEY hold different keys: the hooks and the MCP tools send the option's, and the scripts the agent runs send the variable's, so a key renewed in one leaves the other on the old one. Set both to the same key, or unset PROGRAM_CLERK_KEY.";
+const TOOLS_WITHOUT_KEY = `[pc] The hooks and scripts send PROGRAM_CLERK_KEY's key, and the MCP tools read the key file, which holds none, so the tools ask for Claude Code's own sign-in. To give them the key, ${SAVE}.`;
 
 const statusLine = (brief, app) => {
   const stalls = brief.stalls;
@@ -96,7 +92,7 @@ const keyLine = (key, app, now, source) => {
     left < 86400000 ? 'within a day' : `in ${plural(Math.floor(left / 86400000), 'day')}`;
   const day = key.expiresAt.slice(0, 10);
   // Making a key recalls none, so the old one serves what runs until its expiry.
-  return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app, source)}. ${ROUTES[source].takes}; restart any still running on ${day}, and recall the old key once none uses it, or let it expire.`;
+  return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app, source)}. ${ROUTES[source].takes(day)}; recall the old key once none uses it, or let it expire.`;
 };
 
 const handoffLines = (brief, now) => {
@@ -196,11 +192,12 @@ export const needsQueue = brief =>
   (brief.project.queue?.active ?? []).length === 0 &&
   (brief.project.queue?.backlog ?? 0) === 0;
 
-export const briefLines = (brief, {app, source, split = false, now = Date.now(), project = null}) =>
+// `tools` says the harness's MCP tools read the key file, so a key from the variable leaves them none.
+export const briefLines = (brief, {app, source, tools = false, now = Date.now(), project = null}) =>
   [
     statusLine(brief, app),
     keyLine(brief.key, app, now, source),
-    split ? KEYS_DIFFER : null,
+    tools && source === 'variable' ? TOOLS_WITHOUT_KEY : null,
     ...handoffLines(brief, now),
     projectLine(brief.project, brief.latest_log, project),
     project && isUndecided(project) ? `[pc] ${questionOf(project)}` : null,

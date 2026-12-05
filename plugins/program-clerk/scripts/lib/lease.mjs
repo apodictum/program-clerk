@@ -9,6 +9,7 @@ import {
   pageAt,
   pruneOlder,
   readText,
+  sessionKeysDirOf,
   stateDir
 } from './common.mjs';
 import {pendingEndDir} from './end-line.mjs';
@@ -67,6 +68,8 @@ export const pruneSessionFiles = (conn, env = process.env, now = Date.now()) => 
   pruneOlder(join(cacheDir(env), 'sessions'), SESSION_FILES_KEPT_MS, opts);
   pruneOlder(leaseCache(env), SESSION_FILES_KEPT_MS, opts);
   pruneOlder(pendingEndDir(env), SESSION_FILES_KEPT_MS, opts);
+  // An earlier version's session key files: a crash left its own until this age.
+  pruneOlder(sessionKeysDirOf(env), SESSION_FILES_KEPT_MS, opts);
   const own = basename(lastModeFile(conn, env));
   const match = name => name.startsWith('mode-') && name !== own;
   pruneOlder(stateDir(env), SESSION_FILES_KEPT_MS, {now, match});

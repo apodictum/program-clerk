@@ -25,20 +25,14 @@ your checkouts with `git`.
    /plugin install program-clerk@program-clerk
    ```
 
-3. When Claude Code asks for the plugin's **Program Clerk key**, paste the key you made. If you
-   installed from a shell with `claude plugin install`, which doesn't ask, run
-   `/plugin configure program-clerk@program-clerk` in Claude Code, paste the key there, and restart
-   Claude Code. Claude Code stores the key outside `settings.json`, in its secure storage; on Linux,
-   that's the file `~/.claude/.credentials.json`, which only you can read. The plugin's MCP tools
-   send this key, and so do the hooks. The hooks also read `PROGRAM_CLERK_KEY` when the option is
-   empty; the tools take the key from the option alone. Claude Code gives the option only to hooks,
-   so at each session start the plugin keeps the key in a file only you can read, named by the
-   session, under its state folder (`~/.local/state/program-clerk/keys/`), and the plugin's scripts
-   find it there. The agent's shell gets neither the key nor the file's path, so the commands it
-   runs, and whatever they start, don't carry it. A command you approve still runs as you, so it can
-   read either file, as it can read your other files. The file goes when the session ends, and one a
-   crashed session left goes after 30 days. When `PROGRAM_CLERK_KEY` is set, the plugin writes no
-   file and its scripts use the variable.
+3. Save the key on this machine. Start a session in Claude Code: its first line says Program Clerk
+   has no key, and names the command that saves one,
+   `node "<the plugin's folder>/scripts/key.mjs" set`, with the folder written out. Run that command
+   in a terminal of your own, outside the session, and paste the key when it asks; it shows nothing
+   as you type. The key goes into `~/.local/state/program-clerk/key`, a file only you can read, and
+   the plugin's MCP tools, hooks, and scripts all read it from there. The agent's shell never
+   carries the key, though a command you approve runs as you, so it can read the file, as it can
+   read your other files.
 4. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
    Auto-update is off by default for marketplaces that Anthropic doesn't publish.
 5. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
@@ -51,18 +45,16 @@ your checkouts with `git`.
   release leases, and file handoffs.
 - **At session start**, it claims a lease on the checkout the session starts in, prints a brief of
   the account and the project with any service notices and the proposed rules waiting for a person,
-  prints the project's feedback rules, keeps the key where the plugin's scripts find it, and notes
-  the state of the checkout.
+  prints the project's feedback rules, and notes the state of the checkout.
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.
 - **After each tool call**, it renews the session's lease every 15 minutes and passes on new service
   notices.
 - **At session end**, it releases the session's leases, records what the session did for the next
-  session's brief (its commits, the notes it wrote, and whether it changed the checkout), and
-  removes the key's file. Claude Code stops these steps after 1.5 seconds, so the plugin keeps what
-  it must send on the machine first, and the next session start on that machine sends what didn't
-  reach the server.
+  session's brief (its commits, the notes it wrote, and whether it changed the checkout). Claude
+  Code stops these steps after 1.5 seconds, so the plugin keeps what it must send on the machine
+  first, and the next session start on that machine sends what didn't reach the server.
 - **On `/pickup`** (or `/program-clerk:pickup`), it shows a digest of the project: how the last
   session finished, what is upcoming and open, drift in the checkout since its recorded baseline,
   the project's GitHub threads, and the notes changed since the last session. At a fresh start it
@@ -87,7 +79,7 @@ your checkouts with `git`.
   where a project's work is tracked (`trackers`).
 
 Every hook fails open: when the server is unreachable, a hook stays silent and the session goes on.
-With no key, a session starts with one `[pc]` line that says so and how to set one.
+With no key, a session starts with one `[pc]` line that says so and how to save one.
 
 ## /pickup
 
@@ -236,12 +228,12 @@ Windows, the same holds for the PowerShell tool.
 
 ## Settings
 
-| Variable            | Use                                                                                                        |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `PROGRAM_CLERK_KEY` | The key when the plugin's key option is empty; the plugin's scripts read it before the session's key file. |
-| `PROGRAM_CLERK_URL` | The address the hooks and scripts call. The default is `https://api.programclerk.dev`.                     |
-| `XDG_CACHE_HOME`    | Where the hooks keep their cache (`program-clerk/` under it).                                              |
-| `XDG_STATE_HOME`    | Where the hooks keep claim tokens, unfinished releases, and each session's key file.                       |
+| Variable            | Use                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------- |
+| `PROGRAM_CLERK_KEY` | The key when no key file is saved. The hooks and scripts read it; the MCP tools read only the key file. |
+| `PROGRAM_CLERK_URL` | The address the hooks and scripts call. The default is `https://api.programclerk.dev`.                  |
+| `XDG_CACHE_HOME`    | Where the hooks keep their cache (`program-clerk/` under it).                                           |
+| `XDG_STATE_HOME`    | Where the plugin keeps your key file, the hooks' claim tokens, and unfinished releases.                 |
 
 Without the `XDG_` variables, the hooks use `~/.cache/program-clerk/` and
 `~/.local/state/program-clerk/`.
@@ -270,15 +262,12 @@ another repository in your account has that name, the second gets a longer one, 
 
 A change on the Projects page reaches a session when it starts, and at `/pickup`.
 
-A running session keeps the key it started with, and sessions started after you replace a key use
-the new one. A session reads `PROGRAM_CLERK_KEY` from the shell it starts in, so after you change
-the variable, start a new shell before the new session. Making a new key leaves the old one working
-until it expires, so you can renew while sessions run; a session still running when the old key
-expires needs a restart.
-
-If the key option and `PROGRAM_CLERK_KEY` hold different keys, the hooks and the MCP tools send the
-option's key, and the scripts the agent runs send the variable's. Each session start then says so.
-Set both to the same key, or unset `PROGRAM_CLERK_KEY`.
+Making a new key leaves the old one working until it expires, so you can renew while sessions run.
+Save the new key with `key.mjs set`, as in step 3 of the install: the hooks and scripts of running
+sessions read it at their next call, and the MCP tools once the old key stops working. A key in
+`PROGRAM_CLERK_KEY` reaches only the hooks and scripts of sessions started from a shell that has it,
+and never the MCP tools, so save it in the key file as well. Each session start says so when the
+tools have no key.
 
 ## Support
 

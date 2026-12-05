@@ -11,13 +11,5 @@
   "hooks": "./hooks/claude.json",
   "network": {
     "hosts": ["api.programclerk.dev", "api.github.com", "registry.npmjs.org"]
-  },
-  "userConfig": {
-    "key": {
-      "type": "string",
-      "title": "Program Clerk key",
-      "description": "An API key from your account's Keys page. The plugin's MCP tools, hooks, and scripts use it; the hooks and scripts read the PROGRAM_CLERK_KEY environment variable when it is empty.",
-      "sensitive": true
-    }
   }
 }

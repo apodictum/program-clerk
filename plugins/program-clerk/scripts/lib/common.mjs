@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync, readdirSync, rmSync, statSync} from 'node:fs';
 import {homedir, hostname} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {harnessOf} from './harness.mjs';
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
@@ -32,32 +33,26 @@ export const argsOf = (argv, flags = []) => {
 export const sessionOf = (env = process.env) =>
   env.CLAUDE_CODE_SESSION_ID || env.ANTIGRAVITY_CONVERSATION_ID || '';
 
-// The option reaches hooks alone, so the session-start hook keeps its key in a file only the
-// person can read, named by the session, which a script the agent runs finds by its session.
-export const keyFileOf = (session, env = process.env) => join(stateDir(env), 'keys', session);
-
-const sessionKey = env => {
-  const session = sessionOf(env);
-  return SESSION_ID.test(session) ? readText(keyFileOf(session, env)).trim() : '';
-};
+// Where an earlier version kept a session's key, from the key option it retired; pruned by age.
+export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys');
 
 /**
- * The person's own key, kept between sessions by `scripts/key.mjs`, for a harness that gives hooks
- * no option and the agent's shell no session's file. Outside `keys/`, so no sweep removes it.
+ * The person's own key, kept between sessions by `scripts/key.mjs`: the hooks, the scripts, and
+ * Claude Code's MCP tools read it, each at its next call. Outside `keys/`, so no prune removes it.
  */
 export const personKeyFileOf = (env = process.env) => join(stateDir(env), 'key');
+
+/** The script that saves the person's key, as a person types it in a terminal of their own. */
+export const KEY_SCRIPT = fileURLToPath(new URL('../key.mjs', import.meta.url));
 
 export const baseOf = (env = process.env) =>
   (env.PROGRAM_CLERK_URL || DEFAULT_URL).replace(/\/+$/, '');
 
-// `source` is where a new key goes: the session's file is the option, kept for the scripts.
+// `source` is where a new key goes. The file comes first, since Claude Code's tools read it alone.
 const keyOf = env => {
-  if (env.CLAUDE_PLUGIN_OPTION_KEY) return {key: env.CLAUDE_PLUGIN_OPTION_KEY, source: 'option'};
-  if (env.PROGRAM_CLERK_KEY) return {key: env.PROGRAM_CLERK_KEY, source: 'variable'};
-  const session = sessionKey(env);
-  if (session) return {key: session, source: 'option'};
   const person = readText(personKeyFileOf(env)).trim();
-  return person ? {key: person, source: 'file'} : null;
+  if (person) return {key: person, source: 'file'};
+  return env.PROGRAM_CLERK_KEY ? {key: env.PROGRAM_CLERK_KEY, source: 'variable'} : null;
 };
 
 export const connectionOf = (env = process.env) => {
@@ -65,14 +60,7 @@ export const connectionOf = (env = process.env) => {
   return found && {base: baseOf(env), ...found};
 };
 
-/** The hooks send the option's key and the agent's scripts the variable's: true when they differ. */
-export const keysDiffer = (env = process.env) =>
-  !!env.CLAUDE_PLUGIN_OPTION_KEY &&
-  !!env.PROGRAM_CLERK_KEY &&
-  env.CLAUDE_PLUGIN_OPTION_KEY !== env.PROGRAM_CLERK_KEY;
-
-export const NO_KEY =
-  "no key: make one on the account's Keys page, then set the plugin's key option with /plugin configure program-clerk@program-clerk and restart Claude Code, set PROGRAM_CLERK_KEY, or save one with scripts/key.mjs set";
+export const NO_KEY = `no key: make one on the account's Keys page, then save it with \`node "${KEY_SCRIPT}" set\` in a terminal of your own, or set PROGRAM_CLERK_KEY`;
 
 // `hostname -s`: the house hooks that stay in Bash compare holders by this name.
 export const shortHost = () => hostname().split('.')[0];

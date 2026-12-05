@@ -7,12 +7,11 @@
 // commands outside those rules, which must be refused; otherwise the key comes on stdin and the
 // sessions reach the real server.
 
-import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {installPlugin, makeSandbox, report, run, session} from './setup.mjs';
+import {installPlugin, makeSandbox, report, run, saveKey, session} from './setup.mjs';
 import {wrapStandIn} from './stand-in.mjs';
 
 const MCP = 'mcp__plugin_program-clerk_program-clerk';
@@ -23,10 +22,7 @@ const standIn = process.env.STAND_IN === '1';
 const key = standIn ? 'pck_madeup0000000000' : readFileSync(0, 'utf8').trim();
 if (!key) throw new TypeError('the key comes on stdin');
 installPlugin(process.env.REF);
-execFileSync('claude', ['plugin', 'configure', 'program-clerk@program-clerk', '--values-stdin'], {
-  input: JSON.stringify({key}),
-  stdio: ['pipe', 'ignore', 'inherit']
-});
+saveKey(key);
 // A plugin from a path marketplace runs from its source, which `${CLAUDE_PLUGIN_ROOT}` names; one
 // from GitHub runs from the cache. The rules name both.
 const cached = run('bash', [

@@ -5,7 +5,7 @@ import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {DEFAULT_URL, hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {DEFAULT_URL, KEY_SCRIPT, hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
@@ -272,24 +272,21 @@ test('the gate refuses on Antigravity in a deny answer with exit 0, and prints n
   }
 });
 
-test('a session with no key says so: Antigravity names its key file, Claude Code its option', async t => {
+test('a session with no key says so, naming the script that saves it, and which tools need it', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const plugin = join(home, 'plugin');
   const server = await fakeServer({'GET /system/app': {body: {url: 'https://app.pc.example/'}}});
   try {
     let r = await runHook(
       'brief.mjs',
       {conversationId: CONVERSATION, cwd: repo},
-      hookEnv(home, null, {PLUGIN_ROOT: plugin, PROGRAM_CLERK_URL: server.base}),
+      hookEnv(home, null, {PROGRAM_CLERK_URL: server.base}),
       AGY
     );
     const text = JSON.parse(r.stdout || '{}').injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
     t.matchString(text, /^\[pc\] Program Clerk's hooks found no key/);
-    t.ok(
-      text.includes(`node "${join(plugin, 'scripts', 'key.mjs')}" set`),
-      "in the plugin's folder"
-    );
+    t.ok(text.includes(`node "${KEY_SCRIPT}" set`), "in the plugin's own folder");
+    t.ok(text.includes("the MCP tools use the key from the plugin's setup"), 'its own tools');
     t.ok(text.includes('https://app.pc.example/ui/keys'), 'the Keys page, on the app it names');
 
     r = await runHook(
@@ -299,11 +296,8 @@ test('a session with no key says so: Antigravity names its key file, Claude Code
     );
     t.equal(r.code, 0);
     t.matchString(r.stdout, /^\[pc\] Program Clerk has no key, /, 'Claude Code says so too');
-    t.ok(
-      r.stdout.includes('/plugin configure program-clerk@program-clerk') &&
-        !r.stdout.includes('key.mjs'),
-      'naming its key option, not the file Antigravity reads'
-    );
+    t.ok(r.stdout.includes(`node "${KEY_SCRIPT}" set`), 'the same script');
+    t.ok(r.stdout.includes('runs without its tools, a lease'), 'its tools read the file too');
   } finally {
     await server.close();
     removeAll(home);

@@ -3,9 +3,7 @@
     "program-clerk": {
       "type": "http",
       "url": "https://api.programclerk.dev/mcp",
-      "headers": {
-        "Authorization": "Bearer ${user_config.key}"
-      }
+      "headersHelper": "node scripts/mcp-headers.mjs"
     }
   }
 }

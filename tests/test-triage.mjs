@@ -834,7 +834,6 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
   const setup = await setUp([...TAG_ROWS, ...EDGE_ROWS], EDGE_FM);
   const {dir, env, take, done} = setup;
   const all = {...process.env, ...env};
-  for (const name of Object.keys(all)) if (/^CLAUDE_PLUGIN_OPTION_/.test(name)) delete all[name];
   try {
     let r = await runEntry(['prepare', 'edge_type'], all);
     t.deepEqual([r.code, r.stderr], [0, '']);

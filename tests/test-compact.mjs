@@ -560,7 +560,6 @@ const runEntry = (args, env) =>
 test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
   const {env, server, done} = await setUp();
   const all = {...process.env, ...env};
-  for (const name of Object.keys(all)) if (/^CLAUDE_PLUGIN_OPTION_/.test(name)) delete all[name];
   try {
     let r = await runEntry(['plan', FOLDER, '--holder=P1'], all);
     t.deepEqual([r.code, r.stderr], [0, '']);

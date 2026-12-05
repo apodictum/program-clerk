@@ -212,7 +212,6 @@ test('no key, no session id, or no project: refused before any call', async t =>
 test('the scripts run as processes: their output, and exit 1 with the reason on a failure', async t => {
   const {top, env, file, server, done} = await setUp({'PUT /vault/projects/proj/state.md': ok});
   const all = {...process.env, ...env};
-  for (const name of Object.keys(all)) if (/^CLAUDE_PLUGIN_OPTION_/.test(name)) delete all[name];
   try {
     let r = await runScript('wrap.mjs', ['baseline'], {cwd: top, env: all});
     t.deepEqual([r.code, r.stdout, r.stderr], [0, 'baseline: projects/proj/state.md\n', '']);

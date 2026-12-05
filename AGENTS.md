@@ -25,14 +25,14 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `process.cwd()` or `git -C ''` would read as the session's checkout.
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
-  except that `brief.mjs` says so in one line, with where the key goes: Claude Code's key option,
-  set with `/plugin configure`, or on Antigravity, which asks for no key of the hooks' own, the file
-  `scripts/key.mjs set` saves. The one block is the edit gate's refusal of a lease another holder
-  has: exit 2 on Claude Code, and on Antigravity, which ignores a non-zero exit, a `deny` answer
-  with exit 0; there the gate prints nothing to allow, since it reads `{}` as a refusal. A hook's
-  calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with two exceptions that read GitHub for
-  `/pickup`: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on
-  the prompt `/pickup`, each with a 60 s timeout, since a collection takes seconds. Every other
+  except that `brief.mjs` says so in one line, with the command that saves the key in a terminal of
+  the person's own, `node "<plugin>/scripts/key.mjs" set` (`KEY_SCRIPT`), and on Claude Code that
+  the MCP tools have no key either. The one block is the edit gate's refusal of a lease another
+  holder has: exit 2 on Claude Code, and on Antigravity, which ignores a non-zero exit, a `deny`
+  answer with exit 0; there the gate prints nothing to allow, since it reads `{}` as a refusal. A
+  hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with two exceptions that read GitHub
+  for `/pickup`: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs
+  on the prompt `/pickup`, each with a 60 s timeout, since a collection takes seconds. Every other
   prompt leaves `digest.mjs` before its modules load. Claude Code cuts every SessionEnd hook at 1.5
   seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's calls stop by
   `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
@@ -91,25 +91,27 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   address guessed from the API's. The route takes no key, so a refused key's line still links.
 - **Every folder the plugin keeps on the machine has a bound.** A folder that gains a file a
   session, a key, or a handoff is pruned by age with `pruneOlder`, where it is written or at session
-  start. A session's own files (its key file, its record, its claim tokens, the lease cache, and the
-  mode each earlier key read) last `SESSION_FILES_KEPT_MS`, cleared by `lease-claim.mjs`, since
-  Antigravity runs no session end and a crash runs none; a renewal starts its token's age again, and
-  the current key's mode stays however old, since it answers when the setting can't be read. Working
-  files (marks, notices, a sweep's folder, fetched patches, a prepared `/pickup`) each keep their
-  own shorter age. `pending-release/` is drained, not aged: each session start finishes what a
-  session end left. `pending-end/`, the end lines the server has not taken, is drained by
-  `session-mark.mjs` and aged with a session's own files, since a line kept under a key since
-  replaced has no start left to send it. Never prune the state folder's root by age: the person's
-  own `key` lives there.
+  start. A session's own files (its record, its claim tokens, the lease cache, the mode each earlier
+  key read, and the key files an earlier version kept per session) last `SESSION_FILES_KEPT_MS`,
+  cleared by `lease-claim.mjs`, since Antigravity runs no session end and a crash runs none; a
+  renewal starts its token's age again, and the current key's mode stays however old, since it
+  answers when the setting can't be read. Working files (marks, notices, a sweep's folder, fetched
+  patches, a prepared `/pickup`) each keep their own shorter age. `pending-release/` is drained, not
+  aged: each session start finishes what a session end left. `pending-end/`, the end lines the
+  server has not taken, is drained by `session-mark.mjs` and aged with a session's own files, since
+  a line kept under a key since replaced has no start left to send it. Never prune the state
+  folder's root by age: the person's own `key` lives there.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
-- **The key never enters the agent's environment.** Claude Code gives the option to hooks alone, so
-  `key-file.mjs` keeps it at session start in a mode-600 file under the state folder, named by the
-  session (only when `PROGRAM_CLERK_KEY` is unset), and removes it at session end. A script finds it
-  by `CLAUDE_CODE_SESSION_ID` (`connectionOf`); nothing is exported, so a command the agent runs,
-  and everything it starts, carries neither the key nor its path. A harness that gives hooks no
-  option reads the person's own key instead, which the person saves once with `scripts/key.mjs set`
-  in a terminal of their own, at the state folder's `key`, mode 600; `connectionOf` reads it last,
-  after the option, `PROGRAM_CLERK_KEY`, and the session's file.
+- **The key lives in the person's key file, and never enters the agent's environment.** The person
+  saves it once with `scripts/key.mjs set` in a terminal of their own, at the state folder's `key`,
+  mode 600; the agent names the command and never runs it. `connectionOf` reads the file first and
+  `PROGRAM_CLERK_KEY` after it. Claude Code's MCP tools read the same file through `.mcp.json`'s
+  `headersHelper`, `scripts/mcp-headers.mjs`, which prints `{}` with no file, so the tools fall to
+  Claude Code's own sign-in. Each reads the file at its next call, so a new key needs no restart:
+  the tools take it on the refused call that ends the old one. The plugin has no key option, and
+  nothing is exported, so a command the agent runs carries neither the key nor its path.
+  `lease-claim.mjs` prunes, by age, the per-session key files an earlier version wrote under the
+  state folder's `keys/`.
 - **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, or Antigravity's
   `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, so a script and the hooks
   compute one holder.
@@ -176,15 +178,18 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   has the lease, and fail open with the API unreachable; it signs in with the token in
   `~/.config/program-clerk-test/claude-token`. `tests/containers/account.sh [<commit>]`: one
   signed-in session against the real server in the throwaway project `pc-test-sandbox`, its key
-  option set from `~/.config/program-clerk-test/key` through stdin and kept out of the session's
-  environment; it leaves a session record under that project, which the run's checker deletes.
-  `tests/containers/wrap.sh [--stand-in] [<commit>]`: `/pickup`, a small piece of work with `/wrap`,
-  and `/pickup` again, each session given only the tools its skill needs; on the real server it
-  leaves the wrap's log, its line, the baseline note, and the session records under
+  saved from `~/.config/program-clerk-test/key` through stdin with `key.mjs set` and kept out of the
+  session's environment; it leaves a session record under that project, which the run's checker
+  deletes. `tests/containers/wrap.sh [--stand-in] [<commit>]`: `/pickup`, a small piece of work with
+  `/wrap`, and `/pickup` again, each session given only the tools its skill needs; on the real
+  server it leaves the wrap's log, its line, the baseline note, and the session records under
   `pc-test-sandbox`, and `--stand-in` runs it on the stand-in API with a made-up key, the stand-in
   keeping the wrap's writes for the second `/pickup` to read (`tests/containers/stand-in.mjs`, which
   `tests/test-stand-in.mjs` runs the plugin's scripts against), and checks that commands outside the
-  wrap's rules are refused. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s three sessions in
+  wrap's rules are refused. `tests/containers/tools.sh [<commit>]`: the MCP tools on a stand-in MCP
+  server in the container, one session calling a tool twice while the key is renewed between the
+  calls, which shows whether a key saved mid-session reaches the tools through Claude Code's retry
+  after a refused call. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s three sessions in
   Antigravity's CLI, the plugin installed without `mcp_config.json`, since a headless run can't fill
   its key prompt, which keeps a plugin off. `tests/containers/agy-account.sh [<commit>]`: one
   Antigravity session against the real server in `pc-test-sandbox`, the hooks' key saved from

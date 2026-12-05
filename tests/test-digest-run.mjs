@@ -24,7 +24,7 @@ test('/pickup with no key anywhere says where to make one, not to type /pickup a
       e => e
     );
     t.equal(error?.message, NO_KEY);
-    t.matchString(NO_KEY, /Keys page.*\/plugin configure program-clerk@program-clerk/);
+    t.matchString(NO_KEY, /Keys page.*`node ".*key\.mjs" set` in a terminal/);
   } finally {
     removeAll(home);
   }

@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync
@@ -22,7 +23,7 @@ import {
   scratch,
   slashed
 } from './helpers.mjs';
-import {hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {hashOf, personKeyFileOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 
 const S1 = 'aaaa1111beef';
 const S2 = 'bbbb2222beef';
@@ -599,26 +600,22 @@ test('a checkout with no remote is keyed by its host and path in either mode', a
   removeAll(home);
 });
 
-test('the plugin option is the key, and PROGRAM_CLERK_KEY when the option is empty', async t => {
+test("the person's key file is the key, and PROGRAM_CLERK_KEY without one", async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const server = await fakeServer(settingsRoute(undefined));
-  await runHook(
-    'lease-claim.mjs',
-    start(repo, S1),
-    hookEnv(home, server.base, {CLAUDE_PLUGIN_OPTION_KEY: 'from-option'})
-  );
+  const env = hookEnv(home, server.base);
+  mkdirSync(dirname(personKeyFileOf(env)), {recursive: true});
+  writeFileSync(personKeyFileOf(env), 'from-file\n');
+  await runHook('lease-claim.mjs', start(repo, S1), env);
   t.ok(server.requests.length > 0);
   t.ok(
-    server.requests.every(q => q.auth === 'Bearer from-option'),
-    'the option wins'
+    server.requests.every(q => q.auth === 'Bearer from-file'),
+    'the file wins'
   );
   server.requests.length = 0;
-  await runHook(
-    'lease-claim.mjs',
-    start(repo, S2),
-    hookEnv(home, server.base, {CLAUDE_PLUGIN_OPTION_KEY: ''})
-  );
+  rmSync(personKeyFileOf(env));
+  await runHook('lease-claim.mjs', start(repo, S2), env);
   t.ok(server.requests.length > 0);
   t.ok(
     server.requests.every(q => q.auth === 'Bearer test-key'),

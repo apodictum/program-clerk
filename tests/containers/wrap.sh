@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # /pickup, a small piece of work with /wrap, and /pickup again, in one checkout: the plugin installed
-# from a commit of this checkout, the key option set from ~/.config/program-clerk-test/key through
+# from a commit of this checkout, the key saved from ~/.config/program-clerk-test/key through
 # stdin, and the sessions signed in with ~/.config/program-clerk-test/claude-token. On the real
 # server it writes in the throwaway project pc-test-sandbox: the wrap's log, its line, the baseline
 # note, and the session records. With --stand-in it runs on a stand-in API with a made-up key, which

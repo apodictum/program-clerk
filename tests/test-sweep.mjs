@@ -511,10 +511,7 @@ test('the script runs as a process: a usage error exits 2, no key exits 1', asyn
     let r = await runScript(['start'], {});
     t.equal(r.code, 2);
     t.matchString(r.stderr, /^usage:/);
-    r = await runScript(['begin', '--dry-run'], {
-      PROGRAM_CLERK_KEY: '',
-      CLAUDE_PLUGIN_OPTION_KEY: ''
-    });
+    r = await runScript(['begin', '--dry-run'], {PROGRAM_CLERK_KEY: ''});
     t.equal(r.code, 1);
     t.matchString(r.stderr, /^no key/);
   } finally {

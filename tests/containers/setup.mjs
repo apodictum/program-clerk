@@ -3,7 +3,7 @@
 // with the report of its evidence.
 
 import {execFileSync, spawn} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 
@@ -55,6 +55,16 @@ export const installPlugin = ref => {
   console.log('claude:', run('claude', ['--version']));
   console.log(run('claude', ['plugin', 'marketplace', 'add', plugin]));
   console.log(run('claude', ['plugin', 'install', 'program-clerk@program-clerk']));
+};
+
+/**
+ * Saves `key` where the plugin reads it, as `scripts/key.mjs set` does, with no check against a
+ * server: on the stand-in that check would wait out the outage window.
+ */
+export const saveKey = key => {
+  const file = join(homedir(), '.local', 'state', 'program-clerk', 'key');
+  mkdirSync(dirname(file), {recursive: true, mode: 0o700});
+  writeFileSync(file, `${key}\n`, {mode: 0o600});
 };
 
 /** A repository named `name` with one commit and a GitHub remote no one owns; its path. */
