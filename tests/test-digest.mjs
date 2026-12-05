@@ -7,6 +7,7 @@ import {
   intakeOf,
   lastMessageOf,
   owedOf,
+  peopleLine,
   sectionOf,
   threadLines,
   threadsToFile,
@@ -778,4 +779,29 @@ test('the upkeep section comes after what changed and before what waits for the 
   );
   t.ok(text.includes('## Upkeep\n- A symptom: its way out.'));
   t.notOk(headings(digestOf(inputs())).includes('## Upkeep'), 'none: no section');
+});
+
+test('who else is on the project: those working now, then those here lately, the reader left out', t => {
+  const now = new Date(2026, 11, 5, 10, 0, 0);
+  const people = {
+    now: ['Ann'],
+    recent: [
+      {name: 'Ann', at: new Date(2026, 11, 5, 9, 0).toISOString()},
+      {name: 'Ben', at: new Date(2026, 11, 4, 22, 0).toISOString()},
+      {name: 'Cat', at: new Date(2026, 11, 2, 8, 0).toISOString()}
+    ]
+  };
+  t.equal(peopleLine(people, now), 'Also here: Ann, working now; Ben, yesterday; Cat, 3 days ago.');
+  t.equal(
+    peopleLine({now: [], recent: [{name: 'Dee', at: now.toISOString()}]}, now),
+    'Also here: Dee, today.'
+  );
+  t.equal(peopleLine({now: [], recent: []}, now), null, 'no one else: no line');
+  t.equal(peopleLine(undefined, now), null, 'a server before the field: no line');
+  const text = digestOf(inputs({bundle: {project: project({people})}, now}));
+  t.ok(
+    text.startsWith('# p\n\nAlso here: Ann, working now;'),
+    'under the title, before the sections'
+  );
+  t.notOk(digestOf(inputs()).includes('Also here'), 'none without people');
 });

@@ -85,7 +85,9 @@ With no key, a session starts with one `[pc]` line that says so and how to save 
 
 `/pickup` brings the agent up to speed on the project the session runs in, and stops: what to work
 on next is yours to say. `/program-clerk:pickup` always reaches it, should Claude Code ever add a
-command of the same name. The digest's sections:
+command of the same name. Under the project's name, a line says who else is on it, when anyone is:
+whose agents work in its repository now, and who saved a note or a log in it in the past week. The
+digest's sections:
 
 - **How we finished:** the last session log's title, summary, and the path of its data file, and any
   session that ended after it with no log of its own.

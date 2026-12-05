@@ -351,6 +351,31 @@ const waitingLines = ({proposals, owed, undecided}) => {
   return bullets(lines);
 };
 
+// A day of the person's clock, counted from the epoch, so two times compare as the days they fall on.
+const dayNumber = date =>
+  Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+
+/**
+ * Who else is on the project, from the server's `people`: whose agents hold its lease now, then who
+ * saved a note or a log in it lately, newest first, the person reading left out by the server. Null
+ * when no one is, or the server predates the field.
+ */
+export const peopleLine = (people, now = new Date()) => {
+  const working = people?.now ?? [];
+  const seen = new Set(working);
+  const recent = (people?.recent ?? []).filter(({name}) => !seen.has(name));
+  if (!working.length && !recent.length) return null;
+  const ago = at => {
+    const days = dayNumber(now) - dayNumber(new Date(at));
+    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+  };
+  const named = [
+    ...working.map(name => `${name}, working now`),
+    ...recent.map(({name, at}) => `${name}, ${ago(at)}`)
+  ];
+  return `Also here: ${named.join('; ')}.`;
+};
+
 // Wraps since retirement started before their share of lesson marks reads as a symptom.
 const USE_FLOOR = 5;
 
@@ -405,14 +430,18 @@ const digestText = ({
   pastBound = [],
   proposals = null,
   undecided = null,
-  upkeep = []
+  upkeep = [],
+  now = new Date()
 }) => {
   const p = bundle.project;
+  const also = peopleLine(p?.people, now);
+  const here = also === null ? [] : ['', also];
   // Last, where the end of the output keeps it in view.
   const deletion = titled('This account is to be deleted', deletions);
   if (!holdsAnything(p)) {
     return [
       `# ${project}`,
+      ...here,
       '',
       'Program Clerk holds nothing for this project yet.',
       ...titled('Waiting for you', waitingLines({proposals, owed: [], undecided})),
@@ -422,6 +451,7 @@ const digestText = ({
   const {lines: finished, next} = finishedLines({project: p, logBody, lastMessage});
   return [
     `# ${project}`,
+    ...here,
     ...titled('How we finished', finished),
     ...titled('Upcoming', upcomingLines({items: items ?? [], owed, plans, next})),
     ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift, pastBound})]),
