@@ -28,6 +28,10 @@ points.
 
 ## 3. Apply it, checked first
 
+Check it first, then apply it the way the project takes a change: its rules
+(`projects/<project>/feedback.md`) may name one, such as `git am`, which commits the patch with its
+message and author. With no such rule, apply it unstaged:
+
 ```bash
 git -C <your checkout> apply --check <the patch>
 git -C <your checkout> apply <the patch>
@@ -48,7 +52,8 @@ who commits): resolving deletes the server's copy, and the submitter's branch ma
 
 `handoff_resolve` with the `claim_token`:
 
-- `done`: applied; `result` is an object, such as `{summary, commit}`.
+- `done`: applied; `result` is an object, such as `{summary}`, with the `commit` once one records
+  the change.
 - `rejected`: it won't be taken; `result` says why, such as the failure of `git apply --check`.
 - `returned`: it comes back for rework; `note` is required, since the critique is what makes the
   rework possible.
