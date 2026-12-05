@@ -9,7 +9,8 @@ import {
   owedOf,
   sectionOf,
   threadLines,
-  threadsToFile
+  threadsToFile,
+  upkeepLines
 } from '../plugins/program-clerk/scripts/lib/digest.mjs';
 
 const project = (extra = {}) => ({
@@ -719,4 +720,62 @@ test('a tracker other than GitHub is named and never read', t => {
   t.ok(text.includes('Also tracked in jira VS.'));
   t.ok(!text.includes('Also tracked in github'), 'GitHub is collected, so it has its own lines');
   t.ok(!text.includes('Also tracked in vault'));
+});
+
+const planWith = (extra = {}) => ({
+  first: false,
+  lessons: {total: 3, stale: [], due: []},
+  stack: {notes: 1, bytes: 2048, dated: 0, log: false},
+  use: {wraps: 0, marking: 0},
+  ...extra
+});
+
+test("the upkeep lines name the data model's symptoms, each with its cost and its way out", t => {
+  t.deepEqual(upkeepLines(null), [], 'no plan read: no line');
+  t.deepEqual(upkeepLines(planWith()), [], 'a healthy project: no line');
+  t.deepEqual(upkeepLines(planWith({first: true})), [
+    "- Retirement has not run here, so no lesson's clock has started: run `/sweep retire`."
+  ]);
+  t.deepEqual(
+    upkeepLines(
+      planWith({first: true, lessons: {total: 0, stale: [], due: []}, stack: {notes: 0}})
+    ),
+    [],
+    'nothing to retire, nothing to start'
+  );
+  const lines = upkeepLines(
+    planWith({
+      lessons: {total: 9, stale: [{}, {}], due: [{}]},
+      stack: {notes: 16, bytes: 246569, dated: 169, log: true},
+      use: {wraps: 6, marking: 2}
+    })
+  );
+  t.equal(lines.length, 4);
+  t.matchString(lines[0], /^- 2 lessons unused long enough to go stale: run `\/sweep retire`/);
+  t.matchString(
+    lines[1],
+    /^- 1 stale lesson unused through the grace period, due for an agent's review/
+  );
+  t.matchString(lines[2], /^- Only 2 of 6 wraps .* tell your agent, at each `\/wrap`, to mark/);
+  t.matchString(
+    lines[3],
+    /^- The stack reads as a log, 169 dated entries in 241 KB, .* rewrite the stack/
+  );
+  t.deepEqual(
+    upkeepLines(planWith({use: {wraps: 4, marking: 0}})),
+    [],
+    'too few wraps yet to judge the share'
+  );
+});
+
+test('the upkeep section comes after what changed and before what waits for the person', t => {
+  const upkeep = ['- A symptom: its way out.'];
+  const text = digestOf(inputs({upkeep, proposals: {count: 1, app: null}}));
+  const order = headings(text);
+  t.ok(
+    order.indexOf('## Upkeep') >= 0 &&
+      order.indexOf('## Upkeep') < order.indexOf('## Waiting for you')
+  );
+  t.ok(text.includes('## Upkeep\n- A symptom: its way out.'));
+  t.notOk(headings(digestOf(inputs())).includes('## Upkeep'), 'none: no section');
 });

@@ -351,6 +351,45 @@ const waitingLines = ({proposals, owed, undecided}) => {
   return bullets(lines);
 };
 
+// Wraps since retirement started before their share of lesson marks reads as a symptom.
+const USE_FLOOR = 5;
+
+/**
+ * The data model's symptoms in a project's retirement plan (`retire.mjs`'s `planOf`), each with what
+ * it costs and its way out; none for no plan.
+ */
+export const upkeepLines = plan => {
+  if (!plan) return [];
+  const {lessons, stack, use} = plan;
+  const lines = [];
+  if (plan.first && (lessons.total > 0 || stack.notes > 0)) {
+    lines.push(
+      "Retirement has not run here, so no lesson's clock has started: run `/sweep retire`."
+    );
+  }
+  if (lessons.stale.length > 0) {
+    lines.push(
+      `${counted(lessons.stale.length, 'lesson')} unused long enough to go stale: run \`/sweep retire\` to mark them.`
+    );
+  }
+  if (lessons.due.length > 0) {
+    lines.push(
+      `${counted(lessons.due.length, 'stale lesson')} unused through the grace period, due for an agent's review, which the plugin does not run yet.`
+    );
+  }
+  if (use.wraps >= USE_FLOOR && use.marking * 2 < use.wraps) {
+    lines.push(
+      `Only ${use.marking} of ${use.wraps} wraps since retirement started marked a lesson used, and a lesson no wrap marks ages as if unused: tell your agent, at each \`/wrap\`, to mark the lessons it relied on.`
+    );
+  }
+  if (stack.log) {
+    lines.push(
+      `The stack reads as a log, ${stack.dated} dated entries in ${Math.round(stack.bytes / 1024)} KB, history that version control already holds: tell your agent to rewrite the stack as a current view, by the data model.`
+    );
+  }
+  return bullets(lines);
+};
+
 const digestText = ({
   project,
   bundle,
@@ -365,7 +404,8 @@ const digestText = ({
   deletions = [],
   pastBound = [],
   proposals = null,
-  undecided = null
+  undecided = null,
+  upkeep = []
 }) => {
   const p = bundle.project;
   // Last, where the end of the output keeps it in view.
@@ -387,6 +427,7 @@ const digestText = ({
     ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift, pastBound})]),
     ...titled('Outside', externalLines({project: p, github})),
     ...titled('Changed since the last session', changeLines(p)),
+    ...titled('Upkeep', upkeep),
     ...titled('Waiting for you', waitingLines({proposals, owed, undecided})),
     ...deletion
   ].join('\n');

@@ -57,8 +57,9 @@ not read.
 - When the digest says the latest work has no log, say so: what that session left open may be
   missing from the Open section.
 - Report a line that names a problem, such as `gh` missing or signed out, or a private repository
-  the project does not track. When the script exits non-zero, say what it printed: with no key, it
-  says where to make one and where the key goes.
+  the project does not track, and each line of the Upkeep section, with the way out it names. When
+  the script exits non-zero, say what it printed: with no key, it says where to make one and where
+  the key goes.
 - When the digest ends with "This account is to be deleted", end the reply with it: when the
   deletion runs, and where an admin stops it.
 

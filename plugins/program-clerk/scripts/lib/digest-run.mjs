@@ -28,12 +28,13 @@ import {
   laterThanLog,
   newestOf
 } from './digest.mjs';
-import {deletionsOf, owedOf, threadsToFile} from './digest.mjs';
+import {deletionsOf, owedOf, threadsToFile, upkeepLines} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
+import {gather, planOf} from './retire.mjs';
 import {styledOf} from './style.mjs';
 
 // Five times the 5 s a collection takes; past it the stored baseline answers.
@@ -380,7 +381,33 @@ export const digestRun = async ({
             gh
           })
   );
-  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound, proposals] =
+  // The data model's retirement plan, read-only: the JSON reads throw past 299, the text reads
+  // answer '' for a note or a month with no file.
+  const json = async (method, path) => {
+    const answer = await api(path, {method});
+    if (answer === null || answer.status >= 300) {
+      throw new Error(`${answer?.status ?? 'no answer'} on ${method} ${path}`);
+    }
+    return jsonOf(answer.text);
+  };
+  const raw = async path => {
+    const answer = await api(path);
+    if (answer?.status === 404) return '';
+    if (answer === null || answer.status >= 300) {
+      throw new Error(`${answer?.status ?? 'no answer'} on GET ${path}`);
+    }
+    return answer.text;
+  };
+  const now = new Date();
+  const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, '0'))
+    .join('-');
+  const planPromise = orElse(
+    gather({api: json, text: raw, project, today, links: false}).then(planOf),
+    null,
+    'The retirement plan'
+  );
+  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound, proposals, plan] =
     await Promise.all([
       statePromise,
       queuePromise,
@@ -414,7 +441,8 @@ export const digestRun = async ({
         api('/proposals?status=open').then(answer => proposalsOf(answer, conn, env)),
         null,
         'The proposed rules'
-      )
+      ),
+      planPromise
     ]);
   const p = state.project;
   const trackers = queue?.trackers ?? {trackers: [], problems: []};
@@ -446,7 +474,8 @@ export const digestRun = async ({
     deletions: deletionsOf(notices),
     pastBound,
     proposals,
-    undecided
+    undecided,
+    upkeep: upkeepLines(plan)
   });
   return {digest, styled: styledOf(digest)};
 };
