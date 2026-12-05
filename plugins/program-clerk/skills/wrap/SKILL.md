@@ -49,7 +49,7 @@ Write with `append`, `replace`, or `replace_section`, which change only what the
 
 ## 2. Write the log and the baseline
 
-Write one file, in a folder you make with `mktemp -d`:
+Write one file, alone in a folder you make with `mktemp -d`:
 
 ```text
 title: <what the session did, in one line>
@@ -78,8 +78,8 @@ only the state failed, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" baseli
 the state alone; if that fails too, say so, since the next `/pickup` then shows this session's
 commits as moved. A line starting `npm: cannot get the latest data` after the state's line means
 npm's registry did not answer, and the state kept the npm versions recorded before: pass it on. Once
-the log and its line have landed, remove the folder by the path `mktemp -d` printed, never by a
-pattern.
+the log and its line have landed, the script removes the file, and the folder when nothing else is
+in it, so remove nothing yourself.
 
 ## 3. Report
 

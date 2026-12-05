@@ -3,7 +3,8 @@
 // `holder` come from this machine's clock and the session's id, since the server pairs a log with
 // its session's end by them.
 
-import {readFileSync} from 'node:fs';
+import {readFileSync, rmSync, rmdirSync} from 'node:fs';
+import {dirname, resolve} from 'node:path';
 import {PROJECT, topOf} from './checkout.mjs';
 import {NO_KEY, SESSION_ID, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
@@ -117,6 +118,14 @@ export const run = async (
     "the log's line"
   );
   out(`line: ${month}`);
+  // The file has served once its log and line landed, so the agent removes nothing, a removal a
+  // harness may stop to ask about; its folder goes when nothing else is in it.
+  try {
+    rmSync(file, {force: true});
+    rmdirSync(dirname(resolve(file)));
+  } catch {
+    // a folder with more in it stays
+  }
   if (!own) {
     out(`baseline: not written, since no checkout of ${project} is here`);
     return;

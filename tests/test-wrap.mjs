@@ -1,6 +1,6 @@
 // `/wrap`'s script: the log's body, its line in the month of sessions, and the baseline, in order.
 
-import {writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {logOf, run} from '../plugins/program-clerk/scripts/lib/wrap.mjs';
@@ -92,6 +92,37 @@ test('a wrap writes the body, then its line, then the baseline, the line built h
     t.ok(server.requests[1].body.endsWith('}\n'), 'one line, ending in a newline');
     t.equal(server.requests[2].json.frontmatter.type, 'state');
     t.deepEqual(lines, [`log: ${bodyPath}`, `line: ${month}`, 'baseline: projects/proj/state.md']);
+  } finally {
+    await done();
+  }
+});
+
+test('a wrap removes its file once the log and its line landed, and the folder when it is empty', async t => {
+  const {dir, server, wrap, done} = await setUp();
+  try {
+    await t.rejects(wrap([join(dir, 'none.txt')]), /ENOENT/);
+    const folder = join(dir, 'tmp.wrap');
+    mkdirSync(folder);
+    const file = join(folder, 'log.txt');
+    writeFileSync(file, LOG);
+    await t.rejects(wrap([file]), /the log's body: 404/);
+    t.ok(existsSync(file), 'kept for the run again');
+    for (const r of server.requests) server.routes[`${r.method} ${r.path}`] = ok;
+    const month = server.requests[0].path.replace(
+      /logs\/.*$/,
+      `${NOW.toISOString().slice(0, 7)}.jsonl`
+    );
+    server.routes[`POST ${month}`] = ok;
+    server.routes['PUT /vault/projects/proj/state.md'] = {status: 400, body: {}};
+    await t.rejects(wrap([file]), /the baseline: 400/);
+    t.notOk(existsSync(folder), 'gone once the line landed, the baseline aside');
+
+    mkdirSync(folder);
+    writeFileSync(file, LOG);
+    writeFileSync(join(folder, 'other.txt'), 'x');
+    server.routes['PUT /vault/projects/proj/state.md'] = ok;
+    await wrap([file]);
+    t.deepEqual(readdirSync(folder), ['other.txt'], 'a folder with more in it stays');
   } finally {
     await done();
   }
