@@ -24,7 +24,8 @@ const setUp = async (routes = {}) => {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
     CLAUDE_CODE_SESSION_ID: SESSION,
-    XDG_CACHE_HOME: join(dir, 'cache')
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_STATE_HOME: join(dir, 'state')
   };
   const lines = [];
   const wrap = (argv, extra = {}) =>

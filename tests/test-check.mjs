@@ -18,7 +18,8 @@ const setUp = async (routes = {}) => {
   const env = {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache')
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_STATE_HOME: join(dir, 'state')
   };
   const lines = [];
   const check = (argv, extra = {}) =>

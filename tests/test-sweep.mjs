@@ -88,6 +88,7 @@ const setUp = async () => {
     PROGRAM_CLERK_KEY: 'test-key',
     CLAUDE_CODE_SESSION_ID: SESSION,
     XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_STATE_HOME: join(dir, 'state'),
     CLAUDE_CONFIG_DIR: join(dir, 'claude')
   };
   const sweep = async argv => {

@@ -357,7 +357,8 @@ test('the script: each command through the API with the key, its output, and no 
   const env = {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache')
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_STATE_HOME: join(dir, 'state')
   };
   try {
     const lines = [];
