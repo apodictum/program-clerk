@@ -119,7 +119,8 @@ confidence, and after the person confirms it. Then:
    that phrasing as `supersedes`. The `supersede` tool doesn't fit here, since the successor already
    exists.
 3. **Redirect the inbound links:** for each note `backlinks` names, point its link at the canonical
-   note with `replace`, one call for each link.
+   note with `replace` and `agent: {}`, one call for each link, since a link's new path leaves the
+   note's summary true.
 4. **Archive the redundant note,** which keeps its record id, embeddings, and history: `move` it to
    `<dir>/archive/<YYYY>/<name>.md` with the lease's `claim_token`, then set its `status` to
    `superseded` with `patch_fm`. Delete a note with `delete_file` only when it is junk with no

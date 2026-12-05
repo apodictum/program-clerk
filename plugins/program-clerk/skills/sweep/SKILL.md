@@ -88,10 +88,12 @@ each claims its own batch under its holder, so their batches never overlap.
    drops no fact, made after the agents report by one more `program-clerk:sweep-tools` agent per
    note: a trim of repeated wording, or the rule its own folder names (a plan's shipped arc shrinks
    to one line naming its decision and commit). Its brief: read the note whole with `read_file`;
-   make each cut with `replace`, the old text as `from`; keep every decision, commit, number, and
-   open item, and cite where a longer account lives; report the bytes before and after, and each
-   entry it shortened. A lessons piece is the person's: a reorganization drops lessons by design, so
-   the report asks whether to reorganize it, naming the piece and its size.
+   make each cut with `replace`, the old text as `from`, and `agent: {}` while the note's summary
+   still holds, or `agent: {summary: "…"}` on the cut that removes what it names; keep every
+   decision, commit, number, and open item, and cite where a longer account lives; report the bytes
+   before and after, and each entry it shortened. A lessons piece is the person's: a reorganization
+   drops lessons by design, so the report asks whether to reorganize it, naming the piece and its
+   size.
 
 1. **`begin`.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin` with the person's
    options. It takes the account's sweep lease, runs the one-shots, and prints the first plan, with

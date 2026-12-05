@@ -238,3 +238,21 @@ test('no skill asks resume_bundle for whole notes, which pass the tool-result li
     );
   t.deepEqual(asking, []);
 });
+
+test("a skill's narrow write to a note says what it sends for the note's summary", t => {
+  const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
+  // A queue item takes no summary, and a handoff's patch edits a repository's files, not notes.
+  const exempt = new Set(['queue/SKILL.md', 'handoff/references/send.md']);
+  const narrow = /`(?:append|replace|replace_section|insert_item|remove_item)`/;
+  const patch = /`agent(?::[^`]*)?`|agent: \{/;
+  const missing = readdirSync(skills, {recursive: true})
+    .map(name => name.replaceAll('\\', '/'))
+    .filter(name => name.endsWith('.md') && !exempt.has(name))
+    .flatMap(name =>
+      readFileSync(new URL(name, skills), 'utf8')
+        .split(/\r?\n\s*\r?\n|\r?\n(?=\s*(?:[-*]|\d+\.)\s)/)
+        .filter(block => narrow.test(block) && !patch.test(block))
+        .map(block => `${name}: ${block.trim().split(/\r?\n/)[0]}`)
+    );
+  t.deepEqual(missing, []);
+});

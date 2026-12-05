@@ -93,13 +93,13 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/lint.mjs" --quiet
 The lints report and never fix. Decide on each finding:
 
 - Fix a legitimate finding directly: a missing frontmatter key with `patch_fm`, a broken link with
-  `replace`.
+  `replace` and `agent: {}`, since a link's fix leaves the note's summary true.
 - Retention: a session log past its retention is removed by `/sweep`'s `expire-logs` one-shot, so
   leave it. Move any other note past its retention to an `archive/` folder with `move`, which keeps
   its record id; never delete it.
 - A duplicate folder: pick the canonical one, `move` the other's notes into it, and point each
   inbound link at the new path. `backlinks` names the notes that link, and `replace` rewrites each
-  link.
+  link, with `agent: {}`.
 
 ## /pc trackers [project]
 

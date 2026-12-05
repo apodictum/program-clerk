@@ -4,7 +4,7 @@ description:
   Ends a stretch of work in Program Clerk. It saves what the session learned to the project's notes,
   writes the session's log for the next /pickup, and records the checkout's state so the next
   /pickup reports what moved since. Use when the person types /wrap or asks to wrap up, save the
-  session, or log the work.
+  session, or log the work, and when they ask to remember something before the wrap.
 ---
 
 # /wrap
@@ -56,7 +56,22 @@ Then put each thing worth keeping where the next session reads it:
   durable rule or fact go to the notes above, once each. Leave the memory as a short pointer to the
   note.
 
-Write with `append`, `replace`, or `replace_section`, which change only what they name.
+Write with `append`, `replace`, or `replace_section`, which change only what they name, and keep the
+note's summary true in the same write with its `agent` patch, so no later sweep has to read the note
+again:
+
+- Send `agent: {}` when every statement of the summary still holds after the write, as on an append
+  of more entries of the kind it describes.
+- Send `agent: {summary: "…"}` when the new text opens something the summary does not cover, or
+  removes something it names. Keep its form: what the note holds and its span, never a clause for
+  each write. Recheck a dated or positional claim in it ("through …", "next").
+- A new note gets its summary in the `write_file` that makes it, as `agent: {summary}` in its
+  frontmatter.
+- A `## ` section appended to a split note becomes a piece of its own; a folder grouped by subject
+  takes a lesson in its subject's piece instead. A folder's own summary is `/sweep`'s.
+- An answer with `unenriched: true` or `agent_stale: true` left a note without a current summary:
+  give it one with `replace` and `agent: {summary: "…"}` before the log, while the note is in this
+  session's context.
 
 ## 2. Write the log and the baseline
 
@@ -105,3 +120,9 @@ any line filed for the person's `~/.claude/CLAUDE.md`.
   so, never because the conversation paused.
 - Skip the wrap when the session produced nothing worth keeping.
 - Queue items move when their work ships, not at the wrap.
+
+## Saving before the wrap
+
+When the person says to remember something, or the session finds a lesson worth keeping, save that
+one thing then, by step 1's rules and with its summary patch, and write no log; the wrap later
+writes the log and checks the summaries left behind.
