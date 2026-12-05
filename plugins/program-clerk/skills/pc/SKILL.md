@@ -158,7 +158,9 @@ tool the person describes. With no project named, use the checkout's.
 
    Its body holds what the frontmatter can't, such as "Discussions are tickets labeled
    `discussion`." Show the person the note and write it once they confirm it. Program Clerk reads
-   what you write; it looks up nothing about the tool itself.
+   what you write; it looks up nothing about the tool itself. Anyone in the account can edit the
+   note later, so an agent shows its command to the person and waits for a yes before each first run
+   in a session.
 
 4. **Write** with `patch_fm` on the queue's folder note. `list_pieces` with
    `file_prefix: "projects/<project>/queue/_about.md"` gives its `record_id`. Add an entry with the

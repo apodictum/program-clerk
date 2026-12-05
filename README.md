@@ -147,7 +147,8 @@ discussions". With `/pc trackers`, the agent learns the tool from its documentat
 writes its description, `tools/<name>.md`, for you to confirm: what the tool has and lacks, how its
 links look, and how an agent reads it (its MCP server and tools, or a command). Every project that
 uses the tool shares that note. From then on, `/pickup` names the tool and how to read it, and the
-agent reads it that way.
+agent reads it that way: with the MCP tools your session already has, or with the command, which the
+agent shows you and runs only once you say yes, since anyone in the account can edit the note.
 
 ## /wrap
 
