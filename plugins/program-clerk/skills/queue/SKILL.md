@@ -44,6 +44,30 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
 - `trackers` shows where the project's work is tracked, from `trackers:` in
   `projects/<project>/queue/_about.md`, and any problem in that list.
 
+## A ticket in another tracker
+
+When the project's work is tracked elsewhere too (`trackers` says where), an item that mirrors a
+ticket names it in `source`:
+
+- **Before you start on a ticket,** read what the notes already hold about it: the `links` tool with
+  `key` set to the item's `source`, or `url` set to the ticket's address, lists the notes and items
+  that mention it.
+- **The ticket you work on** is one Active item: `file` it with `--section active` and `--source`,
+  your notes as its body. Filing again with the same source replaces that item, so the call is safe
+  to repeat.
+- **Once the ticket is closed or merged,** archive its item: `--reason shipped` when this project
+  did the work, or `--reason parked` with a trail saying it closed upstream. While it is open, the
+  item stays.
+
+## The Inbox
+
+An Inbox item waits for triage: a stranger's thread, a CVE on an advisory, an item another tracker
+brought in, or what a `/wrap` filed. Read each, with its `source` when it has one, then `move` it
+into the Backlog or Active, or archive it as `rejected` with a trail saying why. Name each decision,
+and leave in place an item you can't judge, saying why. An item that asks the person to act, such as
+a line for their instructions or a rule to retire from `feedback.md`, stays until the person acts on
+it.
+
 ## Rules
 
 - Archive an item in the turn its work ships.

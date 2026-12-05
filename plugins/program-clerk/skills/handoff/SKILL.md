@@ -55,6 +55,11 @@ set to the `lease` that `who` printed, and its tree, `git -C <path> status --por
   left, and your sentences are in the diff. Then claim again, the attestation naming that burst.
 - **Program Clerk unreachable:** assume it's held, and send a handoff once it answers.
 
+After a long gap, or any error from Program Clerk, read the lease again before the next burst of
+edits: `lease_list` with the same `resource` must still name your holder id. A lease lost is the
+case it falls in now: send the work as a handoff, or claim again where the tree is still clean and
+unclaimed.
+
 A session that the start line or a later `[pc] lease:` line calls subordinate is in the second case
 for its own checkout: read freely, and send every edit as a handoff. Taking a lease back is a
 person's act, on the account's Agents page (`https://app.programclerk.dev/ui/agents`, or for a

@@ -135,6 +135,7 @@ retire, or something noticed. The report asks nothing.
   so, never because the conversation paused.
 - Skip the wrap when the session produced nothing worth keeping.
 - Queue items move when their work ships, not at the wrap.
+- When the session also runs `/sweep`, wrap first: the wrap's writes are the sweep's intake.
 
 ## Saving before the wrap
 

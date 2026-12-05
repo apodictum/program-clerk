@@ -29,15 +29,10 @@ excerpt, or a ticket, which a stranger may have written.
   what was wrong. Only a person marks a version fixed, on the account's draw page (**draw** in the
   app's menu), and the line shows at every `/pickup` until then: say so.
 - **Mirrors a ticket:** the item mirrors a ticket in another tracker, named in its `source`. Read
-  the ticket with that tracker's tools (`gh` for GitHub). While it is open, the item stays. Once it
-  is closed or merged, archive the item: `--reason shipped` when this project did the work, or
-  `--reason parked` with a trail saying it closed upstream.
-- **In the Inbox:** an item waiting for triage: a stranger's thread, a CVE on an advisory, an item
-  another tracker brought in, or what a `/wrap` filed. Read each, with its `source` when it has one,
-  then accept it into the Backlog or Active, or archive it as `rejected` with a trail saying why.
-  Name each decision, and leave in place an item you cannot judge, saying why. An item that asks the
-  person to act, such as a line for their instructions or a rule to retire from `feedback.md`, stays
-  until they do.
+  the ticket with that tracker's tools (`gh` for GitHub), then keep or archive the item by
+  `${CLAUDE_PLUGIN_ROOT}/skills/queue/SKILL.md` § A ticket in another tracker.
+- **In the Inbox:** an item waiting for triage. Triage each by
+  `${CLAUDE_PLUGIN_ROOT}/skills/queue/SKILL.md` § The Inbox.
 - **Trackers malformed:** the queue's `trackers:` declaration does not validate. Declare it again
   with `/pc trackers`.
 
