@@ -273,9 +273,8 @@ there. The first renewal ties the key to that machine, and a minute later the ke
 working everywhere it was copied, as [Several machines](#several-machines) describes. A key in
 `PROGRAM_CLERK_KEY` is never renewed. When a renewal is refused, the next session start says why.
 Every 90 days the account system asks you to approve your keys again with **Keep** on the Keys page,
-and mails you a week before; in that week, each session start says so too. Antigravity's MCP server
-holds the key you pasted into it, so on a machine where both run, paste the renewed key from the key
-file into Antigravity again.
+and mails you a week before; in that week, each session start says so too. Antigravity's MCP tools
+sign in to your account themselves, the first time they connect, so they hold no key to renew.
 
 ### Replace a key
 

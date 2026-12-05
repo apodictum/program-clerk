@@ -118,7 +118,7 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   a command the agent runs carries neither the key nor its path. `lease-claim.mjs` prunes, by age,
   the per-session key files an earlier version wrote under the state folder's `keys/`.
 - **A key renews itself, and a renewal never sends two next secrets for one key.** `key-renew.mjs`
-  (Claude Code alone, whose tools read the key file; Antigravity's hold a pasted copy) renews a key
+  (Claude Code alone, whose tools read the key file; Antigravity's sign in with OAuth) renews a key
   from the key file, never one from `PROGRAM_CLERK_KEY`, at its first start on the machine and
   weekly after (`lib/renew.mjs`). The account system recalls a key whose replaced secret comes with
   another next one, so the next secret is saved before it is sent, in `renewing/` under the key's
@@ -226,10 +226,9 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   hand-over after the session has ended, then one over SSH that shows the address and one that
   finishes the pairing with the code typed back. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s
   three sessions in Antigravity's CLI, the plugin installed without `mcp_config.json`, since a
-  headless run can't fill its key prompt, which keeps a plugin off.
-  `tests/containers/agy-account.sh [<commit>]`: one Antigravity session against the real server in
-  `pc-test-sandbox`, the hooks' key saved from `~/.config/program-clerk-test/key` with
-  `scripts/key.mjs set`; it releases its lease at the end.
+  headless run can't sign in to its MCP server. `tests/containers/agy-account.sh [<commit>]`: one
+  Antigravity session against the real server in `pc-test-sandbox`, the hooks' key saved from
+  `~/.config/program-clerk-test/key` with `scripts/key.mjs set`; it releases its lease at the end.
   `tests/containers/agy-skills.sh [<commit>]`: `/pickup` and the queue skill's list in Antigravity
   on the stand-in, the skills' scripts run by `node` from the path the skill names; `node` runs any
   code, so the agent under test has a shell there, and the stage lifts Docker's seccomp filter for

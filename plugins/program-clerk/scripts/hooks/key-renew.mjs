@@ -1,6 +1,6 @@
 // SessionStart, in the background: renews the key in the person's key file when it is due, so a
 // machine's key never reaches its date. Claude Code alone, whose tools read the key file at each
-// call; a harness that holds a pasted copy would lose it. A refusal waits for the next session's
+// call and which runs this hook without holding up the start. A refusal waits for the next session's
 // brief to say it. Fails open: nothing is printed here.
 
 import {connectionOf} from '../lib/common.mjs';

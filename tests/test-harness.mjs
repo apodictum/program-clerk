@@ -183,12 +183,7 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
   const claudeServer = read('.mcp.json').mcpServers['program-clerk'];
   const agyServer = read('mcp_config.json').mcpServers['program-clerk'];
   t.equal(agyServer.serverUrl, claudeServer.url);
-  const [variable] = agyServer.variables;
-  t.equal(
-    agyServer.headers.Authorization,
-    `Bearer \${${variable.name}}`,
-    'the key the dialog asks'
-  );
+  t.deepEqual(Object.keys(agyServer), ['serverUrl'], "Antigravity's OAuth sign-in: no key");
   // `claude plugin validate` lists the declared hosts for the plugin directory's review.
   const hosts = claude.network?.hosts ?? [];
   for (const url of [DEFAULT_URL, claudeServer.url])
@@ -289,7 +284,7 @@ test('a session with no key says so, naming the script that saves it, and which 
       text.includes(`run \`node "${KEY_SCRIPT}" pair\` in a terminal`),
       "the plugin's own script"
     );
-    t.ok(text.includes("the MCP tools use the key from the plugin's setup"), 'its own tools');
+    t.ok(text.includes('the MCP tools sign in to the account themselves'), 'its own tools');
     t.ok(text.includes('https://app.pc.example/ui/keys'), 'the Keys page, on the app it names');
 
     r = await runHook(

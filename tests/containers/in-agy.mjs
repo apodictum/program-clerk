@@ -1,5 +1,5 @@
 // Runs inside the Antigravity test image for agy.sh: the plugin from a commit of the mounted checkout,
-// installed into Antigravity without its MCP server, whose key prompt a headless run can't fill, and
+// installed into Antigravity without its MCP server, whose sign-in a headless run can't complete, and
 // three short signed-in sessions against a stand-in API. The edit gate lets the session's own edit
 // through, refuses it while another holder has the lease, and fails open when the API can't be
 // reached. Prints the evidence: the requests, the claim's TTL, the reply, whether the file exists, and

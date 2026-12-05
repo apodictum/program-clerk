@@ -57,7 +57,7 @@ const ANTIGRAVITY = {
     renewEvery: 300,
     end: 'lapses within 20 minutes once the session goes quiet'
   },
-  // Its MCP tools take their key from the setup dialog, apart from the hooks' key file.
+  // Its MCP tools sign in to the account themselves, with OAuth, and read no key file.
   toolsReadKeyFile: false,
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(raw.workspacePaths?.[0]);

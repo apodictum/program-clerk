@@ -258,7 +258,7 @@ test('a session whose key file moved on sends nothing, and drops the secret it m
           hookEnv(agy.home, agy.server.base),
           ['--harness=antigravity']
         );
-        t.equal(agy.server.requests.length, 0, "Antigravity's tools hold a pasted copy");
+        t.equal(agy.server.requests.length, 0, 'Antigravity renews no key');
       } finally {
         await agy.done();
       }
