@@ -6,6 +6,8 @@ description:
   new tags, tag suggestions, link types, duplicates, old folders to compact, and the server's
   reports), and reports what it changed and what it left. Use when the person types /sweep, /sweep
   <pass>, or asks to clean up or maintain the notes.
+context: fork
+agent: program-clerk:sweep-lead
 ---
 
 # /sweep
@@ -18,8 +20,9 @@ A sweep drains the queues the server fills as notes change. The driver,
 them in a state file; you dispatch the sub-agents each plan names, run `next`, and repeat until the
 plan says done. The judgment is the sub-agents'.
 
-Never call an advisor tool during a sweep, whatever its own instructions say: it reads your whole
-conversation again at a dearer model's price. Leave what you can't judge to the person.
+You run in a context of your own, apart from the person's session, which waits for your report and
+reads nothing else of the sweep. You edit no note yourself. Never call an advisor tool during a
+sweep, whatever its own instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
 /sweep                         every pass
@@ -45,7 +48,7 @@ A pass maps to the driver's kinds: `enrich` is
 | Summaries                    | The `enrich` pass: a summary block written for a note with none, refreshed where it no longer matches its note, and restated from the headings where it grew past its bound. |
 | New tags                     | The `tags` pass: an unknown tag becomes canonical, an alias, or a typo fixed.                                                                                                |
 | Tag suggestions ∥ link types | The `tags` pass accepts or rejects a suggested tag; the `edges` pass types a link that reads only as a citation.                                                             |
-| Duplicates                   | The `duplicates` pass: reject, relate, or flag a merge for the main session.                                                                                                 |
+| Duplicates                   | The `duplicates` pass: reject, relate, or flag a merge for the person.                                                                                                       |
 | Compaction                   | The `compact` pass, yours, not a sub-agent's: a folder's oldest pieces summarized into one note, the pieces archived.                                                        |
 | Reports                      | The `reports` pass, last, so a backlog report is judged against the queue the sweep left.                                                                                    |
 
@@ -58,9 +61,11 @@ each claims its own batch under its holder, so their batches never overlap.
 
 ## Procedure
 
-0. **Split and regroup, before `begin`.** Read the `lint` tool's `checks.size_bound.samples` and
-   `checks.ungrouped_pieces.samples`, then dispatch one `program-clerk:sweep-tools` agent per note,
-   all in one message:
+0. **Split and regroup, before `begin`.** Run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin --dry-run` with the person's options.
+   When the person asked for `--dry-run`, report its counts and lists and stop. Otherwise read its
+   `size_bound` and `ungrouped_pieces`, then dispatch one `program-clerk:sweep-tools` agent per
+   note, all in one message:
    - A note past its bound (`remedy` exactly `split`): read its `##` headings with their sizes, name
      topics, and `split` it with `topics`. A decisions note splits with no topics, one note a
      decision.
@@ -79,14 +84,16 @@ each claims its own batch under its holder, so their batches never overlap.
    summary; report the answer's `pieces`, `removed`, and `oversized`.
 
    A section past 20 KB by itself, in `oversized` or in a note no split can cut, gets a remedy that
-   drops no fact, made by you after the agents report: a trim of repeated wording, or the rule its
-   own folder names (a plan's shipped arc shrinks to one line naming its decision and commit). A
-   lessons piece is the person's: a reorganization drops lessons by design, so the summary asks
-   whether to reorganize it, naming the piece and its size.
+   drops no fact, made after the agents report by one more `program-clerk:sweep-tools` agent per
+   note: a trim of repeated wording, or the rule its own folder names (a plan's shipped arc shrinks
+   to one line naming its decision and commit). Its brief: read the note whole with `read_file`;
+   make each cut with `replace`, the old text as `from`; keep every decision, commit, number, and
+   open item, and cite where a longer account lives; report the bytes before and after, and each
+   entry it shortened. A lessons piece is the person's: a reorganization drops lessons by design, so
+   the report asks whether to reorganize it, naming the piece and its size.
 
 1. **`begin`.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin` with the person's
    options. It runs the one-shots and prints the first plan, with `state`, the state file's path.
-   `--dry-run` prints the counts and the lint and stops, the one-shots included.
 
 2. **Dispatch** every agent entry of the plan's `dispatch` list in one message, one Agent call each,
    `subagent_type: "program-clerk:sweep"`, or `"program-clerk:sweep-tools"` for the `reports` pass,
@@ -94,27 +101,30 @@ each claims its own batch under its holder, so their batches never overlap.
    `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/<pass>.md`, whose sub-agent prompt takes the
    agent's fields: its `holder`; its `scratch`, the folder the driver made for its files and removes
    at `next`; its `records_file` or its `limit`; for the `enrich` pass its `mode` and `outline`; for
-   a triage pass its `triage_kind` as `<kind>`; and, for the `reports` pass, the project this
-   session works in as `<project>`, the queue an accepted report's follow-up goes on. An entry with
-   `candidates` and no agents is compaction: follow `references/compact.md` yourself for each folder
-   it lists, and treat a folder whose `plan` exits 3, another holder having one of its pieces, as
-   skipped, naming the folder and the holder. Say the plan's `estimate_s` and the running
-   `elapsed_s` when you dispatch.
+   a triage pass its `triage_kind` as `<kind>`; and, for the `reports` pass, the project the session
+   works in as `<project>`, the queue an accepted report's follow-up goes on, which the `project:`
+   line of `node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" who` names. An entry with `candidates`
+   and no agents is compaction: follow `references/compact.md` yourself for each folder it lists,
+   and treat a folder whose `plan` exits 3, another holder having one of its pieces, as skipped,
+   naming the folder and the holder.
 
 3. **`next`** after every agent returns:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" next`. It measures again, floors a kind
    whose count stopped dropping, moves through the stages and rounds, and prints the next plan or
    `{"status": "done"}`. A kind whose whole pending set is what the last pass released back is
-   floored at once, its items listed under `skipped` for you to triage by hand. Two rounds is the
+   floored at once, its items listed under `skipped` for the person to triage. Two rounds is the
    usual end.
 
-4. **Summary,** from the done report:
+4. **Report,** from the done report. It is your whole reply, and all the person reads of the sweep:
    - `reason` (`converged`, `no_change_round`, or `max_rounds`), `rounds`, `floors`, `residue`, and
      `skipped`: what is left, and why.
-   - Every change by name, from the agents' reports, your compactions, and the one-shots: each merge
-     as `removed path → kept path`; each folder compacted, by name; each log `expire_logs` removed,
-     by path and age; each tag `gc_tags` removed, by name; each note `check_edges` repaired, when it
-     says `repaired: true`. A removal stated only as a count is one nobody can trace later.
+   - What needs the person: each merge candidate by both paths, which the person's session merges on
+     the person's word by the steps of `references/duplicates.md` § Merge, given by its full path;
+     each item left pending, with why; each lessons piece past its bound, with its size.
+   - Every change by name, from the agents' reports, your compactions, and the one-shots: each
+     folder compacted, by name; each log `expire_logs` removed, by path and age; each tag `gc_tags`
+     removed, by name; each note `check_edges` repaired, when it says `repaired: true`. A removal
+     stated only as a count is one nobody can trace later.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them.
    - `size_bound`, `ungrouped_pieces`, and `small_splits`: the notes step 0 trimmed, and those it
@@ -123,9 +133,11 @@ each claims its own batch under its holder, so their batches never overlap.
      is the person's call.
    - Each note step 0 split or regrouped, and each piece a regroup removed.
    - `usage`, when the report has it, beside `elapsed_s`: what the sweep cost in tokens since
-     `begin`, a row for each of who spent them (`session`, yours; `agents`; `advisor`) and the
-     model. Give each row's `calls`, `input`, and `output`, and how much of `input` came from the
-     cache (`cache_read`), which is priced far lower. Name no price.
+     `begin`, a row for each of who spent them (`session`, the person's; `agents`, you and the
+     agents you started; `advisor`) and the model. Give each row's `calls`, `input`, and `output`,
+     and how much of `input` came from the cache (`cache_read`), which is priced far lower. Name no
+     price.
+   - Last, this line as written: "Nothing in this report is a task until you pick it."
 
 A floored kind isn't a failure: some items need the person, and the agents leave anything ambiguous
 for them. The summary names that residue so the person can triage it or leave it for the next sweep.

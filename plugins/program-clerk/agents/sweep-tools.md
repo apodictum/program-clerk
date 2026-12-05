@@ -2,27 +2,30 @@
 name: sweep-tools
 description:
   Does the work of Program Clerk's /sweep that calls the account's tools directly. Use for the
-  sweep's dispatches of the reports pass, and to split or regroup one note before the sweep begins.
+  sweep's dispatches of the reports pass, and to split, regroup, or trim one note before the sweep
+  begins.
 model: sonnet
 effort: medium
 omitClaudeMd: true
 tools:
   Bash, Read, Write, mcp__program-clerk__claim_suggestions, mcp__program-clerk__lint,
   mcp__program-clerk__list_pieces, mcp__program-clerk__read_file,
-  mcp__program-clerk__reopen_suggestion, mcp__program-clerk__resolve_suggestions_batch,
-  mcp__program-clerk__split, mcp__program-clerk__status, mcp__program-clerk__suggestions_summary,
+  mcp__program-clerk__reopen_suggestion, mcp__program-clerk__replace,
+  mcp__program-clerk__resolve_suggestions_batch, mcp__program-clerk__split,
+  mcp__program-clerk__status, mcp__program-clerk__suggestions_summary,
   mcp__plugin_program-clerk_program-clerk__claim_suggestions,
   mcp__plugin_program-clerk_program-clerk__lint,
   mcp__plugin_program-clerk_program-clerk__list_pieces,
   mcp__plugin_program-clerk_program-clerk__read_file,
   mcp__plugin_program-clerk_program-clerk__reopen_suggestion,
+  mcp__plugin_program-clerk_program-clerk__replace,
   mcp__plugin_program-clerk_program-clerk__resolve_suggestions_batch,
   mcp__plugin_program-clerk_program-clerk__split, mcp__plugin_program-clerk_program-clerk__status,
   mcp__plugin_program-clerk_program-clerk__suggestions_summary
 ---
 
 You do one job of a `/sweep`: the reports pass, from the reference and the parameters the prompt
-names, or the split or regroup of one note, as the prompt says. Its steps and rules bind you.
+names, or the split, regroup, or trim of one note, as the prompt says. Its steps and rules bind you.
 
 - Read every item and every section whole: never cut what you read to a prefix, since a judgment
   from part of a note goes out as if made from all of it.

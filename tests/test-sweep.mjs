@@ -92,8 +92,12 @@ test('each sweep agent names its tools one by one, and the reference names an ag
     const list = /^tools:([^:]+?)(?=^\w+:|$(?![^]))/m.exec(head)[1];
     tools[file.replace('.md', '')] = list.split(',').map(name => name.trim());
   }
-  t.deepEqual(Object.keys(tools).sort(), ['sweep', 'sweep-tools']);
+  t.deepEqual(Object.keys(tools).sort(), ['sweep', 'sweep-lead', 'sweep-tools']);
   t.deepEqual(tools.sweep, ['Bash', 'Read', 'Write']);
+  t.deepEqual(tools['sweep-lead'], ['Agent', 'Bash', 'Read', 'Write'], 'it edits no note itself');
+  const skill = textOf('skills/sweep/SKILL.md').split(/^---$/m)[1];
+  t.matchString(skill, /^context: fork$/m, 'the sweep runs apart from the session');
+  t.equal(/^agent: program-clerk:(\S+)$/m.exec(skill)[1], 'sweep-lead');
   t.notOk(
     tools['sweep-tools'].some(name => name.includes('*')),
     'a wildcard loads every schema'

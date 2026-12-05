@@ -9,9 +9,9 @@ pieces, distills them into one summary note, and moves the originals to `<folder
 by each piece's own year. The originals stay readable by their paths, and the `/pickup` digest
 doesn't descend into `archive/`.
 
-This pass runs in the main session. A sweep's plan lists the candidate folders in its entry's
-`candidates`: run the steps below once for each, with its `folder_path` as the folder.
-`/sweep compact` runs this pass alone.
+In a sweep, this pass is run by the agent that runs the sweep, never by a pass's agent. A sweep's
+plan lists the candidate folders in its entry's `candidates`: run the steps below once for each,
+with its `folder_path` as the folder. `/sweep compact` runs this pass alone.
 
 ## Candidates
 
@@ -122,9 +122,9 @@ exactly which links will break. Leave them broken unless the person asked you to
 
 ## A sub-agent for this pass
 
-This pass stays in the main session because one bad summary costs a lot: a botched pass moves the
-originals out of what a session reads at its start. A prompt that hands it to a sub-agent must carry
-three things:
+This pass stays with the agent that runs the sweep, never a pass's agent, because one bad summary
+costs a lot: a botched pass moves the originals out of what a session reads at its start. A prompt
+that hands it to another agent must carry three things:
 
 - the Summary quality section, word for word;
 - a conservative cut: when in doubt, keep, since a later pass beats compacting too much;
