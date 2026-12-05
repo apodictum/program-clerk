@@ -1,4 +1,5 @@
 import test from 'tape-six';
+import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
 import {
@@ -173,8 +174,10 @@ test("the session record hook appends the end line to the project's month file",
 
   let r = await runHook('session-record.mjs', end(repo, 'deadbeef-0000'), hookEnv(home, null));
   t.deepEqual([r.code, r.stdout], [0, ''], 'no key is silent');
+  const thisMonth = new Date().toISOString().slice(0, 7);
   const server = await fakeServer({
-    'POST /data/projects/vs-demo/data/sessions/2026-11.jsonl': {body: {}}
+    [`POST /data/projects/vs-demo/data/sessions/${thisMonth}.jsonl`]: {body: {}},
+    [`POST /data/projects/site.example.com/data/sessions/${thisMonth}.jsonl`]: {body: {}}
   });
   const env = hookEnv(home, server.base);
   r = await runHook('session-record.mjs', end(home, 'deadbeef-0000'), env);
@@ -185,18 +188,40 @@ test("the session record hook appends the end line to the project's month file",
   server.projects.set('github.com/example/vs-demo', 'vs-demo');
   await runHook('rules.mjs', {cwd: repo}, env);
   server.requests.length = 0;
-  r = await runHook('session-record.mjs', end(repo, 'deadbeef-0000'), env);
-  t.equal(server.requests.length, 1, 'one request, the append: the start kept the project');
+  // The hook appends the line, or, when a slow runner's git took its whole budget, keeps it on the
+  // machine for the next start, as it promises: either way one line, read where it went.
+  const pending = join(home, 'state', 'program-clerk', 'pending-end');
+  const keptNow = () => (existsSync(pending) ? readdirSync(pending) : []);
+  const endOf = async (cwd, id) => {
+    const sent = server.requests.length;
+    const before = new Set(keptNow());
+    await runHook('session-record.mjs', end(cwd, id), env);
+    const request =
+      server.requests
+        .slice(sent)
+        .find(r => r.method === 'POST' && /\/data\/sessions\/[^/]+\.jsonl$/.test(r.path)) ?? null;
+    const added = keptNow().filter(name => !before.has(name));
+    if (request) {
+      const project = /^\/data\/projects\/([^/]+)\//.exec(request.path)?.[1];
+      return {project, request, line: JSON.parse(request.body), kept: added.length};
+    }
+    const kept = JSON.parse(readFileSync(join(pending, added[0]), 'utf8'));
+    return {project: kept.project, request: null, line: kept.line, kept: added.length};
+  };
   const month = new Date().toISOString().slice(0, 7);
-  const request = server.requests[0];
-  t.equal(request.method, 'POST');
-  t.equal(
-    request.path,
-    `/data/projects/vs-demo/data/sessions/${month}.jsonl`,
-    'into the month file'
-  );
-  t.ok(request.body.endsWith('}\n'), 'one line, ending with its newline');
-  const line = JSON.parse(request.body);
+  const first = await endOf(repo, 'deadbeef-0000');
+  t.equal(first.project, 'vs-demo', 'the start kept the project');
+  t.equal(first.request ? first.kept : 1, first.request ? 0 : first.kept, 'one line, sent or kept');
+  if (first.request) {
+    t.equal(first.request.method, 'POST');
+    t.equal(
+      first.request.path,
+      `/data/projects/vs-demo/data/sessions/${month}.jsonl`,
+      'into the month file'
+    );
+    t.ok(first.request.body.endsWith('}\n'), 'one line, ending with its newline');
+  }
+  const line = first.line;
   t.deepEqual(
     {
       kind: line.kind,
@@ -214,25 +239,27 @@ test("the session record hook appends the end line to the project's month file",
     }
   );
   t.matchString(line.ended, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-  t.equal(line.commits.length, 2, 'both commits since its start');
+  // A git read the budget cut short leaves its field out, unknown.
+  if (first.request || 'commits' in line) {
+    t.equal(line.commits.length, 2, 'both commits since its start');
+  }
   t.notOk('log' in line, 'no log named: the wrap pairs its line by holder');
 
   const dotted = makeRepo(join(home, 'site.example.com'));
-  await runHook('session-record.mjs', end(dotted, 'deadbeef-0001'), env);
   t.equal(
-    server.requests.at(-1).path,
-    `/data/projects/site.example.com/data/sessions/${month}.jsonl`,
+    (await endOf(dotted, 'deadbeef-0001')).project,
+    'site.example.com',
     'a dotted name is a project'
   );
   const linked = join(home, 'other-name');
   git(repo, 'worktree', 'add', '-q', '--detach', linked);
-  await runHook('session-record.mjs', end(linked, 'deadbeef-0002'), env);
+  const worktree = await endOf(linked, 'deadbeef-0002');
   t.equal(
-    server.requests.at(-1).path,
-    `/data/projects/vs-demo/data/sessions/${month}.jsonl`,
+    worktree.project,
+    'vs-demo',
     "a linked worktree records under its main checkout's project"
   );
-  t.notOk('changed' in server.requests.at(-1).json, 'no mark kept at the start, no answer');
+  t.notOk('changed' in worktree.line, 'no mark kept at the start, no answer');
   await server.close();
   removeAll(home);
 });
@@ -535,3 +562,50 @@ test('with no transcript path, the session record reads the transcript where Cla
   await server.close();
   removeAll(home);
 });
+
+// A shell's `sleep` stands in for a slow runner's git, as CI's Windows runner had on 2026-12-05;
+// Windows runs no shell script as `git`.
+(process.platform === 'win32' ? test.skip : test)(
+  'a session end whose git outlasts the budget sends nothing and keeps its line for the next start',
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'vs-demo'));
+    const realGit = execFileSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
+    const bin = join(home, 'slow-bin');
+    mkdirSync(bin);
+    // Slow at the commits' read alone, past the origin's: the reads that come after the project.
+    const script = [
+      '#!/bin/sh',
+      'for arg in "$@"; do [ "$arg" = log ] && sleep 2; done',
+      `exec "${realGit}" "$@"`,
+      ''
+    ].join('\n');
+    writeFileSync(join(bin, 'git'), script, {mode: 0o755});
+    const month = new Date().toISOString().slice(0, 7);
+    const server = await fakeServer({
+      [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: {body: {}}
+    });
+    try {
+      server.projects.set('github.com/example/vs-demo', 'vs-demo');
+      const env = hookEnv(home, server.base);
+      await runHook('rules.mjs', {cwd: repo}, env);
+      const slow = {...env, PATH: `${bin}${delimiter}${env.PATH}`};
+      const before = server.requests.length;
+      await runHook(
+        'session-record.mjs',
+        {session_id: 'deadbeef-0009', cwd: repo, reason: 'prompt_input_exit'},
+        slow
+      );
+      const appends = server.requests.slice(before).filter(r => r.method === 'POST');
+      t.equal(appends.length, 0, 'no append once git has used the budget');
+      const pending = join(home, 'state', 'program-clerk', 'pending-end');
+      const kept = existsSync(pending) ? readdirSync(pending) : [];
+      t.equal(kept.length, 1, 'the line waits on the machine');
+      const {project, line} = JSON.parse(readFileSync(join(pending, kept[0]), 'utf8'));
+      t.deepEqual([project, line.kind], ['vs-demo', 'end']);
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  }
+);
