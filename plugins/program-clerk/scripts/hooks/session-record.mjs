@@ -21,6 +21,7 @@ import {readTranscript} from '../lib/transcript.mjs';
 
 const deadline = Date.now() + SESSION_END_BUDGET_MS;
 
+/** The commits since `since`, or undefined when git does not answer. */
 const commitsSince = (top, since) => {
   try {
     return git(top, ['log', `--since=${since}`, '--format=%h'], {until: deadline})
@@ -28,7 +29,7 @@ const commitsSince = (top, since) => {
       .filter(Boolean)
       .slice(0, 20);
   } catch {
-    return [];
+    return undefined;
   }
 };
 
@@ -61,8 +62,8 @@ const main = async () => {
   }
   started ||= ended;
   // The reads may take the whole budget: the line is kept before the append, and the next session
-  // start sends what this end could not. Commits first: a late mark leaves `changed` out, and
-  // `commits` has no such form.
+  // start sends what this end could not. A read that does not answer leaves its field out, unknown;
+  // commits first, since they say more than `changed`.
   const commits = commitsSince(top, started);
   const changed = changedSinceMark(sessionId, top, deadline - Date.now());
   const line = {
@@ -71,7 +72,7 @@ const main = async () => {
     holder: holderOf(sessionId),
     started,
     reason,
-    commits,
+    ...(commits === undefined ? {} : {commits}),
     wrote,
     ...(changed === undefined ? {} : {changed})
   };

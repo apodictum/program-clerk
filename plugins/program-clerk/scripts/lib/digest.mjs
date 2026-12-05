@@ -106,7 +106,7 @@ const finishedLines = ({project: p, logBody, lastMessage}) => {
       'The latest work has no log, so that may not be where things stand. Sessions since:'
     );
     for (const s of later) {
-      lines.push(`- ${s.holder} ended ${s.ended}, commits: ${(s.commits ?? []).length}`);
+      lines.push(`- ${s.holder} ended ${s.ended}, commits: ${s.commits?.length ?? 'unknown'}`);
     }
     if (lastMessage === null) {
       const [host] = newestOf(later).holder.split('/');

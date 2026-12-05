@@ -1,5 +1,5 @@
 import test from 'tape-six';
-import {existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
 import {
   DEAD,
@@ -14,7 +14,7 @@ import {
   scratch
 } from './helpers.mjs';
 import {markOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
-import {keepEnd} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
+import {keepEnd, pendingEndDir} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
 import {ADVICE, noticeLines} from '../plugins/program-clerk/scripts/lib/notices.mjs';
 import {readTranscript} from '../plugins/program-clerk/scripts/lib/transcript.mjs';
 
@@ -427,13 +427,13 @@ test('the session record says whether the session changed the checkout', async t
 });
 
 // A git that answers one command late, as a slow machine's did on CI. Windows runs no sh script as git.
-const lateGit = (home, command) => {
+const lateGit = (home, command, wait = 'sleep 0.4') => {
   const bin = join(home, `late-${command}`);
   mkdirSync(bin, {recursive: true});
   const path = process.env.PATH.replaceAll("'", "'\\''");
   writeFileSync(
     join(bin, 'git'),
-    `#!/bin/sh\ncase " $* " in *" ${command} "*) sleep 0.4 ;; esac\nPATH='${path}' exec git "$@"\n`,
+    `#!/bin/sh\ncase " $* " in *" ${command} "*) ${wait} ;; esac\nPATH='${path}' exec git "$@"\n`,
     {mode: 0o755}
   );
   return bin;
@@ -473,6 +473,33 @@ test(
       const status = await end('ffff0000', 'status');
       t.equal(status.changed, false, 'a git status 400 ms late still says nothing changed');
       t.equal(status.commits.length, 2);
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  }
+);
+
+test(
+  'a git log that never answers leaves the commits out of the session record',
+  {skip: process.platform === 'win32'},
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'vs-demo'));
+    const server = await fakeServer({});
+    const env = hookEnv(home, server.base);
+    const stalled = lateGit(home, 'log', 'exec sleep 5');
+    try {
+      await runHook(
+        'session-record.mjs',
+        {session_id: 'abab0000', cwd: repo, reason: 'other'},
+        {...env, PATH: `${stalled}${delimiter}${process.env.PATH}`}
+      );
+      const dir = pendingEndDir(env);
+      const kept = readdirSync(dir).map(name => JSON.parse(readFileSync(join(dir, name), 'utf8')));
+      t.equal(kept.length, 1, 'the line is kept for the next start');
+      t.equal(kept[0].line.kind, 'end');
+      t.notOk('commits' in kept[0].line, 'unknown, never none');
     } finally {
       await server.close();
       removeAll(home);

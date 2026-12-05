@@ -611,6 +611,12 @@ test('work after the last log is flagged, with the final message that left it op
   t.ok(text.includes('Older sessions with no log: 1.'));
 });
 
+test('a session whose end could not read git says its commits are unknown', t => {
+  const unlogged = [{holder: 'h/new', ended: '2026-11-03T00:00:00Z'}];
+  const text = unwrapped({bundle: {project: project({sessions: {unlogged}})}, lastMessage: null});
+  t.ok(text.includes('- h/new ended 2026-11-03T00:00:00Z, commits: unknown'));
+});
+
 test('a final message that cannot be read says what is unknown, and where it ran', t => {
   const text = unwrapped({lastMessage: null});
   t.ok(text.includes('The newest ran on h, and its final message cannot be read from here'));
