@@ -84,8 +84,15 @@ export const hashOf = text => createHash('sha1').update(text).digest('hex');
 
 export const fileSafe = text => text.replace(/[^A-Za-z0-9._-]/g, '_');
 
-/** A connection's name in file names: one per key at one address. */
-export const connectionTag = conn => hashOf(`${conn.base}\t${conn.key}`).slice(0, 16);
+// The account system's key form: a product's prefix, the key's id, then its secret and checksum.
+const KEY_FORM = /^([a-z]{3,5}_[1-9A-HJ-NP-Za-km-z]{8})_[1-9A-HJ-NP-Za-km-z]{30}$/;
+
+/** A key's prefix and id, which its renewals keep, or null for a text of another form. */
+export const keyIdOf = key => KEY_FORM.exec(key)?.[1] ?? null;
+
+/** A connection's name in file names: one per key at one address, the same across its renewals. */
+export const connectionTag = conn =>
+  hashOf(`${conn.base}\t${keyIdOf(conn.key) ?? conn.key}`).slice(0, 16);
 
 // How long a session's own files outlive their last change: Claude Code clears its own per-session
 // files after about as long, so a session that can still be resumed finds them.
