@@ -2,6 +2,7 @@
 
 import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
+import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -170,7 +171,9 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
   try {
     world.by = {new_tag: 150, edge_type: 2, report: 0};
     let plan = await sweep(['begin']);
-    const posts = server.requests.filter(r => r.method === 'POST').map(r => r.path);
+    const posts = server.requests
+      .filter(r => r.method === 'POST' && r.path.startsWith('/maintenance/'))
+      .map(r => r.path);
     t.deepEqual(posts.slice(-1), ['/maintenance/check-edges'], 'check-edges after the others');
     t.equal(posts.length, 5);
     t.equal(plan.state, join(sweepDir(env), 'state.json'));
@@ -363,6 +366,48 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
     const report = await sweep(['next']);
     t.match(report, {status: 'done', reason: 'converged', residue: {}});
     t.deepEqual(report.waiting_folders, waiting, 'named with its day, and not residue');
+  } finally {
+    await done();
+  }
+});
+
+test('one sweep at a time in an account: a lease taken at begin, renewed at next, released when done', async t => {
+  const {env, server, world, sweep, done} = await setUp();
+  const lease = () => server.leases.get('sweep:account');
+  try {
+    world.by = {duplicate: 2};
+    await sweep(['begin', '--dry-run']);
+    t.notOk(lease(), 'a dry run takes no lease');
+
+    await sweep(['begin']);
+    const taken = {...lease()};
+    t.match(taken, {holder: `${hostname().split('.')[0]}/5eed5eed`});
+    t.ok(Date.parse(taken.expires_at) - Date.now() <= 3600 * 1000, 'it lapses within the hour');
+
+    const other = {...env, CLAUDE_CODE_SESSION_ID: '0ther0ther-0000'};
+    await t.rejects(
+      run(['begin'], {env: other, out: () => {}}),
+      new RegExp(`another sweep runs in this account: ${taken.holder}, since ${taken.claimed_at}`)
+    );
+    const dry = [];
+    await run(['begin', '--dry-run'], {env: other, out: text => dry.push(text)});
+    t.match(
+      JSON.parse(dry.join('\n')),
+      {dry_run: true, running: {holder: taken.holder, claimed_at: taken.claimed_at}},
+      'a dry run is answered meanwhile, and names the sweep that runs'
+    );
+
+    await sweep(['begin']);
+    t.equal(lease().claimed_at, taken.claimed_at, 'the same session begins again on its own lease');
+    const before = lease().renewed_at;
+    await new Promise(resolve => setTimeout(resolve, 5));
+    world.by = {duplicate: 1};
+    t.match(await sweep(['next']), {status: 'dispatch'});
+    t.ok(lease().renewed_at > before, 'each step renews it');
+
+    world.by = {};
+    t.match(await sweep(['next']), {status: 'done'});
+    t.notOk(lease(), 'released when done');
   } finally {
     await done();
   }

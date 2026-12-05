@@ -63,9 +63,10 @@ each claims its own batch under its holder, so their batches never overlap.
 
 0. **Split and regroup, before `begin`.** Run
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin --dry-run` with the person's options.
-   When the person asked for `--dry-run`, report its counts and lists and stop. Otherwise read its
-   `size_bound` and `ungrouped_pieces`, then dispatch one `program-clerk:sweep-tools` agent per
-   note, all in one message:
+   One sweep runs at a time in an account: when its `running` names another, report whose it is,
+   since when, and when its lease lapses, and stop. When the person asked for `--dry-run`, report
+   its counts and lists and stop. Otherwise read its `size_bound` and `ungrouped_pieces`, then
+   dispatch one `program-clerk:sweep-tools` agent per note, all in one message:
    - A note past its bound (`remedy` exactly `split`): read its `##` headings with their sizes, name
      topics, and `split` it with `topics`. A decisions note splits with no topics, one note a
      decision.
@@ -93,7 +94,9 @@ each claims its own batch under its holder, so their batches never overlap.
    the report asks whether to reorganize it, naming the piece and its size.
 
 1. **`begin`.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin` with the person's
-   options. It runs the one-shots and prints the first plan, with `state`, the state file's path.
+   options. It takes the account's sweep lease, runs the one-shots, and prints the first plan, with
+   `state`, the state file's path. When another sweep took the lease since step 0, it exits 1 with a
+   line saying whose: report that line and stop.
 
 2. **Dispatch** every agent entry of the plan's `dispatch` list in one message, one Agent call each,
    `subagent_type: "program-clerk:sweep"`, or `"program-clerk:sweep-tools"` for the `reports` pass,

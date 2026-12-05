@@ -19,7 +19,7 @@
 import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
-import {NO_KEY, connectionOf, fileSafe} from './common.mjs';
+import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {request} from './http.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
@@ -59,6 +59,10 @@ const PER_AGENT = {enrich_stale: 4, enrich_oversized: 1};
 // A folder's summary says what its note holds and its span, which a few new pieces rarely change.
 const FOLDER_WAIT_MS = 7 * 86400000;
 const FOLDER_SHARE = 0.25;
+// One sweep at a time in an account: a lease on one name, renewed at each step and lapsing an hour
+// after the last, so a sweep whose session closed holds the next one off for that long at most.
+const SWEEP_LEASE = 'sweep:account';
+const SWEEP_LEASE_S = 3600;
 const MAX_STALE_AGENTS = 6;
 // Seconds, measured on sweep agents: to an agent's first action, a stale note, a triage item.
 const AGENT_START_S = 45;
@@ -123,6 +127,38 @@ export const run = async (
     }
     return jsonOf(answer.text);
   };
+
+  const holder = holderOf(sessionOf(env) || 'manual');
+
+  /** The account's sweep lease, taken or renewed with `token`; its token, or an Error saying whose. */
+  const takeLease = async token => {
+    const answer = await request(conn, '/leases/claim', {
+      method: 'POST',
+      body: {resource: SWEEP_LEASE, holder, ttl_seconds: SWEEP_LEASE_S, claim_token: token},
+      env
+    });
+    if (answer === null) throw new Error('no answer on POST /leases/claim');
+    const body = jsonOf(answer.text);
+    if (answer.status < 300) return body.claim_token;
+    const current = body?.details?.current;
+    if (answer.status !== 409 || !current) {
+      throw new Error(`${answer.status} on POST /leases/claim: ${answer.text.slice(0, 300)}`);
+    }
+    const who = current.person?.name
+      ? `${current.holder} (${current.person.name})`
+      : current.holder;
+    throw new Error(
+      `another sweep runs in this account: ${who}, since ${current.claimed_at}, its last step at ${current.renewed_at}; if it stopped, its lease lapses at ${current.expires_at}`
+    );
+  };
+
+  // A release that fails leaves the lease to lapse within the hour.
+  const dropLease = token =>
+    request(conn, '/leases/release', {
+      method: 'POST',
+      body: {resource: SWEEP_LEASE, holder, claim_token: token},
+      env
+    });
 
   // A stale folder summary waits a week from its writing, unless a quarter of the folder's pieces
   // changed since; one with no date is due. Null when due, else what it waits for.
@@ -393,8 +429,11 @@ export const run = async (
   if (command === 'begin') {
     const {counts, lists} = await measure();
     if (opts.dryRun) {
+      const {items} = await api('GET', `/leases?resource=${encodeURIComponent(SWEEP_LEASE)}`);
+      const running = items.find(lease => lease.holder !== holder);
       emit({
         dry_run: true,
+        ...(running ? {running} : {}),
         action_set: actionSet(),
         counts,
         would_run: actionSet().filter(k => counts[k] > 0),
@@ -404,6 +443,8 @@ export const run = async (
       return;
     }
     const file = resolve(opts.state ?? join(readySweepDir(env), 'state.json'));
+    // This session's earlier sweep left its token, so beginning again keeps its own lease.
+    const leaseToken = await takeLease(jsonOf(readText(file))?.lease_token);
     const oneShots = {};
     // expire-logs is a one-shot, not a kind to triage: a log's expiry is settled policy, with
     // nothing to judge, and nothing else drains it.
@@ -432,6 +473,7 @@ export const run = async (
       skipped: {},
       pending: [],
       one_shots: oneShots,
+      lease_token: leaseToken,
       trail: [{round: 1, before: {...counts}}]
     };
     let result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
@@ -443,6 +485,7 @@ export const run = async (
     }
     if (result.status === 'done') {
       Object.assign(result, {waiting_folders: waiting}, await closingLint());
+      await dropLease(leaseToken);
     }
     save(state);
     emit({state: file, elapsed_s: elapsed(state), ...result});
@@ -451,6 +494,7 @@ export const run = async (
 
   const file = resolve(opts.state ?? join(sweepDir(env), 'state.json'));
   const state = JSON.parse(readFileSync(file, 'utf8'));
+  state.lease_token = await takeLease(state.lease_token);
   // The last plan's agents have returned.
   for (const holder of Object.values(state.holders ?? {}).flat()) {
     rmSync(scratchFor(state, holder), {recursive: true, force: true});
@@ -498,6 +542,7 @@ export const run = async (
       await closingLint(),
       usage === null ? {} : {usage}
     );
+    await dropLease(state.lease_token);
   }
   save(state);
   emit({state: file, elapsed_s: elapsed(state), ...result});
