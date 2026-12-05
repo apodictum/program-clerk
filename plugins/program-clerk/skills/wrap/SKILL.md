@@ -73,20 +73,9 @@ replaces any part of it.
 
 Write with `append`, `replace`, or `replace_section`, which change only what they name, and keep the
 note's summary true in the same write with its `agent` patch, so no later sweep has to read the note
-again:
-
-- Send `agent: {}` when every statement of the summary still holds after the write, as on an append
-  of more entries of the kind it describes.
-- Send `agent: {summary: "…"}` when the new text opens something the summary does not cover, or
-  removes something it names. Keep its form: what the note holds and its span, never a clause for
-  each write. Recheck a dated or positional claim in it ("through …", "next").
-- A new note gets its summary in the `write_file` that makes it, as `agent: {summary}` in its
-  frontmatter.
-- A `## ` section appended to a split note becomes a piece of its own; a folder grouped by subject
-  takes a lesson in its subject's piece instead. A folder's own summary is `/sweep`'s.
-- An answer with `unenriched: true` or `agent_stale: true` left a note without a current summary:
-  give it one with `replace` and `agent: {summary: "…"}` before the log, while the note is in this
-  session's context.
+again. Before the first write, read how once:
+`${CLAUDE_PLUGIN_ROOT}/skills/notes/references/summaries.md`. A note it says to give a summary gets
+one before the log.
 
 ## 2. Write the log and the baseline
 

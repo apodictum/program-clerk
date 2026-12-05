@@ -54,13 +54,11 @@ running `/ingest` again resumes.
 4. **Supersede a note the new one replaces outright** with `supersede` and that note's
    `claim_token`, never by rewriting it in place. The old note moves to an archive folder with its
    record id, and the new one gets a `supersedes` edge to it. Extend a note that stays with
-   `append`, `replace`, or `replace_section`, each with its summary patch: `agent: {}` when the
-   note's summary still holds, `agent: {summary: "…"}` when the new text opens something it does not
-   cover.
-5. **Link and tag** the derived notes. Add wikilinks from each to the notes it draws on, and from a
-   related note back to it. Check tag names with `tag_nearest`, write with `strict_tags: true`, and
-   mint a tag with `tag_create` only when nothing fits. Declare the note's relations in `edges:` and
-   write with `strict_edges: true`.
+   `append`, `replace`, or `replace_section`, each with the `agent` patch that keeps the note's
+   summary true, by `${CLAUDE_PLUGIN_ROOT}/skills/notes/references/summaries.md`.
+5. **Link and tag** the derived notes, by `${CLAUDE_PLUGIN_ROOT}/skills/notes/references/format.md`:
+   wikilinks from each to the notes it draws on and from a related note back to it, tags from the
+   taxonomy, and the note's relations in `edges:`.
 6. **Enrich at capture.** A new topic note, or one you rewrite, carries its `agent:` block in the
    same `write_file` or `supersede` call's `frontmatter`. Follow the block's shape and the field
    guide in `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/enrich.md`. Set

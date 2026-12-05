@@ -63,6 +63,9 @@ your checkouts with `git`.
   `/pickup`.
 - **The `queue` skill** gives the agent the project's queue: list, file, move, and archive items,
   and show where the project's work is tracked.
+- **The `notes` skill** tells the agent how to write a note no command writes, such as a topic, a
+  design, or a plan: where it goes, its frontmatter, links, tags, and relations, which tool makes
+  which write, and how each write keeps the note's summary true.
 - **On `/handoff`** (or `/program-clerk:handoff`), the agent sends work in a repository to the
   session that holds its lease, or takes in the work others sent to its own: it files a handoff with
   its patch and tells the holder, and it applies, checks, and resolves the handoffs that arrive.
