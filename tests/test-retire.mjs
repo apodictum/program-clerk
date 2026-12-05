@@ -278,6 +278,11 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
     'GET /vault/projects/p/learnings/tools.md': {body: '## Old lesson (2025-01-01)\n'},
     'GET /vault/projects/p/feedback.md': {body: 'Per D2.'},
     'GET /vault/projects/p/plans/plan.md': {body: 'nothing cited'},
+    'GET /data': ({url}) => {
+      const path = 'projects/p/data/sessions/2026-12.jsonl';
+      const items = path.startsWith(url.searchParams.get('prefix')) ? [{path}] : [];
+      return {body: {count: items.length, items}};
+    },
     'GET /data/projects/p/data/sessions/2026-12.jsonl': {
       body: '{"kind":"end","ended":"2026-12-01T00:00:00Z"}\n'
     },
@@ -365,7 +370,8 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
 test('the command line plans a project and prints its counts; a usage error is a TypeError', async t => {
   const server = await fakeServer({
     'GET /sections': {body: {items: [], total: 0}},
-    'GET /vault/projects/p/learnings.md': {body: '## One lesson\n'}
+    'GET /vault/projects/p/learnings.md': {body: '## One lesson\n'},
+    'GET /data': {body: {count: 0, items: []}}
   });
   const dir = scratch();
   const env = {
@@ -399,6 +405,7 @@ test("every project's pass runs under the sweep's lease, skipping a project with
     'GET /vault/projects/': {body: {files: ['a/', 'b/', 'readme.md']}},
     'GET /sections': {body: {items: [], total: 0}},
     'GET /vault/projects/a/learnings.md': {body: '## A lesson (2026-11-01)\n'},
+    'GET /data': {body: {count: 0, items: []}},
     'POST /data/projects/a/data/notes/marks/2026-12.jsonl': {body: {}},
     'POST /leases/release': ({json}) => {
       server.leases.delete(json.resource);
@@ -499,6 +506,47 @@ test('a stack kept as a log moves whole to the archive, each file keeping its re
       frontmatter: {title: 'p — Stack', type: 'project', agent: {summary: 'What p uses now.'}},
       body: '- Node 26.\n'
     });
+  } finally {
+    await server.close();
+  }
+});
+
+test('a project quiet for months still finds its start and every mark, however old', async t => {
+  const marksFolder = 'projects/q/data/notes/marks';
+  const months = {
+    [`${marksFolder}/2025-01.jsonl`]:
+      '{"kind":"start","day":"2025-01-10"}\n{"kind":"used","note":"projects/q/learnings.md","heading":"## A lesson","day":"2025-01-11"}\n'
+  };
+  const server = await fakeServer({
+    'GET /sections': {body: {items: [], total: 0}},
+    'GET /vault/projects/q/learnings.md': {body: '## A lesson\n'},
+    'GET /data': ({url}) => {
+      const prefix = url.searchParams.get('prefix');
+      const items = Object.keys(months)
+        .filter(path => path.startsWith(prefix))
+        .map(path => ({path}));
+      return {body: {count: items.length, items}};
+    },
+    [`GET /data/${marksFolder}/2025-01.jsonl`]: {body: months[`${marksFolder}/2025-01.jsonl`]}
+  });
+  try {
+    const api = async (method, path) => {
+      const answer = await fetch(server.base + path, {method});
+      const text = await answer.text();
+      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
+      return JSON.parse(text);
+    };
+    const text = async path => {
+      const answer = await fetch(server.base + path);
+      return answer.status === 404 ? '' : answer.text();
+    };
+    const read = await gather({api, text, project: 'q', today: TODAY, links: false});
+    t.deepEqual(
+      read.marks.map(m => m.kind),
+      ['start', 'used'],
+      'eleven empty months since hide nothing'
+    );
+    t.notOk(planOf(read).first, 'so the pass is no first pass, and no clock starts over');
   } finally {
     await server.close();
   }

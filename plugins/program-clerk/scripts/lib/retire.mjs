@@ -12,8 +12,6 @@ export const STALE_DAYS = 180;
 export const ARCHIVE_DAYS = 90;
 export const SPREAD_DAYS = 90;
 export const DECISION_DAYS = 30;
-// The months read back from today for marks and session records.
-export const MONTHS_BACK = 24;
 // A stack with this many dated entries reads as a log, for its project's agent to judge.
 export const STACK_DATED = 5;
 
@@ -225,29 +223,16 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
 export const archivePath = (project, path) =>
   `projects/${project}/archive/decisions/${path.slice(path.lastIndexOf('/') + 1)}`;
 
-const monthsBack = (today, n) => {
-  const months = [];
-  const [year, month] = today.split('-').map(Number);
-  for (let i = 0; i < n; ++i) {
-    const date = new Date(Date.UTC(year, month - 1 - i, 1));
-    months.push(date.toISOString().slice(0, 7));
-  }
-  return months;
-};
-
-// A month-file folder's months, newest first, read until MISSES months in a row have no file.
-const MISSES = 3;
-const monthTexts = async (text, folder, today) => {
-  const texts = [];
-  let misses = 0;
-  for (const month of monthsBack(today, MONTHS_BACK)) {
-    const body = await text(`/data/${folder}/${month}.jsonl`);
-    if (body) {
-      texts.push(body);
-      misses = 0;
-    } else if (++misses >= MISSES) break;
-  }
-  return texts;
+// A month-file folder's months, every one the folder holds, in order: a quiet stretch with no file
+// hides none, however old, so a project's start and each lesson's last mark are always read.
+const MONTH_FILE = /\/\d{4}-\d{2}\.jsonl$/;
+const monthTexts = async (api, text, folder) => {
+  const {items = []} = await api('GET', `/data?prefix=${encodeURIComponent(`${folder}/`)}`);
+  const paths = items
+    .map(item => item.path)
+    .filter(path => path.slice(folder.length + 1).indexOf('/') < 0 && MONTH_FILE.test(path))
+    .sort();
+  return Promise.all(paths.map(path => text(`/data/${path}`)));
 };
 
 // The notes directly in a folder, never its `_about.md` or a subfolder's.
@@ -306,8 +291,8 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
     };
   }
   const [markTexts, sessionTexts] = await Promise.all([
-    monthTexts(text, `${base}/data/notes/marks`, today),
-    monthTexts(text, `${base}/data/sessions`, today)
+    monthTexts(api, text, `${base}/data/notes/marks`),
+    monthTexts(api, text, `${base}/data/sessions`)
   ]);
   const marks = linesOf(markTexts);
   const sessions = linesOf(sessionTexts);
