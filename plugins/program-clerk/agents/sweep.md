@@ -1,15 +1,12 @@
 ---
 name: sweep
 description:
-  Runs one pass of Program Clerk's /sweep, from the reference and the parameters the prompt names,
-  or splits one note before the sweep begins. Use for the sweep's dispatches of the enrich, tags,
-  edges, duplicates, and reports passes, and its note splits.
+  Runs one pass of Program Clerk's /sweep, from the reference and the parameters the prompt names.
+  Use for the sweep's dispatches of the enrich, tags, edges, and duplicates passes.
 model: sonnet
 effort: medium
 omitClaudeMd: true
-tools:
-  Bash, Read, Write, Edit, Glob, Grep, mcp__program-clerk__*,
-  mcp__plugin_program-clerk_program-clerk__*
+tools: Bash, Read, Write
 ---
 
 You run one pass of a `/sweep`. The prompt names the reference to follow and its parameters; the

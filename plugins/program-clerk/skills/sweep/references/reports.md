@@ -75,11 +75,12 @@ no harness.
 
 ## Sub-agent prompt
 
-A sweep dispatches this pass to a `program-clerk:sweep` agent, last of all, so a backlog report is
-judged against the queue the sweep left. Fill `<project>` with the project the session works in:
+A sweep dispatches this pass to a `program-clerk:sweep-tools` agent, last of all, so a backlog
+report is judged against the queue the sweep left. Fill `<project>` with the project the session
+works in:
 
 ```text
-subagent_type: program-clerk:sweep
+subagent_type: program-clerk:sweep-tools
 description: Triage the server's reports
 prompt: |
   Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/reports.md. Claim up to <limit> pending

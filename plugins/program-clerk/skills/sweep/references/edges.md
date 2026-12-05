@@ -42,8 +42,9 @@ The harness lists and claims the batch, builds each item's context, fetches the 
 
 Each worksheet item carries the link's `snippet` (about 120 characters on each side), the `from` and
 `to` note briefs (title and summary), and a `prior` when the source note's
-`agent.edge_classifications` covers this target. When the snippet and the briefs aren't enough, read
-the bodies with `read_piece` and the record id.
+`agent.edge_classifications` covers this target. When the snippet and the briefs aren't enough, a
+sweep's agent, which has no tool that reads a note, answers by Judgment's rule for doubt; run alone,
+read the bodies with `read_piece` and the record id.
 
 The decisions map holds one value per item id:
 

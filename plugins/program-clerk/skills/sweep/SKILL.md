@@ -56,8 +56,8 @@ each claims its own batch under its holder, so their batches never overlap.
 ## Procedure
 
 0. **Split and regroup, before `begin`.** Read the `lint` tool's `checks.size_bound.samples` and
-   `checks.ungrouped_pieces.samples`, then dispatch one `program-clerk:sweep` agent per note, all in
-   one message:
+   `checks.ungrouped_pieces.samples`, then dispatch one `program-clerk:sweep-tools` agent per note,
+   all in one message:
    - A note past its bound (`remedy` exactly `split`): read its `##` headings with their sizes, name
      topics, and `split` it with `topics`. A decisions note splits with no topics, one note a
      decision.
@@ -86,16 +86,17 @@ each claims its own batch under its holder, so their batches never overlap.
    `--dry-run` prints the counts and the lint and stops, the one-shots included.
 
 2. **Dispatch** every agent entry of the plan's `dispatch` list in one message, one Agent call each,
-   `subagent_type: "program-clerk:sweep"`, labeled with its kind. The prompt: the entry's `pass`
-   names the reference to follow, `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/<pass>.md`, whose
-   sub-agent prompt takes the agent's fields: its `holder`; its `scratch`, the folder the driver
-   made for its files and removes at `next`; its `records_file` or its `limit`; for the `enrich`
-   pass its `mode` and `outline`; for a triage pass its `triage_kind` as `<kind>`; and, for the
-   `reports` pass, the project this session works in as `<project>`, the queue an accepted report's
-   follow-up goes on. An entry with `candidates` and no agents is compaction: follow
-   `references/compact.md` yourself for each folder it lists, and treat a folder whose `plan` exits
-   3, another holder having one of its pieces, as skipped, naming the folder and the holder. Say the
-   plan's `estimate_s` and the running `elapsed_s` when you dispatch.
+   `subagent_type: "program-clerk:sweep"`, or `"program-clerk:sweep-tools"` for the `reports` pass,
+   labeled with its kind. The prompt: the entry's `pass` names the reference to follow,
+   `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/<pass>.md`, whose sub-agent prompt takes the
+   agent's fields: its `holder`; its `scratch`, the folder the driver made for its files and removes
+   at `next`; its `records_file` or its `limit`; for the `enrich` pass its `mode` and `outline`; for
+   a triage pass its `triage_kind` as `<kind>`; and, for the `reports` pass, the project this
+   session works in as `<project>`, the queue an accepted report's follow-up goes on. An entry with
+   `candidates` and no agents is compaction: follow `references/compact.md` yourself for each folder
+   it lists, and treat a folder whose `plan` exits 3, another holder having one of its pieces, as
+   skipped, naming the folder and the holder. Say the plan's `estimate_s` and the running
+   `elapsed_s` when you dispatch.
 
 3. **`next`** after every agent returns:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" next`. It measures again, floors a kind
@@ -118,6 +119,10 @@ each claims its own batch under its holder, so their batches never overlap.
      each; a note left for the person carries its remedy and the question it needs. Join none, which
      is the person's call.
    - Each note step 0 split or regrouped, and each piece a regroup removed.
+   - `usage`, when the report has it, beside `elapsed_s`: what the sweep cost in tokens since
+     `begin`, a row for each of who spent them (`session`, yours; `agents`; `advisor`) and the
+     model. Give each row's `calls`, `input`, and `output`, and how much of `input` came from the
+     cache (`cache_read`), which is priced far lower. Name no price.
 
 A floored kind isn't a failure: some items need the person, and the agents leave anything ambiguous
 for them. The summary names that residue so the person can triage it or leave it for the next sweep.

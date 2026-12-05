@@ -1,7 +1,7 @@
 // `/sweep`'s driver: options, the one-shots, the stages in order, floors, and the done report.
 
 import {spawn} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -68,7 +68,8 @@ const setUp = async () => {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
     CLAUDE_CODE_SESSION_ID: SESSION,
-    XDG_CACHE_HOME: join(dir, 'cache')
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    CLAUDE_CONFIG_DIR: join(dir, 'claude')
   };
   const sweep = async argv => {
     const lines = [];
@@ -81,6 +82,35 @@ const setUp = async () => {
   };
   return {dir, env, server, world, sweep, done};
 };
+
+test('each sweep agent names its tools one by one, and the reference names an agent that exists', t => {
+  const plugin = new URL('../plugins/program-clerk/', import.meta.url);
+  const textOf = path => readFileSync(new URL(path, plugin), 'utf8');
+  const tools = {};
+  for (const file of readdirSync(new URL('agents/', plugin))) {
+    const [, head] = textOf(`agents/${file}`).split(/^---$/m);
+    const list = /^tools:([^:]+?)(?=^\w+:|$(?![^]))/m.exec(head)[1];
+    tools[file.replace('.md', '')] = list.split(',').map(name => name.trim());
+  }
+  t.deepEqual(Object.keys(tools).sort(), ['sweep', 'sweep-tools']);
+  t.deepEqual(tools.sweep, ['Bash', 'Read', 'Write']);
+  t.notOk(
+    tools['sweep-tools'].some(name => name.includes('*')),
+    'a wildcard loads every schema'
+  );
+  const named = prefix =>
+    tools['sweep-tools'].filter(name => name.startsWith(prefix)).map(n => n.slice(prefix.length));
+  t.deepEqual(
+    named('mcp__program-clerk__'),
+    named('mcp__plugin_program-clerk_program-clerk__'),
+    'the same tools under either name of the server'
+  );
+  for (const pass of ['enrich', 'tags', 'edges', 'duplicates', 'reports']) {
+    const text = textOf(`skills/sweep/references/${pass}.md`);
+    const type = /^subagent_type: program-clerk:(\S+)$/m.exec(text)[1];
+    t.equal(type, pass === 'reports' ? 'sweep-tools' : 'sweep', pass);
+  }
+});
 
 test('options: kinds by name or alias, and a TypeError for anything else', t => {
   t.deepEqual(optionsOf(['begin', '--include=new_tag,inefficiency_detected']).opts.include, [
@@ -317,6 +347,36 @@ test('a pending set the last pass released back whole is floored at once, its it
       state.skipped.duplicate.map(i => i.id),
       ['d1']
     );
+  } finally {
+    await done();
+  }
+});
+
+test('the done report says what the sweep cost, where the session keeps a transcript', async t => {
+  const {env, world, sweep, done} = await setUp();
+  try {
+    world.by = {duplicate: 1};
+    await sweep(['begin']);
+    world.by = {};
+    t.notOk('usage' in (await sweep(['next'])), 'no transcript, no figure');
+
+    const project = join(env.CLAUDE_CONFIG_DIR, 'projects', '-app');
+    mkdirSync(project, {recursive: true});
+    world.by = {duplicate: 1};
+    await sweep(['begin']);
+    const usage = {input_tokens: 5, output_tokens: 2};
+    writeFileSync(
+      join(project, `${SESSION}.jsonl`),
+      JSON.stringify({
+        type: 'assistant',
+        timestamp: new Date(Date.now() + 1000).toISOString(),
+        message: {id: 'm1', model: 'large', usage}
+      }) + '\n'
+    );
+    world.by = {};
+    const report = await sweep(['next']);
+    t.equal(report.status, 'done');
+    t.match(report.usage, [{who: 'session', model: 'large', calls: 1, input: 5, output: 2}]);
   } finally {
     await done();
   }

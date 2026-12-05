@@ -22,6 +22,7 @@ import {dirname, join, resolve} from 'node:path';
 import {NO_KEY, connectionOf, fileSafe} from './common.mjs';
 import {request} from './http.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
+import {usageSince} from './usage.mjs';
 
 export const STAGES = [
   ['enrich_backfill', 'enrich_stale', 'enrich_oversized'],
@@ -464,7 +465,10 @@ export const run = async (
     if (!result) result = endOfRound(state, counts);
   }
   if (result.status === 'dispatch' && Object.keys(floored).length > 0) result.skipped = floored;
-  if (result.status === 'done') Object.assign(result, await closingLint());
+  if (result.status === 'done') {
+    const usage = usageSince(state.started, env);
+    Object.assign(result, await closingLint(), usage === null ? {} : {usage});
+  }
   save(state);
   emit({state: file, elapsed_s: elapsed(state), ...result});
 };

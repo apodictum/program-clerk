@@ -41,8 +41,9 @@ reports. You make the judgment. Only the merge is done by hand, and only by the 
 
 Each worksheet item carries the pair's `distance` and both notes' briefs: title, type, status,
 dates, summary, and the first 30 or so lines of the body (`body_head`). That is usually enough to
-judge; read a full body with `read_file` and the note's path only when it isn't. `path_moved` marks
-a note that moved since the filing; the writes use the current paths.
+judge. When it isn't, a sweep's agent, which has no tool that reads a note, answers `skip`; run
+alone, read a full body with `read_file` and the note's path. `path_moved` marks a note that moved
+since the filing; the writes use the current paths.
 
 The decisions map holds one value per item id:
 
