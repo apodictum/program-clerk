@@ -1,10 +1,12 @@
-// The data model's retirement for one project: `plan` reads its lessons, decisions, marks, and
-// session records and writes what is due; `apply` writes the plan's marks and moves its decisions.
+// The data model's retirement: `all` runs every project's mechanical pass under the account's sweep
+// lease; `plan` reads one project's lessons, decisions, marks, and session records and writes what
+// is due; `apply` writes a plan's marks, and with --decisions moves its decisions.
 //
+//   node retire.mjs all [--out FILE]
 //   node retire.mjs plan <project> [--out FILE] [--agents FILE]
-//   node retire.mjs apply <FILE>
+//   node retire.mjs apply <FILE> [--decisions]
 //
-// Exit 0 ok, 1 a failed call or a move that failed, 2 a usage error.
+// Exit 0 ok, 1 a failed call, a project not read, or a move that failed, 2 a usage error.
 
 import {run} from '../lib/retire.mjs';
 

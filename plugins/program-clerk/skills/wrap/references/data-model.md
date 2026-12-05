@@ -65,14 +65,18 @@ A project's marks are data, a JSON line each in
 `projects/<project>/data/notes/marks/<YYYY-MM>.jsonl`:
 `{kind, note, heading or commit, day, at, holder}`, the kind `used` (a lesson, by its note and
 heading), `implemented` (a decision, by its note and commit), `stale` (a lesson past its first
-window), or `start` (the day the first retirement pass ran). `/wrap` writes `used` and `implemented`
-from its log's header; `scripts/sweep/retire.mjs` plans a project's retirement from the marks and
-the session records, and writes `start` and `stale`.
+window), `start` (the day the first retirement pass ran), or `backfill` (the day the existing
+decisions moved). `/wrap` writes `used` and `implemented` from its log's header;
+`scripts/sweep/retire.mjs` plans a project's retirement from the marks and the session records, and
+writes `start` and `stale`. `/sweep` runs it for every project as its last step, and `/sweep retire`
+runs it alone.
 
 The first pass starts an existing lesson's clock at the day its heading names, and spreads the
-undated ones over the first 90 active days, so they never all come due together; it moves each
-existing decision older than 30 days that no current view cites by number and no live note links to.
-Until a pass runs, marks accumulate and nothing retires by itself.
+undated ones over the first 90 active days, so they never all come due together. The one-time move
+of the existing decisions older than 30 days that no current view cites by number and no live note
+links to waits, as every decision's move does, until search can rank the archive with live notes, so
+a retired decision still answers "why?"; until then the pass lists them and moves none. Until a pass
+runs, marks accumulate and nothing retires by itself.
 
 ## Symptoms
 

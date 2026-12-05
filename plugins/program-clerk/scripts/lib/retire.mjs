@@ -130,6 +130,8 @@ const daysBefore = (day, n) => new Date(Date.parse(day) - n * DAY_MS).toISOStrin
 export const planOf = ({project, today, lessons, decisions, marks, sessions, cited}) => {
   const start = marks.find(mark => mark.kind === 'start')?.day ?? null;
   const begin = start ?? today;
+  // The existing decisions' one-time move has its own mark, since it may run long after the start.
+  const backfilled = marks.some(mark => mark.kind === 'backfill');
   const days = activeDaysOf(sessions);
   const wraps = sessions.filter(
     line => line.kind === 'log' && String(line.at).slice(0, 10) >= begin
@@ -180,7 +182,7 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
       if (shipped <= cutoff) decided.push({path, implemented: shipped});
       continue;
     }
-    if (start !== null || !(String(created).slice(0, 10) <= cutoff)) continue;
+    if (backfilled || !(String(created).slice(0, 10) <= cutoff)) continue;
     const number = decisionNumber(path);
     const by = number !== null && cited.has(number) ? 'cited' : inbound?.length ? 'linked' : null;
     if (by === null) archive.push({path, to: archivePath(project, path)});
@@ -191,6 +193,7 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
     project,
     today,
     first: start === null,
+    backfilled,
     active_days: days.length,
     use: {wraps: wraps.length, marking: wraps.filter(line => marking.has(line.holder)).length},
     lessons: {total: lessons.length, stale, due},
@@ -210,6 +213,21 @@ const monthsBack = (today, n) => {
     months.push(date.toISOString().slice(0, 7));
   }
   return months;
+};
+
+// A month-file folder's months, newest first, read until MISSES months in a row have no file.
+const MISSES = 3;
+const monthTexts = async (text, folder, today) => {
+  const texts = [];
+  let misses = 0;
+  for (const month of monthsBack(today, MONTHS_BACK)) {
+    const body = await text(`/data/${folder}/${month}.jsonl`);
+    if (body) {
+      texts.push(body);
+      misses = 0;
+    } else if (++misses >= MISSES) break;
+  }
+  return texts;
 };
 
 // The notes directly in a folder, never its `_about.md` or a subfolder's.
@@ -235,19 +253,24 @@ const piecesIn = async (api, folder) => {
  * Reads what `planOf` needs through `api(method, path, body)`, which answers JSON and throws
  * `<status> on <method> <path>` past 299, and `text(path)`, which answers a note or a month file as
  * it is stored, '' for one not there, since a month of one line would read as JSON. `agents` is the
- * text of the project's `AGENTS.md` when the run has it, else ''.
+ * text of the project's `AGENTS.md` when the run has it, else ''. `links` asks the backlinks of
+ * the decisions the one-time move would take; a run that moves none leaves it false.
  */
-export const gather = async ({api, text, project, today, agents = ''}) => {
+export const gather = async ({api, text, project, today, agents = '', links = true}) => {
   const base = `projects/${project}`;
   const pieces = await piecesIn(api, `${base}/learnings`);
   const notes = pieces.length ? pieces.map(row => row.file_path) : [`${base}/learnings.md`];
   const lessons = (
     await Promise.all(notes.map(async note => lessonsOf(note, await text(`/vault/${note}`))))
   ).flat();
-  const months = monthsBack(today, MONTHS_BACK);
-  const read = folder =>
-    Promise.all(months.map(month => text(`/data/${base}/data/${folder}/${month}.jsonl`)));
-  const [markTexts, sessionTexts] = await Promise.all([read('notes/marks'), read('sessions')]);
+  const rows = await piecesIn(api, `${base}/decisions`);
+  if (!lessons.length && !rows.length) {
+    return {project, today, lessons, decisions: [], marks: [], sessions: [], cited: new Set()};
+  }
+  const [markTexts, sessionTexts] = await Promise.all([
+    monthTexts(text, `${base}/data/notes/marks`, today),
+    monthTexts(text, `${base}/data/sessions`, today)
+  ]);
   const marks = linesOf(markTexts);
   const sessions = linesOf(sessionTexts);
   const plans = await piecesIn(api, `${base}/plans`);
@@ -256,13 +279,16 @@ export const gather = async ({api, text, project, today, agents = ''}) => {
     ...plans.map(row => text(`/vault/${row.file_path}`))
   ]);
   const cited = citedOf([...views, agents]);
-  const start = marks.some(mark => mark.kind === 'start');
+  const backfilled = marks.some(mark => mark.kind === 'backfill');
   const cutoff = daysBefore(today, DECISION_DAYS);
   const decisions = await Promise.all(
-    (await piecesIn(api, `${base}/decisions`)).map(async row => {
+    rows.map(async row => {
       const number = decisionNumber(row.file_path);
       const asked =
-        !start && String(row.created).slice(0, 10) <= cutoff && !cited.has(number ?? '');
+        links &&
+        !backfilled &&
+        String(row.created).slice(0, 10) <= cutoff &&
+        !cited.has(number ?? '');
       const inbound = asked ? await liveLinks(api, row.record_id) : null;
       return {path: row.file_path, created: row.created, inbound};
     })
@@ -280,14 +306,17 @@ const liveLinks = async (api, id) => {
 
 /**
  * The mechanical steps of `plan`: on the first pass the project's start mark, then a `stale` mark
- * for each lesson past its first window, then each existing decision's move. A failed move is
- * reported and the rest go on; the report says what was done.
+ * for each lesson past its first window, and, with `decisions`, each existing decision's move under
+ * a `backfill` mark. Without it the moves are held, as they are until search can rank the archive
+ * with live notes. A failed move is reported and the rest go on; the report says what was done.
  */
-export const apply = async ({api, plan, holder, now = new Date()}) => {
+export const apply = async ({api, plan, holder, now = new Date(), decisions = false}) => {
   const at = now.toISOString().slice(0, 19) + 'Z';
   const day = plan.today;
+  const backfill = decisions && !plan.backfilled;
   const marks = [
     ...(plan.first ? [{kind: 'start', day, at, holder}] : []),
+    ...(backfill ? [{kind: 'backfill', day, at, holder}] : []),
     ...plan.lessons.stale.map(({note, heading}) => ({
       kind: 'stale',
       note,
@@ -297,13 +326,19 @@ export const apply = async ({api, plan, holder, now = new Date()}) => {
       holder
     }))
   ];
-  const report = {marks: 0, moved: [], failed: []};
+  const moves = decisions ? plan.decisions.archive : [];
+  const report = {
+    marks: 0,
+    moved: [],
+    failed: [],
+    held: plan.decisions.archive.length - moves.length
+  };
   if (marks.length) {
     const path = `/data/projects/${plan.project}/data/notes/marks/${at.slice(0, 7)}.jsonl`;
     await api('POST', path, marks.map(mark => JSON.stringify(mark) + '\n').join(''));
     report.marks = marks.length;
   }
-  for (const {path, to} of plan.decisions.archive) {
+  for (const {path, to} of moves) {
     try {
       await api('POST', `/vault/move`, {from: path, to});
       report.moved.push({from: path, to});
@@ -315,22 +350,92 @@ export const apply = async ({api, plan, holder, now = new Date()}) => {
 };
 
 export const USAGE = `usage:
+  retire.mjs all [--out FILE]
   retire.mjs plan <project> [--out FILE] [--agents FILE]
-  retire.mjs apply <FILE>`;
+  retire.mjs apply <FILE> [--decisions]`;
+
+// The account's sweep lease: a retirement pass runs as a sweep does, one at a time.
+const SWEEP_LEASE = 'sweep:account';
+const SWEEP_LEASE_S = 3600;
+const POOL = 4;
 
 const localDay = date =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()]
     .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, '0'))
     .join('-');
 
-/** The command line: `plan` writes the plan and prints its counts; `apply` takes its steps. */
+/**
+ * Every project's mechanical pass under the account's sweep lease: its plan, its marks, and its
+ * decisions' moves held. Answers a row a project with lessons or decisions, in name order.
+ */
+export const retireAll = async ({api, text, holder, today, now = () => new Date()}) => {
+  let token;
+  try {
+    ({claim_token: token} = await api('POST', '/leases/claim', {
+      resource: SWEEP_LEASE,
+      holder,
+      ttl_seconds: SWEEP_LEASE_S
+    }));
+  } catch (error) {
+    if (/^409 /.test(error.message)) {
+      throw new Error(`another sweep runs in this account, so this pass waits: ${error.message}`);
+    }
+    throw error;
+  }
+  try {
+    const {files} = await api('GET', `/vault/projects/`);
+    const names = files.filter(file => file.endsWith('/')).map(file => file.slice(0, -1));
+    const rows = [];
+    let next = 0;
+    const worker = async () => {
+      while (next < names.length) {
+        const project = names[next++];
+        try {
+          const read = await gather({api, text, project, today, links: false});
+          if (!read.lessons.length && !read.decisions.length) continue;
+          const plan = planOf(read);
+          const report = await apply({api, plan, holder, now: now()});
+          rows.push({
+            project,
+            first: plan.first,
+            active_days: plan.active_days,
+            lessons: plan.lessons.total,
+            stale: plan.lessons.stale.length,
+            due: plan.lessons.due.length,
+            decisions: plan.decisions.total,
+            held: report.held,
+            use: plan.use,
+            marks: report.marks
+          });
+        } catch (error) {
+          rows.push({project, error: error.message});
+        }
+      }
+    };
+    await Promise.all(Array.from({length: POOL}, worker));
+    return rows.sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : 0));
+  } finally {
+    await api('POST', '/leases/release', {resource: SWEEP_LEASE, holder, claim_token: token}).catch(
+      () => null
+    );
+  }
+};
+
+const rowLine = row =>
+  row.error
+    ? `${row.project}: not read: ${row.error}`
+    : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.active_days} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}`;
+
+/** The command line: `all` runs every project's pass; `plan` writes one plan; `apply` takes its steps. */
 export const run = async (
   argv,
   {env = process.env, out = line => console.log(line), now = () => new Date()} = {}
 ) => {
-  const opts = argsOf(argv);
+  const opts = argsOf(argv, ['decisions']);
   const [command, target] = opts._;
-  if (!['plan', 'apply'].includes(command) || !target) throw new TypeError(USAGE);
+  if (!['all', 'plan', 'apply'].includes(command) || (command !== 'all' && !target)) {
+    throw new TypeError(USAGE);
+  }
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
   const api = async (method, path, body) => {
@@ -350,6 +455,16 @@ export const run = async (
     }
     return answer.text;
   };
+  const holder = holderOf(sessionOf(env) || 'manual');
+  if (command === 'all') {
+    const rows = await retireAll({api, text, holder, today: localDay(now()), now});
+    if (opts.out) writeFileSync(opts.out, JSON.stringify(rows, null, 2) + '\n');
+    for (const row of rows) out(rowLine(row));
+    const failed = rows.filter(row => row.error).length;
+    out(`projects: ${rows.length - failed} passed, ${failed} not read`);
+    if (failed) process.exitCode = 1;
+    return;
+  }
   if (command === 'plan') {
     const agents = opts.agents ? readFileSync(opts.agents, 'utf8') : '';
     const today = localDay(now());
@@ -364,10 +479,9 @@ export const run = async (
     return;
   }
   const plan = JSON.parse(readFileSync(target, 'utf8'));
-  const holder = holderOf(sessionOf(env) || 'manual');
-  const report = await apply({api, plan, holder, now: now()});
+  const report = await apply({api, plan, holder, now: now(), decisions: opts.decisions === true});
   out(`marks: ${report.marks}`);
-  out(`moved: ${report.moved.length} of ${plan.decisions.archive.length}`);
+  out(`moved: ${report.moved.length} of ${plan.decisions.archive.length}, held ${report.held}`);
   for (const failure of report.failed) out(`not moved: ${failure.from}: ${failure.error}`);
   if (report.failed.length) process.exitCode = 1;
 };

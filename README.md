@@ -170,8 +170,11 @@ sub-agents a plan names, each claiming its own batch, compacts the folders itsel
 driver for the next plan until it says done. One sweep runs at a time in an account: a second one
 says whose is running and stops, and a sweep whose session closed holds the next one off for an hour
 at most. `/sweep <pass>` runs one pass: `enrich`, `tags`, `edges`, `duplicates`, `compact`, or
-`reports`. The summary names every change by note, and what was left for you: an item a pass found
-ambiguous stays pending, and the summary lists it.
+`reports`. Last, a sweep runs the retirement pass, `scripts/sweep/retire.mjs all`, which
+`/sweep retire` runs alone: a script, with no agent, starts each project's lessons' clocks and marks
+the ones long unused as stale, by the data model in `skills/wrap/references/data-model.md`. The
+summary names every change by note, and what was left for you: an item a pass found ambiguous stays
+pending, and the summary lists it.
 
 ## /ingest and /pc
 

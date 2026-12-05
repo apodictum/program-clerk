@@ -4,8 +4,8 @@ description:
   Runs Program Clerk's maintenance over the account's notes. It splits notes past their size bound,
   runs the one-shot cleanups, then drains each queue with sub-agents (summaries to write or refresh,
   new tags, tag suggestions, link types, duplicates, old folders to compact, and the server's
-  reports), and reports what it changed and what it left. Use when the person types /sweep, /sweep
-  <pass>, or asks to clean up or maintain the notes.
+  reports), runs the data model's retirement pass, and reports what it changed and what it left. Use
+  when the person types /sweep, /sweep <pass>, or asks to clean up or maintain the notes.
 context: fork
 agent: program-clerk:sweep-lead
 ---
@@ -27,6 +27,7 @@ sweep, whatever its own instructions say. Leave what you can't judge to the pers
 ```text
 /sweep                         every pass
 /sweep <pass>                  one pass: enrich, tags, edges, duplicates, compact, or reports
+/sweep retire                  the retirement pass alone
 /sweep --dry-run               what would run, with live counts; writes nothing
 /sweep --exclude=duplicate     every pass but these kinds
 /sweep --max-passes=N          passes of one kind in a round (default 5)
@@ -51,6 +52,7 @@ A pass maps to the driver's kinds: `enrich` is
 | Duplicates                   | The `duplicates` pass: reject, relate, or flag a merge for the person.                                                                                                                                                                                                                         |
 | Compaction                   | The `compact` pass, yours, not a sub-agent's: a folder's oldest pieces summarized into one note, the pieces archived.                                                                                                                                                                          |
 | Reports                      | The `reports` pass, last, so a backlog report is judged against the queue the sweep left.                                                                                                                                                                                                      |
+| Retirement                   | After the driver is done, `retire.mjs all` (step 4 below): each project's lessons start their clocks and go stale by the data model, all by a script, no agent; decisions' moves wait until search can rank the archive with live notes.                                                       |
 
 A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
 suggestion, which asks a person about one note.
@@ -120,7 +122,15 @@ each claims its own batch under its holder, so their batches never overlap.
    floored at once, its items listed under `skipped` for the person to triage. Two rounds is the
    usual end.
 
-4. **Report,** from the done report. It is your whole reply, and all the person reads of the sweep:
+4. **Retirement,** once the driver is done, or alone for `/sweep retire`, and never for `--dry-run`:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`. It takes the account's sweep lease
+   the driver gave back, plans each project with lessons or decisions by the data model
+   (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`), writes its marks, and prints a
+   line a project and a total. It moves no decision. When another sweep holds the lease, report the
+   line it exits with.
+
+5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
+   person reads of the sweep:
    - `reason` (`converged`, `no_change_round`, or `max_rounds`), `rounds`, `floors`, `residue`, and
      `skipped`: what is left, and why.
    - What needs the person: each merge candidate by both paths, which the person's session merges on
@@ -144,6 +154,10 @@ each claims its own batch under its holder, so their batches never overlap.
      agents you started; `advisor`) and the model. Give each row's `calls`, `input`, and `output`,
      and how much of `input` came from the cache (`cache_read`), which is priced far lower. Name no
      price.
+   - The retirement: each project's line as printed, then its symptoms in plain words: lessons stale
+     or due (a due lesson waits for an agent's review, which the plugin does not run yet), decisions
+     whose moves are held, and a project whose wraps rarely mark a lesson used, since a lesson no
+     wrap marks ages as if unused.
    - Last, this line as written: "Nothing in this report is a task until you pick it."
 
 A floored kind isn't a failure: some items need the person, and the agents leave anything ambiguous

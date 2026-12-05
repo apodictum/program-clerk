@@ -16,6 +16,7 @@ import {
   lessonsOf,
   linesOf,
   planOf,
+  retireAll,
   run
 } from '../plugins/program-clerk/scripts/lib/retire.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
@@ -209,6 +210,7 @@ test('after the first pass, a decision comes due 30 days after it was marked imp
   const shipped = dayOf(TODAY, -DECISION_DAYS);
   const marks = [
     {kind: 'start', day: dayOf(TODAY, -100)},
+    {kind: 'backfill', day: dayOf(TODAY, -100)},
     {kind: 'implemented', note: `${dir}/d5-shipped-long-ago.md`, day: shipped},
     {kind: 'implemented', note: `${dir}/d6-shipped-lately.md`, day: dayOf(TODAY, -1)}
   ];
@@ -222,7 +224,11 @@ test('after the first pass, a decision comes due 30 days after it was marked imp
     cited: new Set()
   });
   t.deepEqual(plan.decisions.due, [{path: `${dir}/d5-shipped-long-ago.md`, implemented: shipped}]);
-  t.deepEqual(plan.decisions.archive, [], 'an unmarked decision waits for its mark');
+  t.deepEqual(
+    plan.decisions.archive,
+    [],
+    'after the one-time move, an unmarked decision waits for its mark'
+  );
 });
 
 test('the plan counts the wraps since the start and those that marked a lesson used', t => {
@@ -327,20 +333,27 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
       path: 'projects/p/decisions/d9-z.md',
       to: 'projects/p/archive/decisions/d9-z.md'
     });
-    const report = await apply({api, plan, holder: 'h/s', now: new Date(`${TODAY}T12:00:00Z`)});
+    const held = await apply({api, plan, holder: 'h/s', now: new Date(`${TODAY}T12:00:00Z`)});
+    t.deepEqual([held.moved, held.held], [[], 2], 'without decisions, the moves are held');
+    const report = await apply({
+      api,
+      plan: {...plan, first: false},
+      holder: 'h/s',
+      now: new Date(`${TODAY}T12:00:00Z`),
+      decisions: true
+    });
     t.deepEqual(
       report.moved.map(m => m.from),
       ['projects/p/decisions/d1-a.md']
     );
     t.equal(report.failed.length, 1, 'a failed move is reported, and the rest go on');
-    const posted = server.requests.find(
+    const posted = server.requests.filter(
       r => r.method === 'POST' && r.path.endsWith('/marks/2026-12.jsonl')
     );
-    const marks = linesOf([posted.body]);
     t.deepEqual(
-      marks.map(m => m.kind),
-      ['start'],
-      'the first pass writes its start, and no lesson is stale on its first day'
+      posted.map(r => linesOf([r.body]).map(m => m.kind)),
+      [['start'], ['backfill']],
+      'the first pass writes its start; the moves, when they run, their backfill'
     );
   } finally {
     await server.close();
@@ -376,5 +389,52 @@ test('the command line plans a project and prints its counts; a usage error is a
   } finally {
     await server.close();
     removeAll(dir);
+  }
+});
+
+test("every project's pass runs under the sweep's lease, skipping a project with no lessons or decisions", async t => {
+  const server = await fakeServer({
+    'GET /vault/projects/': {body: {files: ['a/', 'b/', 'readme.md']}},
+    'GET /sections': {body: {items: [], total: 0}},
+    'GET /vault/projects/a/learnings.md': {body: '## A lesson (2026-11-01)\n'},
+    'POST /data/projects/a/data/notes/marks/2026-12.jsonl': {body: {}},
+    'POST /leases/release': ({json}) => {
+      server.leases.delete(json.resource);
+      return {body: {status: 'released'}};
+    }
+  });
+  try {
+    const api = async (method, path, body) => {
+      const answer = await fetch(server.base + path, {
+        method,
+        body:
+          body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
+      });
+      const text = await answer.text();
+      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
+      return JSON.parse(text);
+    };
+    const text = async path => {
+      const answer = await fetch(server.base + path);
+      return answer.status === 404 ? '' : answer.text();
+    };
+    const rows = await retireAll({api, text, holder: 'h/s', today: TODAY});
+    t.deepEqual(
+      rows.map(row => [row.project, row.lessons, row.marks]),
+      [['a', 1, 1]],
+      'b has nothing to retire and gets no mark'
+    );
+    t.equal(server.holderOf('sweep:account'), '', 'the lease given back');
+    await api('POST', '/leases/claim', {
+      resource: 'sweep:account',
+      holder: 'other',
+      ttl_seconds: 3600
+    });
+    await t.rejects(
+      retireAll({api, text, holder: 'h/s', today: TODAY}),
+      /another sweep runs in this account/
+    );
+  } finally {
+    await server.close();
   }
 });
