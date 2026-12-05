@@ -14,6 +14,7 @@ import {dirname} from 'node:path';
 import {PAIR_STEPS, personKeyFileOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {appOf, suspendedLine} from '../plugins/program-clerk/scripts/lib/http.mjs';
 import {claimLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
+import {checksumOf} from '../plugins/program-clerk/scripts/lib/renew.mjs';
 
 const APP = 'https://app.pc.example';
 const NOW = Date.parse('2026-11-16T12:00:00Z');
@@ -265,6 +266,23 @@ test("the caller's key, named within a week of its expiry, says renewing stops n
     renewalOf(APP, 'file').includes("the account's Keys page (https://app.pc.example/ui/keys): "),
     "the Keys page on the account's app"
   );
+});
+
+test('a renewed key near its 90-day approval names Keep, and one whose renewals stopped does not', t => {
+  const line = (renewsUntil, expiresAt = ahead(73)) =>
+    briefLines(plain({key: {name: 'laptop', expiresAt}}), {
+      app: APP,
+      now: NOW,
+      source: 'file',
+      renewsUntil
+    })[1];
+  const day = ahead(73).slice(0, 10);
+  t.equal(
+    line(ahead(73)),
+    `[pc] key laptop expires in 3 days (${day}), when its 90-day approval ends: tick it on the account's Keys page (https://app.pc.example/ui/keys) and select Keep, and it renews itself for 90 more days.`
+  );
+  t.ok(line(ahead(24 * 60)).includes('Renewing stops nothing'), 'an approval that ends later');
+  t.ok(line(null).includes('Renewing stops nothing'), 'no renewal here');
 });
 
 test('the key lines name the route the key came by, and the variable takes a new shell', t => {
@@ -601,6 +619,43 @@ test("the hook names the route its key came by, the file's ahead of the variable
     t.ok(
       server.requests.some(q => q.path === '/system/resume-brief' && q.auth === 'Bearer file-key'),
       "the file's key sent, though the variable holds another"
+    );
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test("the hook reads the key's approval end from its last renewal here", async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'p'));
+  const expiresAt = new Date(Date.now() + 73 * 3600000).toISOString();
+  const server = await fakeServer({
+    'GET /system/resume-brief': {body: plain({key: {name: 'laptop', expiresAt}})}
+  });
+  try {
+    const env = hookEnv(home, server.base);
+    delete env.PROGRAM_CLERK_KEY;
+    // Built here, so no file holds a key-shaped text for a secret scan to stop.
+    const body = ['pck', 'AbCdEfGh', '23456789ABCDEFGHJKLMNPQR'].join('_');
+    const file = personKeyFileOf(env);
+    mkdirSync(dirname(file), {recursive: true});
+    writeFileSync(file, `${body + checksumOf(body)}\n`);
+    const record = join(dirname(file), 'renewal.json');
+    writeFileSync(
+      record,
+      JSON.stringify({id: 'pck_AbCdEfGh', at: expiresAt, renews_until: expiresAt})
+    );
+    const r = await runHook('brief.mjs', {cwd: repo}, env);
+    t.ok(r.stdout.includes('when its 90-day approval ends'), 'Keep, from the file');
+    writeFileSync(
+      record,
+      JSON.stringify({id: 'pck_ZzZzZzZz', at: expiresAt, renews_until: expiresAt})
+    );
+    const other = await runHook('brief.mjs', {cwd: repo}, env);
+    t.ok(
+      other.stdout.includes('Renewing stops nothing'),
+      "another key's renewal says nothing of it"
     );
   } finally {
     await server.close();

@@ -15,6 +15,7 @@ import {
   computerOf,
   machineIdOf,
   renewKey,
+  renewsUntilOf,
   saidLine
 } from '../plugins/program-clerk/scripts/lib/renew.mjs';
 import {fakeServer, hookEnv, removeAll, runHook, scratch} from './helpers.mjs';
@@ -99,6 +100,18 @@ test('a key renews at its first start on this machine, and the key file takes th
     t.equal(await s.renew(), 'not due', 'renewed here this week');
     t.equal(s.server.requests.length, sentBefore, 'and nothing is sent');
     t.equal(await s.renew({now: Date.now() + RENEW_EVERY_MS + 60000}), 'renewed', 'a week on');
+  } finally {
+    await s.done();
+  }
+});
+
+test("a renewal keeps the approval's end it answered, for the brief's expiry line", async t => {
+  const until = '2027-03-01T00:00:00.000Z';
+  const s = await setup({'POST /keys/renew': {body: {...RENEWED.body, renews_until: until}}});
+  try {
+    t.equal(renewsUntilOf(FIRST, s.env), null, 'none before a renewal here');
+    t.equal(await s.renew(), 'renewed');
+    t.equal(renewsUntilOf(s.keyNow(), s.env), until, 'the next key, the same id');
   } finally {
     await s.done();
   }

@@ -83,13 +83,22 @@ const statusLine = (brief, app) => {
   ])}`;
 };
 
-const keyLine = (key, app, now, source) => {
+// A key that renews itself expires early only at its approval's end, which its renewal answered.
+const APPROVAL_SLACK_MS = 60_000;
+
+const keyLine = (key, app, now, source, renewsUntil) => {
   if (!key?.expiresAt) return null;
   const left = Date.parse(key.expiresAt) - now;
   if (!(left <= 7 * 86400000)) return null;
   const when =
     left < 86400000 ? 'within a day' : `in ${plural(Math.floor(left / 86400000), 'day')}`;
   const day = key.expiresAt.slice(0, 10);
+  const approvalEnds =
+    renewsUntil !== null &&
+    Math.abs(Date.parse(key.expiresAt) - Date.parse(renewsUntil)) < APPROVAL_SLACK_MS;
+  if (approvalEnds) {
+    return `[pc] key ${key.name} expires ${when} (${day}), when its 90-day approval ends: tick it on the account's Keys page${pageAt(app, '/ui/keys')} and select Keep, and it renews itself for 90 more days.`;
+  }
   // Making a key recalls none, so the old one serves what runs until its expiry.
   return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app, source)}. ${ROUTES[source].takes(day)}; recall the old key once none uses it, or let it expire.`;
 };
@@ -191,11 +200,15 @@ export const needsQueue = brief =>
   (brief.project.queue?.active ?? []).length === 0 &&
   (brief.project.queue?.backlog ?? 0) === 0;
 
-// `tools` says the harness's MCP tools read the key file, so a key from the variable leaves them none.
-export const briefLines = (brief, {app, source, tools = false, now = Date.now(), project = null}) =>
+// `tools` says the harness's MCP tools read the key file, so a key from the variable leaves them none;
+// `renewsUntil` is the key's approval end, as its last renewal here answered it.
+export const briefLines = (
+  brief,
+  {app, source, tools = false, now = Date.now(), project = null, renewsUntil = null}
+) =>
   [
     statusLine(brief, app),
-    keyLine(brief.key, app, now, source),
+    keyLine(brief.key, app, now, source, renewsUntil),
     tools && source === 'variable' ? TOOLS_WITHOUT_KEY : null,
     ...handoffLines(brief, now),
     projectLine(brief.project, brief.latest_log, project),

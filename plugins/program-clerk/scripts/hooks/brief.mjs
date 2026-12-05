@@ -25,7 +25,7 @@ import {
 } from '../lib/brief.mjs';
 import {newNotices} from '../lib/notices.mjs';
 import {findProject, keepPerson, keptProject, loadFor} from '../lib/project.mjs';
-import {saidLine} from '../lib/renew.mjs';
+import {renewsUntilOf, saidLine} from '../lib/renew.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -99,7 +99,8 @@ const main = async () => {
           app: await app,
           source: conn.source,
           tools: harnessOf()?.toolsReadKeyFile === true,
-          project
+          project,
+          renewsUntil: conn.source === 'file' ? renewsUntilOf(conn.key) : null
         })
       );
       try {

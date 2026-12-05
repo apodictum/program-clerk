@@ -110,6 +110,15 @@ const renewalOf = (key, env) => {
  */
 export const renewedHere = (key, env = process.env) => renewalOf(key, env) !== null;
 
+/**
+ * The end of the key's 90-day approval, as its last renewal here answered it, or null. A key renews
+ * itself until then, unless its person approves it again with Keep on the Keys page.
+ */
+export const renewsUntilOf = (key, env = process.env) => {
+  const until = renewalOf(key, env)?.renews_until;
+  return typeof until === 'string' ? until : null;
+};
+
 /** Whether this machine never renewed the key, or last renewed it a week ago or more. */
 export const isDue = (key, {env = process.env, now = Date.now()} = {}) => {
   const record = renewalOf(key, env);
@@ -212,7 +221,13 @@ export const renewKey = async (
   if (answer === null) return 'waits';
   if (answer.status === 200) {
     if (currentKey(env) === key) saveKey(pending.next, env);
-    writeFileSync(recordFileOf(env), JSON.stringify({id: keyId, at: new Date(now).toISOString()}));
+    const until = jsonOf(answer.text)?.renews_until;
+    const record = {
+      id: keyId,
+      at: new Date(now).toISOString(),
+      ...(typeof until === 'string' && {renews_until: until})
+    };
+    writeFileSync(recordFileOf(env), JSON.stringify(record));
     clearPending(env);
     rmSync(saidFileOf(env), {force: true});
     return 'renewed';
