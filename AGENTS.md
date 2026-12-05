@@ -102,19 +102,20 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   aged: each session start finishes what a session end left. `pending-end/`, the end lines the
   server has not taken, is drained by `session-mark.mjs` and aged with a session's own files, since
   a line kept under a key since replaced has no start left to send it. `renewing/`, the next secrets
-  waiting to be sent, is emptied at each renewal that lands. Never prune the state folder's root by
-  age: the person's own `key` lives there.
+  waiting to be sent, is emptied at each renewal that lands. `pairing.json`, a pairing's verifier,
+  is one file that each pairing replaces and its claim removes. Never prune the state folder's root
+  by age: the person's own `key` lives there.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The key lives in the person's key file, and never enters the agent's environment.** The person
-  saves it once with `scripts/key.mjs set` in a terminal of their own, at the state folder's `key`,
-  mode 600; the agent names the command and never runs it. `connectionOf` reads the file first and
-  `PROGRAM_CLERK_KEY` after it. Claude Code's MCP tools read the same file through `.mcp.json`'s
-  `headersHelper`, `scripts/mcp-headers.mjs`, which prints `{}` with no file, so the tools fall to
-  Claude Code's own sign-in. Each reads the file at its next call, so a new key needs no restart:
-  the tools take it on the refused call that ends the old one. The plugin has no key option, and
-  nothing is exported, so a command the agent runs carries neither the key nor its path.
-  `lease-claim.mjs` prunes, by age, the per-session key files an earlier version wrote under the
-  state folder's `keys/`.
+  saves it once with `scripts/key.mjs set` in a terminal of their own, or pairs the machine with
+  `scripts/key.mjs pair`, at the state folder's `key`, mode 600 (`saveKey`); the agent names the
+  command and never runs either. `connectionOf` reads the file first and `PROGRAM_CLERK_KEY` after
+  it. Claude Code's MCP tools read the same file through `.mcp.json`'s `headersHelper`,
+  `scripts/mcp-headers.mjs`, which prints `{}` with no file, so the tools fall to Claude Code's own
+  sign-in. Each reads the file at its next call, so a new key needs no restart: the tools take it on
+  the refused call that ends the old one. The plugin has no key option, and nothing is exported, so
+  a command the agent runs carries neither the key nor its path. `lease-claim.mjs` prunes, by age,
+  the per-session key files an earlier version wrote under the state folder's `keys/`.
 - **A key renews itself, and a renewal never sends two next secrets for one key.** `key-renew.mjs`
   (Claude Code alone, whose tools read the key file; Antigravity's hold a pasted copy) renews a key
   from the key file, never one from `PROGRAM_CLERK_KEY`, at its first start on the machine and
@@ -126,6 +127,12 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   next secret waits. `computerOf` is a contract with every key already renewed: never change it.
   Per-key files are named by the key's id (`connectionTag`), so a renewal strands none. No test
   renews a real key.
+- **A pairing's claim is sent once.** Its first try uses the code up and may have made the key, so
+  `lib/pair.mjs` sends it with one `fetch`, never through `call`, which sends a write's 503 again.
+  The Keys page hands the code to `127.0.0.1` only with the pairing's `state`, and the claim proves
+  the code with the verifier of the address's challenge. The new key is saved before the old one is
+  recalled, and the old one is recalled only when this machine renewed it (`renewedHere`): a key
+  never renewed here may be another machine's too.
 - **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, or Antigravity's
   `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, so a script and the hooks
   compute one holder.
@@ -156,27 +163,27 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
   Code's by default, and Antigravity's: the payload in the shape the hooks read, the tools that
   edit, the lease's life, and the context and refusal in the harness's form), `http.mjs` (a hook's
-  `call` and a script's `request`, with their retries), `renew.mjs` (the key's renewal),
-  `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of its state that tells the
-  session record whether a session changed it), `end-line.mjs` (the session record's end line, kept
-  on the machine until the server has it), `lease.mjs` (the mode, tokens, claims, releases, and the
-  lines), `project.mjs` (the checkout's project: found, kept, and recorded), `brief.mjs` (the
-  session-start lines), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it
-  gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and
-  trackers), `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs`
-  (a repository collected from GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`,
-  `retire.mjs` (the data model's retirement: a project's plan and its mechanical steps), and
-  `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes' harness),
-  `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness),
-  `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a folder's
-  compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the tokens a sweep
-  cost, from Claude Code's transcripts). A script under `scripts/` or `scripts/sweep/` is a thin
-  entry that imports its logic from `lib/` and calls it, with no `import.meta.main` guard, which
-  Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents: `sweep-lead.md`, which runs the
-  skill in a context of its own (`context: fork`) and starts the others, `sweep.md` for the passes a
-  script drives, and `sweep-tools.md`, with the few MCP tools the reports pass and the note splits
-  and trims call. An agent's `tools` are named one by one, never by a wildcard: every schema is read
-  again at each of its calls.
+  `call` and a script's `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs`
+  (a machine paired through the Keys page), `checkout.mjs` (a checkout's top, remote, keys,
+  identity, and the mark of its state that tells the session record whether a session changed it),
+  `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
+  `lease.mjs` (the mode, tokens, claims, releases, and the lines), `project.mjs` (the checkout's
+  project: found, kept, and recorded), `brief.mjs` (the session-start lines), `notices.mjs`,
+  `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its
+  text), `style.mjs`, `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout
+  against its baseline, and the baseline's write), `github.mjs` (a repository collected from
+  GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
+  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
+  `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
+  `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written
+  since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's working
+  folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A script under
+  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
+  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s
+  agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts
+  the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP
+  tools the reports pass and the note splits and trims call. An agent's `tools` are named one by
+  one, never by a wildcard: every schema is read again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run

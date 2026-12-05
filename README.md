@@ -241,6 +241,71 @@ The hook checks the edit tools only. A write through a shell command isn't check
 writes into a checkout that way, it claims the lease with `lease_claim` and acts on the answer. On
 Windows, the same holds for the PowerShell tool.
 
+## Keys
+
+On each machine, the plugin keeps your key in a file only you can read,
+`~/.local/state/program-clerk/key`. Its MCP tools, hooks, and scripts read the file at each call, so
+a new key needs no restart.
+
+### Give a machine its key
+
+To give a machine its key without copying one, pair it. In a terminal of your own on that machine,
+run `node "<the plugin's folder>/scripts/key.mjs" pair`. It opens your account's Keys page in a
+browser, with the machine's name filled in, and prints the page's address. Select **Make the key**:
+the page hands the key to the machine, which saves it in the key file. Over SSH, or when no browser
+opens, open the printed address on any computer and select **Make the key**. The page then shows a
+code: type it at the command's prompt, or later run `key.mjs pair <code>`. The code works once, for
+10 minutes, and only on the machine that started the pairing.
+
+When this machine renewed the key the file held before, pairing recalls that key, since no other
+machine holds it. Otherwise the old key stays, and the command says so: recall it on the Keys page
+once no machine uses it.
+
+To paste a key instead, make one named for the machine on the Keys page, and save it with
+`key.mjs set`, as in step 3 of the install.
+
+### Renewal
+
+In Claude Code, the plugin renews the key in the key file itself: at its first session start on a
+machine, then weekly, it replaces the key's secret, so the key never reaches its date while you work
+there. The first renewal ties the key to that machine, and a minute later the key's old text stops
+working everywhere it was copied, as [Several machines](#several-machines) describes. A key in
+`PROGRAM_CLERK_KEY` is never renewed. When a renewal is refused, the next session start says why.
+Every 90 days the account system asks you to approve your keys again with **Keep** on the Keys page,
+and mails you a week before. Antigravity's MCP server holds the key you pasted into it, so on a
+machine where both run, paste the renewed key from the key file into Antigravity again.
+
+### Replace a key
+
+Making a new key leaves the old one working until it expires, so you can renew while sessions run.
+Save the new key with `key.mjs set`, as in step 3 of the install: the hooks and scripts of running
+sessions read it at their next call, and the MCP tools once the old key stops working. A key in
+`PROGRAM_CLERK_KEY` reaches only the hooks and scripts of sessions started from a shell that has it,
+and never the MCP tools, so save it in the key file as well. Each session start says so when the
+tools have no key.
+
+### Several machines
+
+Give each machine a key of its own. A key belongs to the first machine that renews it, and a minute
+later its old text stops working everywhere else. So have your own scripts on a machine read its key
+file, never a copy of the key.
+
+To set up another machine, install the plugin there, and pair the machine before you start a session
+in Claude Code.
+
+If your machines share one key, move them to a key each in this order:
+
+1. Choose the machine that keeps the shared key. If one of them renewed it already, that one keeps
+   it, and a session start on each of the others says the key was refused.
+2. On each other machine, pair it before its next session starts. A session start renews the key in
+   the key file, and the first machine to renew the shared key keeps it.
+3. Wherever else a machine holds a copy of the shared key, such as `PROGRAM_CLERK_KEY` in a shell
+   profile, replace it with that machine's own key.
+4. Start a session on the machine that keeps the shared key. It renews the key there, and every copy
+   left anywhere else stops a minute later.
+
+When you stop using a machine, recall its key on the Keys page.
+
 ## Settings
 
 | Variable            | Use                                                                                                     |
@@ -276,23 +341,6 @@ another repository in your account has that name, the second gets a longer one, 
   character that isn't a letter, a digit, or a dot: `My_App` is the project `my-app`.
 
 A change on the Projects page reaches a session when it starts, and at `/pickup`.
-
-Making a new key leaves the old one working until it expires, so you can renew while sessions run.
-Save the new key with `key.mjs set`, as in step 3 of the install: the hooks and scripts of running
-sessions read it at their next call, and the MCP tools once the old key stops working. A key in
-`PROGRAM_CLERK_KEY` reaches only the hooks and scripts of sessions started from a shell that has it,
-and never the MCP tools, so save it in the key file as well. Each session start says so when the
-tools have no key.
-
-In Claude Code, the plugin renews the key in the key file itself: at its first session start on a
-machine, then weekly, it replaces the key's secret, so the key never reaches its date while you work
-there. The first renewal ties the key to that machine, and a minute later the key's old text stops
-working everywhere it was copied. So make a key for each machine, and have your own scripts read the
-key file, never a copy of the key. A key in `PROGRAM_CLERK_KEY` is never renewed. When a renewal is
-refused, the next session start says why. Every 90 days the account system asks you to approve your
-keys again with **Keep** on the Keys page, and mails you a week before. Antigravity's MCP server
-holds the key you pasted into it, so on a machine where both run, paste the renewed key from the key
-file into Antigravity again.
 
 ## Support
 

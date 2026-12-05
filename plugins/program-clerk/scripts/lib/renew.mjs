@@ -98,10 +98,22 @@ const pendingFileOf = (key, env) =>
 
 const currentKey = env => readText(personKeyFileOf(env)).trim();
 
+// This machine's last renewal of the key, or null when it never renewed it.
+const renewalOf = (key, env) => {
+  const record = jsonOf(readText(recordFileOf(env)));
+  return record?.id === keyIdOf(key) ? record : null;
+};
+
+/**
+ * Whether this machine renewed the key: its text is then this machine's alone, since the copies
+ * elsewhere stopped a minute after.
+ */
+export const renewedHere = (key, env = process.env) => renewalOf(key, env) !== null;
+
 /** Whether this machine never renewed the key, or last renewed it a week ago or more. */
 export const isDue = (key, {env = process.env, now = Date.now()} = {}) => {
-  const record = jsonOf(readText(recordFileOf(env)));
-  const renewedLately = record?.id === keyIdOf(key) && now - Date.parse(record.at) < RENEW_EVERY_MS;
+  const record = renewalOf(key, env);
+  const renewedLately = record !== null && now - Date.parse(record.at) < RENEW_EVERY_MS;
   return !renewedLately;
 };
 
