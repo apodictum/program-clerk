@@ -20,7 +20,7 @@
     ]
   },
   "devDependencies": {
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tape-six": "^1.18.1"
   }
 }
