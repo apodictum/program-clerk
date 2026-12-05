@@ -8,8 +8,9 @@ import {createHash, randomBytes} from 'node:crypto';
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {baseOf, personKeyFileOf, readText, saveKey, shortHost, stateDir} from './common.mjs';
-import {USER_AGENT, call, jsonOf} from './http.mjs';
+import {USER_AGENT, appOf, call, jsonOf} from './http.mjs';
 import {renewedHere} from './renew.mjs';
 
 /**
@@ -21,7 +22,12 @@ export const PAIRING_WAIT_MS = 30 * 60_000;
 // The server waits 15 s for the account system, after the 5 s of its own first try.
 const CLAIM_TIMEOUT_MS = 30_000;
 const RECALL_BUDGET_MS = 10_000;
+const APP_BUDGET_MS = 10_000;
 const MACHINE_MAX = 64;
+// The listener `/pc pair` leaves running checks this often whether its pairing still stands.
+const WATCH_MS = 1000;
+const LISTENER_START_MS = 5000;
+const LISTENER = fileURLToPath(new URL('../pair-listener.mjs', import.meta.url));
 
 const pairingFileOf = env => join(stateDir(env), 'pairing.json');
 
@@ -43,6 +49,19 @@ export const startPairing = ({env = process.env, now = Date.now()} = {}) => {
   writeFileSync(pairingFileOf(env), JSON.stringify(pairing), {mode: 0o600});
   return {...pairing, challenge: challengeOf(pairing.verifier)};
 };
+
+/** The app whose Keys page pairs a machine, as the server names it; null when it names none. */
+export const appForPairing = env =>
+  appOf({base: baseOf(env), key: ''}, {env, deadline: Date.now() + APP_BUDGET_MS});
+
+export const NO_APP =
+  "Program Clerk did not name its Keys page's address, so no pairing can start: try again in a minute.";
+
+/** A pairing's first line: where the Keys page is, and `then`, what the person does with its code. */
+export const pairingIntro = ({machine, opened, then}) =>
+  opened
+    ? `Opened the Keys page in your browser to pair this machine as "${machine}": select Make the key there, and the page hands the key to this machine, and its tab says so. If no page opened, open this address on any computer, select Make the key, and ${then}:`
+    : `To pair this machine as "${machine}", open this address on any computer, select Make the key, and ${then}:`;
 
 /** The Keys page's address for a pairing; with a port, the page hands the code to it. */
 export const pairingAddress = (app, {challenge, machine, port, state}) => {
@@ -197,4 +216,94 @@ export const finishPairing = async (code, {env = process.env} = {}) => {
     lines.push(renewedHere(old, env) ? await recallLine(old, env) : LEFT);
   }
   return {ok: true, lines};
+};
+
+/**
+ * The listener `/pc pair` leaves running (`scripts/pair-listener.mjs`): it waits at `127.0.0.1` for
+ * the Keys page to hand over this machine's code and finishes the pairing; it ends then, when its
+ * pairing is replaced or finished elsewhere, or after `PAIRING_WAIT_MS`. Writes its port to `out`.
+ */
+export const servePairing = async ({
+  env = process.env,
+  out = text => process.stdout.write(text)
+} = {}) => {
+  const file = pairingFileOf(env);
+  const state = jsonOf(readText(file))?.state;
+  if (typeof state !== 'string') return;
+  let taken = false;
+  let end;
+  const ended = new Promise(resolve => (end = resolve));
+  const take = async code => {
+    if (taken) return null;
+    taken = true;
+    const result = await finishPairing(code, {env});
+    end();
+    return result;
+  };
+  const listener = await listen(state, take);
+  out(`${listener.port}\n`);
+  const watch = setInterval(() => {
+    if (!taken && jsonOf(readText(file))?.state !== state) end();
+  }, WATCH_MS);
+  const timer = setTimeout(end, PAIRING_WAIT_MS);
+  await ended;
+  clearInterval(watch);
+  clearTimeout(timer);
+  listener.close();
+};
+
+// The listener in a process of its own, which outlives the hook that starts it: its port, or null.
+const startListener = env =>
+  new Promise(resolve => {
+    let child;
+    try {
+      child = spawn(process.execPath, [LISTENER], {
+        env,
+        detached: true,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        windowsHide: true
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+    let text = '';
+    let settled = false;
+    const settle = port => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (port === null) child.kill();
+      child.stdout.destroy();
+      child.unref();
+      resolve(port);
+    };
+    const timer = setTimeout(() => settle(null), LISTENER_START_MS);
+    child.on('error', () => settle(null));
+    child.on('exit', () => settle(null));
+    child.stdout.on('data', chunk => {
+      text += chunk;
+      const port = /^(\d+)\r?\n/.exec(text)?.[1];
+      if (port) settle(Number(port));
+    });
+  });
+
+const TYPE_BACK = 'type `/pc pair <code>` with the code it shows';
+
+/**
+ * `/pc pair` in Claude Code, run by the hook the person's typing starts: with a code, finishes this
+ * machine's pairing; without one, starts a pairing, leaves a listener where a browser here can hand
+ * the code over, and names the Keys page's address. Answers the lines to show.
+ */
+export const pairByPrompt = async (code, {env = process.env, open = openBrowser} = {}) => {
+  if (code) return (await finishPairing(code, {env})).lines;
+  const app = await appForPairing(env);
+  if (!app) return [NO_APP];
+  const pairing = startPairing({env});
+  const port = looksLocal({env}) ? await startListener(env) : null;
+  if (port !== null) open(pairingAddress(app, {...pairing, port}), {env});
+  return [
+    pairingIntro({machine: pairing.machine, opened: port !== null, then: TYPE_BACK}),
+    `  ${pairingAddress(app, pairing)}`
+  ];
 };

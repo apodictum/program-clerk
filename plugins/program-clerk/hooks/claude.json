@@ -62,6 +62,12 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/digest.mjs"],
             "timeout": 60,
             "statusMessage": "Picking up the project"
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pair.mjs"],
+            "timeout": 60
           }
         ]
       }

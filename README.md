@@ -13,29 +13,26 @@ account's other commands (`/pc`).
 You need a Program Clerk account, and Node.js and git on your `PATH`: the hooks run `node` and read
 your checkouts with `git`.
 
-1. Make a key for this machine. Sign in to your account's
-   [Keys page](https://app.programclerk.dev/ui/keys), type a name for the machine in **Name**, and
-   select **Make the key**. If your sign-in is more than an hour old, the page has you sign in again
-   first; it keeps the name, so select **Make the key** once more. The page shows the key once:
-   select **Copy**, and keep the key for step 3.
-2. In Claude Code, add the marketplace and install the plugin:
+1. In Claude Code, add the marketplace and install the plugin:
 
    ```text
    /plugin marketplace add apodictum/program-clerk
    /plugin install program-clerk@program-clerk
    ```
 
-3. Save the key on this machine. Start a session in Claude Code: its first line says Program Clerk
-   has no key, and names the command that saves one,
-   `node "<the plugin's folder>/scripts/key.mjs" set`, with the folder written out. Run that command
-   in a terminal of your own, outside the session, and paste the key when it asks; it shows nothing
-   as you type. The key goes into `~/.local/state/program-clerk/key`, a file only you can read, and
-   the plugin's MCP tools, hooks, and scripts all read it from there. The agent's shell never
-   carries the key, though a command you approve runs as you, so it can read the file, as it can
-   read your other files.
-4. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
+2. Pair this machine with a key of its own. Start a session in Claude Code: its first line says
+   Program Clerk has no key. Type `/pc pair`. It opens your account's
+   [Keys page](https://app.programclerk.dev/ui/keys) in a browser, with this machine's name filled
+   in. Sign in if the page asks, and select **Make the key**: the page hands the key to this
+   machine, and its tab says so. Over SSH, or when no browser opens, the session shows the page's
+   address instead: open it on any computer, select **Make the key**, and type `/pc pair` with the
+   code the page shows, such as `/pc pair BCDFG-HJKLM`. The key goes into
+   `~/.local/state/program-clerk/key`, a file only you can read, and the plugin's MCP tools, hooks,
+   and scripts all read it from there. The agent doesn't see the key, though a command you approve
+   runs as you, so it can read the file, as it can read your other files.
+3. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
    Auto-update is off by default for marketplaces that Anthropic doesn't publish.
-5. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
+4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
    checkout's lease.
 
 ## What the plugin does
@@ -200,6 +197,7 @@ comes back in the report as a line proposed for your `~/.claude/CLAUDE.md`, writ
 | `/pc check [--update]` | The checkout against the baseline `/wrap` recorded, with `scripts/check.mjs`; `--update` records the checkout as the new baseline.                                   |
 | `/pc lint`             | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items. |
 | `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list.                                                               |
+| `/pc pair [code]`      | This machine paired with a key from the Keys page, as in step 2 of the install, run by a hook when you type it.                                                      |
 
 ## Leases
 
@@ -249,20 +247,20 @@ a new key needs no restart.
 
 ### Give a machine its key
 
-To give a machine its key without copying one, pair it. In a terminal of your own on that machine,
-run `node "<the plugin's folder>/scripts/key.mjs" pair`. It opens your account's Keys page in a
-browser, with the machine's name filled in, and prints the page's address. Select **Make the key**:
-the page hands the key to the machine, which saves it in the key file. Over SSH, or when no browser
-opens, open the printed address on any computer and select **Make the key**. The page then shows a
-code: type it at the command's prompt, or later run `key.mjs pair <code>`. The code works once, for
-10 minutes, and only on the machine that started the pairing.
+To give a machine its key without copying one, pair it: in Claude Code, type `/pc pair`, as in step
+2 of the install. Outside a session, run `node "<the plugin's folder>/scripts/key.mjs" pair` in a
+terminal of your own: in Antigravity, which has no `/pc pair`, and before a session starts on a
+machine that shares its key with others (see [Several machines](#several-machines)). It works the
+same way, and the code the page shows goes at its prompt, or later into `key.mjs pair <code>`. A
+pairing's code works once, for 10 minutes, and only on the machine that started the pairing.
 
 When this machine renewed the key the file held before, pairing recalls that key, since no other
 machine holds it. Otherwise the old key stays, and the command says so: recall it on the Keys page
 once no machine uses it.
 
 To paste a key instead, make one named for the machine on the Keys page, and save it with
-`key.mjs set`, as in step 3 of the install.
+`node "<the plugin's folder>/scripts/key.mjs" set` in a terminal of your own. It asks for the key
+and shows nothing as you type.
 
 ### Renewal
 
@@ -277,12 +275,11 @@ machine where both run, paste the renewed key from the key file into Antigravity
 
 ### Replace a key
 
-Making a new key leaves the old one working until it expires, so you can renew while sessions run.
-Save the new key with `key.mjs set`, as in step 3 of the install: the hooks and scripts of running
-sessions read it at their next call, and the MCP tools once the old key stops working. A key in
+To replace a machine's key, pair the machine again. The hooks and scripts of running sessions read
+the new key at their next call, and the MCP tools once the old key stops working. A key in
 `PROGRAM_CLERK_KEY` reaches only the hooks and scripts of sessions started from a shell that has it,
-and never the MCP tools, so save it in the key file as well. Each session start says so when the
-tools have no key.
+and never the MCP tools, so pair the machine to give the tools a key in the key file. Each session
+start says so when the tools have no key.
 
 ### Several machines
 
@@ -290,15 +287,16 @@ Give each machine a key of its own. A key belongs to the first machine that rene
 later its old text stops working everywhere else. So have your own scripts on a machine read its key
 file, never a copy of the key.
 
-To set up another machine, install the plugin there, and pair the machine before you start a session
-in Claude Code.
+To set up another machine, install the plugin there, start a session, and type `/pc pair`.
 
 If your machines share one key, move them to a key each in this order:
 
 1. Choose the machine that keeps the shared key. If one of them renewed it already, that one keeps
    it, and a session start on each of the others says the key was refused.
-2. On each other machine, pair it before its next session starts. A session start renews the key in
-   the key file, and the first machine to renew the shared key keeps it.
+2. On each other machine, before its next session starts, run
+   `node "<the plugin's folder>/scripts/key.mjs" pair` in a terminal of your own. A session start
+   renews the key in the key file, and the first machine to renew the shared key keeps it, so
+   `/pc pair` inside a session comes too late here.
 3. Wherever else a machine holds a copy of the shared key, such as `PROGRAM_CLERK_KEY` in a shell
    profile, replace it with that machine's own key.
 4. Start a session on the machine that keeps the shared key. It renews the key there, and every copy

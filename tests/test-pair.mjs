@@ -1,16 +1,17 @@
-// Pairing a machine with `key.mjs pair`: the Keys page's address, the code handed to `127.0.0.1` or
-// typed back, the claim sent once, the key saved before the old one is recalled, and the old one
-// recalled only where this machine renewed it. On a fake server, with made-up keys.
+// Pairing a machine with `key.mjs pair` and `/pc pair`: the Keys page's address, the code handed to
+// `127.0.0.1` or typed back, the claim sent once, the key saved before the old one is recalled, the
+// old one recalled only where this machine renewed it, and the listener `/pc pair` leaves running.
+// On a fake server, with made-up keys.
 
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {delimiter, dirname, join} from 'node:path';
 import {Readable} from 'node:stream';
 import test from 'tape-six';
 import {personKeyFileOf, shortHost} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/key-cli.mjs';
 import {challengeOf, looksLocal} from '../plugins/program-clerk/scripts/lib/pair.mjs';
 import {checksumOf} from '../plugins/program-clerk/scripts/lib/renew.mjs';
-import {fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, removeAll, runHook, scratch} from './helpers.mjs';
 
 const APP = 'https://app.example.test';
 // Built here, so no file holds a key-shaped text for a secret scan to stop.
@@ -239,3 +240,131 @@ test('where a browser opened is one the person sees', t => {
   t.ok(looksLocal({env: {WSL_DISTRO_NAME: 'Ubuntu'}, platform: 'linux'}), "Windows' browser");
   t.notOk(looksLocal({env: {}, platform: 'linux'}), 'no display');
 });
+
+const hookAnswer = r => {
+  const answer = JSON.parse(r.stdout || '{}');
+  return {
+    shown: answer.systemMessage ?? '',
+    context: answer.hookSpecificOutput?.additionalContext ?? ''
+  };
+};
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+const STEP_MS = 50;
+
+// Retries `read` until it answers, or gives up after about `ms`.
+const waitFor = async (read, ms = 3000) => {
+  for (let tries = Math.ceil(ms / STEP_MS); tries > 0; --tries) {
+    const value = await read();
+    if (value) return value;
+    await sleep(STEP_MS);
+  }
+  return null;
+};
+
+const refuses = port =>
+  fetch(`http://127.0.0.1:${port}/`).then(
+    () => false,
+    () => true
+  );
+
+test('/pc pair over SSH names the address, and /pc pair with the code finishes', async t => {
+  const s = await setup({}, REMOTE);
+  try {
+    let r = await runHook('pair.mjs', {prompt: 'hello', session_id: 'deadbeef-0001'}, s.env);
+    t.deepEqual([r.code, r.stdout], [0, ''], 'any other prompt passes');
+    r = await runHook('pair.mjs', {prompt: '/pc pairing', session_id: 'deadbeef-0001'}, s.env);
+    t.equal(r.stdout, '', 'nor a longer word');
+
+    r = await runHook('pair.mjs', {prompt: '/pc pair', session_id: 'deadbeef-0001'}, s.env);
+    const {shown, context} = hookAnswer(r);
+    t.ok(shown.startsWith('To pair this machine as '), 'shown to the person');
+    t.ok(shown.includes('type `/pc pair <code>` with the code it shows'));
+    t.ok(shown.includes(`  ${APP}/ui/keys?pair=`), 'the address');
+    t.ok(context.startsWith('[pc] /pc pair ran in a hook'), 'and the agent told to run nothing');
+    t.ok(context.includes('never run key.mjs'));
+    const {verifier} = JSON.parse(readFileSync(pairingFile(s.env), 'utf8'));
+
+    r = await runHook(
+      'pair.mjs',
+      {prompt: '/program-clerk:pc pair bcdfg hjklm', session_id: 'deadbeef-0001'},
+      s.env
+    );
+    t.deepEqual(s.sent('/pairings/claim')[0].json, {code: 'bcdfg hjklm', verifier});
+    t.equal(s.keyNow(), NEW);
+    t.ok(hookAnswer(r).shown.includes('This machine is paired: its key "laptop" is saved.'));
+  } finally {
+    await s.done();
+  }
+});
+
+// A browser that records the address it was given, in place of the system's own opener.
+const fakeBrowser = (env, home) => {
+  const bin = join(home, 'bin');
+  const opened = join(home, 'opened.txt');
+  mkdirSync(bin, {recursive: true});
+  for (const name of ['xdg-open', 'open']) {
+    writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$1" > "${opened}"\n`);
+    chmodSync(join(bin, name), 0o755);
+  }
+  env.PATH = `${bin}${delimiter}${env.PATH}`;
+  return async () => {
+    const text = await waitFor(() => existsSync(opened) && readFileSync(opened, 'utf8').trim());
+    writeFileSync(opened, '');
+    const url = new URL(text);
+    return {port: url.searchParams.get('port'), state: url.searchParams.get('state')};
+  };
+};
+
+// Windows opens a browser through rundll32, which no stand-in on the PATH replaces.
+(process.platform === 'win32' ? test.skip : test)(
+  'the listener /pc pair leaves running takes the hand-over after the hook ended',
+  async t => {
+    const s = await setup();
+    const home = dirname(s.env.XDG_STATE_HOME);
+    const opened = fakeBrowser(s.env, home);
+    try {
+      const r = await runHook('pair.mjs', {prompt: '/pc pair', session_id: 'deadbeef-0002'}, s.env);
+      t.ok(
+        hookAnswer(r).shown.startsWith('Opened the Keys page in your browser'),
+        'the hook ended'
+      );
+      const {port, state} = await opened();
+      const response = await fetch(`http://127.0.0.1:${port}/?code=BCDFG-HJKLM&state=${state}`);
+      t.equal(response.status, 200);
+      t.ok((await response.text()).includes('This machine is paired'), "the browser's tab");
+      t.equal(s.sent('/pairings/claim').length, 1);
+      t.equal(s.keyNow(), NEW, 'the key saved by the listener');
+      t.ok(await waitFor(() => refuses(port)), 'and the listener ends');
+    } finally {
+      await s.done();
+    }
+  }
+);
+
+(process.platform === 'win32' ? test.skip : test)(
+  'a new pairing ends the listener of the one before, and so does the code typed back',
+  async t => {
+    const s = await setup();
+    const home = dirname(s.env.XDG_STATE_HOME);
+    const opened = fakeBrowser(s.env, home);
+    try {
+      await runHook('pair.mjs', {prompt: '/pc pair', session_id: 'deadbeef-0003'}, s.env);
+      const first = await opened();
+      await runHook('pair.mjs', {prompt: '/pc pair', session_id: 'deadbeef-0003'}, s.env);
+      const second = await opened();
+      t.ok(await waitFor(() => refuses(first.port)), 'the first ends');
+      t.notOk(await refuses(second.port), 'the second waits');
+      await runHook(
+        'pair.mjs',
+        {prompt: '/pc pair BCDFG-HJKLM', session_id: 'deadbeef-0003'},
+        s.env
+      );
+      t.equal(s.keyNow(), NEW, 'the code typed back');
+      t.ok(await waitFor(() => refuses(second.port)), 'ends the second');
+    } finally {
+      await s.done();
+    }
+  }
+);

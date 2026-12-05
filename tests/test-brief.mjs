@@ -11,7 +11,7 @@ import {
 } from '../plugins/program-clerk/scripts/lib/brief.mjs';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
-import {KEY_SCRIPT, personKeyFileOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {PAIR_STEPS, personKeyFileOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {appOf, suspendedLine} from '../plugins/program-clerk/scripts/lib/http.mjs';
 import {claimLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 
@@ -242,10 +242,13 @@ test("the caller's key, named within a week of its expiry, says renewing stops n
     line,
     new RegExp(`^\\[pc\\] key laptop expires in 3 days \\(${day}\\)\\. Renewing stops nothing, `)
   );
-  t.ok(line.includes('(https://app.pc.example/ui/keys, a fresh sign-in)'), 'the Keys page');
   t.ok(
-    line.includes(`and save it with \`node "${KEY_SCRIPT}" set\` in a terminal of your own.`),
-    "the person's key file, by the script's whole path"
+    line.includes("the account's Keys page (https://app.pc.example/ui/keys): "),
+    'the Keys page'
+  );
+  t.ok(
+    line.includes(`: ${PAIR_STEPS}. `),
+    'pairing again, typed in Claude Code or run by its whole path in a terminal'
   );
   t.notOk(line.includes('PROGRAM_CLERK_KEY'), 'no other route named');
   t.ok(
@@ -258,9 +261,8 @@ test("the caller's key, named within a week of its expiry, says renewing stops n
   t.matchString(key(2)[1], /expires within a day \(/);
   t.deepEqual(key(240), ['[pc] lint ok'], 'ten days out: nothing yet');
   t.deepEqual(lines(plain({key: null})), ['[pc] lint ok'], 'a key that never expires');
-  t.matchString(
-    renewalOf(APP, 'file'),
-    /\(https:\/\/app\.pc\.example\/ui\/keys, a fresh sign-in\)/,
+  t.ok(
+    renewalOf(APP, 'file').includes("the account's Keys page (https://app.pc.example/ui/keys): "),
     "the Keys page on the account's app"
   );
 });
@@ -284,21 +286,16 @@ test('the key lines name the route the key came by, and the variable takes a new
   t.notOk(variable.includes('key.mjs'), 'no other route named');
   const file = line('file');
   t.ok(
-    file.includes(
-      `a fresh sign-in) and save it with \`node "${KEY_SCRIPT}" set\` in a terminal of your own. Running sessions take it by themselves`
-    ),
-    "the person's file"
+    file.includes(`pair this machine with a new key from the account's Keys page`) &&
+      file.includes(`${PAIR_STEPS}. Running sessions take it by themselves`),
+    "the person's file, by pairing"
   );
   t.notOk(file.includes('PROGRAM_CLERK_KEY'), 'no other route named');
   t.matchString(
     renewalOf(APP, 'variable'),
     /and set PROGRAM_CLERK_KEY to it where the shell sets it, then start a new shell and a new session from it$/
   );
-  t.ok(
-    renewalOf(APP, 'file').endsWith(
-      `and save it with \`node "${KEY_SCRIPT}" set\` in a terminal of your own, then start a new session`
-    )
-  );
+  t.ok(renewalOf(APP, 'file').endsWith(`${PAIR_STEPS}, then start a new session`));
 });
 
 test('a key from the variable leaves tools that read the key file with none, said at every start', t => {
@@ -308,7 +305,7 @@ test('a key from the variable leaves tools that read the key file with none, sai
     out[1],
     /^\[pc\] The hooks and scripts send PROGRAM_CLERK_KEY's key, and the MCP tools read the key file, which holds none, /
   );
-  t.ok(out[1].includes(`\`node "${KEY_SCRIPT}" set\``), 'what to do');
+  t.ok(out[1].includes('To give them a key, type `/pc pair`'), 'what to do');
   for (const [source, tools] of [
     ['file', true],
     ['variable', false]
@@ -322,7 +319,7 @@ test('a key from the variable leaves tools that read the key file with none, sai
 });
 
 test('a page is linked on the app the server names, and named with no link when it names none', t => {
-  t.matchString(renewalOf(null, 'file'), /the account's Keys page \(a fresh sign-in\) and save it/);
+  t.matchString(renewalOf(null, 'file'), /the account's Keys page: type `\/pc pair`/);
   t.equal(
     briefLines(plain({proposalsOpen: 1}), {app: null, now: NOW})[0],
     "[pc] lint ok; 1 proposed rule waiting on the account's Proposals page"
@@ -456,7 +453,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   );
   t.equal(r.code, 0);
   t.matchString(r.stdout, /^\[pc\] Program Clerk has no key, /, 'no key is one line');
-  t.ok(r.stdout.includes(`run \`node "${KEY_SCRIPT}" set\` in a terminal`), 'where the key goes');
+  t.ok(r.stdout.includes('Tell the person: type `/pc pair` to pair this machine'), 'how to pair');
   t.ok(r.stdout.includes('runs without its tools, a lease'), "Claude Code's tools read it too");
   t.ok(r.stdout.includes('(https://app.pc.example/ui/keys)'), 'the Keys page on the app named');
   t.equal(r.stdout.split(/\r?\n/).length, 2, 'one line, ended');
@@ -467,7 +464,11 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   );
   await named.close();
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, null, {PROGRAM_CLERK_URL: DEAD}));
-  t.matchString(r.stdout, /account's Keys page, and start/, 'no app answer: the page with no link');
+  t.matchString(
+    r.stdout,
+    /account's Keys page, then start/,
+    'no app answer: the page with no link'
+  );
 
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, DEAD));
   t.deepEqual([r.code, r.stdout], [0, ''], 'an unreachable server is silent');
@@ -595,7 +596,7 @@ test("the hook names the route its key came by, the file's ahead of the variable
     writeFileSync(file, 'file-key\n');
     server.requests.length = 0;
     r = await runHook('brief.mjs', {cwd: repo}, env);
-    t.ok(r.stdout.includes(`and save it with \`node "${KEY_SCRIPT}" set\``), "the file's route");
+    t.ok(r.stdout.includes(`: ${PAIR_STEPS}`), "the file's route");
     t.notOk(r.stdout.includes(without), 'the tools read the same file');
     t.ok(
       server.requests.some(q => q.path === '/system/resume-brief' && q.auth === 'Bearer file-key'),

@@ -285,7 +285,10 @@ test('a session with no key says so, naming the script that saves it, and which 
     );
     const text = JSON.parse(r.stdout || '{}').injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
     t.matchString(text, /^\[pc\] Program Clerk's hooks found no key/);
-    t.ok(text.includes(`node "${KEY_SCRIPT}" set`), "in the plugin's own folder");
+    t.ok(
+      text.includes(`run \`node "${KEY_SCRIPT}" pair\` in a terminal`),
+      "the plugin's own script"
+    );
     t.ok(text.includes("the MCP tools use the key from the plugin's setup"), 'its own tools');
     t.ok(text.includes('https://app.pc.example/ui/keys'), 'the Keys page, on the app it names');
 
@@ -296,7 +299,7 @@ test('a session with no key says so, naming the script that saves it, and which 
     );
     t.equal(r.code, 0);
     t.matchString(r.stdout, /^\[pc\] Program Clerk has no key, /, 'Claude Code says so too');
-    t.ok(r.stdout.includes(`node "${KEY_SCRIPT}" set`), 'the same script');
+    t.ok(r.stdout.includes('type `/pc pair`'), "Claude Code's prompt");
     t.ok(r.stdout.includes('runs without its tools, a lease'), 'its tools read the file too');
   } finally {
     await server.close();

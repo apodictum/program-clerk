@@ -30,15 +30,16 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   the MCP tools have no key either. The one block is the edit gate's refusal of a lease another
   holder has: exit 2 on Claude Code, and on Antigravity, which ignores a non-zero exit, a `deny`
   answer with exit 0; there the gate prints nothing to allow, since it reads `{}` as a refusal. A
-  hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with three exceptions:
+  hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with four exceptions:
   `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on the prompt
-  `/pickup`, each with a 60 s timeout, since a collection from GitHub takes seconds; and
-  `key-renew.mjs` runs in the background at every start with a 30 s timeout, since a renewal cut
-  after the account system took it leaves the key file on the replaced secret. Every other prompt
-  leaves `digest.mjs` before its modules load. Claude Code cuts every SessionEnd hook at 1.5
-  seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's calls stop by
-  `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
-  (`pending-release/`, `pending-end/`), for a session start to send.
+  `/pickup`, each with a 60 s timeout, since a collection from GitHub takes seconds; `key-renew.mjs`
+  runs in the background at every start with a 30 s timeout, since a renewal cut after the account
+  system took it leaves the key file on the replaced secret; and `pair.mjs` runs on the prompt
+  `/pc pair` with a 60 s timeout, since a pairing's claim waits up to 30 s. Every other prompt
+  leaves `digest.mjs` and `pair.mjs` before their modules load. Claude Code cuts every SessionEnd
+  hook at 1.5 seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's
+  calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it
+  calls (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.
@@ -133,6 +134,12 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   the code with the verifier of the address's challenge. The new key is saved before the old one is
   recalled, and the old one is recalled only when this machine renewed it (`renewedHere`): a key
   never renewed here may be another machine's too.
+- **`/pc pair`'s listener is the one process that outlives its hook.** Claude Code shows a hook's
+  output only once it ends, so `hooks/pair.mjs` ends at once with the address, and leaves
+  `scripts/pair-listener.mjs` running in a process of its own for the browser's hand-over. Its
+  output goes to the hook alone, for its port, so Claude Code waits on none of it. It ends at the
+  hand-over, within a second of its pairing being replaced or finished, or after `PAIRING_WAIT_MS`.
+  The person's typing runs `/pc pair`, and the agent never does.
 - **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, or Antigravity's
   `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, so a script and the hooks
   compute one holder.
@@ -157,33 +164,34 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `skills/wrap/references/data-model.md`), `scripts/queue.mjs` the `queue` skill's commands,
   `scripts/handoff.mjs` the `handoff` skill's (who a session is to a checkout, and a handoff's patch
   moved to and from the server, in `lib/handoff-cli.mjs`), `scripts/key.mjs` the person's own key
-  (`set`, `show`, `remove`, in `lib/key-cli.mjs`), and `scripts/check.mjs` and `scripts/lint.mjs`
-  `/pc check`'s and `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`); `scripts/lib/`
-  holds what they share: `common.mjs` (settings, paths, the holder id, and a hook's payload and
-  answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
-  Code's by default, and Antigravity's: the payload in the shape the hooks read, the tools that
-  edit, the lease's life, and the context and refusal in the harness's form), `http.mjs` (a hook's
-  `call` and a script's `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs`
-  (a machine paired through the Keys page), `checkout.mjs` (a checkout's top, remote, keys,
-  identity, and the mark of its state that tells the session record whether a session changed it),
-  `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
-  `lease.mjs` (the mode, tokens, claims, releases, and the lines), `project.mjs` (the checkout's
-  project: found, kept, and recorded), `brief.mjs` (the session-start lines), `notices.mjs`,
-  `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its
-  text), `style.mjs`, `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout
-  against its baseline, and the baseline's write), `github.mjs` (a repository collected from
-  GitHub), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
-  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
-  `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
-  `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written
-  since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's working
-  folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A script under
-  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
-  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s
-  agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts
-  the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP
-  tools the reports pass and the note splits and trims call. An agent's `tools` are named one by
-  one, never by a wildcard: every schema is read again at each of its calls.
+  (`set`, `show`, `remove`, and `pair`, in `lib/key-cli.mjs`), `scripts/pair-listener.mjs` the
+  listener `/pc pair` leaves running, and `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s
+  and `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`); `scripts/lib/` holds what they
+  share: `common.mjs` (settings, paths, the holder id, and a hook's payload and answers),
+  `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by
+  default, and Antigravity's: the payload in the shape the hooks read, the tools that edit, the
+  lease's life, and the context and refusal in the harness's form), `http.mjs` (a hook's `call` and
+  a script's `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine
+  paired through the Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the
+  mark of its state that tells the session record whether a session changed it), `end-line.mjs` (the
+  session record's end line, kept on the machine until the server has it), `lease.mjs` (the mode,
+  tokens, claims, releases, and the lines), `project.mjs` (the checkout's project: found, kept, and
+  recorded), `brief.mjs` (the session-start lines), `notices.mjs`, `transcript.mjs`, and
+  `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its text), `style.mjs`,
+  `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and
+  the baseline's write), `github.mjs` (a repository collected from GitHub), and the scripts' logic:
+  `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its
+  mechanical steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes'
+  harness), `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness),
+  `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a folder's
+  compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the tokens a sweep
+  cost, from Claude Code's transcripts). A script under `scripts/` or `scripts/sweep/` is a thin
+  entry that imports its logic from `lib/` and calls it, with no `import.meta.main` guard, which
+  Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents: `sweep-lead.md`, which runs the
+  skill in a context of its own (`context: fork`) and starts the others, `sweep.md` for the passes a
+  script drives, and `sweep-tools.md`, with the few MCP tools the reports pass and the note splits
+  and trims call. An agent's `tools` are named one by one, never by a wildcard: every schema is read
+  again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run
@@ -213,11 +221,15 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   wrap's rules are refused. `tests/containers/tools.sh [<commit>]`: the MCP tools on a stand-in MCP
   server in the container, one session calling a tool twice while the key is renewed between the
   calls, which shows whether a key saved mid-session reaches the tools through Claude Code's retry
-  after a refused call. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s three sessions in
-  Antigravity's CLI, the plugin installed without `mcp_config.json`, since a headless run can't fill
-  its key prompt, which keeps a plugin off. `tests/containers/agy-account.sh [<commit>]`: one
-  Antigravity session against the real server in `pc-test-sandbox`, the hooks' key saved from
-  `~/.config/program-clerk-test/key` with `scripts/key.mjs set`; it releases its lease at the end.
+  after a refused call. `tests/containers/pair.sh [<commit>]`: `/pc pair` in three sessions on the
+  stand-in, the first with a display and a stand-in browser, whose listener takes the Keys page's
+  hand-over after the session has ended, then one over SSH that shows the address and one that
+  finishes the pairing with the code typed back. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s
+  three sessions in Antigravity's CLI, the plugin installed without `mcp_config.json`, since a
+  headless run can't fill its key prompt, which keeps a plugin off.
+  `tests/containers/agy-account.sh [<commit>]`: one Antigravity session against the real server in
+  `pc-test-sandbox`, the hooks' key saved from `~/.config/program-clerk-test/key` with
+  `scripts/key.mjs set`; it releases its lease at the end.
   `tests/containers/agy-skills.sh [<commit>]`: `/pickup` and the queue skill's list in Antigravity
   on the stand-in, the skills' scripts run by `node` from the path the skill names; `node` runs any
   code, so the agent under test has a shell there, and the stage lifts Docker's seccomp filter for

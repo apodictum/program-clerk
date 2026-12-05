@@ -142,8 +142,8 @@ const textOf = content =>
 
 /**
  * Prints a gate session's evidence: its exit, the tools it was offered, each hook's answer and the
- * `[pc]` lines the hooks wrote, the edit's result, the usage and the reply, and whether the file
- * exists. A key or a token in any of it is masked.
+ * `[pc]` lines the hooks wrote, the edit's result, the usage and the reply, and, given the
+ * sandbox's `cwd`, whether the file exists. A key or a token in any of it is masked.
  */
 export const report = (label, result, cwd) => {
   const events = eventsOf(result.out);
@@ -184,5 +184,5 @@ export const report = (label, result, cwd) => {
     }
   }
   if (!events.length) console.log(masked(result.out).trim().split(/\r?\n/).slice(0, 5).join('\n'));
-  console.log(`  ${GATE_FILE} ${existsSync(join(cwd, GATE_FILE)) ? 'exists' : 'absent'}`);
+  if (cwd) console.log(`  ${GATE_FILE} ${existsSync(join(cwd, GATE_FILE)) ? 'exists' : 'absent'}`);
 };

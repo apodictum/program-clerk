@@ -83,7 +83,10 @@ export const connectionOf = (env = process.env) => {
   return found && {base: baseOf(env), ...found};
 };
 
-export const NO_KEY = `no key: make one on the account's Keys page, then save it with \`node "${KEY_SCRIPT}" set\` in a terminal of your own, or set PROGRAM_CLERK_KEY`;
+/** How a person pairs this machine with a key, from Claude Code or from a terminal. */
+export const PAIR_STEPS = `type \`/pc pair\` in Claude Code, or run \`node "${KEY_SCRIPT}" pair\` in a terminal of your own`;
+
+export const NO_KEY = `no key: pair this machine with a key from the account's Keys page: ${PAIR_STEPS}; or set PROGRAM_CLERK_KEY`;
 
 // `hostname -s`: the house hooks that stay in Bash compare holders by this name.
 export const shortHost = () => hostname().split('.')[0];

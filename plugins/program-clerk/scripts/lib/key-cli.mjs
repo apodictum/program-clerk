@@ -5,14 +5,17 @@
 import {existsSync, rmSync, statSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {KEY_SCRIPT, argsOf, baseOf, personKeyFileOf, readText, saveKey} from './common.mjs';
-import {appOf, request} from './http.mjs';
+import {request} from './http.mjs';
 import {
+  NO_APP,
   PAIRING_WAIT_MS,
+  appForPairing,
   finishPairing,
   listen,
   looksLocal,
   openBrowser,
   pairingAddress,
+  pairingIntro,
   startPairing
 } from './pair.mjs';
 
@@ -91,12 +94,8 @@ const pair = async (code, {env, out, stdin, ask, open}) => {
     finished(await finishPairing(code, {env}), out);
     return;
   }
-  const app = await appOf({base: baseOf(env), key: ''}, {env, deadline: Date.now() + 10_000});
-  if (!app) {
-    throw new Error(
-      "Program Clerk did not name its Keys page's address, so no pairing can start: try again in a minute"
-    );
-  }
+  const app = await appForPairing(env);
+  if (!app) throw new Error(NO_APP);
   const pairing = startPairing({env});
   let settle;
   const done = new Promise(resolve => (settle = resolve));
@@ -113,16 +112,8 @@ const pair = async (code, {env, out, stdin, ask, open}) => {
   const then = typing
     ? 'type the code it shows'
     : `run \`node "${KEY_SCRIPT}" pair <code>\` with the code it shows`;
-  if (listener) {
-    open(pairingAddress(app, {...pairing, port: listener.port}), {env});
-    out(
-      `Opened the Keys page in your browser to pair this machine as "${pairing.machine}": select Make the key there, and the page hands the key to this machine. If no page opened, open this address on any computer, select Make the key, and ${then}:`
-    );
-  } else {
-    out(
-      `To pair this machine as "${pairing.machine}", open this address on any computer, select Make the key, and ${then}:`
-    );
-  }
+  if (listener) open(pairingAddress(app, {...pairing, port: listener.port}), {env});
+  out(pairingIntro({machine: pairing.machine, opened: Boolean(listener), then}));
   out(`  ${pairingAddress(app, pairing)}`);
   if (!listener && !typing) return;
   const reader = typing ? readCode(stdin, ask, take) : null;

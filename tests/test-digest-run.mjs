@@ -24,7 +24,10 @@ test('/pickup with no key anywhere says where to make one, not to type /pickup a
       e => e
     );
     t.equal(error?.message, NO_KEY);
-    t.matchString(NO_KEY, /Keys page.*`node ".*key\.mjs" set` in a terminal/);
+    t.matchString(
+      NO_KEY,
+      /Keys page: type `\/pc pair` in Claude Code, or run `node ".*key\.mjs" pair` in a terminal/
+    );
   } finally {
     removeAll(home);
   }

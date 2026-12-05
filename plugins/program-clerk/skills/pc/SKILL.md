@@ -3,8 +3,8 @@ name: pc
 description:
   Program Clerk's account commands. It shows the account's status, answers a question from its
   notes, reports the checkout's drift since the last /wrap, runs the integrity and hygiene lints,
-  and declares where a project's work is tracked. Use when the person types /pc, /pc query, /pc
-  check, /pc lint, or /pc trackers.
+  declares where a project's work is tracked, and pairs this machine with a key. Use when the person
+  types /pc, /pc query, /pc check, /pc lint, /pc trackers, or /pc pair.
 ---
 
 # /pc
@@ -18,7 +18,17 @@ levels above this file's folder, before you run a command or open a path that ho
 /pc check [--update]     the checkout's drift since its baseline
 /pc lint                 the integrity lint and the hygiene lint
 /pc trackers [project]   where a project's work is tracked
+/pc pair [code]          this machine paired with a key from the Keys page
 ```
+
+## /pc pair [code]
+
+A hook runs it when the person types it, and the agent never does: never run `key.mjs pair` or
+`key.mjs set` yourself, since the person runs them in a terminal of their own. The hook puts what it
+showed the person in your context under a line that starts `[pc] /pc pair`: make no call, and reply
+in one line. With no such line, the hook didn't run: tell the person to run
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/key.mjs" pair` in a terminal of their own, with the folder
+written out.
 
 ## /pc (no subcommand)
 
