@@ -78,7 +78,10 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   in both modes.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`**, the version read from
   `.claude-plugin/plugin.json`: bump both manifests' version with a release
-  (`tests/test-harness.mjs` holds them equal), and the server counts calls by it.
+  (`tests/test-harness.mjs` holds them equal), and the server counts calls by it. A hook of another
+  harness than Claude Code names it after the version,
+  `program-clerk-plugin/<version> (antigravity)`, since the server's update notice gives Claude
+  Code's command to the plain form alone.
 - **A session's lease lives as long as its harness says.** Claude Code releases it at session end,
   so a claim takes the server's default; Antigravity has no session-end event, so its claims and
   renewals send `ttl_seconds: 1200`, renewed every 5 minutes. A renewal without `ttl_seconds` resets

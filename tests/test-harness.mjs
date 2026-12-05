@@ -215,6 +215,11 @@ test('an Antigravity session takes a 20-minute lease from its workspace, and non
     );
     const [claim] = posts('/leases/claim');
     t.deepEqual([claim?.json.holder, claim?.json.ttl_seconds], [me, 1200], 'a short lease');
+    t.matchString(
+      claim.agent,
+      /^program-clerk-plugin\/\d+\.\d+\.\d+ \(antigravity\)$/,
+      "the agent named after the version, for the server's update notice"
+    );
     const text = JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage;
     t.matchString(text, /claimed \(cwd\) as \S+ \(TTL 20m\)\./);
     t.matchString(text, /lapses within 20 minutes once the session goes quiet\./);
