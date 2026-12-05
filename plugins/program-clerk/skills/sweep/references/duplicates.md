@@ -36,8 +36,8 @@ reports. You make the judgment. Only the merge is done by hand, and only by the 
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve duplicate --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
-   sweep, the driver removes it.
+   Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
+   nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it.
 
 Each worksheet item carries the pair's `distance` and both notes' briefs: title, type, status,
 dates, summary, and the first 30 or so lines of the body (`body_head`). That is usually enough to

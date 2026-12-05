@@ -50,8 +50,8 @@ no harness.
      compaction or split target for a note that grew too many links, or tuning how long notes are
      kept, and say where the item came from: the report's id, signal, current level, and threshold.
      Write the item's text to a file in a folder of your own (in a sweep, the `scratch` folder your
-     prompt names; run alone, one you make with `mktemp -d`, removed afterward by the path it
-     printed, never by a pattern), then run:
+     prompt names; run alone, one you make with `mktemp -d`, which `file` removes once the item is
+     written, so remove nothing yourself), then run:
 
      ```bash
      node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" file <project> --title "<title>" --body-file <file>

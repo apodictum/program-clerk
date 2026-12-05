@@ -1,7 +1,7 @@
 // The `queue` skill's commands, which `scripts/queue.mjs` runs.
 
 import {readFileSync} from 'node:fs';
-import {NO_KEY, argsOf, connectionOf} from './common.mjs';
+import {NO_KEY, argsOf, connectionOf, removeSpent} from './common.mjs';
 import {request} from './http.mjs';
 import {
   archiveItem,
@@ -50,17 +50,19 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
       for (const i of items) out(`${i.section ?? '(no section)'}\t${i.priority}\t${i.title}`);
       return out(`${items.length} items`);
     }
-    case 'file':
-      return show(
-        await fileItem(api, project, {
-          title: opts.title,
-          section: opts.section,
-          priority,
-          source: opts.source ?? null,
-          blockedBy: opts['blocked-by'] ? [opts['blocked-by']] : [],
-          body: opts['body-file'] ? readFileSync(opts['body-file'], 'utf8') : opts.body
-        })
-      );
+    case 'file': {
+      const filed = await fileItem(api, project, {
+        title: opts.title,
+        section: opts.section,
+        priority,
+        source: opts.source ?? null,
+        blockedBy: opts['blocked-by'] ? [opts['blocked-by']] : [],
+        body: opts['body-file'] ? readFileSync(opts['body-file'], 'utf8') : opts.body
+      });
+      // The body's file has served once the item is written, so the agent removes nothing.
+      removeSpent(opts['body-file']);
+      return show(filed);
+    }
     case 'move':
       return show(await moveItem(api, project, ref, {section: opts.section, priority}));
     case 'archive':

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
-import {readFileSync, readdirSync, rmSync, statSync} from 'node:fs';
-import {homedir, hostname} from 'node:os';
-import {join} from 'node:path';
+import {readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statSync} from 'node:fs';
+import {homedir, hostname, tmpdir} from 'node:os';
+import {dirname, join, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {harnessOf} from './harness.mjs';
 
@@ -149,3 +149,30 @@ export const readText = file => {
 };
 
 export const secondsNow = () => Math.floor(Date.now() / 1000);
+
+/**
+ * Removes a script's input once it has served, and its folder when nothing else is in it, only
+ * under the system's temp folder (`temp`): a file elsewhere may be one the person keeps. Answers
+ * whether it removed the file.
+ */
+export const removeSpent = (file, {temp = tmpdir()} = {}) => {
+  if (!file) return false;
+  let real;
+  let root;
+  try {
+    real = realpathSync(file);
+    root = realpathSync(temp);
+  } catch {
+    return false;
+  }
+  if (!real.startsWith(root + sep)) return false;
+  rmSync(real, {force: true});
+  const folder = dirname(real);
+  if (folder === root) return true;
+  try {
+    rmdirSync(folder);
+  } catch {
+    // a folder with more in it stays
+  }
+  return true;
+};

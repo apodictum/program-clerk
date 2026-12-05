@@ -37,8 +37,8 @@ The harness lists and claims the batch, builds each item's context, fetches the 
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve edge_type --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
-   sweep, the driver removes it.
+   Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
+   nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it.
 
 Each worksheet item carries the link's `snippet` (about 120 characters on each side), the `from` and
 `to` note briefs (title and summary), and a `prior` when the source note's

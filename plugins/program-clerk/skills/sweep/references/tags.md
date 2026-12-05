@@ -41,8 +41,8 @@ reports. You make the judgment.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve <kind> --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
-   sweep, the driver removes it.
+   Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
+   nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it.
 
 The worksheet carries what the judgment needs. For `new_tag`: each tag's note briefs, its `taxonomy`
 status, and its `neighbors`, the nearest canonical tags, closest first. For `tag_suggestion`: each

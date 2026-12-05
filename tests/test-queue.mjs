@@ -2,7 +2,7 @@
 // skill's commands.
 
 import {join} from 'node:path';
-import {writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import test from 'tape-six';
 import {
   archiveItem,
@@ -19,6 +19,7 @@ import {
   trackerLine
 } from '../plugins/program-clerk/scripts/lib/queue.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
+import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
 test('a title as a file name: ASCII kebab-case, and a title with no ASCII letters named by its hash', t => {
@@ -366,9 +367,15 @@ test('the script: each command through the API with the key, its output, and no 
     await queue(['list', 'p']);
     t.deepEqual(lines, ['backlog\t0\tA.', '1 items']);
     lines.length = 0;
-    const body = join(dir, 'body.txt');
+    const folder = join(dir, 'tmp.body');
+    mkdirSync(folder);
+    const body = join(folder, 'body.txt');
     writeFileSync(body, 'Why it waits.\n');
     await queue(['file', 'p', '--title', 'New one.', '--body-file', body]);
+    t.notOk(
+      existsSync(folder),
+      'the body served: it and its empty folder go, under the temp folder'
+    );
     t.deepEqual(JSON.parse(lines[0]), {path: 'projects/p/queue/new-one.md', replaced: false});
     const put = server.requests.find(r => r.method === 'PUT');
     t.match(put.json, {
@@ -394,5 +401,37 @@ test('the script: each command through the API with the key, its output, and no 
   } finally {
     await server.close();
     removeAll(dir);
+  }
+});
+
+test('a spent input goes, with its folder once empty, only under the temp folder', t => {
+  const root = scratch();
+  const outside = scratch();
+  try {
+    const one = join(root, 'tmp.one');
+    mkdirSync(one);
+    writeFileSync(join(one, 'f.json'), '{}');
+    t.ok(removeSpent(join(one, 'f.json'), {temp: root}));
+    t.notOk(existsSync(one), 'the folder, empty, goes too');
+    const two = join(root, 'tmp.two');
+    mkdirSync(two);
+    writeFileSync(join(two, 'f.json'), '{}');
+    writeFileSync(join(two, 'other.txt'), 'x');
+    t.ok(removeSpent(join(two, 'f.json'), {temp: root}));
+    t.ok(existsSync(join(two, 'other.txt')), 'a folder with more in it stays');
+    writeFileSync(join(root, 'loose.json'), '{}');
+    t.ok(removeSpent(join(root, 'loose.json'), {temp: root}));
+    t.ok(existsSync(root), 'the temp folder itself stays');
+    writeFileSync(join(outside, 'kept.md'), 'mine');
+    t.notOk(
+      removeSpent(join(outside, 'kept.md'), {temp: root}),
+      'a file outside it is no input to remove'
+    );
+    t.ok(existsSync(join(outside, 'kept.md')));
+    t.notOk(removeSpent(join(root, 'none.json'), {temp: root}), 'nor one not there');
+    t.notOk(removeSpent(undefined), 'nor none named');
+  } finally {
+    removeAll(root);
+    removeAll(outside);
   }
 });

@@ -5,7 +5,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {dirname} from 'node:path';
-import {NO_KEY, connectionOf} from './common.mjs';
+import {NO_KEY, connectionOf, removeSpent} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
@@ -769,7 +769,12 @@ export const run = async (
 
   try {
     if (command === 'prepare') return await prepare();
-    if (command === 'resolve') return await resolve();
+    if (command === 'resolve') {
+      const code = await resolve();
+      // The decisions have served once resolved, so the agent run alone removes nothing.
+      if (code === 0 && !opts.dryRun) removeSpent(opts.decisions);
+      return code;
+    }
     return await release();
   } catch (error) {
     if (error instanceof ApiError) {

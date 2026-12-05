@@ -2,7 +2,7 @@
 // `show`'s pages, `apply`'s writes, and `release`, against a server that keeps batch claims.
 
 import {spawn} from 'node:child_process';
-import {readFileSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -684,6 +684,7 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
   const enrichments = file('enr.json', {enrichments: ENRICHMENTS});
   try {
     t.equal(await enrich(['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`]), 1);
+    t.ok(existsSync(enrichments), 'an apply with a failure keeps its input for the run again');
     t.deepEqual(JSON.parse(lines.at(-1)), {
       mode: 'stale',
       written: ['projects/a/one.md'],
@@ -749,6 +750,7 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
       skipped: 1
     });
     t.equal(server.requests.length, from, 'a dry run sends nothing');
+    t.ok(existsSync(enrichments), 'and keeps its input for the run that writes');
   } finally {
     await done();
   }

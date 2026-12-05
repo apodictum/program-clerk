@@ -4,7 +4,7 @@
 
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {readFileSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -400,6 +400,7 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
       ]),
       0
     );
+    t.notOk(existsSync(decisions), 'the decisions served, and under the temp folder they go');
     t.deepEqual(calls(from), ['POST /suggestions/resolve-batch', 'POST /suggestions/s3/reopen']);
     t.deepEqual(server.requests[from].json, {
       resolved_by: 'h1',

@@ -7,7 +7,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
-import {NO_KEY, connectionOf, fileSafe} from './common.mjs';
+import {NO_KEY, connectionOf, fileSafe, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
 import {sweepDir} from './sweep-files.mjs';
@@ -724,7 +724,12 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
   try {
     if (command === 'prepare') return await prepare();
-    if (command === 'apply') return await apply();
+    if (command === 'apply') {
+      const code = await apply();
+      // The enrichments have served once applied, so the agent run alone removes nothing.
+      if (code === 0 && !opts.dryRun) removeSpent(opts.enrichments);
+      return code;
+    }
     return await release();
   } catch (error) {
     if (error instanceof ApiError) {

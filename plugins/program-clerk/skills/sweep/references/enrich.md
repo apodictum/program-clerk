@@ -69,9 +69,9 @@ makes the writes, and releases the lease. You write the enrichment.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" apply --worksheet=<worksheet> --enrichments=<file>
    ```
 
-   Run alone, then remove that folder by the path `mktemp -d` printed, never by a pattern; in a
-   sweep, the driver removes it. With `--dry-run`, `apply` lists what it would write and confirm,
-   and writes nothing.
+   Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
+   nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it. With
+   `--dry-run`, `apply` lists what it would write and confirm, and writes nothing.
 
 A pass that stops before `apply` gives its notes back with
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" release --worksheet=<worksheet>`.
