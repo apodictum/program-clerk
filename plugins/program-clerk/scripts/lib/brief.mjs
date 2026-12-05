@@ -47,7 +47,7 @@ export const renewalOf = (app, source) => `${newKeyOf(app, source)}, then ${ROUT
 export const noKeyLine = (app, tools) =>
   tools
     ? `[pc] Program Clerk has no key, so this session runs without its tools, a lease, the edit gate, or the project's brief. Tell the person: type \`/pc pair\` to pair this machine with a key from the account's Keys page${pageAt(app, '/ui/keys')}, then start a new session.`
-    : `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools sign in to the account themselves. Tell the person: to turn the hooks on, run \`node "${KEY_SCRIPT}" pair\` in a terminal of their own, which pairs this machine with a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
+    : `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools sign in to the account apart from the hooks, once the person starts it: in Antigravity's CLI, \`/mcp\`, then Authenticate on program-clerk. Tell the person: to turn the hooks on, run \`node "${KEY_SCRIPT}" pair\` in a terminal of their own, which pairs this machine with a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
 
 export const refusedKeyLine = (app, source) =>
   `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(app, source)}`;

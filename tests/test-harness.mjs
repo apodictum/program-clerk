@@ -284,7 +284,7 @@ test('a session with no key says so, naming the script that saves it, and which 
       text.includes(`run \`node "${KEY_SCRIPT}" pair\` in a terminal`),
       "the plugin's own script"
     );
-    t.ok(text.includes('the MCP tools sign in to the account themselves'), 'its own tools');
+    t.ok(text.includes('`/mcp`, then Authenticate on program-clerk'), 'how its tools sign in');
     t.ok(text.includes('https://app.pc.example/ui/keys'), 'the Keys page, on the app it names');
 
     r = await runHook(

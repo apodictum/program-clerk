@@ -57,7 +57,7 @@ const ANTIGRAVITY = {
     renewEvery: 300,
     end: 'lapses within 20 minutes once the session goes quiet'
   },
-  // Its MCP tools sign in to the account themselves, with OAuth, and read no key file.
+  // Its MCP tools sign in to the account with OAuth, once the person starts it, and read no key file.
   toolsReadKeyFile: false,
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(raw.workspacePaths?.[0]);
