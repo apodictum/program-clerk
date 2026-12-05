@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statSync} from 'node:fs';
 import {homedir, hostname, tmpdir} from 'node:os';
-import {dirname, join, sep} from 'node:path';
+import {dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {harnessOf} from './harness.mjs';
 
@@ -159,16 +159,19 @@ export const removeSpent = (file, {temp = tmpdir()} = {}) => {
   if (!file) return false;
   let real;
   let root;
+  // The native resolver gives Windows' long names for its short ones (`RUNNER~1`), and `relative`
+  // compares Windows paths regardless of case, where a text comparison would not.
   try {
-    real = realpathSync(file);
-    root = realpathSync(temp);
+    real = realpathSync.native(file);
+    root = realpathSync.native(temp);
   } catch {
     return false;
   }
-  if (!real.startsWith(root + sep)) return false;
+  const inside = relative(root, real);
+  if (!inside || inside.startsWith('..') || isAbsolute(inside)) return false;
   rmSync(real, {force: true});
   const folder = dirname(real);
-  if (folder === root) return true;
+  if (!relative(root, folder)) return true;
   try {
     rmdirSync(folder);
   } catch {
