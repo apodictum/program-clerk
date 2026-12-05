@@ -52,8 +52,9 @@ Then put each thing worth keeping where the next session reads it:
   session added, or relied on and found right, gets a `used:` line in the log's header, which keeps
   it from retiring; one it found in the project's `archive/learnings/` and used comes back first, by
   `append` to its subject's piece with `agent: {}` or a new summary, then gets its `used:` line.
-- A fact about the stack goes to `stack.md` in place of the fact it changes: the stack says what the
-  project uses now, never a dated entry.
+- A fact about the stack that the repository's manifests and config do not record (an external tool
+  or service, a platform, a constraint and its reason) goes to `stack.md` in place of the fact it
+  changes: the stack says what the project uses now, never a dated entry or a copy of a manifest.
 - A feedback rule that a decision of this session absorbed, or that concerns finished work, is filed
   in the project's Inbox with the `queue` skill, titled with the rule's heading, for its retirement.
 - Work that waits goes on the queue, with the `queue` skill.
