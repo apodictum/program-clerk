@@ -8,6 +8,7 @@ import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
 import {NO_KEY, connectionOf, fileSafe} from './common.mjs';
+import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
 import {sweepDir} from './sweep-files.mjs';
 import {pageOf, renderIndex, renderItem} from './worksheet-view.mjs';
@@ -333,28 +334,10 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   };
 
   /** The pieces directly in a folder written on or after `since` (a date): its new entries. */
-  const changedPieces = async (folder, since) => {
-    const dir = folder.folder.slice(0, -'.md'.length) + '/';
-    const pieces = [];
-    for (let offset = 0; ;) {
-      const {data: page} = await api(
-        'GET',
-        `/sections?file_prefix=${encodeURIComponent(dir)}&updated_since=${since}&sort=file_path_asc&limit=100&offset=${offset}`
-      );
-      for (const row of page.items) {
-        const name = row.file_path.slice(dir.length);
-        if (name.includes('/') || name === '_about.md') continue;
-        pieces.push({
-          file_path: row.file_path,
-          title: row.title,
-          updated: row.updated,
-          body: row.body
-        });
-      }
-      offset += page.items.length;
-      if (!page.items.length || offset >= page.total) return pieces;
-    }
-  };
+  const changedPieces = async (folder, since) =>
+    (await piecesSince(async path => (await api('GET', path)).data, folder.folder, since)).map(
+      ({file_path, title, updated, body}) => ({file_path, title, updated, body})
+    );
 
   /**
    * A folder's item: its `_about.md` record with the composed note's body, or, for a stale summary,
