@@ -6,6 +6,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
+import {logOf} from './wrap.mjs';
 
 export const STALE_DAYS = 180;
 export const ARCHIVE_DAYS = 90;
@@ -13,6 +14,8 @@ export const SPREAD_DAYS = 90;
 export const DECISION_DAYS = 30;
 // The months read back from today for marks and session records.
 export const MONTHS_BACK = 24;
+// A stack with this many dated entries reads as a log, for its project's agent to judge.
+export const STACK_DATED = 5;
 
 const DATE = /\b(\d{4}-\d{2}-\d{2})\b/;
 const STAMP = /^\d{4}-\d{2}-\d{2}/;
@@ -88,6 +91,22 @@ export const activeDaysOf = lines =>
     )
   ].sort();
 
+// A dated entry of a stack kept as a log: an "Updated <day>" line, or a heading that names a day.
+const DATED_ENTRY = /^\s*\**Updated \d{4}-\d{2}-\d{2}|^#{1,6} .*\b\d{4}-\d{2}-\d{2}\b/i;
+
+/** A stack's shape: its notes, bytes, and dated entries, and whether it reads as a log. */
+export const stackOf = ({notes = [], text = ''} = {}) => {
+  const dated = String(text)
+    .split(/\r?\n/)
+    .filter(line => DATED_ENTRY.test(line)).length;
+  return {
+    notes: notes.length,
+    bytes: Buffer.byteLength(String(text)),
+    dated,
+    log: dated >= STACK_DATED
+  };
+};
+
 /** The decision numbers the texts cite, each a `D` and its digits. */
 export const citedOf = texts =>
   new Set(texts.flatMap(text => String(text).match(/\bD\d+\b/g) ?? []));
@@ -127,7 +146,7 @@ const daysBefore = (day, n) => new Date(Date.parse(day) - n * DAY_MS).toISOStrin
  * day. `use` counts the wraps since the start and those that marked a lesson used, since a lesson
  * no wrap marks looks unused however much it is relied on.
  */
-export const planOf = ({project, today, lessons, decisions, marks, sessions, cited}) => {
+export const planOf = ({project, today, lessons, decisions, marks, sessions, cited, stack}) => {
   const start = marks.find(mark => mark.kind === 'start')?.day ?? null;
   const begin = start ?? today;
   // The existing decisions' one-time move has its own mark, since it may run long after the start.
@@ -197,7 +216,8 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
     active_days: days.length,
     use: {wraps: wraps.length, marking: wraps.filter(line => marking.has(line.holder)).length},
     lessons: {total: lessons.length, stale, due},
-    decisions: {total: decisions.length, archive, kept, due: decided}
+    decisions: {total: decisions.length, archive, kept, due: decided},
+    stack: stackOf(stack)
   };
 };
 
@@ -264,8 +284,26 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
     await Promise.all(notes.map(async note => lessonsOf(note, await text(`/vault/${note}`))))
   ).flat();
   const rows = await piecesIn(api, `${base}/decisions`);
-  if (!lessons.length && !rows.length) {
-    return {project, today, lessons, decisions: [], marks: [], sessions: [], cited: new Set()};
+  const stackPieces = await piecesIn(api, `${base}/stack`);
+  const stackNotes = stackPieces.length
+    ? stackPieces.map(row => row.file_path)
+    : [`${base}/stack.md`];
+  const stackTexts = await Promise.all(stackNotes.map(note => text(`/vault/${note}`)));
+  const stack = {
+    notes: stackNotes.filter((_, i) => stackTexts[i]),
+    text: stackTexts.join('\n')
+  };
+  if (!lessons.length && !rows.length && !stack.notes.length) {
+    return {
+      project,
+      today,
+      lessons,
+      decisions: [],
+      marks: [],
+      sessions: [],
+      cited: new Set(),
+      stack
+    };
   }
   const [markTexts, sessionTexts] = await Promise.all([
     monthTexts(text, `${base}/data/notes/marks`, today),
@@ -293,7 +331,7 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
       return {path: row.file_path, created: row.created, inbound};
     })
   );
-  return {project, today, lessons, decisions, marks, sessions, cited};
+  return {project, today, lessons, decisions, marks, sessions, cited, stack};
 };
 
 // The notes outside any archive that link to a record.
@@ -349,10 +387,56 @@ export const apply = async ({api, plan, holder, now = new Date(), decisions = fa
   return report;
 };
 
+// The files directly in a folder, its `_about.md` and `_lead.md` among them.
+const filesIn = async (api, folder) => {
+  const prefix = `${folder}/`;
+  const paths = [];
+  for (let offset = 0; ;) {
+    const page = await api(
+      'GET',
+      `/sections?file_prefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&exclude=body`
+    );
+    if (!page?.items?.length) return paths;
+    for (const row of page.items) {
+      if (!row.file_path.slice(prefix.length).includes('/')) paths.push(row.file_path);
+    }
+    offset += page.items.length;
+    if (offset >= page.total) return paths;
+  }
+};
+
+/**
+ * A stack kept as a log, retired once: its note, or every file of its split folder, moved whole to
+ * the project's `archive/stack-<day>/`, each keeping its record and history, then the current view
+ * written at `stack.md`. `view` is {title, summary, body}, the view an agent wrote.
+ */
+export const archiveStack = async ({api, text, project, day, view}) => {
+  const base = `projects/${project}`;
+  const into = `${base}/archive/stack-${day}`;
+  const folder = await filesIn(api, `${base}/stack`);
+  const single = folder.length
+    ? []
+    : (await text(`/vault/${base}/stack.md`))
+      ? [`${base}/stack.md`]
+      : [];
+  const moved = [];
+  for (const from of [...folder, ...single]) {
+    const to = `${into}/${from.slice(from.lastIndexOf('/') + 1)}`;
+    await api('POST', `/vault/move`, {from, to});
+    moved.push({from, to});
+  }
+  await api('PUT', `/vault/${base}/stack.md`, {
+    frontmatter: {title: view.title, type: 'project', agent: {summary: view.summary}},
+    body: view.body
+  });
+  return {moved, written: `${base}/stack.md`};
+};
+
 export const USAGE = `usage:
   retire.mjs all [--out FILE]
   retire.mjs plan <project> [--out FILE] [--agents FILE]
-  retire.mjs apply <FILE> [--decisions]`;
+  retire.mjs apply <FILE> [--decisions]
+  retire.mjs archive-stack <project> --file FILE`;
 
 // The account's sweep lease: a retirement pass runs as a sweep does, one at a time.
 const SWEEP_LEASE = 'sweep:account';
@@ -392,7 +476,7 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
         const project = names[next++];
         try {
           const read = await gather({api, text, project, today, links: false});
-          if (!read.lessons.length && !read.decisions.length) continue;
+          if (!read.lessons.length && !read.decisions.length && !read.stack.notes.length) continue;
           const plan = planOf(read);
           const report = await apply({api, plan, holder, now: now()});
           rows.push({
@@ -405,6 +489,8 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
             decisions: plan.decisions.total,
             held: report.held,
             use: plan.use,
+            stack: plan.stack.dated,
+            stack_log: plan.stack.log,
             marks: report.marks
           });
         } catch (error) {
@@ -424,7 +510,7 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
 const rowLine = row =>
   row.error
     ? `${row.project}: not read: ${row.error}`
-    : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.active_days} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}`;
+    : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.active_days} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}${row.stack_log ? `; the stack reads as a log, ${row.stack} dated entries` : ''}`;
 
 /** The command line: `all` runs every project's pass; `plan` writes one plan; `apply` takes its steps. */
 export const run = async (
@@ -433,9 +519,13 @@ export const run = async (
 ) => {
   const opts = argsOf(argv, ['decisions']);
   const [command, target] = opts._;
-  if (!['all', 'plan', 'apply'].includes(command) || (command !== 'all' && !target)) {
+  if (
+    !['all', 'plan', 'apply', 'archive-stack'].includes(command) ||
+    (command !== 'all' && !target)
+  ) {
     throw new TypeError(USAGE);
   }
+  if (command === 'archive-stack' && !opts.file) throw new TypeError(USAGE);
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
   const api = async (method, path, body) => {
@@ -456,6 +546,19 @@ export const run = async (
     return answer.text;
   };
   const holder = holderOf(sessionOf(env) || 'manual');
+  if (command === 'archive-stack') {
+    const {title, summary, body} = logOf(readFileSync(opts.file, 'utf8'));
+    const done = await archiveStack({
+      api,
+      text,
+      project: target,
+      day: localDay(now()),
+      view: {title, summary, body}
+    });
+    for (const {from, to} of done.moved) out(`archived: ${from} → ${to}`);
+    out(`written: ${done.written}`);
+    return;
+  }
   if (command === 'all') {
     const rows = await retireAll({api, text, holder, today: localDay(now()), now});
     if (opts.out) writeFileSync(opts.out, JSON.stringify(rows, null, 2) + '\n');
@@ -472,9 +575,9 @@ export const run = async (
     const json = JSON.stringify(plan, null, 2) + '\n';
     if (opts.out) writeFileSync(opts.out, json);
     else out(json.trimEnd());
-    const {lessons, decisions, use} = plan;
+    const {lessons, decisions, use, stack} = plan;
     out(
-      `${plan.project}: ${plan.first ? 'first pass' : 'a later pass'}, ${plan.active_days} active days; lessons ${lessons.total}, stale ${lessons.stale.length}, due ${lessons.due.length}; decisions ${decisions.total}, to archive ${decisions.archive.length}, kept ${decisions.kept.length}, due ${decisions.due.length}; wraps ${use.wraps}, marking a lesson used ${use.marking}`
+      `${plan.project}: ${plan.first ? 'first pass' : 'a later pass'}, ${plan.active_days} active days; lessons ${lessons.total}, stale ${lessons.stale.length}, due ${lessons.due.length}; decisions ${decisions.total}, to archive ${decisions.archive.length}, kept ${decisions.kept.length}, due ${decisions.due.length}; wraps ${use.wraps}, marking a lesson used ${use.marking}${stack.log ? `; the stack reads as a log, ${stack.dated} dated entries` : ''}`
     );
     return;
   }

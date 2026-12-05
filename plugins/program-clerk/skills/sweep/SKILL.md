@@ -156,8 +156,9 @@ each claims its own batch under its holder, so their batches never overlap.
      price.
    - The retirement: each project's line as printed, then its symptoms in plain words: lessons stale
      or due (a due lesson waits for an agent's review, which the plugin does not run yet), decisions
-     whose moves are held, and a project whose wraps rarely mark a lesson used, since a lesson no
-     wrap marks ages as if unused.
+     whose moves are held, a project whose wraps rarely mark a lesson used, since a lesson no wrap
+     marks ages as if unused, and a stack that reads as a log, with its way out: "Tell the project's
+     agent: rewrite the stack as a current view, by the data model."
    - Last, this line as written: "Nothing in this report is a task until you pick it."
 
 A floored kind isn't a failure: some items need the person, and the agents leave anything ambiguous

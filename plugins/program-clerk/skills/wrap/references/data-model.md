@@ -1,5 +1,8 @@
 # The data model
 
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
 What each of a project's notes holds, what stays out, and how its entries retire. Program Clerk
 suggests it; a rule of the person's own, in the project's `feedback.md` or their instructions,
 replaces any part. A departure is then the person's, and an agent still names its symptom, the
@@ -50,8 +53,14 @@ Nothing is deleted by retirement.
   versions that matter and any constraint on them.
 - **Stays out:** dates, "updated" entries, test counts, commit lists: history, which the logs, the
   decisions, and git hold.
-- **Retires:** a fact is replaced in place when the stack changes. A stack written as a log is
-  archived whole once, and a current view written in its place.
+- **Retires:** a fact is replaced in place when the stack changes. A stack written as a log (the
+  retirement pass flags one with five or more dated entries, "Updated <day>" lines or headings that
+  name a day) is archived whole once, and a current view written in its place, by the project's own
+  session, which has its code: write the view to a file, `title:`, `summary:`, a `---` line, then
+  its body, from the project's manifests, lockfile, and CI files and the old note's last facts; then
+  run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" archive-stack <project> --file <file>`,
+  which moves the old note, or every file of its split folder, to `archive/stack-<day>/` and writes
+  the view at `stack.md`.
 
 ## The rest
 

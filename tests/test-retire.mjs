@@ -10,6 +10,7 @@ import {
   STALE_DAYS,
   activeDaysOf,
   apply,
+  archiveStack,
   citedOf,
   decisionNumber,
   gather,
@@ -17,7 +18,8 @@ import {
   linesOf,
   planOf,
   retireAll,
-  run
+  run,
+  stackOf
 } from '../plugins/program-clerk/scripts/lib/retire.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
@@ -434,6 +436,69 @@ test("every project's pass runs under the sweep's lease, skipping a project with
       retireAll({api, text, holder: 'h/s', today: TODAY}),
       /another sweep runs in this account/
     );
+  } finally {
+    await server.close();
+  }
+});
+
+test('a stack with five or more dated entries reads as a log; dates cited as provenance do not', t => {
+  const log = Array.from(
+    {length: 6},
+    (_, i) => `**Updated 2026-08-0${i + 1}.** Suite at ${i} tests.`
+  );
+  t.deepEqual(stackOf({notes: ['s.md'], text: ['## p stack', ...log].join('\n')}), {
+    notes: 1,
+    bytes: Buffer.byteLength(['## p stack', ...log].join('\n')),
+    dated: 6,
+    log: true
+  });
+  const view = [
+    '- **Embedding process** (D44, 2026-09-14, `d97d488`): a forked child.',
+    '- **Baselines** (D73, 2026-09-27, `08d86c4`): chunk hashes.',
+    '## Releases (2026-11-01)'
+  ].join('\n');
+  t.match(stackOf({notes: ['s.md'], text: view}), {dated: 1, log: false});
+  t.match(stackOf(), {notes: 0, log: false});
+});
+
+test('a stack kept as a log moves whole to the archive, each file keeping its record, then the view is written', async t => {
+  const moves = [];
+  const server = await fakeServer({
+    'GET /sections': ({url}) => {
+      const rows =
+        url.searchParams.get('file_prefix') === 'projects/p/stack/'
+          ? ['_about.md', '_lead.md', 'tiers.md'].map(name => ({
+              file_path: `projects/p/stack/${name}`
+            }))
+          : [];
+      return {body: {items: rows, total: rows.length}};
+    },
+    'POST /vault/move': ({json}) => {
+      moves.push(json);
+      return {body: {}};
+    },
+    'PUT /vault/projects/p/stack.md': {body: {}}
+  });
+  try {
+    const api = async (method, path, body) => {
+      const answer = await fetch(server.base + path, {method, body: body && JSON.stringify(body)});
+      const text = await answer.text();
+      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
+      return JSON.parse(text);
+    };
+    const text = async () => '';
+    const view = {title: 'p — Stack', summary: 'What p uses now.', body: '- Node 26.\n'};
+    const done = await archiveStack({api, text, project: 'p', day: TODAY, view});
+    t.deepEqual(
+      moves.map(m => m.to),
+      ['_about.md', '_lead.md', 'tiers.md'].map(name => `projects/p/archive/stack-${TODAY}/${name}`)
+    );
+    t.equal(done.written, 'projects/p/stack.md');
+    const put = server.requests.find(r => r.method === 'PUT');
+    t.deepEqual(put.json, {
+      frontmatter: {title: 'p — Stack', type: 'project', agent: {summary: 'What p uses now.'}},
+      body: '- Node 26.\n'
+    });
   } finally {
     await server.close();
   }
