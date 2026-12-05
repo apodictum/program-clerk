@@ -112,6 +112,17 @@ const npmOf = (name, versionsOf) =>
   );
 
 /**
+ * `Promise.all` that waits for every read before it throws the first failure: Windows refuses to
+ * remove a folder that a live git works in.
+ */
+const allEnded = async reads => {
+  const results = await Promise.allSettled(reads);
+  const failed = results.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
+  return results.map(result => result.value);
+};
+
+/**
  * The checkout as a baseline records it, with what the report needs beside it; `npmFailure` is why
  * npm's versions could not be read, and the snapshot's are null then.
  */
@@ -119,7 +130,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
   const git = gitIn(top);
   const npmName = npmNameOf(top);
   const [remote, head, subject, date, branch, tags, status, stashes, submodules, counts, npm] =
-    await Promise.all([
+    await allEnded([
       git(['config', '--get', 'remote.origin.url']),
       git(['rev-parse', 'HEAD']),
       git(['log', '-1', '--format=%s']),

@@ -2,8 +2,8 @@
 // tree, and git tags against npm's versions.
 
 import {execFileSync} from 'node:child_process';
-import {writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {delimiter, join} from 'node:path';
 import test from 'tape-six';
 import {
   baselineNote,
@@ -411,3 +411,32 @@ test('a baseline that recorded no npm versions compares none, and says so', asyn
     removeAll(dir);
   }
 });
+
+// A shell script stands in for git, which Windows would not run; the order of the reads is the same.
+test(
+  'a failed snapshot ends its other git reads before it throws',
+  {skip: process.platform === 'win32'},
+  async t => {
+    const dir = scratch();
+    const {PATH} = process.env;
+    try {
+      const top = makeRepo(join(dir, 'r'));
+      garble(top);
+      const bin = join(dir, 'bin');
+      const ended = join(dir, 'ended');
+      const real = execFileSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
+      mkdirSync(bin);
+      writeFileSync(
+        join(bin, 'git'),
+        `#!/bin/sh\ncase "$*" in *--format=%s) sleep 0.3; : > '${ended}' ;; esac\nexec '${real}' "$@"\n`,
+        {mode: 0o755}
+      );
+      process.env.PATH = `${bin}${delimiter}${PATH}`;
+      await t.rejects(currentOf({top, project: 'p', versionsOf: noVersions}), /git exited/);
+      t.ok(existsSync(ended), 'the slow read had ended');
+    } finally {
+      process.env.PATH = PATH;
+      removeAll(dir);
+    }
+  }
+);
