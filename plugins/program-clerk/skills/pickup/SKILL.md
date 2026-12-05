@@ -63,6 +63,12 @@ not read.
 - When the digest ends with "This account is to be deleted", end the reply with it: when the
   deletion runs, and where an admin stops it.
 
+## When the person takes up a line
+
+When the person picks a line of the digest to act on, read
+`${CLAUDE_PLUGIN_ROOT}/skills/pickup/references/lines.md` once, and do what it says for that kind of
+line.
+
 ## What it changes
 
 The digest reads, and does two things besides. It files each new GitHub thread a person opened, and

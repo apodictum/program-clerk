@@ -154,7 +154,7 @@ const upcomingLines = ({items, owed, plans, next}) => {
   return lines;
 };
 
-const OPEN_KINDS = {
+export const OPEN_KINDS = {
   handoff: 'A handoff waiting',
   rework: 'Your handoff came back',
   wrong: 'Marked wrong in a draw',

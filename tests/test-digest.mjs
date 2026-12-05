@@ -1,7 +1,9 @@
 // The digest `/pickup` prints, from what its run gathered.
 
 import test from 'tape-six';
+import {readFileSync} from 'node:fs';
 import {
+  OPEN_KINDS,
   deletionsOf,
   digestOf,
   intakeOf,
@@ -804,4 +806,21 @@ test('who else is on the project: those working now, then those here lately, the
     'under the title, before the sections'
   );
   t.notOk(digestOf(inputs()).includes('Also here'), 'none without people');
+});
+
+test('the pickup skill says what taking up each kind of line means', t => {
+  const reference = readFileSync(
+    new URL('../plugins/program-clerk/skills/pickup/references/lines.md', import.meta.url),
+    'utf8'
+  );
+  const labels = [
+    'Plan',
+    'New in the Backlog since the last session',
+    ...Object.values(OPEN_KINDS)
+  ];
+  t.deepEqual(
+    labels.filter(label => !reference.includes(`- **${label}:**`)),
+    [],
+    'each label the digest prints has its entry'
+  );
 });

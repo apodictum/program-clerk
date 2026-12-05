@@ -109,6 +109,10 @@ digest's sections:
 - **This account is to be deleted:** when an admin asked the account system to delete the account,
   when it runs and where an admin stops it, last so the end of the output keeps it in view.
 
+Nothing in the digest is a task until you pick it. When you pick a line, the agent does what its
+kind asks: places a new Backlog item by the plan, triages the Inbox, fixes a note marked wrong in a
+draw and leaves the Fixed mark to you, or archives an item whose ticket closed.
+
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
 says so and shows the last stored view. A new issue, pull request, or discussion a person opened,
 and a CVE that lands on an advisory, are filed on the project's queue in the section its GitHub
