@@ -20,6 +20,7 @@ import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {NO_KEY, connectionOf, fileSafe} from './common.mjs';
+import {piecesSince} from './folder-pieces.mjs';
 import {request} from './http.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {usageSince} from './usage.mjs';
@@ -55,6 +56,9 @@ export const PASS_FOR = {
 };
 
 const PER_AGENT = {enrich_stale: 4, enrich_oversized: 1};
+// A folder's summary says what its note holds and its span, which a few new pieces rarely change.
+const FOLDER_WAIT_MS = 7 * 86400000;
+const FOLDER_SHARE = 0.25;
 const MAX_STALE_AGENTS = 6;
 // Seconds, measured on sweep agents: to an agent's first action, a stale note, a triage item.
 const AGENT_START_S = 45;
@@ -120,6 +124,19 @@ export const run = async (
     return jsonOf(answer.text);
   };
 
+  // A stale folder summary waits a week from its writing, unless a quarter of the folder's pieces
+  // changed since; one with no date is due. Null when due, else what it waits for.
+  const waitingOf = async folder => {
+    const {frontmatter} = await api('GET', `/sections/${folder.record_id}/fm?exclude=body`);
+    const written = Date.parse(frontmatter?.agent?.derived_at);
+    if (Number.isNaN(written) || written + FOLDER_WAIT_MS <= now().getTime()) return null;
+    const since = new Date(written).toISOString();
+    const rows = await piecesSince(path => api('GET', path), folder.folder, since, 'file_path');
+    if (rows.length >= FOLDER_SHARE * folder.pieces) return null;
+    const due = new Date(written + FOLDER_WAIT_MS).toISOString().slice(0, 10);
+    return {folder: folder.folder, changed: rows.length, pieces: folder.pieces, due};
+  };
+
   const measure = async () => {
     const [lint, summary] = await Promise.all([
       api('GET', '/system/lint'),
@@ -127,7 +144,9 @@ export const run = async (
     ]);
     const by = summary.by_kind ?? {};
     const enrichment = lint.coverage?.enrichment;
-    const staleFolders = (enrichment?.folders ?? []).filter(folder => folder.stale);
+    const stale = (enrichment?.folders ?? []).filter(folder => folder.stale);
+    const waits = await Promise.all(stale.map(waitingOf));
+    const staleFolders = stale.filter((_, i) => waits[i] === null);
     return {
       counts: {
         enrich_backfill: enrichment?.unenriched ?? 0,
@@ -144,7 +163,8 @@ export const run = async (
         backfill: enrichment?.unenriched_records ?? [],
         staleFolders: staleFolders.map(({record_id, folder}) => ({record_id, folder})),
         // by record id, which the enrichment reads as the folder a `_about.md` composes
-        oversized: (lint.checks?.oversized_summaries?.samples ?? []).map(item => item.id)
+        oversized: (lint.checks?.oversized_summaries?.samples ?? []).map(item => item.id),
+        waiting: waits.filter(Boolean)
       }
     };
   };
@@ -378,6 +398,7 @@ export const run = async (
         action_set: actionSet(),
         counts,
         would_run: actionSet().filter(k => counts[k] > 0),
+        waiting_folders: lists.waiting,
         ...(await closingLint())
       });
       return;
@@ -414,11 +435,15 @@ export const run = async (
       trail: [{round: 1, before: {...counts}}]
     };
     let result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
+    let waiting = lists.waiting;
     if (!result) {
       const fresh = await measure();
+      waiting = fresh.lists.waiting;
       result = (await plan(state, fresh.counts, fresh.lists)) ?? endOfRound(state, fresh.counts);
     }
-    if (result.status === 'done') Object.assign(result, await closingLint());
+    if (result.status === 'done') {
+      Object.assign(result, {waiting_folders: waiting}, await closingLint());
+    }
     save(state);
     emit({state: file, elapsed_s: elapsed(state), ...result});
     return;
@@ -467,7 +492,12 @@ export const run = async (
   if (result.status === 'dispatch' && Object.keys(floored).length > 0) result.skipped = floored;
   if (result.status === 'done') {
     const usage = usageSince(state.started, env);
-    Object.assign(result, await closingLint(), usage === null ? {} : {usage});
+    Object.assign(
+      result,
+      {waiting_folders: lists.waiting},
+      await closingLint(),
+      usage === null ? {} : {usage}
+    );
   }
   save(state);
   emit({state: file, elapsed_s: elapsed(state), ...result});

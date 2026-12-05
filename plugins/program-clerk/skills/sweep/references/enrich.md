@@ -193,8 +193,11 @@ what fails the lint.
 A note kept as an atomized folder carries its summary on the folder's `_about.md`, judged against
 the note the folder composes, so a new piece makes it stale. The `lint` tool lists each folder.
 `prepare` adds a folder without a summary to the `backfill` worklist (`--type=meta` narrows to
-folders), and a stale one to `stale`. Its item is the `_about.md` record with `folder` (the composed
-note's path), `pieces`, and `folder_hash`. It reads one of two ways:
+folders), and a stale one to `stale`. A sweep's driver hands a stale folder to this pass only once
+its summary is a week old, or once a quarter of the folder's pieces changed since it, since a
+folder's summary says what the note holds and its span, which a few new pieces rarely change. Its
+item is the `_about.md` record with `folder` (the composed note's path), `pieces`, and
+`folder_hash`. It reads one of two ways:
 
 - The composed note whole: `read: "full"`, with `body`.
 - When stale with a summary, the pieces written since that summary, when they come to at most the

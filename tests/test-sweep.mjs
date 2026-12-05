@@ -25,7 +25,9 @@ const setUp = async () => {
     oversizedIds: [],
     folders: [],
     pending: {},
-    failing: false
+    failing: false,
+    summaries: {},
+    written: {}
   };
   const server = await fakeServer({
     'GET /system/lint': () => ({
@@ -58,6 +60,22 @@ const setUp = async () => {
     'POST /maintenance/embed-pending': {body: {embedded: 0}},
     'POST /maintenance/gc-tags': {body: {tags: []}},
     'POST /maintenance/check-edges': {body: {repaired: false}},
+    'GET /sections/*': ({url}) => {
+      const [, , id] = url.pathname.split('/');
+      const derived_at = world.summaries[id];
+      return {body: {frontmatter: derived_at ? {agent: {summary: 's', derived_at}} : {}}};
+    },
+    'GET /sections': ({url}) => {
+      const dir = url.searchParams.get('file_prefix');
+      const items = [
+        ...Array.from({length: world.written[dir] ?? 0}, (_, i) => ({file_path: `${dir}${i}.md`})),
+        {file_path: `${dir}_about.md`},
+        {file_path: `${dir}archive/old.md`}
+      ];
+      return {
+        body: {items: items.slice(Number(url.searchParams.get('offset'))), total: items.length}
+      };
+    },
     'GET /suggestions': ({url}) => {
       const items = world.pending[url.searchParams.get('kind')] ?? [];
       const offset = Number(url.searchParams.get('offset') ?? 0);
@@ -305,6 +323,46 @@ test('a stale folder summary is stale enrichment: counted, sharded by the note i
     world.pending = {};
     plan = await sweep(['next']);
     t.match(plan, {status: 'done', reason: 'converged', residue: {}});
+  } finally {
+    await done();
+  }
+});
+
+test('a stale folder summary waits a week, unless a quarter of its pieces changed since', async t => {
+  const {world, server, sweep, done} = await setUp();
+  const ago = days => new Date(Date.now() - days * 86400000).toISOString();
+  const folder = id => ({
+    record_id: id,
+    file_path: `p/${id}/_about.md`,
+    folder: `p/${id}.md`,
+    pieces: 10,
+    stale: true
+  });
+  try {
+    world.folders = ['fa', 'fb', 'fc', 'fd'].map(folder);
+    world.summaries = {fa: ago(2), fb: ago(2), fc: ago(8)};
+    world.written = {'p/fa/': 2, 'p/fb/': 3};
+    const due = new Date(Date.parse(world.summaries.fa) + 7 * 86400000).toISOString().slice(0, 10);
+    const waiting = [{folder: 'p/fa.md', changed: 2, pieces: 10, due}];
+
+    const dry = await sweep(['begin', '--dry-run']);
+    t.equal(dry.counts.enrich_stale, 3, 'a quarter changed, a week old, or no date');
+    t.deepEqual(dry.waiting_folders, waiting);
+    const asked = server.requests.find(r => r.path === '/sections');
+    t.equal(new URL(asked.url, 'http://x').searchParams.get('updated_since'), world.summaries.fa);
+
+    const plan = await sweep(['begin']);
+    t.equal(
+      readFileSync(plan.dispatch[0].agents[0].records_file, 'utf8'),
+      'p/fb.md\np/fc.md\np/fd.md\n'
+    );
+    world.folders = [
+      folder('fa'),
+      ...['fb', 'fc', 'fd'].map(id => ({...folder(id), stale: false}))
+    ];
+    const report = await sweep(['next']);
+    t.match(report, {status: 'done', reason: 'converged', residue: {}});
+    t.deepEqual(report.waiting_folders, waiting, 'named with its day, and not residue');
   } finally {
     await done();
   }

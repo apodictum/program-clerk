@@ -41,16 +41,16 @@ A pass maps to the driver's kinds: `enrich` is
 
 ## What a sweep does
 
-| Stage                        | Work                                                                                                                                                                         |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Before `begin`               | Split each note past its size bound, and regroup appended pieces (step 0 below).                                                                                             |
-| One-shots                    | `begin` runs them itself: orphaned embeddings removed, missing ones embedded, expired session logs removed, unused tags removed, and stored links checked against the notes. |
-| Summaries                    | The `enrich` pass: a summary block written for a note with none, refreshed where it no longer matches its note, and restated from the headings where it grew past its bound. |
-| New tags                     | The `tags` pass: an unknown tag becomes canonical, an alias, or a typo fixed.                                                                                                |
-| Tag suggestions ∥ link types | The `tags` pass accepts or rejects a suggested tag; the `edges` pass types a link that reads only as a citation.                                                             |
-| Duplicates                   | The `duplicates` pass: reject, relate, or flag a merge for the person.                                                                                                       |
-| Compaction                   | The `compact` pass, yours, not a sub-agent's: a folder's oldest pieces summarized into one note, the pieces archived.                                                        |
-| Reports                      | The `reports` pass, last, so a backlog report is judged against the queue the sweep left.                                                                                    |
+| Stage                        | Work                                                                                                                                                                                                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before `begin`               | Split each note past its size bound, and regroup appended pieces (step 0 below).                                                                                                                                                                                                               |
+| One-shots                    | `begin` runs them itself: orphaned embeddings removed, missing ones embedded, expired session logs removed, unused tags removed, and stored links checked against the notes.                                                                                                                   |
+| Summaries                    | The `enrich` pass: a summary block written for a note with none, refreshed where it no longer matches its note, and restated from the headings where it grew past its bound. A folder's summary is refreshed once it is a week old, or once a quarter of the folder's pieces changed since it. |
+| New tags                     | The `tags` pass: an unknown tag becomes canonical, an alias, or a typo fixed.                                                                                                                                                                                                                  |
+| Tag suggestions ∥ link types | The `tags` pass accepts or rejects a suggested tag; the `edges` pass types a link that reads only as a citation.                                                                                                                                                                               |
+| Duplicates                   | The `duplicates` pass: reject, relate, or flag a merge for the person.                                                                                                                                                                                                                         |
+| Compaction                   | The `compact` pass, yours, not a sub-agent's: a folder's oldest pieces summarized into one note, the pieces archived.                                                                                                                                                                          |
+| Reports                      | The `reports` pass, last, so a backlog report is judged against the queue the sweep left.                                                                                                                                                                                                      |
 
 A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
 suggestion, which asks a person about one note.
@@ -132,6 +132,8 @@ each claims its own batch under its holder, so their batches never overlap.
      each; a note left for the person carries its remedy and the question it needs. Join none, which
      is the person's call.
    - Each note step 0 split or regrouped, and each piece a regroup removed.
+   - `waiting_folders`: each folder whose stale summary waits, with the pieces changed since it and
+     the day it comes due. It is not residue.
    - `usage`, when the report has it, beside `elapsed_s`: what the sweep cost in tokens since
      `begin`, a row for each of who spent them (`session`, the person's; `agents`, you and the
      agents you started; `advisor`) and the model. Give each row's `calls`, `input`, and `output`,
