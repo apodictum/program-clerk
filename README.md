@@ -79,7 +79,7 @@ your checkouts with `git`.
   With no other request, it lists the handoffs waiting in both directions.
 - **On `/sweep`** (or `/program-clerk:sweep`), the agent runs the account's maintenance: it splits
   notes past their size bound, runs the server's one-shot cleanups, and drains the review queues
-  with sub-agents of the plugin's `program-clerk:sweep` type.
+  with the plugin's own sub-agents. Its summary says what the sweep cost in tokens.
 - **On `/ingest`**, the agent compiles the raw inbox's ready notes into topic notes, project notes,
   and queue items, and archives each source.
 - **On `/pc`**, the agent shows the account's status, and with a subcommand answers a question from
@@ -155,7 +155,7 @@ shows the log's open items and next steps as written, and reports what moved in 
 ## /handoff
 
 A handoff asks the session that holds a repository's lease to take a change, a check, or a question.
-It is addressed to the repository, so it waits for the next session to hold the lease, one that
+It is addressed to the repository, so it waits for your next session to hold the lease, one that
 starts tomorrow included. To send one, the agent does the work in a worktree on a branch of its own,
 files the handoff, attaches the patch with the plugin's `scripts/handoff.mjs`, and records the
 checks it ran. Then it sends a line to each session on the same machine that works in the target's
@@ -203,8 +203,9 @@ Your account chooses what a lease covers, for every member at once:
   who each work in their own clone never wait for each other, and git brings their work together
   through branches and pull requests.
 - **`repository`**: one lease covers every clone of a repository on every machine, keyed by its
-  remote. Work from another clone arrives at the holder as a handoff. This mode suits one person who
-  keeps one line of history across several machines.
+  remote. Work from another clone arrives at the holder as a handoff. Use this mode only in an
+  account with one person, who keeps one line of history across several machines: a teammate's agent
+  would wait for yours, and the handoff it sends goes to that teammate's own agents alone.
 
 To choose `repository`, create the note `program-clerk/settings.md` in your account with this
 frontmatter:
@@ -221,8 +222,8 @@ Each session reads the setting when it starts and keeps it until it ends. A sess
 the setting uses the value it read last on that machine, or `checkout`.
 
 Handoffs are addressed to the repository (`repo:github.com/OWNER/NAME`) in both modes, so any
-session working in a clone of it can take one. The `handoff` skill files them, moves their patches,
-and applies them.
+session of the same person working in a clone of it can take one. The `handoff` skill files them,
+moves their patches, and applies them.
 
 ### What the gate doesn't check
 
