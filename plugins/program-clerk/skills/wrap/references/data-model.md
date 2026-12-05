@@ -21,7 +21,9 @@ Nothing is deleted by retirement.
 ## Learnings: lessons about the code and the tools (current, by subject)
 
 - **Holds:** a lesson a session paid for and a later one would pay again for: a trap, a tool's
-  behavior, a pattern that worked. One `## ` section a lesson, in pieces by subject once split.
+  behavior, a pattern that worked. One `## ` section a lesson, in pieces by subject once split; a
+  subject's piece of one heading may keep its lessons as top-level bullets instead, a bullet a
+  lesson, named by its opening words.
 - **Stays out:** what the code, its docs, or git hold; a session's story, which the log holds; a
   decision.
 - **Retires:** a lesson no session has marked used for 180 days becomes stale, and 90 days later,

@@ -93,6 +93,18 @@ test('the header marks a lesson used and a decision implemented; a mark not in i
     /used line needs a note and its heading/,
     "a note outside a project's folder"
   );
+  t.deepEqual(
+    logOf(
+      'title: T\nsummary: S\nused: projects/p/learnings/py.md - Three offsets meet when\n---\nB\n'
+    ).marks,
+    [{kind: 'used', note: 'projects/p/learnings/py.md', heading: '- Three offsets meet when'}],
+    'a bullet lesson by its opening words'
+  );
+  t.throws(
+    () => logOf('title: T\nsummary: S\nused: projects/p/learnings/py.md - Three\n---\nB\n'),
+    /used line needs a note and its heading/,
+    'an opening under 20 characters names no lesson for sure'
+  );
 });
 
 test("a wrap appends each mark to its note's project's month of marks before the log", async t => {

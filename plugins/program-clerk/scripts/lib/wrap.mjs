@@ -15,7 +15,7 @@ import {slugOf} from './queue.mjs';
 // The data model's marks a header line can carry: a lesson the session used, by its note and its
 // heading, and a decision whose work it shipped, by its note and the commit.
 const MARKS = {
-  used: {form: /^(projects\/[^/\s]+\/\S+\.md) (#{1,6} \S.*)$/, second: 'heading'},
+  used: {form: /^(projects\/[^/\s]+\/\S+\.md) (#{1,6} \S.*|- \S.{18,})$/, second: 'heading'},
   implemented: {form: /^(projects\/[^/\s]+\/\S+\.md) ([0-9a-f]{7,40})$/, second: 'commit'}
 };
 

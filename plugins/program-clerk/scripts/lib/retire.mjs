@@ -25,17 +25,38 @@ const bodyOf = text => {
   return end < 0 ? doc : doc.slice(end).replace(/^\r?\n---\r?\n/, '');
 };
 
-/** A note's lessons: each `## ` heading of its body outside a code fence, with the day it names. */
+const BULLET = /^[-*] (\S.*)$/;
+const OPENING = 100;
+
+// A bullet lesson's key: its words up to its first sentence's end, at most OPENING characters.
+const openingOf = text => {
+  const stop = text.search(/\.(\s|$)/);
+  return (stop < 0 ? text : text.slice(0, stop + 1)).slice(0, OPENING).trimEnd();
+};
+
+/**
+ * A note's lessons outside code fences, with the day each names: its `## ` sections, or, in a note
+ * of at most one heading that has top-level bullets (a subject's piece), each such bullet, keyed
+ * `- ` and its opening, its indented lines its own.
+ */
 export const lessonsOf = (note, text) => {
-  const lessons = [];
+  const sections = [];
+  const bullets = [];
   let fenced = false;
   for (const line of bodyOf(text).split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced || !line.startsWith('## ')) continue;
-    const heading = line.trimEnd();
-    lessons.push({note, heading, dated: DATE.exec(heading)?.[1] ?? null});
+    if (fenced) continue;
+    if (line.startsWith('## ')) {
+      const heading = line.trimEnd();
+      sections.push({note, heading, dated: DATE.exec(heading)?.[1] ?? null});
+      continue;
+    }
+    const bullet = BULLET.exec(line);
+    if (bullet !== null) bullets.push({heading: `- ${openingOf(bullet[1])}`, text: bullet[1]});
+    else if (bullets.length && /^\s+\S/.test(line)) bullets.at(-1).text += ` ${line.trim()}`;
   }
-  return lessons;
+  if (sections.length > 1 || !bullets.length) return sections;
+  return bullets.map(({heading, text}) => ({note, heading, dated: DATE.exec(text)?.[1] ?? null}));
 };
 
 /** The JSON objects of month files' lines; a line that is no object is left out. */
@@ -119,12 +140,25 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
   const after = from => days.filter(day => day > from).length;
   const used = latest(marks, 'used');
   const staled = latest(marks, 'stale');
+  // A bullet's mark names its opening words, as many as the wrap wrote, so it matches by prefix.
+  const bulletUses = marks.filter(
+    mark => mark.kind === 'used' && String(mark.heading).startsWith('- ')
+  );
+  const usedOf = (note, heading) => {
+    if (!heading.startsWith('- ')) return used.get(keyOf(note, heading)) ?? null;
+    let day = null;
+    for (const mark of bulletUses) {
+      if (mark.note !== note || (day !== null && !(mark.day > day))) continue;
+      if (heading.startsWith(mark.heading) || mark.heading.startsWith(heading)) day = mark.day;
+    }
+    return day;
+  };
 
   const stale = [];
   const due = [];
   for (const {note, heading, dated} of lessons) {
     const key = keyOf(note, heading);
-    const mark = used.get(key) ?? null;
+    const mark = usedOf(note, heading);
     const clock = [dated, mark].filter(Boolean).sort().at(-1) ?? begin;
     const offset = dated === null && mark === null ? spreadOf(key) : 0;
     const since = staled.get(key) ?? null;

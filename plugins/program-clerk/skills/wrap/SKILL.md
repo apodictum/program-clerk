@@ -94,7 +94,7 @@ Write one file, alone in a folder you make with `mktemp -d`:
 ```text
 title: <what the session did, in one line>
 summary: <two to four sentences: what was done and what is open>
-used: <a lesson's note path> <its heading, as written>
+used: <a lesson's note path> <its heading, as written, or "- " and a bullet lesson's opening words>
 implemented: <a decision's note path> <the commit that carried it out>
 ---
 <the log's body>
@@ -102,8 +102,10 @@ implemented: <a decision's note path> <the commit that carried it out>
 
 Write a `used:` line for each lesson step 1 marks, and an `implemented:` line for each decision,
 none when there are none. A note path starts with `projects/`, such as
-`projects/<project>/learnings/tools.md ## A trap with the runner`. The script appends them to each
-project's month of marks, which `/sweep retire` reads.
+`projects/<project>/learnings/tools.md ## A trap with the runner`. In a subject's piece that keeps
+its lessons as bullets under one heading, name the bullet by `- ` and its opening words as written,
+20 characters or more: `projects/<project>/learnings/python.md - Three offsets meet when`. The
+script appends them to each project's month of marks, which the retirement pass reads.
 
 The body says what was done, the decisions made, and the key files touched. End it with a `## Open`
 section, one bullet per unanswered question or pending item, and a `## Next` section naming the next

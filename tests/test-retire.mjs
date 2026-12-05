@@ -49,6 +49,58 @@ test('a note\'s lessons are its "## " headings outside code, each with the day i
   ]);
 });
 
+test('a piece of one heading holds its lessons as top-level bullets, each keyed by its opening', t => {
+  const note = 'projects/p/learnings/python.md';
+  const long = 'x'.repeat(120);
+  const text = [
+    '## p learnings: Python front end',
+    '',
+    '- Three offsets meet when JavaScript reads the AST. The fixture needs an emoji.',
+    '  It shows up later *(§107, 2026-08-30; half-saved)*',
+    '  - a nested bullet is part of the lesson above',
+    `- ${long}`,
+    '* An undated lesson with no period at all'
+  ].join('\n');
+  t.deepEqual(lessonsOf(note, text), [
+    {note, heading: '- Three offsets meet when JavaScript reads the AST.', dated: '2026-08-30'},
+    {note, heading: `- ${'x'.repeat(100)}`, dated: null},
+    {note, heading: '- An undated lesson with no period at all', dated: null}
+  ]);
+  const sections = '## First lesson\n\n- a detail of it\n\n## Second lesson\n';
+  t.deepEqual(
+    lessonsOf(note, sections).map(l => l.heading),
+    ['## First lesson', '## Second lesson'],
+    "a note of several sections keeps its sections as lessons, a bullet in one as that lesson's detail"
+  );
+});
+
+test("a use renews a bullet lesson when the mark's words open the bullet", t => {
+  const note = 'projects/p/learnings/python.md';
+  const sessions = sessionsFor(STALE_DAYS + 10);
+  const old = dayOf(TODAY, -(STALE_DAYS + 30));
+  const lessons = [
+    {note, heading: `- An old lesson about offsets and widths (${old}).`, dated: old},
+    {note, heading: `- Another old lesson, never used (${old}).`, dated: old}
+  ];
+  const marks = [
+    {kind: 'start', day: old},
+    {kind: 'used', note, heading: '- An old lesson about offsets', day: dayOf(TODAY, -2)}
+  ];
+  const plan = planOf({
+    project: 'p',
+    today: TODAY,
+    lessons,
+    decisions: [],
+    marks,
+    sessions,
+    cited: new Set()
+  });
+  t.deepEqual(
+    plan.lessons.stale.map(l => l.heading),
+    [`- Another old lesson, never used (${old}).`]
+  );
+});
+
 test("month files: their lines, the active days, the decisions cited, and a decision note's number", t => {
   const lines = linesOf([
     '{"kind":"end","ended":"2026-12-01T05:00:00Z"}\n{"kind":"log","at":"2026-12-01T06:00:00Z"}\nnot json\n[1]\n',
