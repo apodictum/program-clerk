@@ -87,7 +87,11 @@ export const call = async (
   {method = 'GET', body, read, deadline, timeout = 2000, env = process.env} = {}
 ) => {
   const isRead = read ?? (method === 'GET' || method === 'HEAD');
-  const headers = {authorization: `Bearer ${conn.key}`, 'user-agent': USER_AGENT};
+  // A route that takes no key gets none, a key's renewal among them.
+  const headers = {
+    'user-agent': USER_AGENT,
+    ...(conn.key && {authorization: `Bearer ${conn.key}`})
+  };
   let payload;
   if (body !== undefined) {
     payload = typeof body === 'string' ? body : JSON.stringify(body);

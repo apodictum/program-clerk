@@ -25,6 +25,7 @@ import {
 } from '../lib/brief.mjs';
 import {newNotices} from '../lib/notices.mjs';
 import {findProject, keepPerson, keptProject, loadFor} from '../lib/project.mjs';
+import {saidLine} from '../lib/renew.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -109,6 +110,9 @@ const main = async () => {
       }
     }
   }
+  // A refused renewal says why at the next start, since the renewal runs in the background.
+  const refused = saidLine();
+  if (refused) lines.push(refused);
   const said = await notices;
   if (said) lines.push(said);
   await warm;

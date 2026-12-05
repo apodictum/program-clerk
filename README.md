@@ -45,7 +45,8 @@ your checkouts with `git`.
   release leases, and file handoffs.
 - **At session start**, it claims a lease on the checkout the session starts in, prints a brief of
   the account and the project with any service notices and the proposed rules waiting for a person,
-  prints the project's feedback rules, and notes the state of the checkout.
+  prints the project's feedback rules, and notes the state of the checkout. In the background, it
+  renews the key in the key file when it is due.
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.
@@ -282,6 +283,16 @@ sessions read it at their next call, and the MCP tools once the old key stops wo
 `PROGRAM_CLERK_KEY` reaches only the hooks and scripts of sessions started from a shell that has it,
 and never the MCP tools, so save it in the key file as well. Each session start says so when the
 tools have no key.
+
+In Claude Code, the plugin renews the key in the key file itself: at its first session start on a
+machine, then weekly, it replaces the key's secret, so the key never reaches its date while you work
+there. The first renewal ties the key to that machine, and a minute later the key's old text stops
+working everywhere it was copied. So make a key for each machine, and have your own scripts read the
+key file, never a copy of the key. A key in `PROGRAM_CLERK_KEY` is never renewed. When a renewal is
+refused, the next session start says why. Every 90 days the account system asks you to approve your
+keys again with **Keep** on the Keys page, and mails you a week before. Antigravity's MCP server
+holds the key you pasted into it, so on a machine where both run, paste the renewed key from the key
+file into Antigravity again.
 
 ## Support
 

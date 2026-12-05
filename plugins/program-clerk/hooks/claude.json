@@ -30,6 +30,17 @@
         ]
       },
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/key-renew.mjs"],
+            "timeout": 30,
+            "async": true
+          }
+        ]
+      },
+      {
         "matcher": "startup",
         "hooks": [
           {
