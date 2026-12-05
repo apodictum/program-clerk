@@ -1580,6 +1580,68 @@ test('renderBrief prints the brief of a collected digest', t => {
   t.equal(renderBrief(BRIEF_CASES[4][1], {header: false}), '- none', 'no header, no movement');
 });
 
+// claude-config's fleet-status renders its fleet briefs through these options, so the plugin's own
+// fleet branches can go: a draft of its callbacks, checked against the fleet briefs printed today.
+test("a caller's header, counters, and footer print a fleet brief with no fleet branch", t => {
+  const plural = (n, word, words) => `${n} ${n === 1 ? word : words}`;
+  const short = iso => iso.replace(/T(\d\d:\d\d).*$/, ' $1');
+  const signed = n => (n > 0 ? `+${n}` : String(n));
+  const fleetBrief = digest => {
+    const isPackage = e => e.kind === 'package.dependents';
+    const dependents = new Map();
+    for (const r of digest.repos)
+      for (const e of r.events.filter(isPackage))
+        dependents.set(e.package, (dependents.get(e.package) ?? 0) + (e.delta ?? e.to - e.from));
+    const total = [...dependents.values()].reduce((a, b) => a + b, 0);
+    const stored = digest.stored
+      ? ` (${plural(digest.stored.runs, 'stored run', 'stored runs')}, newest ${short(digest.collected_at)})`
+      : '';
+    return renderBrief(
+      {
+        ...digest,
+        mode: 'repos',
+        since: digest.stored?.since,
+        stored: undefined,
+        repos: digest.repos.map(r => ({...r, events: r.events.filter(e => !isPackage(e))}))
+      },
+      {
+        header: ({repos, moved, since}) =>
+          `Fleet movement since ${since} — ${plural(repos, 'repository', 'repositories')}, ${moved} with movement${stored}`,
+        counters: () =>
+          dependents.size
+            ? [
+                `dependents ${signed(total)} (${[...dependents].map(([k, v]) => `${k} ${signed(v)}`).join(', ')})`
+              ]
+            : [],
+        footer: ({active, live}) => {
+          const quiet = (digest.stored ? digest.stored.fleet_size : live) - active;
+          return quiet > 0 ? [`- quiet: ${plural(quiet, 'repository', 'repositories')}`] : [];
+        }
+      }
+    );
+  };
+  // The one difference: a caller's counters come last on the counters line.
+  const dependentsLast = text =>
+    text.replace(/(; dependents [^;]+\))(.*)$/m, (_, part, rest) => `${rest}${part}`);
+  for (const name of ['fleet', 'stored']) {
+    const [, digest] = BRIEF_CASES.find(([label]) => label === name);
+    t.equal(fleetBrief(digest), dependentsLast(GOLDEN[name]), name);
+  }
+});
+
+test('appendRuns stores a run with no events when asked, with the fields given', async t => {
+  const {api, calls} = memoryApi();
+  const quiet = {...FLEET_DIGEST, mode: 'repos', repos: [{...ALPHA, events: []}]};
+  quiet.totals = {...quiet.totals, events: 0};
+  t.deepEqual(await appendRuns(api, quiet), [], 'no events, nothing stored');
+  const written = await appendRuns(api, quiet, {always: true, fields: {packages_only: true}});
+  t.equal(written.length, 1, 'stored when asked');
+  const [{body}] = calls.filter(c => c.method === 'POST');
+  const record = JSON.parse(body);
+  t.equal(record.packages_only, true, 'with the fields given');
+  t.equal(record.mode, 'repos');
+});
+
 test('digestOf totals its entries as a collection does', t => {
   const digest = digestOf(FLEET_DIGEST.repos, {
     mode: 'fleet',

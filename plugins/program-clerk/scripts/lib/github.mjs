@@ -882,11 +882,14 @@ export const runRecord = digest => ({
 
 /**
  * Appends the run to each of its projects' month files, one line a project holding that project's
- * entries, when it carries events or is a fleet run. Resolves to the paths written.
+ * entries, when it carries events, is a fleet run, or `always` says so; `fields` join the record.
+ * Resolves to the paths written.
  */
-export const appendRuns = async (api, digest) => {
-  if (!((digest.mode === 'fleet' && !digest.packages_only) || digest.totals?.events > 0)) return [];
-  const {repos, ...run} = runRecord(digest);
+export const appendRuns = async (api, digest, {always = false, fields = {}} = {}) => {
+  const worthStoring =
+    always || (digest.mode === 'fleet' && !digest.packages_only) || digest.totals?.events > 0;
+  if (!worthStoring) return [];
+  const {repos, ...run} = {...runRecord(digest), ...fields};
   const written = [];
   for (const project of new Set(repos.map(r => r.project))) {
     const path = runsPath(project, digest.collected_at);
@@ -1022,9 +1025,12 @@ const briefCounters = (repos, ghUser) => {
 
 /**
  * The brief of a digest: one line per repository with movement, the events worth acting on first,
- * then a counters line, first runs, errors, and the quiet count of a fleet run.
+ * then a counters line, first runs, errors, and the quiet count of a fleet run. A caller can give
+ * its own first line, `header`, and lines to end with, `footer`, each a function of the brief's
+ * numbers ({repos, moved, active, live, since}), and parts to add to the counters, `counters`, a
+ * function of the repositories counted; a `footer` takes the fleet run's quiet count's place.
  */
-export const renderBrief = (digest, {header = true} = {}) => {
+export const renderBrief = (digest, {header = true, footer = null, counters = null} = {}) => {
   if (digest.skipped)
     return `skipped: ${digest.reason}${digest.remote ? ` (${digest.remote})` : ''}`;
   if (digest.error) return `${digest.error}: ${digest.message} — ${digest.hint}`;
@@ -1049,13 +1055,21 @@ export const renderBrief = (digest, {header = true} = {}) => {
     .map(r => r.since ?? r.snapshot?.window?.since)
     .filter(Boolean)
     .sort();
-  const since = digest.stored?.since ?? sinces[0] ?? null;
+  const since = digest.since ?? digest.stored?.since ?? sinces[0] ?? null;
   const stamp = since ? short(since) : 'the baseline';
   const stored = digest.stored
     ? ` (${plural(digest.stored.runs, 'stored run')}, newest ${short(digest.collected_at)})`
     : '';
+  const numbers = {
+    repos: digest.totals?.repos ?? digest.repos.length,
+    moved: moved.length,
+    active,
+    live: live.filter(r => r.github !== false).length,
+    since: stamp
+  };
   const lines = [];
-  if (header) {
+  if (typeof header === 'function') lines.push(header(numbers));
+  else if (header) {
     if (fleet)
       lines.push(
         `Fleet movement since ${stamp} — ${plural(digest.totals?.repos ?? digest.repos.length, 'repository', 'repositories')}, ${moved.length} with movement${stored}`
@@ -1066,12 +1080,12 @@ export const renderBrief = (digest, {header = true} = {}) => {
       );
   }
   for (const m of moved) lines.push(`- ${m.name}: ${m.phrases.join('; ')}`);
-  const counters = briefCounters(live, ghUser);
-  if (counters.length) lines.push(`- counters: ${counters.join('; ')}`);
+  const parts = [...briefCounters(live, ghUser), ...(counters ? counters(live) : [])];
+  if (parts.length) lines.push(`- counters: ${parts.join('; ')}`);
   const firstRuns = digest.repos.filter(r => r.first_run);
   if (firstRuns.length)
     lines.push(
-      fleet
+      fleet || digest.repos.length > 1
         ? `- first run: ${plural(firstRuns.length, 'repository', 'repositories')} (baseline recorded)`
         : `- first run — baseline recorded (${plural(firstRuns[0].summary.open_items, 'open item')}, ${plural(firstRuns[0].summary.stars, 'star')}, ${plural(firstRuns[0].summary.forks, 'fork')}${firstRuns[0].summary.advisories_without_cve ? `, ${firstRuns[0].summary.advisories_without_cve} published advisories without a CVE` : ''})`
     );
@@ -1083,11 +1097,12 @@ export const renderBrief = (digest, {header = true} = {}) => {
   const partial =
     live.reduce((n, r) => n + (r.errors?.length ?? 0), 0) + (digest.package_errors?.length ?? 0);
   if (partial) lines.push(`- partial errors: ${partial} (details in the collected JSON)`);
-  const fleetSize = digest.stored
-    ? digest.stored.fleet_size
-    : live.filter(r => r.github !== false).length;
-  const quiet = fleet && fleetSize !== null ? fleetSize - active : 0;
-  if (quiet > 0) lines.push(`- quiet: ${plural(quiet, 'repository', 'repositories')}`);
+  if (footer) lines.push(...footer(numbers));
+  else {
+    const fleetSize = digest.stored ? digest.stored.fleet_size : numbers.live;
+    const quiet = fleet && fleetSize !== null ? fleetSize - active : 0;
+    if (quiet > 0) lines.push(`- quiet: ${plural(quiet, 'repository', 'repositories')}`);
+  }
   if (lines.length === (header ? 1 : 0)) lines.push('- none');
   return lines.join('\n');
 };
