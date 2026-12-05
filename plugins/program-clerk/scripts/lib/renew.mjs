@@ -5,10 +5,10 @@
 
 import {execFileSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
-import {linkSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {linkSync, mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import * as zlib from 'node:zlib';
-import {keyIdOf, personKeyFileOf, readText, stateDir} from './common.mjs';
+import {keyIdOf, personKeyFileOf, readText, saveKey, stateDir} from './common.mjs';
 import {call, jsonOf} from './http.mjs';
 
 export const RENEW_EVERY_MS = 7 * 86400000;
@@ -134,17 +134,6 @@ const pendingOf = (key, env) => {
   }
 };
 
-const writeKey = (key, env) => {
-  const file = personKeyFileOf(env);
-  const temp = `${file}.${process.pid}.${randomBase58(8)}.tmp`;
-  try {
-    writeFileSync(temp, `${key}\n`, {mode: 0o600});
-    renameSync(temp, file);
-  } finally {
-    rmSync(temp, {force: true});
-  }
-};
-
 const say = (message, env) => {
   try {
     writeFileSync(saidFileOf(env), JSON.stringify({message}), {mode: 0o600});
@@ -210,7 +199,7 @@ export const renewKey = async (
   });
   if (answer === null) return 'waits';
   if (answer.status === 200) {
-    if (currentKey(env) === key) writeKey(pending.next, env);
+    if (currentKey(env) === key) saveKey(pending.next, env);
     writeFileSync(recordFileOf(env), JSON.stringify({id: keyId, at: new Date(now).toISOString()}));
     clearPending(env);
     rmSync(saidFileOf(env), {force: true});

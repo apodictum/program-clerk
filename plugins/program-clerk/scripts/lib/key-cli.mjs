@@ -2,9 +2,8 @@
 // whose hooks get no plugin option and whose shell gets no session's key file. The key is never
 // printed, and the agent never runs `set`: the person does, in a terminal of their own.
 
-import {chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
-import {dirname} from 'node:path';
-import {argsOf, baseOf, personKeyFileOf, readText} from './common.mjs';
+import {existsSync, rmSync, statSync} from 'node:fs';
+import {argsOf, baseOf, personKeyFileOf, readText, saveKey} from './common.mjs';
 import {request} from './http.mjs';
 
 const KEY = /^[A-Za-z0-9_-]+$/;
@@ -74,10 +73,7 @@ export const run = async (
       );
     }
     const replaced = existsSync(file);
-    mkdirSync(dirname(file), {recursive: true, mode: 0o700});
-    writeFileSync(file, `${key}\n`, {mode: 0o600});
-    // The mode applies only to a file the write makes; one already there keeps its own.
-    chmodSync(file, 0o600);
+    saveKey(key, env);
     out(`${replaced ? 'replaced' : 'saved'} the key in ${file}`);
     out(await verdictOf(key, env));
     return;

@@ -1,5 +1,15 @@
-import {createHash} from 'node:crypto';
-import {readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statSync} from 'node:fs';
+import {createHash, randomBytes} from 'node:crypto';
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import {homedir, hostname, tmpdir} from 'node:os';
 import {dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -41,6 +51,19 @@ export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys
  * Claude Code's MCP tools read it, each at its next call. Outside `keys/`, so no prune removes it.
  */
 export const personKeyFileOf = (env = process.env) => join(stateDir(env), 'key');
+
+/** Saves the person's key: written whole beside the key file, then moved over it, mode 600. */
+export const saveKey = (key, env = process.env) => {
+  const file = personKeyFileOf(env);
+  const temp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  mkdirSync(dirname(file), {recursive: true, mode: 0o700});
+  try {
+    writeFileSync(temp, `${key}\n`, {mode: 0o600});
+    renameSync(temp, file);
+  } finally {
+    rmSync(temp, {force: true});
+  }
+};
 
 /** The script that saves the person's key, as a person types it in a terminal of their own. */
 export const KEY_SCRIPT = fileURLToPath(new URL('../key.mjs', import.meta.url));
