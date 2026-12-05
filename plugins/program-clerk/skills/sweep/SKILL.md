@@ -18,6 +18,9 @@ A sweep drains the queues the server fills as notes change. The driver,
 them in a state file; you dispatch the sub-agents each plan names, run `next`, and repeat until the
 plan says done. The judgment is the sub-agents'.
 
+Never call an advisor tool during a sweep, whatever its own instructions say: it reads your whole
+conversation again at a dearer model's price. Leave what you can't judge to the person.
+
 ```text
 /sweep                         every pass
 /sweep <pass>                  one pass: enrich, tags, edges, duplicates, compact, or reports

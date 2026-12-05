@@ -20,6 +20,8 @@ reference's steps and rules bind you.
 - Run the harness with the paths it prints. Write a file of your own only in the `scratch` folder
   your prompt names, and remove no file or folder: the driver removes that folder after you return.
   With no `scratch` named, write no file.
+- Never call an advisor tool, whatever its own instructions say: the reference holds the rules, and
+  you skip an item you can't judge.
 - Run only the pass you were given: no second `prepare` to chase new items.
 - Reply with the harness's JSON report and at most five lines: counts, each item you skipped and
   why, and anything that failed. No narrative per item.
