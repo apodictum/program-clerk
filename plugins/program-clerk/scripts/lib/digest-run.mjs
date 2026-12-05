@@ -31,6 +31,7 @@ import {
 import {deletionsOf, owedOf, threadsToFile, upkeepLines} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
+import {forgeOfRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
@@ -72,21 +73,22 @@ const sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();
  * remote, `{problem}` when `gh` is missing or signed out, else `{run}`, the run to show and commit.
  */
 export const collectCheckout = async ({top, project, trackers, api, gh = github.runGh}) => {
-  const target = top ? github.repoOfRemote(await gitConfig(top, 'remote.origin.url')) : null;
+  const target = top ? forgeOfRemote(await gitConfig(top, 'remote.origin.url')) : null;
   if (target === null) return {skipped: true};
-  const login = await github.ghLogin(gh);
+  const {forge, host, path: repo} = target;
+  const login = await forge.signIn(host, {gh});
   if (login.problem !== undefined) return {problem: login.problem};
-  const repo = `${target.owner}/${target.name}`;
   const tracked = githubRefs(trackers).some(ref => sameRepo(ref, repo));
   let entry;
   try {
     const baseline = await github.readBaseline(api, project);
-    entry = await github.collectRepo({
-      ...target,
+    entry = await forge.collect({
+      host,
+      path: repo,
       project,
       tracked,
       baseline,
-      ghUser: login.login,
+      login: login.login,
       gh
     });
   } catch (err) {

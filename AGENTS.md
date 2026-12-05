@@ -179,19 +179,21 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   recorded), `brief.mjs` (the session-start lines), `notices.mjs`, `transcript.mjs`, and
   `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its text), `style.mjs`,
   `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and
-  the baseline's write), `github.mjs` (a repository collected from GitHub), and the scripts' logic:
-  `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its
-  mechanical steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes'
-  harness), `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness),
-  `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a folder's
-  compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the tokens a sweep
-  cost, from Claude Code's transcripts). A script under `scripts/` or `scripts/sweep/` is a thin
-  entry that imports its logic from `lib/` and calls it, with no `import.meta.main` guard, which
-  Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents: `sweep-lead.md`, which runs the
-  skill in a context of its own (`context: fork`) and starts the others, `sweep.md` for the passes a
-  script drives, and `sweep-tools.md`, with the few MCP tools the reports pass and the note splits
-  and trims call. An agent's `tools` are named one by one, never by a wildcard: every schema is read
-  again at each of its calls.
+  the baseline's write), `github.mjs` (a repository collected from GitHub, and the digest's, runs',
+  and baseline's shapes every forge shares), `forges/` (one module a forge behind one interface,
+  `repoOf`, `signIn`, and `collect`, which `index.mjs` picks by the checkout's remote; github.com's
+  alone so far), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
+  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
+  `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
+  `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written
+  since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's working
+  folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A script under
+  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
+  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s
+  agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts
+  the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP
+  tools the reports pass and the note splits and trims call. An agent's `tools` are named one by
+  one, never by a wildcard: every schema is read again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run
