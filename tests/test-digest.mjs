@@ -696,6 +696,42 @@ test('an Enterprise repository is named with its host, and what its server lacks
   t.ok(text.includes('Enterprise Server has no security advisories, so none are read.'));
 });
 
+test('a GitLab project is named with its forge, its merge requests as MR !n, and what it lacks', t => {
+  const text = digestOf(
+    inputs({
+      github: {
+        forge: 'gitlab',
+        repo: 'group/shop',
+        absent: ['advisories', 'discussions', 'watchers', 'vulnerabilities'],
+        filed: [],
+        snapshot: {
+          ci: {conclusion: 'failure'},
+          items: {
+            '!3': {
+              is_pr: true,
+              state: 'open',
+              title: 'Fix',
+              author: 'me',
+              updated_at: '2026-12-01'
+            },
+            3: {is_pr: false, state: 'open', title: 'Bug', author: 'you', updated_at: '2026-12-02'}
+          }
+        }
+      }
+    })
+  );
+  t.ok(text.includes('GitLab group/shop: CI failure.'));
+  t.ok(text.includes('GitLab has no security advisories, discussions, or watchers'));
+  t.ok(text.includes('MR !3 "Fix", by me'));
+  t.ok(text.includes('issue #3 "Bug", by you'));
+  const self = digestOf(
+    inputs({
+      github: {forge: 'gitlab', host: 'gitlab.example.com', repo: 'g/s', filed: [], snapshot: {}}
+    })
+  );
+  t.ok(self.includes('GitLab gitlab.example.com/g/s.'));
+});
+
 test('a drift check that could not run says so, and a report stays a report', t => {
   const refused = digestOf(
     inputs({drift: {problem: 'retrying.\nthe baseline could not be read: 401'}})

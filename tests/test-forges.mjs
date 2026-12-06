@@ -1,75 +1,116 @@
-// The forge layer: which forge and repository a checkout's remote names, and which hosts are a
-// GitHub Enterprise Server, from the project's trackers or the person's own `gh` login.
+// The forge layer: which forge and repository a checkout's remote names, and which forge a
+// self-hosted host runs, from the project's trackers or the person's own CLI logins.
 
 import test from 'tape-six';
+import {forge as github} from '../plugins/program-clerk/scripts/lib/forges/github.mjs';
+import {forge as gitlab} from '../plugins/program-clerk/scripts/lib/forges/gitlab.mjs';
 import {
-  forge,
-  hostOfRemote,
-  serverHostsOf
-} from '../plugins/program-clerk/scripts/lib/forges/github.mjs';
-import {forgeOfRemote} from '../plugins/program-clerk/scripts/lib/forges/index.mjs';
+  forgeOf,
+  forgeOfRemote,
+  placeRemote
+} from '../plugins/program-clerk/scripts/lib/forges/index.mjs';
+import {remoteOf} from '../plugins/program-clerk/scripts/lib/forges/remote.mjs';
 
 const SERVER = 'github.example.com';
+const SELF = 'gitlab.example.com';
+
+test("a remote's host and whole path, in every form git takes", t => {
+  t.deepEqual(remoteOf('git@gitlab.com:group/sub/shop.git'), {
+    host: 'gitlab.com',
+    path: 'group/sub/shop'
+  });
+  t.deepEqual(remoteOf(`https://${SELF.toUpperCase()}/a/b/c/d`), {host: SELF, path: 'a/b/c/d'});
+  t.deepEqual(remoteOf('ssh://git@host:2222/team/app.git/'), {host: 'host', path: 'team/app'});
+  t.deepEqual(remoteOf('https://host/o/r.github.io.git'), {host: 'host', path: 'o/r.github.io'});
+  t.equal(remoteOf('not a remote'), null);
+});
 
 test('github.com and GHE.com are known from the address, an Enterprise Server only when told', t => {
-  t.deepEqual(forge.repoOf('git@github.com:Owner/Repo.git'), {
+  t.deepEqual(github.repoOf('git@github.com:Owner/Repo.git'), {
     host: 'github.com',
     path: 'Owner/Repo'
   });
-  t.deepEqual(forge.repoOf('https://github.com/Owner/Repo'), {
+  t.deepEqual(github.repoOf('https://github.com/Owner/Repo'), {
     host: 'github.com',
     path: 'Owner/Repo'
   });
   t.deepEqual(
-    forge.repoOf('acme@acme.ghe.com:Owner/Repo.git'),
+    github.repoOf('acme@acme.ghe.com:Owner/Repo.git'),
     {host: 'acme.ghe.com', path: 'Owner/Repo'},
     "GHE.com's SSH form, with no git@"
   );
-  t.deepEqual(forge.repoOf('https://acme.ghe.com/Owner/Repo.git'), {
+  t.deepEqual(github.repoOf('https://acme.ghe.com/Owner/Repo.git'), {
     host: 'acme.ghe.com',
     path: 'Owner/Repo'
   });
-  t.equal(forge.repoOf(`git@${SERVER}:team/app.git`), null, 'an unknown host is no guess');
-  t.deepEqual(forge.repoOf(`git@${SERVER}:team/app.git`, {servers: new Set([SERVER])}), {
+  t.equal(github.repoOf(`git@${SERVER}:team/app.git`), null, 'an unknown host is no guess');
+  t.deepEqual(github.repoOf(`git@${SERVER}:team/app.git`, {servers: new Set([SERVER])}), {
     host: SERVER,
     path: 'team/app',
     server: true
   });
   t.deepEqual(
-    forge.repoOf(`ssh://git@${SERVER}:2222/team/app.git`, {servers: new Set([SERVER])}),
+    github.repoOf(`ssh://git@${SERVER}:2222/team/app.git`, {servers: new Set([SERVER])}),
     {host: SERVER, path: 'team/app', server: true},
     'with a port'
   );
-  t.equal(forge.repoOf('git@gitlab.com:group/sub/app.git'), null, 'another forge');
-  t.equal(hostOfRemote(`https://${SERVER.toUpperCase()}/team/app`), SERVER);
-  t.equal(forgeOfRemote('git@github.com:o/r.git').forge.kind, 'github');
-  t.equal(forgeOfRemote(`git@${SERVER}:team/app.git`), null);
+  t.equal(github.repoOf('git@gitlab.com:group/sub/app.git'), null, 'another forge');
   t.equal(
-    forgeOfRemote(`git@${SERVER}:team/app.git`, {servers: new Set([SERVER])}).path,
-    'team/app'
+    github.repoOf(`git@${SERVER}:group/sub/app.git`, {servers: new Set([SERVER])}),
+    null,
+    'GitHub has no nested groups'
   );
 });
 
-test("an Enterprise Server host comes from the trackers or the person's gh login", async t => {
+test('gitlab.com is known from the address with its groups, a self-managed host only when told', t => {
+  t.deepEqual(gitlab.repoOf('git@gitlab.com:group/sub/shop.git'), {
+    host: 'gitlab.com',
+    path: 'group/sub/shop'
+  });
+  t.equal(gitlab.repoOf(`git@${SELF}:group/shop.git`), null);
+  t.deepEqual(gitlab.repoOf(`git@${SELF}:group/shop.git`, {servers: new Set([SELF])}), {
+    host: SELF,
+    path: 'group/shop',
+    server: true
+  });
+  t.equal(gitlab.repoOf('git@github.com:o/r.git'), null);
+  t.equal(forgeOfRemote('git@github.com:o/r.git').forge.kind, 'github');
+  t.equal(forgeOfRemote('https://gitlab.com/group/sub/shop').forge.kind, 'gitlab');
+  t.equal(forgeOfRemote(`git@${SELF}:group/shop.git`), null);
+  t.equal(
+    forgeOfRemote(`git@${SELF}:group/shop.git`, {servers: {gitlab: new Set([SELF])}}).forge.kind,
+    'gitlab'
+  );
+  t.equal(forgeOf('gitlab').cli, 'glab');
+  t.equal(forgeOf('forgejo').kind, 'github', 'a kind with no adapter names GitHub');
+});
+
+test("a self-hosted host is placed by the trackers, then by the person's CLI logins", async t => {
   const asked = [];
-  const gh = answer => async args => {
-    asked.push(args.join(' '));
-    return answer;
-  };
+  const cli = (gh, glab) => ({
+    gh: async args => (asked.push(`gh ${args.join(' ')}`), {code: gh}),
+    glab: async args => (asked.push(`glab ${args.join(' ')}`), {code: glab})
+  });
   const none = {trackers: []};
-  t.deepEqual([...(await serverHostsOf('git@github.com:o/r.git', none, gh({code: 0})))], []);
-  t.deepEqual([...(await serverHostsOf('git@acme.ghe.com:o/r.git', none, gh({code: 0})))], []);
-  t.deepEqual(asked, [], 'github.com and GHE.com need no question');
-  const declared = {trackers: [{kind: 'github', ref: 'team/app', host: SERVER}]};
-  t.deepEqual(
-    [...(await serverHostsOf(`git@${SERVER}:team/app.git`, declared, gh({code: 1})))],
-    [SERVER]
-  );
+  t.equal((await placeRemote('git@github.com:o/r.git', none, cli(0, 0))).forge.kind, 'github');
+  t.equal((await placeRemote('git@acme.ghe.com:o/r.git', none, cli(0, 0))).forge.kind, 'github');
+  t.equal((await placeRemote('git@gitlab.com:g/p.git', none, cli(0, 0))).forge.kind, 'gitlab');
+  t.deepEqual(asked, [], 'a host known from its address needs no question');
+
+  const declared = {trackers: [{kind: 'gitlab', ref: 'group/shop', host: SELF}]};
+  const placed = await placeRemote(`git@${SELF}:group/shop.git`, declared, cli(0, 1));
+  t.deepEqual([placed.forge.kind, placed.path, placed.server], ['gitlab', 'group/shop', true]);
   t.deepEqual(asked, [], 'a declared host needs no question either');
+
+  t.equal((await placeRemote(`git@${SERVER}:team/app.git`, none, cli(0, 1))).forge.kind, 'github');
+  t.deepEqual(asked, [`gh auth status --hostname ${SERVER}`], "the person's gh login names it");
+  asked.length = 0;
+  t.equal((await placeRemote(`git@${SELF}:group/shop.git`, none, cli(1, 0))).forge.kind, 'gitlab');
   t.deepEqual(
-    [...(await serverHostsOf(`git@${SERVER}:team/app.git`, none, gh({code: 0})))],
-    [SERVER]
+    asked,
+    [`gh auth status --hostname ${SELF}`, `glab auth status --hostname ${SELF}`],
+    "then glab's"
   );
-  t.deepEqual(asked, [`auth status --hostname ${SERVER}`], "the person's login names it");
-  t.deepEqual([...(await serverHostsOf(`git@${SERVER}:team/app.git`, none, gh({code: 1})))], []);
+  t.equal(await placeRemote(`git@${SELF}:group/shop.git`, none, cli(1, 1)), null, 'no login');
+  t.equal(await placeRemote('', none, cli(0, 0)), null, 'no remote');
 });

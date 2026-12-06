@@ -7,7 +7,7 @@ import test from 'tape-six';
 import {
   archiveItem,
   fileItem,
-  githubRefs,
+  forgeRefs,
   itemsFrom,
   listAll,
   listItems,
@@ -66,16 +66,16 @@ test('no declaration: the queue is the primary tracker', t => {
   t.equal(view.declared, false);
   t.equal(view.primary.role, 'primary');
   t.deepEqual(view.problems, []);
-  t.deepEqual(githubRefs(view), []);
+  t.deepEqual(forgeRefs(view, 'github'), []);
 });
 
 test('a declaration read, its problems named, its GitHub repositories listed', t => {
   const view = readTrackers('p', [
     {kind: 'github', ref: 'o/r', intake: 'triage'},
-    {kind: 'gitlab', ref: 'x'},
+    {kind: 'bitbucket', ref: 'x'},
     {kind: 'linear', role: 'mirror', ref: 'ENG'}
   ]);
-  t.deepEqual(githubRefs(view), ['o/r']);
+  t.deepEqual(forgeRefs(view, 'github'), ['o/r']);
   t.equal(view.trackers.find(x => x.kind === 'github').intake, 'triage');
   t.deepEqual(
     [/kind must be one of/, /mirror is called secondary now/, /no tracker is primary/].map(
@@ -101,7 +101,7 @@ test('the queue in one query: its items, and its declaration from the folder not
     ['Now.', 'Sooner.', 'Later.'],
     'by section, then priority'
   );
-  t.deepEqual(githubRefs(trackers), ['o/r']);
+  t.deepEqual(forgeRefs(trackers, 'github'), ['o/r']);
 });
 
 test("a described tool's entry names its note, and the queue brings its description", async t => {
@@ -156,6 +156,21 @@ test('a github entry names an Enterprise host, which its link takes', t => {
   t.equal(entry.url, 'https://github.example.com/team/app/issues');
   const bad = readTrackers('p', [{kind: 'github', ref: 'team/app', host: 'not a host'}]);
   t.matchString(bad.problems[0], /host must be a host name/);
+});
+
+test('a gitlab entry names a project through its groups, on gitlab.com or a host it names', t => {
+  const view = readTrackers('p', [
+    {kind: 'vault', role: 'primary'},
+    {kind: 'gitlab', ref: 'group/sub/shop'},
+    {kind: 'gitlab', ref: 'team/app', host: 'GitLab.Example.com'}
+  ]);
+  t.deepEqual(view.problems, []);
+  t.deepEqual(
+    view.trackers.filter(e => e.kind === 'gitlab').map(e => e.url),
+    ['https://gitlab.com/group/sub/shop/-/issues', 'https://gitlab.example.com/team/app/-/issues']
+  );
+  t.deepEqual(forgeRefs(view, 'gitlab'), ['group/sub/shop', 'team/app']);
+  t.deepEqual(forgeRefs(view, 'github'), []);
 });
 
 test('what the queue owes: tickets mirrored, the Inbox, and the Backlog filed since', t => {

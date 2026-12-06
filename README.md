@@ -98,8 +98,8 @@ digest's sections:
   and has not marked fixed (the account's, read from its newest 100 draws), items that mirror a
   ticket, the Inbox, and the checkout's drift: commits, tags, and npm publishes since its baseline,
   unpushed commits, the working tree, and git tags without a publish.
-- **Outside:** the project's trackers, and for its GitHub repository the last CI result, what moved
-  since the last look, and each open thread's title.
+- **Outside:** the project's trackers, and for its GitHub or GitLab repository the last CI result,
+  what moved since the last look, and each open thread's title.
 - **Changed since the last session:** the notes written since, by title.
 - **Upkeep:** the data model's symptoms in the project's notes, each with what it costs and its way
   out: retirement not yet run, lessons gone stale or due for review, wraps that rarely mark the
@@ -144,6 +144,21 @@ Enterprise Server is read once your `gh` is signed in to its host, or once the p
 list names the host on its `github` entry:
 `{kind: github, ref: team/app, host: github.example.com}`. Enterprise Server has no security
 advisories, and the digest says so.
+
+On GitLab, the digest reads the project through the
+[`glab` command](https://gitlab.com/gitlab-org/cli), signed in with `glab auth login` in a terminal
+of your own, adding `--hostname <your host>` for a self-managed instance. It shows merge requests as
+`!5` beside issues as `#5`, the default branch's latest pipeline, releases, stars, and forks, and
+files a person's new threads as it does GitHub's; a thread opened by anyone but the project's
+members goes to the Inbox. A project on gitlab.com is known from its address. One on a self-managed
+instance is read once your `glab` is signed in to its host, or once the project's tracker list names
+the host: `{kind: gitlab, ref: group/sub/shop, host: gitlab.example.com}`. GitLab has no security
+advisories, discussions, or watchers, and the digest says so; it does not read GitLab's
+vulnerability counts.
+
+A company's repository on GitHub Enterprise or GitLab is usually private, or internal on GitLab. The
+first `/pickup` then says it is not read, and names the entry to add. Add the repository to the
+trackers, as shown earlier, or run `/pc trackers`, which writes the entry for you.
 
 When the trackers name Linear or Jira, the digest names the tracker, and the agent reads its open
 items updated since the last session through that tracker's tools, such as its MCP server, when the

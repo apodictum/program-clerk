@@ -336,6 +336,111 @@ test('a private repository the trackers do not name is not read, and a line says
   }
 });
 
+/** A stand-in for glab on one GitLab project, `group/shop`, with every list empty. */
+const glabFor = (about, {auth = {code: 0, out: '', err: ''}} = {}) => {
+  const calls = [];
+  const glab = async args => {
+    calls.push(args.join(' '));
+    if (args[0] === 'auth') return auth;
+    const route = args.at(-1);
+    if (route === 'user') return {code: 0, out: '{"username":"me"}', err: ''};
+    if (route === `projects/${encodeURIComponent('group/shop')}`)
+      return {code: 0, out: JSON.stringify(about), err: ''};
+    return {code: 0, out: '[]', err: ''};
+  };
+  return {glab, calls};
+};
+const SHOP = {
+  id: 7,
+  visibility: 'public',
+  star_count: 0,
+  forks_count: 0,
+  default_branch: 'main',
+  web_url: 'https://gitlab.com/group/shop'
+};
+const noGitlabBaseline =
+  base =>
+  async (path, opts = {}) =>
+    path.endsWith('/gitlab.json') && (opts.method ?? 'GET') === 'GET'
+      ? {status: 404, text: '{}'}
+      : base(path, opts);
+
+test("a GitLab checkout is read through glab, and its baseline kept as GitLab's", async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
+    const {api, writes} = fakeApi();
+    const {glab, calls} = glabFor(SHOP);
+    const result = await githubOf({
+      top,
+      project: 'p',
+      trackers: NO_TRACKERS,
+      items: [],
+      api: noGitlabBaseline(api),
+      gh: ghStub({}),
+      glab
+    });
+    t.deepEqual(
+      [result.forge, result.repo, result.firstRun, result.problem],
+      ['gitlab', 'group/shop', true, undefined]
+    );
+    t.ok(writes.includes('PUT /data/projects/p/data/gitlab.json'));
+    t.notOk(
+      writes.some(w => w.includes('github')),
+      "nothing is written as GitHub's"
+    );
+    t.ok(calls.every(c => c.includes('--hostname gitlab.com')));
+  } finally {
+    removeAll(dir);
+  }
+});
+
+test('glab missing or signed out, and a self-managed host: a line naming the fix', async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
+    const run = (glab, trackers = NO_TRACKERS, at = top) =>
+      githubOf({
+        top: at,
+        project: 'p',
+        trackers,
+        items: [],
+        api: fakeApi().api,
+        gh: ghStub({}),
+        glab
+      });
+    let result = await run(
+      glabFor(SHOP, {auth: {code: null, out: '', err: 'x', missing: true}}).glab
+    );
+    t.equal(
+      result.problem,
+      'GitLab was not read: the glab command is not installed on this machine.'
+    );
+    result = await run(glabFor(SHOP, {auth: {code: 1, out: '', err: 'no'}}).glab);
+    t.equal(result.problem, 'glab has no valid login on this machine: run `glab auth login`.');
+    const HOST = 'gitlab.example.com';
+    const self = makeRepo(join(dir, 's'), `git@${HOST}:group/shop.git`);
+    const declared = {trackers: [{kind: 'gitlab', ref: 'group/shop', host: HOST}]};
+    result = await run(glabFor(SHOP, {auth: {code: 1, out: '', err: 'no'}}).glab, declared, self);
+    t.equal(
+      result.problem,
+      `glab has no valid login for ${HOST} on this machine: run \`glab auth login --hostname ${HOST}\`.`
+    );
+    t.equal(
+      (await run(glabFor(SHOP).glab, NO_TRACKERS, self)).forge,
+      'gitlab',
+      "the person's glab login places the host"
+    );
+    t.equal(
+      await run(glabFor(SHOP, {auth: {code: 1, out: '', err: 'no'}}).glab, NO_TRACKERS, self),
+      null,
+      'a host neither declared nor signed in to is no forge'
+    );
+  } finally {
+    removeAll(dir);
+  }
+});
+
 /** What `takePrepared` answers for `prepared`, and whether the file was gone after. */
 const taken = async (prepared, options = {}) => {
   const dir = scratch();

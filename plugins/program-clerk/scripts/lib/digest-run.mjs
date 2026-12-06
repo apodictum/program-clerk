@@ -1,7 +1,7 @@
 // What `/pickup` runs: the project's resume state, its queue, its plans, its last log, the
-// checkout's drift, and its GitHub repository read at once, then the digest written. It acts on
-// nothing but filing a person's new GitHub threads and CVEs on the queue and advancing the GitHub
-// baseline. The session-start hook collects GitHub ahead, and the prompt hook takes that collection.
+// checkout's drift, and its repository on its forge (GitHub or GitLab) read at once, then the digest
+// written. It acts on nothing but filing a person's new threads and CVEs on the queue and advancing
+// the forge's baseline. The session-start hook collects ahead, and the prompt hook takes that.
 
 import {execFile} from 'node:child_process';
 import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync} from 'node:fs';
@@ -31,10 +31,10 @@ import {
 import {deletionsOf, owedOf, threadsToFile, upkeepLines} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
-import {forgeOfRemote} from './forges/index.mjs';
-import {serverHostsOf} from './forges/github.mjs';
+import {runGlab} from './gitlab.mjs';
+import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
-import {expectJson, fileItem, githubRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
+import {expectJson, fileItem, forgeRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
 import {gather, planOf} from './retire.mjs';
 import {styledOf} from './style.mjs';
@@ -47,7 +47,7 @@ const PREPARED_MAX_AGE_MS = 5 * 60_000;
 const PREPARED_KEPT_MS = 24 * 3_600_000;
 const COLLECTOR_POLL_MS = 50;
 const TAIL_BYTES = 512 * 1024;
-const NOT_ADVANCED = 'The GitHub baseline did not advance.';
+const notAdvanced = kind => `The ${forgeOf(kind).name} baseline did not advance.`;
 
 export const preparedDir = (env = process.env) => join(cacheDir(env), 'pickup');
 
@@ -70,21 +70,32 @@ const gitConfig = (top, key) =>
 const sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * The checkout's GitHub repository collected, as one entry of a run: `{skipped}` with no GitHub
- * remote, `{problem}` when `gh` is missing or signed out, else `{run}`, the run to show and commit.
+ * The checkout's repository collected from its forge, as one entry of a run: `{skipped}` with no
+ * remote a forge reads, `{problem}` when the forge's CLI is missing or signed out, else `{run}`, the
+ * run to show and commit. Each but the first names the forge's `kind`, and a `host` other than its
+ * own; `found` learns them as soon as they are known, for a collection the cap stops.
  */
-export const collectCheckout = async ({top, project, trackers, api, gh = github.runGh}) => {
+export const collectCheckout = async ({
+  top,
+  project,
+  trackers,
+  api,
+  gh = github.runGh,
+  glab = runGlab,
+  found = {}
+}) => {
   const remote = top ? await gitConfig(top, 'remote.origin.url') : '';
-  const servers = remote ? await serverHostsOf(remote, trackers, gh) : new Set();
-  const target = remote ? forgeOfRemote(remote, {servers}) : null;
+  const target = remote ? await placeRemote(remote, trackers, {gh, glab}) : null;
   if (target === null) return {skipped: true};
   const {forge, host, path: repo, server} = target;
-  const login = await forge.signIn(host, {gh});
-  if (login.problem !== undefined) return {problem: login.problem};
-  const tracked = githubRefs(trackers).some(ref => sameRepo(ref, repo));
+  const where = {kind: forge.kind, ...(host === forge.host ? {} : {host})};
+  Object.assign(found, where);
+  const login = await forge.signIn(host, {gh, glab});
+  if (login.problem !== undefined) return {problem: login.problem, ...where};
+  const tracked = forgeRefs(trackers, forge.kind).some(ref => sameRepo(ref, repo));
   let entry;
   try {
-    const baseline = await github.readBaseline(api, project);
+    const baseline = await github.readBaseline(api, project, forge.kind);
     entry = await forge.collect({
       host,
       path: repo,
@@ -93,30 +104,40 @@ export const collectCheckout = async ({top, project, trackers, api, gh = github.
       tracked,
       baseline,
       login: login.login,
-      gh
+      gh,
+      glab
     });
   } catch (err) {
-    entry = {repo, project, error: {message: err.message}, events: [], summary: {events: 0}};
+    entry = {
+      repo,
+      forge: forge.kind,
+      project,
+      error: {message: err.message},
+      events: [],
+      summary: {events: 0}
+    };
   }
-  if (entry.skipped) return {skipped: true, ...(entry.reason === 'private' ? {private: repo} : {})};
-  return {run: github.digestOf([entry], {mode: 'cwd', ghUser: login.login})};
+  if (entry.skipped)
+    return {skipped: true, ...where, ...(entry.reason === 'private' ? {private: repo} : {})};
+  return {...where, run: github.digestOf([entry], {mode: 'cwd', ghUser: login.login})};
 };
 
-/** `collectCheckout` with its `gh` calls stopped at the cap; null when the cap came first. */
-const collectCapped = async options => {
+/** `collectCheckout` with its CLI calls stopped at the cap: `{stopped}`, with what `found` knew. */
+const collectCapped = async ({found = {}, ...options}) => {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), COLLECT_CAP_MS);
   try {
     const gh = options.gh ?? (args => github.runGh(args, {signal: stop.signal}));
-    const collected = await collectCheckout({...options, gh});
-    return stop.signal.aborted ? null : collected;
+    const glab = options.glab ?? (args => runGlab(args, {signal: stop.signal}));
+    const collected = await collectCheckout({...options, gh, glab, found});
+    return stop.signal.aborted ? {stopped: true, ...found} : collected;
   } finally {
     clearTimeout(timer);
   }
 };
 
 /**
- * Collects ahead of a pickup. It only reads GitHub, since advancing the baseline here would spend
+ * Collects ahead of a pickup. It only reads the forge, since advancing the baseline here would spend
  * the movement of a session that never asks for its digest.
  */
 export const prepareCollection = async ({cwd, session, env = process.env, outageMs = 3_000}) => {
@@ -135,7 +156,7 @@ export const prepareCollection = async ({cwd, session, env = process.env, outage
       : projectNameOf(basename(cwd));
     const {trackers} = await queueOf(api, project);
     const collected = await collectCapped({top, project, trackers, api});
-    if (collected === null) return;
+    if (collected.stopped) return;
     writeFileSync(`${json}.partial`, JSON.stringify({project, ...collected}));
     renameSync(`${json}.partial`, json);
   } finally {
@@ -185,29 +206,41 @@ export const takePrepared = async (
   return prepared.project === project && !failed ? prepared : null;
 };
 
-const storedGithub = async (api, project, problem) => {
+const storedForge = async (api, project, problem, kind = 'github') => {
   try {
-    const snapshot = await github.readBaseline(api, project);
+    const snapshot = await github.readBaseline(api, project, kind);
     if (snapshot === null) return {problem};
-    return {problem, repo: snapshot.repo, snapshot, stored: true, filed: []};
+    return {
+      problem,
+      ...(kind === 'github' ? {} : {forge: kind}),
+      repo: snapshot.repo,
+      ...(snapshot.host ? {host: snapshot.host} : {}),
+      snapshot,
+      stored: true,
+      filed: []
+    };
   } catch {
     return {problem};
   }
 };
 
-const LOGIN_PROBLEMS = {
-  missing: 'GitHub was not read: the gh command is not installed on this machine.',
-  'signed-out': 'gh has no valid login on this machine: run `gh auth login`.'
+const loginProblem = (problem, {kind, host}) => {
+  const {name, cli} = forgeOf(kind);
+  if (problem === 'missing') {
+    return `${name} was not read: the ${cli} command is not installed on this machine.`;
+  }
+  const at = host ? ` --hostname ${host}` : '';
+  return `${cli} has no valid login${host ? ` for ${host}` : ''} on this machine: run \`${cli} auth login${at}\`.`;
 };
 
-const fileThreads = async (api, project, threads) => {
+const fileThreads = async (api, project, threads, kind) => {
   const filed = [];
   for (const thread of threads) {
     try {
       await fileItem(api, project, thread);
     } catch (err) {
       const why = err.message.split(/\r?\n/)[0];
-      return {filed, problem: `Filing ${thread.source} failed: ${why}. ${NOT_ADVANCED}`};
+      return {filed, problem: `Filing ${thread.source} failed: ${why}. ${notAdvanced(kind)}`};
     }
     filed.push(thread.title);
   }
@@ -215,42 +248,60 @@ const fileThreads = async (api, project, threads) => {
 };
 
 // A private repository is read only when the project's trackers name it, so a team opts in.
-export const privateLine = (repo, project) =>
-  `GitHub ${repo} is private, and the project's trackers don't name it, so /pickup reads nothing from it. To read it, add {kind: github, ref: ${repo}} to the trackers: list in projects/${project}/queue/_about.md; the README shows the whole list.`;
+export const privateLine = (repo, project, kind = 'github') =>
+  `${forgeOf(kind).name} ${repo} is private, and the project's trackers don't name it, so /pickup reads nothing from it. To read it, add {kind: ${forgeOf(kind).kind}, ref: ${repo}} to the trackers: list in projects/${project}/queue/_about.md; the README shows the whole list.`;
 
-/** The GitHub part: whatever fails in it becomes a line beside the stored view, never a lost digest. */
-export const githubOf = async ({top, project, trackers, items, api, prepared, gh}) => {
+/**
+ * The forge's part, named `github` as it was first: whatever fails in it becomes a line beside the
+ * stored view, never a lost digest.
+ */
+export const githubOf = async ({top, project, trackers, items, api, prepared, gh, glab}) => {
+  const found = {};
   let collected;
   try {
-    collected = prepared ??
-      (await collectCapped({top, project, trackers, api, gh})) ?? {stopped: true};
+    collected = prepared ?? (await collectCapped({top, project, trackers, api, gh, glab, found}));
   } catch (err) {
-    return storedGithub(api, project, `GitHub could not be read just now: ${err.message}`);
+    const {name} = forgeOf(found.kind);
+    return storedForge(
+      api,
+      project,
+      `${name} could not be read just now: ${err.message}`,
+      found.kind
+    );
   }
+  const kind = collected.kind ?? found.kind ?? 'github';
+  const {name} = forgeOf(kind);
   if (collected.skipped) {
-    return collected.private ? {problem: privateLine(collected.private, project)} : null;
+    return collected.private ? {problem: privateLine(collected.private, project, kind)} : null;
   }
-  if (collected.stopped) return storedGithub(api, project, 'GitHub could not be read in time.');
+  if (collected.stopped)
+    return storedForge(api, project, `${name} could not be read in time.`, kind);
   if (collected.problem !== undefined) {
-    return storedGithub(api, project, LOGIN_PROBLEMS[collected.problem]);
+    return storedForge(api, project, loginProblem(collected.problem, collected), kind);
   }
   const {run} = collected;
   const [entry] = run.repos;
   if (entry.error) {
-    return storedGithub(api, project, `GitHub answered: ${entry.error.message ?? entry.error}`);
+    return storedForge(
+      api,
+      project,
+      `${name} answered: ${entry.error.message ?? entry.error}`,
+      kind
+    );
   }
-  const section = intakeOf(trackers);
+  const section = intakeOf(trackers, kind);
   // With the queue unread, a filing could overwrite an item's prose, so nothing is filed.
   const {filed, problem} =
     items === null
       ? {
           filed: [],
-          problem: `New threads were not filed, since the queue is unread. ${NOT_ADVANCED}`
+          problem: `New threads were not filed, since the queue is unread. ${notAdvanced(kind)}`
         }
       : await fileThreads(
           api,
           project,
-          section === null ? [] : threadsToFile(entry.events, items, section)
+          section === null ? [] : threadsToFile(entry.events, items, section, kind),
+          kind
         );
   let failure = problem;
   if (failure === undefined) {
@@ -258,10 +309,11 @@ export const githubOf = async ({top, project, trackers, items, api, prepared, gh
       await github.commitBaseline(api, entry);
       await github.appendRuns(api, run);
     } catch {
-      failure = NOT_ADVANCED;
+      failure = notAdvanced(kind);
     }
   }
   return {
+    ...(kind === 'github' ? {} : {forge: kind}),
     repo: entry.repo,
     ...(entry.host ? {host: entry.host} : {}),
     ...(entry.absent ? {absent: entry.absent} : {}),
@@ -342,7 +394,8 @@ export const digestRun = async ({
   session,
   env = process.env,
   outageMs,
-  gh
+  gh,
+  glab
 } = {}) => {
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
@@ -356,7 +409,7 @@ export const digestRun = async ({
   const undecided = found && isUndecided(found) ? questionOf(found) : null;
   const problems = new Set();
   if (!collects && undecided === null)
-    problems.add(`${found.identity} could not be recorded, so GitHub was not read.`);
+    problems.add(`${found.identity} could not be recorded, so its forge was not read.`);
   const orElse = (promise, fallback, what) =>
     promise.catch(err => {
       problems.add(`${what} could not be read: ${err.message}`);
@@ -378,7 +431,7 @@ export const digestRun = async ({
     !collects
       ? null
       : queue === null
-        ? githubOf({top, project, trackers: {trackers: []}, items: null, api, prepared, gh})
+        ? githubOf({top, project, trackers: {trackers: []}, items: null, api, prepared, gh, glab})
         : githubOf({
             top,
             project,
@@ -386,7 +439,8 @@ export const digestRun = async ({
             items: itemsFrom(queue.notes),
             api,
             prepared,
-            gh
+            gh,
+            glab
           })
   );
   // The data model's retirement plan, read-only: the JSON reads throw past 299, the text reads

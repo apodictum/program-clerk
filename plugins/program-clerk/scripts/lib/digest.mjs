@@ -3,6 +3,7 @@
 
 import {ciText} from './brief.mjs';
 import {itemRef, keyRef} from './github.mjs';
+import {forgeOf} from './forges/index.mjs';
 import {BULLET, withoutControls} from './style.mjs';
 
 const BACKLOG_SHOWN = 10;
@@ -56,13 +57,19 @@ export const lastMessageOf = jsonl => {
 
 const day = iso => (iso ?? '').slice(0, 10);
 
-/** Each open thread of a GitHub snapshot as one line of its meta, never its text. */
+// A merge request's key carries its sign, `!5`.
+const threadWord = (key, item) => {
+  if (String(key).startsWith('!')) return 'MR';
+  return item.is_pr ? 'PR' : 'issue';
+};
+
+/** Each open thread of a forge's snapshot as one line of its meta, never its text. */
 export const threadLines = snapshot => {
   const items = Object.entries(snapshot.items ?? {})
     .filter(([, item]) => item.state === 'open')
     .map(([number, item]) => ({
       at: item.updated_at,
-      line: `${item.is_pr ? 'PR' : 'issue'} ${keyRef(number)} "${item.title}", by ${item.author}${item.bot ? ' (bot)' : ''}, ${item.comments ?? 0} comments, updated ${day(item.updated_at)}`
+      line: `${threadWord(number, item)} ${keyRef(number)} "${item.title}", by ${item.author}${item.bot ? ' (bot)' : ''}, ${item.comments ?? 0} comments, updated ${day(item.updated_at)}`
     }));
   const discussions = Object.entries(snapshot.discussions ?? {})
     .filter(([, thread]) => !thread.closed)
@@ -291,7 +298,9 @@ const toolLine = tracker => {
   return `Also tracked in ${about.title}${what}${lacks}; ${read} tools/${ref}.md describes.`;
 };
 
-// Only GitHub is collected; another tracker's own tool reports it, so it is named and not read.
+// Only a forge is collected; another tracker's own tool reports it, so it is named and not read.
+const COLLECTED = new Set([QUEUE_KIND, 'github', 'gitlab']);
+
 const trackerLines = ({primary, trackers = []}) => {
   const lines = [];
   if (primary && primary.kind !== QUEUE_KIND) {
@@ -300,8 +309,7 @@ const trackerLines = ({primary, trackers = []}) => {
   for (const tracker of trackers) {
     const {kind, ref} = tracker;
     if (kind === 'tool') lines.push(toolLine(tracker));
-    else if (kind !== QUEUE_KIND && kind !== 'github')
-      lines.push(`Also tracked in ${kind} ${ref}.`);
+    else if (!COLLECTED.has(kind)) lines.push(`Also tracked in ${kind} ${ref}.`);
   }
   return lines;
 };
@@ -318,15 +326,15 @@ const externalLines = ({project: p, github}) => {
   if (github.problem !== undefined) lines.push(github.problem);
   if (github.repo === undefined) return lines;
   const {snapshot} = github;
+  const forge = forgeOf(github.forge);
   const where = github.host
-    ? `GitHub Enterprise ${github.host}/${github.repo}`
-    : `GitHub ${github.repo}`;
+    ? `${forge.serverName} ${github.host}/${github.repo}`
+    : `${forge.name} ${github.repo}`;
   lines.push(
     `${where}${ciClause(github)}${github.stored ? `, as stored ${day(snapshot.collected_at)}` : ''}.`
   );
-  if (github.absent?.includes('advisories')) {
-    lines.push('Enterprise Server has no security advisories, so none are read.');
-  }
+  const absent = forge.absentLine(github.absent);
+  if (absent !== null) lines.push(absent);
   const threads = threadLines(snapshot);
   if (github.brief || threads.length > 0 || github.filed.length > 0) lines.push(FROM_OUTSIDE);
   if (github.firstRun) lines.push('First collection, so no movement to report.');
@@ -509,20 +517,20 @@ export const deletionsOf = notices =>
 /** The digest, from everything the run gathered. */
 export const digestOf = gathered => withoutControls(digestText(gathered));
 
-/** Where a new GitHub thread lands: a section of the queue, or nowhere. */
-export const intakeOf = trackers => {
-  const github = trackers.trackers?.find(tracker => tracker.kind === 'github');
-  if (github === undefined) return 'active';
-  if (github.role === 'primary' || github.intake === 'none') return null;
-  return github.intake === 'triage' ? 'inbox' : 'active';
+/** Where a new thread on the forge of `kind` lands: a section of the queue, or nowhere. */
+export const intakeOf = (trackers, kind = 'github') => {
+  const forge = trackers.trackers?.find(tracker => tracker.kind === kind);
+  if (forge === undefined) return 'active';
+  if (forge.role === 'primary' || forge.intake === 'none') return null;
+  return forge.intake === 'triage' ? 'inbox' : 'active';
 };
 
-const advisorySource = e => `github ${e.repo} ${e.id}`;
+const advisorySource = (e, kind) => `${kind} ${e.repo} ${e.id}`;
 
 const SOURCE_OF = {
-  'issue.new': e => `github ${e.repo}${itemRef(e)}`,
-  'pr.new': e => `github ${e.repo}${itemRef(e)}`,
-  'discussion.new': e => `github ${e.repo} discussion#${e.number}`,
+  'issue.new': (e, kind) => `${kind} ${e.repo}${itemRef(e)}`,
+  'pr.new': (e, kind) => `${kind} ${e.repo}${itemRef(e)}`,
+  'discussion.new': (e, kind) => `${kind} ${e.repo} discussion#${e.number}`,
   'advisory.new': advisorySource,
   'advisory.cve_assigned': advisorySource
 };
@@ -536,7 +544,8 @@ const itemTitle = text => {
   return /[.!?]$/.test(clean) ? clean : `${clean}.`;
 };
 
-// The associations GitHub gives a repository's own people; anyone else is a stranger.
+// The associations GitHub gives a repository's own people, and GitLab's collector its members;
+// anyone else is a stranger.
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 /**
@@ -544,20 +553,20 @@ const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
  * `section`, or in the Inbox when a stranger wrote its text: the brief prints active titles at every
  * session start, so a stranger's words wait there for a person's triage.
  */
-export const threadsToFile = (events, items, section) => {
+export const threadsToFile = (events, items, section, kind = 'github') => {
   const mirrored = new Set(items.map(item => item.source));
   const threads = [];
   for (const e of events) {
     const sourceOf = SOURCE_OF[e.kind];
     if (sourceOf === undefined || e.bot) continue;
-    const source = sourceOf(e);
+    const source = sourceOf(e, kind);
     if (mirrored.has(source)) continue;
     const isThread = e.number !== undefined;
     const name = isThread ? itemRef(e) : [e.id, e.cve_id].filter(Boolean).join(' ');
     const url = e.url ?? e.html_url;
     threads.push({
       source,
-      title: itemTitle(`GitHub: ${e.repo} ${name} ${e.title ?? e.summary ?? ''}`),
+      title: itemTitle(`${forgeOf(kind).name}: ${e.repo} ${name} ${e.title ?? e.summary ?? ''}`),
       body: `${e.kind} ${name}${url ? `, ${url}` : ''}`,
       // An advisory carries no association, and a private report's reporter writes its summary.
       section: isThread && TRUSTED.has(e.association) ? section : 'inbox'

@@ -11,21 +11,13 @@ const OWNER_NAME = /^[^/]+\/[^/]+$/;
 /** A remote's host, lowercase, or null. */
 export const hostOfRemote = remoteUrl => remoteOf(remoteUrl)?.host ?? null;
 
-/**
- * The Enterprise Server hosts a remote may be on: its host, when the project's trackers name it on a
- * `github` entry or the person's `gh` is signed in to it; none for github.com and GHE.com.
- */
-export const serverHostsOf = async (remoteUrl, trackers, gh = runGh) => {
-  const host = hostOfRemote(remoteUrl);
-  if (host === null || host === GITHUB_HOST || CLOUD.test(host)) return new Set();
-  const declared = (trackers?.trackers ?? []).some(t => t.kind === 'github' && t.host === host);
-  if (declared) return new Set([host]);
-  const status = await gh(['auth', 'status', '--hostname', host]);
-  return status.code === 0 ? new Set([host]) : new Set();
-};
-
 export const forge = {
   kind: 'github',
+  name: 'GitHub',
+  serverName: 'GitHub Enterprise',
+  cli: 'gh',
+  host: GITHUB_HOST,
+  item: 'PR',
 
   /**
    * The repository a remote names, `{host, path}`, with `server` on an Enterprise Server host, one
@@ -42,8 +34,18 @@ export const forge = {
     return {host, path, ...(server ? {server} : {})};
   },
 
+  /** Whether the person's `gh` is signed in to `host`. */
+  signedInAt: async (host, {gh = runGh} = {}) =>
+    (await gh(['auth', 'status', '--hostname', host])).code === 0,
+
   /** `{login}`, or `{problem, message}` when `gh` is missing or signed out of the host. */
   signIn: (host, {gh = runGh} = {}) => ghLogin(gh, host),
+
+  /** The digest's line for what an Enterprise Server lacks. */
+  absentLine: absent =>
+    absent?.includes('advisories')
+      ? 'Enterprise Server has no security advisories, so none are read.'
+      : null,
 
   /** The repository's entry since its baseline, as the digest and the runs take it. */
   collect: ({host, path, server = false, project, tracked, baseline, login, gh = runGh}) => {

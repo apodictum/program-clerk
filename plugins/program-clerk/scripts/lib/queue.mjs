@@ -94,7 +94,7 @@ const isItem = n => !SPECIAL.has(n.path.slice(n.path.lastIndexOf('/') + 1));
 
 // Where a project's work is tracked, from `trackers:` in `queue/_about.md`. With no declaration the
 // queue is the primary tracker; its kind on the wire keeps the product's earlier name.
-export const TRACKER_KINDS = ['vault', 'github', 'linear', 'jira', 'tool'];
+export const TRACKER_KINDS = ['vault', 'github', 'gitlab', 'linear', 'jira', 'tool'];
 const QUEUE_KIND = TRACKER_KINDS[0];
 const KINDS = new Set(TRACKER_KINDS);
 const ROLES = new Set(['primary', 'secondary']);
@@ -113,15 +113,20 @@ const QUEUE_PRIMARY = {
   url: null
 };
 
-const urlFor = (kind, ref, given, host = 'github.com') => {
+// A forge's repository: GitHub's `owner/name`, GitLab's path through its nested groups.
+const FORGE_REF = {github: /^[^/\s]+\/[^/\s]+$/, gitlab: /^[^/\s]+(?:\/[^/\s]+)+$/};
+const FORGE_HOST = {github: 'github.com', gitlab: 'gitlab.com'};
+const ISSUES = {github: 'issues', gitlab: '-/issues'};
+
+const urlFor = (kind, ref, given, host) => {
   if (typeof given === 'string' && /^https?:\/\//.test(given)) return given;
-  if (kind === 'github' && ref && /^[\w.-]+\/[\w.-]+$/.test(ref)) {
-    return `https://${host}/${ref}/issues`;
+  if (ref && FORGE_REF[kind]?.test(ref)) {
+    return `https://${host ?? FORGE_HOST[kind]}/${ref}/${ISSUES[kind]}`;
   }
   return null;
 };
 
-// A GitHub Enterprise host a `github` entry names, for a host no `gh` login of the person's names.
+// A self-hosted forge's host a `github` or `gitlab` entry names, for one no CLI login names.
 const HOST_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 const stringIn = (set, value) => (typeof value === 'string' && set.has(value) ? value : null);
@@ -145,7 +150,7 @@ const entryOf = (entry, i, problems) => {
     return null;
   }
   const host =
-    kind === 'github' && typeof entry.host === 'string' ? entry.host.trim().toLowerCase() : null;
+    kind in FORGE_HOST && typeof entry.host === 'string' ? entry.host.trim().toLowerCase() : null;
   if (host !== null && !HOST_NAME.test(host)) {
     problems.push(`trackers[${i}].host must be a host name, such as github.example.com`);
     return null;
@@ -184,7 +189,7 @@ const entryOf = (entry, i, problems) => {
     write: Array.isArray(entry.write)
       ? entry.write.filter(w => typeof w === 'string' && w.length > 0)
       : [],
-    url: urlFor(kind, ref, entry.url, host ?? undefined),
+    url: urlFor(kind, ref, entry.url, host),
     ...(host ? {host} : {})
   };
 };
@@ -232,11 +237,9 @@ export const readTrackers = (project, raw) => {
   return {project, declared: true, trackers, primary, problems};
 };
 
-/** The GitHub repositories a declaration names, as `owner/name`. */
-export const githubRefs = view =>
-  view.trackers
-    .filter(t => t.kind === 'github' && /^[^/\s]+\/[^/\s]+$/.test(t.ref ?? ''))
-    .map(t => t.ref);
+/** The repositories a declaration names on the forge of `kind`: `owner/name`, or a GitLab path. */
+export const forgeRefs = (view, kind) =>
+  view.trackers.filter(t => t.kind === kind && FORGE_REF[kind]?.test(t.ref ?? '')).map(t => t.ref);
 
 // A described tool's tracker entry names its description, `tools/<name>.md`, shared by every project.
 const TOOL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

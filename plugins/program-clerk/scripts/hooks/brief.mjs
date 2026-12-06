@@ -16,6 +16,7 @@ import {appOf, call, jsonOf, suspendedLine} from '../lib/http.mjs';
 import {identityOf, topOf} from '../lib/checkout.mjs';
 import {
   TRAILER,
+  baselinesOf,
   briefLines,
   githubLine,
   needsQueue,
@@ -69,7 +70,13 @@ const main = async () => {
         call(conn, `/system/resume-brief${name ? `?project=${encodeURIComponent(name)}` : ''}`, {
           deadline
         }),
-        name ? call(conn, `/data/projects/${name}/data/github.json`, {deadline}) : null
+        name
+          ? Promise.all(
+              baselinesOf(who).map(kind =>
+                call(conn, `/data/projects/${name}/data/${kind}.json`, {deadline})
+              )
+            ).then(answers => answers.find(a => a?.status === 200) ?? null)
+          : null
       ]);
       return {answer, github};
     }

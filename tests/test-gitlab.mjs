@@ -1,0 +1,248 @@
+// GitLab's collector: a project read through glab into GitHub's snapshot shape, merge requests
+// keyed apart from issues, and the same diff, brief, and filing rules.
+
+import test from 'tape-six';
+import {renderBrief, digestOf} from '../plugins/program-clerk/scripts/lib/github.mjs';
+import {collectProject, glabLogin} from '../plugins/program-clerk/scripts/lib/gitlab.mjs';
+import {threadsToFile} from '../plugins/program-clerk/scripts/lib/digest.mjs';
+
+const NOW = Date.parse('2026-12-05T12:00:00Z');
+const BEFORE = '2026-12-01T00:00:00.000Z';
+const PATH = 'group/sub/shop';
+const P = 'projects/42';
+const WEB = `https://gitlab.com/${PATH}`;
+
+// The query parameters a read adds as it pages or windows; a stub route is the rest.
+const PARAMS = /[?&](?:per_page|page|updated_after)=[^&]*/g;
+
+const ok = data => ({code: 0, out: JSON.stringify(data), err: ''});
+const notFound = () => ({
+  code: 1,
+  out: JSON.stringify({message: '404 Not found'}),
+  err: 'glab: 404 Not found (HTTP 404)'
+});
+
+/** A stand-in for glab: each route answers its data, or a function of the route; 404 elsewhere. */
+const glabStub = (routes, {auth = ok('')} = {}) => {
+  const calls = [];
+  const glab = async args => {
+    calls.push(args);
+    if (args[0] === 'auth') return auth;
+    const answer = routes[args.at(-1).replace(PARAMS, '')];
+    if (answer === undefined) return notFound();
+    return typeof answer === 'function' ? answer(args.at(-1)) : ok(answer);
+  };
+  return {glab, calls};
+};
+
+const author = (username, id) => ({id, username});
+const issue = (iid, extra = {}) => ({
+  iid,
+  title: `Issue ${iid}`,
+  description: `Body of ${iid}.`,
+  state: 'opened',
+  author: author('owner', 1),
+  created_at: '2026-11-20T00:00:00Z',
+  updated_at: '2026-11-21T00:00:00Z',
+  user_notes_count: 0,
+  upvotes: 0,
+  downvotes: 0,
+  labels: ['bug'],
+  assignees: [{username: 'owner'}],
+  web_url: `${WEB}/-/issues/${iid}`,
+  ...extra
+});
+const mr = (iid, extra = {}) =>
+  issue(iid, {
+    title: `MR ${iid}`,
+    draft: false,
+    web_url: `${WEB}/-/merge_requests/${iid}`,
+    ...extra
+  });
+
+const routesOf = ({issues = [], mrs = [], visibility = 'public', extra = {}} = {}) => ({
+  [`projects/${encodeURIComponent(PATH)}`]: {
+    id: 42,
+    visibility,
+    star_count: 3,
+    forks_count: 0,
+    open_issues_count: issues.length,
+    default_branch: 'main',
+    web_url: WEB
+  },
+  [`${P}/issues?state=opened`]: issues.filter(i => i.state === 'opened'),
+  [`${P}/issues`]: issues,
+  [`${P}/merge_requests?state=opened`]: mrs.filter(m => m.state === 'opened'),
+  [`${P}/merge_requests`]: mrs,
+  [`${P}/forks?order_by=created_at&sort=desc`]: [],
+  [`${P}/releases`]: [
+    {
+      tag_name: '1.4.0',
+      name: 'Release 1.4.0',
+      released_at: '2026-11-30T00:00:00Z',
+      _links: {self: `${WEB}/-/releases/1.4.0`}
+    }
+  ],
+  [`${P}/pipelines?ref=main`]: [
+    {status: 'failed', updated_at: '2026-12-04T00:00:00Z', web_url: `${WEB}/-/pipelines/9`}
+  ],
+  ...extra
+});
+
+const collect = (glab, extra = {}) =>
+  collectProject({path: PATH, project: 'shop', login: 'owner', glab, now: NOW, ...extra});
+
+test('a first collection keeps issues and merge requests apart, with every call at the host', async t => {
+  const {glab, calls} = glabStub({
+    ...routesOf({
+      issues: [issue(5, {user_notes_count: 2})],
+      mrs: [mr(5, {upvotes: 1})]
+    }),
+    [`${P}/issues/5/notes`]: [
+      {system: true, author: author('owner', 1), updated_at: '2026-11-21T00:00:00Z', body: 'x'},
+      {author: author('guest', 2), updated_at: '2026-11-20T00:00:00Z', body: 'A question.'}
+    ],
+    [`${P}/merge_requests/5/award_emoji`]: [{name: 'thumbsup', user: {username: 'owner'}}]
+  });
+  const entry = await collect(glab);
+  t.equal(entry.forge, 'gitlab');
+  t.equal(entry.host, undefined, "gitlab.com is the forge's own host");
+  t.deepEqual(entry.absent, ['advisories', 'discussions', 'watchers', 'vulnerabilities']);
+  t.equal(entry.first_run, true);
+  t.deepEqual(entry.events, []);
+  const {items} = entry.snapshot;
+  t.deepEqual(Object.keys(items).sort(), ['!5', '5'], 'issue #5 and merge request !5 both kept');
+  t.equal(items['5'].is_pr, false);
+  t.equal(items['5'].state, 'open');
+  t.deepEqual(items['5'].last_comment, {
+    author: 'guest',
+    at: '2026-11-20T00:00:00Z',
+    excerpt: 'A question.'
+  });
+  t.equal(items['5'].owner_commented, false, "a system note isn't a comment");
+  t.equal(items['!5'].is_pr, true);
+  t.equal(items['!5'].owner_reacted, true);
+  t.deepEqual(entry.snapshot.ci, {
+    name: 'pipeline',
+    status: 'failed',
+    conclusion: 'failure',
+    updated_at: '2026-12-04T00:00:00Z',
+    html_url: `${WEB}/-/pipelines/9`
+  });
+  t.deepEqual(Object.keys(entry.snapshot.releases), ['1.4.0']);
+  t.ok(
+    calls.every(args => args.slice(0, 3).join(' ') === 'api --hostname gitlab.com'),
+    'every call is a read naming its host'
+  );
+  t.notOk(
+    calls.some(args => args.at(-1).includes('merge_requests/5/notes')),
+    'an item with no notes is not read for them'
+  );
+});
+
+test('a second collection reports what moved, reads only moved items, and asks only new authors', async t => {
+  const first = await collect(
+    glabStub(
+      routesOf({
+        issues: [issue(5, {user_notes_count: 1})],
+        mrs: [mr(5, {updated_at: '2026-11-22T00:00:00Z'})]
+      })
+    ).glab,
+    {now: Date.parse(BEFORE)}
+  );
+  const {glab, calls} = glabStub({
+    ...routesOf({
+      issues: [
+        issue(5, {user_notes_count: 1}),
+        issue(6, {author: author('stranger', 9), created_at: '2026-12-03T00:00:00Z'})
+      ],
+      mrs: [
+        mr(5, {state: 'merged', updated_at: '2026-12-02T00:00:00Z', user_notes_count: 1}),
+        mr(7, {author: author('teammate', 3), created_at: '2026-12-04T00:00:00Z'})
+      ]
+    }),
+    [`${P}/merge_requests/5/notes`]: [
+      {author: author('owner', 1), updated_at: '2026-12-02T00:00:00Z', body: 'Merged.'}
+    ],
+    [`${P}/members/all/3`]: {id: 3, username: 'teammate'}
+  });
+  const entry = await collect(glab, {baseline: first.snapshot});
+  const kinds = entry.events.map(e => `${e.kind} ${e.sigil ?? '#'}${e.number}`).sort();
+  t.deepEqual(kinds, ['issue.new #6', 'pr.comments !5', 'pr.new !7', 'pr.state !5']);
+  t.notOk(
+    calls.some(args => args.at(-1).includes('issues/5/notes')),
+    'an item that did not move is not read again'
+  );
+  t.deepEqual(
+    calls.filter(args => args.at(-1).includes('/members/')).map(args => args.at(-1)),
+    [`${P}/members/all/9`, `${P}/members/all/3`],
+    "only a new thread's author is looked up"
+  );
+  t.equal(entry.snapshot.items['6'].association, 'NONE');
+  t.equal(entry.snapshot.items['!7'].association, 'MEMBER');
+
+  const brief = renderBrief(digestOf([entry], {mode: 'cwd', ghUser: 'owner'}));
+  t.matchString(brief, /MR !5 "MR 5" open → merged/);
+  t.matchString(brief, /new MR !7 by teammate/);
+  const filed = threadsToFile(entry.events, [], 'active', 'gitlab');
+  t.deepEqual(
+    filed.map(f => [f.source, f.section, f.title]),
+    [
+      [`gitlab ${PATH}#6`, 'inbox', `GitLab: ${PATH} #6 Issue 6.`],
+      [`gitlab ${PATH}!7`, 'active', `GitLab: ${PATH} !7 MR 7.`]
+    ],
+    "a stranger's thread waits in the Inbox, a member's files where the tracker says"
+  );
+});
+
+test('a project that is not public is read only when tracked', async t => {
+  const internal = glabStub(routesOf({visibility: 'internal'}));
+  const skipped = await collect(internal.glab);
+  t.deepEqual([skipped.skipped, skipped.reason], [true, 'private']);
+  t.equal(internal.calls.length, 1, 'nothing past the project is read');
+  const tracked = await collect(glabStub(routesOf({visibility: 'private'})).glab, {tracked: true});
+  t.equal(tracked.skipped, undefined);
+  t.equal(tracked.forge, 'gitlab');
+});
+
+test('a self-managed instance is named on every call and in the entry', async t => {
+  const HOST = 'gitlab.example.com';
+  const {glab, calls} = glabStub(routesOf());
+  const entry = await collect(glab, {host: HOST});
+  t.equal(entry.host, HOST);
+  t.equal(entry.snapshot.host, HOST);
+  t.ok(calls.every(args => args.slice(1, 3).join(' ') === `--hostname ${HOST}`));
+  const signIn = glabStub({user: {username: 'me'}});
+  t.deepEqual(await glabLogin(signIn.glab, HOST), {login: 'me'});
+  t.deepEqual(
+    signIn.calls.map(args => args.join(' ')),
+    [`auth status --hostname ${HOST}`, `api --hostname ${HOST} user`]
+  );
+  const out = glabStub({}, {auth: {code: 1, out: '', err: `${HOST} has not been authenticated`}});
+  t.deepEqual(await glabLogin(out.glab, HOST), {
+    problem: 'signed-out',
+    message: `${HOST} has not been authenticated`
+  });
+});
+
+test('no pipeline is no CI, and a failed read is a CI error, never a pipeline', async t => {
+  const none = await collect(glabStub(routesOf({extra: {[`${P}/pipelines?ref=main`]: []}})).glab);
+  t.equal(none.snapshot.ci, null);
+  t.deepEqual(none.errors, []);
+  const failed = await collect(
+    glabStub(
+      routesOf({
+        extra: {
+          [`${P}/pipelines?ref=main`]: () => ({code: 1, out: '', err: 'glab: HTTP 500'})
+        }
+      })
+    ).glab
+  );
+  t.equal(failed.snapshot.ci, null);
+  t.deepEqual(
+    failed.errors.map(e => [e.where, e.status]),
+    [['ci', 500]]
+  );
+  const gone = await collect(glabStub({}).glab);
+  t.deepEqual([gone.error.status, gone.forge, gone.repo], [404, 'gitlab', PATH]);
+});

@@ -4,6 +4,7 @@ import {DEAD, fakeServer, git, hookEnv, makeRepo, removeAll, runHook, scratch} f
 import {
   TRAILER,
   briefLines,
+  baselinesOf,
   githubLine,
   needsQueue,
   renewalOf,
@@ -455,6 +456,27 @@ test('the GitHub line from the stored baseline', t => {
     /; CI queued;/
   );
   t.equal(githubLine(null, NOW), null);
+});
+
+test("a GitLab baseline's line, and which baselines a checkout's address points to", t => {
+  const block = {
+    repo: 'group/shop',
+    forge: 'gitlab',
+    collected_at: hoursAgo(1),
+    items: {5: {state: 'open', is_pr: false}, '!5': {state: 'open', is_pr: true}},
+    ci: {conclusion: 'failure', status: 'failed'}
+  };
+  t.matchString(
+    githubLine(block, NOW),
+    /^\[pc\] gitlab group\/shop: 2 open \(1 issues, 1 MRs\); CI failure;/
+  );
+  const at = (identity, from = 'origin') => baselinesOf({identity, from});
+  t.deepEqual(at('github.com/o/r'), ['github']);
+  t.deepEqual(at('acme.ghe.com/o/r'), ['github']);
+  t.deepEqual(at('gitlab.com/group/sub/shop'), ['gitlab']);
+  t.deepEqual(at('git.example.com/team/app'), ['github', 'gitlab'], 'a self-hosted host: both');
+  t.deepEqual(at('shop', 'folder'), ['github'], 'no address: GitHub, as before');
+  t.deepEqual(baselinesOf(null), ['github']);
 });
 
 test('the hook: a missing key and a refused key said, other failures silent, the trailer last', async t => {

@@ -172,10 +172,12 @@ export const repoOfRemote = url => {
   return m ? {owner: m[1], name: m[2]} : null;
 };
 
-export const baselinePath = project => `/data/projects/${project}/data/github.json`;
+/** A project's stored snapshot of its forge, `data/<kind>.json`: GitHub's, or GitLab's. */
+export const baselinePath = (project, kind = 'github') =>
+  `/data/projects/${project}/data/${kind}.json`;
 
-const runsPath = (project, collectedAt) =>
-  `/data/projects/${project}/data/github-runs/${collectedAt.slice(0, 7)}.jsonl`;
+const runsPath = (project, collectedAt, kind = 'github') =>
+  `/data/projects/${project}/data/${kind}-runs/${collectedAt.slice(0, 7)}.jsonl`;
 
 const isOk = answer => Boolean(answer) && answer.status >= 200 && answer.status < 300;
 
@@ -204,9 +206,9 @@ const parseObject = text => {
   }
 };
 
-/** A project's stored GitHub snapshot, or null when there is none; any other failure throws. */
-export const readBaseline = async (api, project) =>
-  parseObject(await readText(api, baselinePath(project)));
+/** A project's stored snapshot of its forge, or null when there is none; any other failure throws. */
+export const readBaseline = async (api, project, kind = 'github') =>
+  parseObject(await readText(api, baselinePath(project, kind)));
 
 const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
@@ -776,7 +778,13 @@ export const diff = (b, s, repo) => {
 
   for (const [id, r] of Object.entries(s.releases)) {
     const o = b.releases?.[id];
-    const ref = {id: Number(id), tag: r.tag_name, name: r.name, url: r.html_url};
+    // GitHub numbers a release; GitLab names it by its tag.
+    const ref = {
+      id: /^\d+$/.test(id) ? Number(id) : id,
+      tag: r.tag_name,
+      name: r.name,
+      url: r.html_url
+    };
     if (!o) push('release.new', {...ref, draft: r.draft, prerelease: r.prerelease});
     else if (o.draft && !r.draft) push('release.published', {...ref, published_at: r.published_at});
   }
@@ -830,7 +838,7 @@ export const digestOf = (
  */
 export const commitBaseline = async (api, entry) => {
   if (!entry?.snapshot) throw new TypeError(`${entry?.repo}: no snapshot to commit`);
-  const path = baselinePath(entry.project);
+  const path = baselinePath(entry.project, entry.forge);
   const text = `${JSON.stringify(entry.snapshot, null, 2)}\n`;
   if ((await readText(api, path)) === text) return 'unchanged';
   const answer = await api(path, {method: 'PUT', body: text, contentType: TEXT});
@@ -896,10 +904,18 @@ export const runRecord = digest => ({
     .filter(r => r.github !== false || r.events.length)
     .map(r =>
       r.error
-        ? {repo: r.repo, project: r.project, error: r.error, events: [], summary: r.summary}
+        ? {
+            repo: r.repo,
+            project: r.project,
+            ...(r.forge ? {forge: r.forge} : {}),
+            error: r.error,
+            events: [],
+            summary: r.summary
+          }
         : {
             repo: r.repo,
             project: r.project,
+            ...(r.forge ? {forge: r.forge} : {}),
             ...(r.github === false ? {github: false} : {}),
             first_run: Boolean(r.first_run),
             since: r.since ?? r.snapshot?.window?.since ?? null,
@@ -922,7 +938,11 @@ export const appendRuns = async (api, digest, {always = false, fields = {}} = {}
   const {repos, ...run} = {...runRecord(digest), ...fields};
   const written = [];
   for (const project of new Set(repos.map(r => r.project))) {
-    const path = runsPath(project, digest.collected_at);
+    const path = runsPath(
+      project,
+      digest.collected_at,
+      repos.find(r => r.project === project).forge
+    );
     const line = `${JSON.stringify({...run, repos: repos.filter(r => r.project === project)})}\n`;
     const answer = await api(path, {method: 'POST', body: line, contentType: TEXT});
     if (!isOk(answer)) throw failure('POST', path, answer);
@@ -939,8 +959,10 @@ const short = iso => (iso ?? '').replace(/T(\d\d:\d\d).*$/, ' $1');
 const shortRepo = (repo, ghUser) =>
   ghUser && repo.startsWith(`${ghUser}/`) ? repo.slice(ghUser.length + 1) : repo;
 const signed = n => (n > 0 ? `+${n}` : String(n));
-const itemWord = e =>
-  e.kind.startsWith('pr.') ? 'PR' : e.kind.startsWith('discussion.') ? 'discussion' : 'issue';
+const itemWord = e => {
+  if (e.kind.startsWith('pr.')) return e.sigil === '!' ? 'MR' : 'PR';
+  return e.kind.startsWith('discussion.') ? 'discussion' : 'issue';
+};
 
 const isItemKind = kind => /^(issue|pr|discussion)\./.test(kind);
 
