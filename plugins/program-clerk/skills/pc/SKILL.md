@@ -141,6 +141,20 @@ checkout's.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> --json
    ```
 
+   When it says `declared: false`, ask whether to look for a Linear or Jira tracker in the
+   checkout's recent history. With a yes, run, from the checkout:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/key-scan.mjs"
+   ```
+
+   It reads the last 500 commits' messages and the branch names, and lists each issue-key prefix it
+   found, such as `KAFKA`, with how often, and the tracker's kind and address when a commit links to
+   one. Show the list, then ask about each prefix in step 2: a prefix that is a tracker's key is its
+   `ref`, the kind and address the scan found are the proposal, and the person gives them when the
+   scan found none. A prefix the person doesn't know as a tracker's, such as a proposal series, is
+   dropped. It finds nothing when the commits name no keys: say so, and go on with step 2.
+
 2. **Ask** with `AskUserQuestion`, one tracker at a time:
    - `kind`: `github`, `gitlab`, `forgejo`, `linear`, `jira`, or `tool` for any other. The queue
      needs no question.

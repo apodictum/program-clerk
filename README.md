@@ -116,9 +116,11 @@ draw and leaves the Fixed mark to you, or archives an item whose ticket closed.
 
 `/pickup` waits 30 seconds for a forge. A busy repository's first collection, or one after a long
 gap, can take longer; the digest then says so, and `/pc collect` reads it once with no time limit,
-which can take a few minutes. Later collections read only what moved, so they fit. To fit, `/pickup`
-reads a repository's forks and watchers as counts on GitLab and Forgejo, and leaves GitHub's to the
-fleet sweep, which names who forked or watched.
+which can take a few minutes. Later collections read the list of open threads and what moved since:
+19 seconds for a repository with 1,300 open threads, measured once, while one with several thousand
+can take longer than 30 seconds at every `/pickup`. To fit, `/pickup` reads a repository's forks and
+watchers as counts on GitLab and Forgejo, and leaves GitHub's to the fleet sweep, which names who
+forked or watched.
 
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
 says so and shows the last stored view. A new issue, pull request, or discussion a person opened,
@@ -246,14 +248,15 @@ leased while it is read, and archived after; a draft waits. A rule a note gives 
 comes back in the report as a line proposed for your `~/.claude/CLAUDE.md`, written on your word.
 `/pc` gathers the account's other commands:
 
-| Command                | What it does                                                                                                                                                         |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/pc`                  | The account's status: notes by folder, the latest changes, and the lint's warnings.                                                                                  |
-| `/pc query <question>` | An answer from the notes, citing them, and a note under `queries/` when the answer is worth keeping.                                                                 |
-| `/pc check [--update]` | The checkout against the baseline `/wrap` recorded, with `scripts/check.mjs`; `--update` records the checkout as the new baseline.                                   |
-| `/pc lint`             | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items. |
-| `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list.                                                               |
-| `/pc pair [code]`      | This machine paired with a key from the Keys page, as in step 2 of the install, run by a hook when you type it.                                                      |
+| Command                | What it does                                                                                                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/pc`                  | The account's status: notes by folder, the latest changes, and the lint's warnings.                                                                                                                                                                 |
+| `/pc query <question>` | An answer from the notes, citing them, and a note under `queries/` when the answer is worth keeping.                                                                                                                                                |
+| `/pc check [--update]` | The checkout against the baseline `/wrap` recorded, with `scripts/check.mjs`; `--update` records the checkout as the new baseline.                                                                                                                  |
+| `/pc lint`             | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
+| `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
+| `/pc collect`          | The checkout's forge read once with no time limit, when `/pickup` said a busy repository took longer than it waits.                                                                                                                                 |
+| `/pc pair [code]`      | This machine paired with a key from the Keys page, as in step 2 of the install, run by a hook when you type it.                                                                                                                                     |
 
 ## Leases
 
