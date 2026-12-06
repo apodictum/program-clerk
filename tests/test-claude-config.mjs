@@ -141,12 +141,12 @@ test("sweep/enrich.mjs takes vault-reorg's two command lines", {timeout: 20_000}
     if (prepared.code !== 0) return;
     const worksheet = JSON.parse(readFileSync(ws, 'utf8'));
     t.deepEqual(
-      worksheet.items.map(item => [item.filePath, item.current_agent]),
+      worksheet.items.map(item => [item.filePath, item.currentAgent]),
       [[ABOUT, AGENT]],
       'the worksheet holds the folder with its summary'
     );
 
-    writeFileSync(enrichments, JSON.stringify({[ABOUT]: {summary_holds: true}}));
+    writeFileSync(enrichments, JSON.stringify({[ABOUT]: {summaryHolds: true}}));
     const applied = await runScript(
       'sweep/enrich.mjs',
       ['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`],

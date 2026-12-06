@@ -23,13 +23,13 @@ test('the hooks file names the adapter, and none is Claude Code', t => {
 test("Claude Code's payload gains the edit's targets, and nothing else changes", t => {
   const claude = harnessOf([]);
   const raw = {session_id: 's', cwd: '/w', tool_name: 'Edit', tool_input: {file_path: '/w/a.md'}};
-  t.deepEqual(claude.payload(raw), {...raw, edit_targets: ['/w/a.md']});
-  t.deepEqual(claude.payload({tool_input: {notebook_path: '/w/n.ipynb'}}).edit_targets, [
+  t.deepEqual(claude.payload(raw), {...raw, editTargets: ['/w/a.md']});
+  t.deepEqual(claude.payload({tool_input: {notebook_path: '/w/n.ipynb'}}).editTargets, [
     '/w/n.ipynb'
   ]);
-  t.deepEqual(claude.payload({tool_input: {file_path: ''}}).edit_targets, [], 'an empty path');
-  t.deepEqual(claude.payload({tool_input: {file_path: 7}}).edit_targets, [], 'a path not text');
-  t.deepEqual(claude.payload({}).edit_targets, [], 'no tool input');
+  t.deepEqual(claude.payload({tool_input: {file_path: ''}}).editTargets, [], 'an empty path');
+  t.deepEqual(claude.payload({tool_input: {file_path: 7}}).editTargets, [], 'a path not text');
+  t.deepEqual(claude.payload({}).editTargets, [], 'no tool input');
 });
 
 test("Claude Code's answers: plain text at a session's start, JSON after, exit 2 to refuse", t => {
@@ -112,25 +112,25 @@ test("Antigravity's payload: the conversation, the workspace, and an edit's targ
   });
   t.deepEqual(
     agy.payload(call('write_file', {Path: '/w/a.md'}, {cwd: '/w', workspacePaths: ['/x']})),
-    {session_id: CONVERSATION, cwd: '/w', tool_name: 'write_file', edit_targets: ['/w/a.md']}
+    {session_id: CONVERSATION, cwd: '/w', tool_name: 'write_file', editTargets: ['/w/a.md']}
   );
   t.deepEqual(
-    agy.payload(call('edit_file', {Path: 'a.md'}, {cwd: '/w'})).edit_targets,
+    agy.payload(call('edit_file', {Path: 'a.md'}, {cwd: '/w'})).editTargets,
     [resolve('/w', 'a.md')],
     'a relative path, against the workspace'
   );
   t.equal(agy.payload({workspacePaths: ['/x']}).cwd, '/x', 'the first workspace with no cwd');
   t.deepEqual(
-    agy.payload(call('edit_file', {Path: 'a.md'})).edit_targets,
+    agy.payload(call('edit_file', {Path: 'a.md'})).editTargets,
     [],
     'a relative path with no workspace'
   );
   t.deepEqual(
-    agy.payload(call('read_file', {Path: '/w/a.md'}, {cwd: '/w'})).edit_targets,
+    agy.payload(call('read_file', {Path: '/w/a.md'}, {cwd: '/w'})).editTargets,
     [],
     'a tool that does not edit'
   );
-  t.deepEqual(agy.payload({}), {session_id: '', cwd: '', tool_name: '', edit_targets: []});
+  t.deepEqual(agy.payload({}), {session_id: '', cwd: '', tool_name: '', editTargets: []});
 });
 
 test("Antigravity's answers: injected steps, and a refusal on stdout with exit 0", t => {
@@ -286,13 +286,13 @@ test("grok's variable names its adapter: Claude Code's payload and answers, grok
   const grok = harnessOf([], {GROK_HOOK_EVENT: 'PreToolUse'});
   t.deepEqual(grok.editTools, ['write', 'search_replace']);
   const write = grokTool('/w', 'write', {file_path: '/w/a.md', content: 'hi\n'});
-  t.deepEqual(grok.payload(write).edit_targets, ['/w/a.md']);
+  t.deepEqual(grok.payload(write).editTargets, ['/w/a.md']);
   const change = grokTool('/w', 'search_replace', {
     new_string: 'bye',
     old_string: 'hi',
     file_path: '/w/a.md'
   });
-  t.deepEqual(grok.payload(change).edit_targets, ['/w/a.md']);
+  t.deepEqual(grok.payload(change).editTargets, ['/w/a.md']);
   t.deepEqual(JSON.parse(grok.context('PostToolUse', 'news')), {
     hookSpecificOutput: {hookEventName: 'PostToolUse', additionalContext: 'news'}
   });

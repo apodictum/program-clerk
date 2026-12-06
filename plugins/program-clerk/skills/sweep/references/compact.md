@@ -45,7 +45,7 @@ links into them, writes the summary note, and moves each original. You write the
    - `--before=<YYYY-MM-DD>`: every piece created before that date.
 
    A pass takes 20 pieces at most, since repeated passes beat one long summary; the plan's
-   `truncated_to_cap` says when the cap cut the selection. `--holder=<holder>` names the lease's
+   `truncatedToCap` says when the cap cut the selection. `--holder=<holder>` names the lease's
    holder; leave it out, and the script names one. The script keeps the plan in the session's
    working folder, named by the folder, and prints two paths: the plan's, and the summary file's.
 
@@ -73,8 +73,8 @@ selects the pieces by the options above, reads each one's body, and gathers its 
 links: links from notes that are not themselves being archived and whose text names the piece, since
 a `related-to` or `contradicts` row can be the server's mirror of the piece's own link, which moves
 with the piece. The plan suggests period groups of about five to ten pieces a section, by month,
-quarter, or year, in `suggested_groups`; lists the links that will break in `inbound_backlinks`; and
-names the summary note's path in the account, `<folder>/_summary-<range>.md`, in `summary_path`.
+quarter, or year, in `suggestedGroups`; lists the links that will break in `inboundBacklinks`; and
+names the summary note's path in the account, `<folder>/_summary-<range>.md`, in `summaryPath`.
 
 ### Leases
 
@@ -88,13 +88,13 @@ again once that pass ends. `plan` also exits 3, leasing nothing, when the select
 ### What `execute` does
 
 `execute` refuses a summary under 100 characters before any write (exit 3), and the lease stays, so
-you can fix the summary and run it again. It writes the summary note at `summary_path` with
+you can fix the summary and run it again. It writes the summary note at `summaryPath` with
 frontmatter it builds itself: a title naming the folder and the range, the tags `summary`, the
 folder's name, and `archived-history`, the type `meta`, and your `--related`. Then it moves each
 original into the archive, keeping its record id, so its edges, tags, embeddings, and `agent:` block
 survive. Its report itemizes every move as `from → to`, lists the links now broken in
-`inbound_links_now_broken`, and gives the `rescan`. Carry the itemized moves into the sweep's
-summary as they stand, never as a count.
+`inboundLinksNowBroken`, and gives the `rescan`. Carry the itemized moves into the sweep's summary
+as they stand, never as a count.
 
 `execute` exits 0 when all went well, 1 when some moves failed (listed in the report's `failures`)
 or the plan or summary file could not be read, and 3 when it refused a summary under 100 characters
@@ -117,7 +117,7 @@ six months out learns each archived piece's _outcome_ without opening it.
 ## Links into archived pieces
 
 A wikilink to an archived piece breaks at the next reindex, by design: the break is the signal to
-rewrite the link, archive the note that links, or accept it. The plan's `inbound_backlinks` lists
+rewrite the link, archive the note that links, or accept it. The plan's `inboundBacklinks` lists
 exactly which links will break. Leave them broken unless the person asked you to rewrite them.
 
 ## A sub-agent for this pass

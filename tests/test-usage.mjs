@@ -27,7 +27,7 @@ const call = (id, at, model, [input, write, read, output], iterations = []) =>
   });
 
 const advised = {
-  type: 'advisor_message',
+  type: 'advisorMessage',
   model: 'big',
   input_tokens: 900,
   cache_creation_input_tokens: 0,
@@ -73,8 +73,8 @@ test('usage since a time: the session, the agents, and the advisor apart, by mod
         model: 'large',
         calls: 2,
         input: 335,
-        cache_write: 30,
-        cache_read: 300,
+        cacheWrite: 30,
+        cacheRead: 300,
         output: 15
       },
       {
@@ -82,8 +82,8 @@ test('usage since a time: the session, the agents, and the advisor apart, by mod
         model: 'big',
         calls: 1,
         input: 900,
-        cache_write: 0,
-        cache_read: 0,
+        cacheWrite: 0,
+        cacheRead: 0,
         output: 9
       },
       {
@@ -92,8 +92,8 @@ test('usage since a time: the session, the agents, and the advisor apart, by mod
         agents: 2,
         calls: 3,
         input: 18,
-        cache_write: 6,
-        cache_read: 9,
+        cacheWrite: 6,
+        cacheRead: 9,
         output: 12
       }
     ]);

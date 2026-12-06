@@ -56,7 +56,7 @@ export const tokenDistance = (a, b) => {
 
 // Edit distance is normalized by the longer string: a raw count buries the suffix and compound
 // families duplicate detection looks for (`config` to `configuration` is 7 edits).
-const nearness = entry => Math.min(entry.distance, entry.token_distance);
+const nearness = entry => Math.min(entry.distance, entry.tokenDistance);
 
 export const nearestTags = (tag, tags) =>
   tags
@@ -66,7 +66,7 @@ export const nearestTags = (tag, tags) =>
         ...entry,
         edits,
         distance: round(edits / Math.max(tag.length, entry.tag.length)),
-        token_distance: round(tokenDistance(tag, entry.tag))
+        tokenDistance: round(tokenDistance(tag, entry.tag))
       };
     })
     .sort(

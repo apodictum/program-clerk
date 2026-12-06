@@ -176,7 +176,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     if (answer.status < 200 || answer.status > 299) {
       throw new ApiError(
         answer.status,
-        json?.code ?? 'http_error',
+        json?.code ?? 'httpError',
         json?.error ?? `${answer.status} ${STATUS_CODES[answer.status] ?? ''} on ${method} ${path}`
       );
     }
@@ -315,14 +315,14 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
             : opts.keep !== null
               ? `keep ${opts.keep}`
               : 'oldest half',
-        generated_at: new Date().toISOString(),
-        total_pieces: pieces.length,
-        selected_count: selected.length,
-        remaining_after: pieces.length - selected.length,
-        truncated_to_cap: truncated,
-        summary_path: `${opts.folder}/_summary-${range}.md`,
-        suggested_groups: groupsOf(selected),
-        inbound_backlinks: backlinks,
+        generatedAt: new Date().toISOString(),
+        totalPieces: pieces.length,
+        selectedCount: selected.length,
+        remainingAfter: pieces.length - selected.length,
+        truncatedToCap: truncated,
+        summaryPath: `${opts.folder}/_summary-${range}.md`,
+        suggestedGroups: groupsOf(selected),
+        inboundBacklinks: backlinks,
         claim,
         selected
       });
@@ -345,20 +345,18 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       throw refused('summary body is suspiciously short (< 100 chars) — nothing written');
     }
     const folderTag = sheet.folder.split('/').pop();
-    const range = sheet.summary_path.match(/_summary-(.+)\.md$/)[1].replace('-to-', ' to ');
+    const range = sheet.summaryPath.match(/_summary-(.+)\.md$/)[1].replace('-to-', ' to ');
 
     const moves = sheet.selected.map(piece => ({
       from: piece.filePath,
       to: `${sheet.folder}/archive/${String(piece.created).slice(0, 4)}/${piece.filePath.split('/').pop()}`
     }));
     if (opts.dryRun) {
-      out(
-        JSON.stringify({dry_run: true, would_write: sheet.summary_path, would_move: moves}, null, 2)
-      );
+      out(JSON.stringify({dryRun: true, wouldWrite: sheet.summaryPath, wouldMove: moves}, null, 2));
       return 0;
     }
 
-    await api('PUT', `/notes/${sheet.summary_path}`, {
+    await api('PUT', `/notes/${sheet.summaryPath}`, {
       frontmatter: {
         title: `${folderTag} — summary ${range}`,
         tags: ['summary', folderTag, 'archived-history'],
@@ -372,11 +370,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     });
 
     const report = {
-      summary_written: sheet.summary_path,
+      summaryWritten: sheet.summaryPath,
       archived: [],
       failures: [],
-      remaining_in_folder: sheet.remaining_after,
-      inbound_links_now_broken: sheet.inbound_backlinks
+      remainingInFolder: sheet.remainingAfter,
+      inboundLinksNowBroken: sheet.inboundBacklinks
     };
     for (const move of moves) {
       try {
@@ -402,7 +400,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         'POST',
         '/maintenance/find-compaction-candidates'
       );
-      report.rescan = {qualifying, auto_resolved: autoResolved};
+      report.rescan = {qualifying, autoResolved: autoResolved};
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       report.rescan = {status: error.status, code: error.code, message: error.message};

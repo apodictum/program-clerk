@@ -7,7 +7,8 @@ import {join} from 'node:path';
 import {
   connectionOf,
   connectionTag,
-  personKeyFileOf
+  personKeyFileOf,
+  stateDir
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {
   RENEW_EVERY_MS,
@@ -112,6 +113,21 @@ test("a renewal keeps the approval's end it answered, for the brief's expiry lin
     t.equal(renewsUntilOf(FIRST, s.env), null, 'none before a renewal here');
     t.equal(await s.renew(), 'renewed');
     t.equal(renewsUntilOf(s.keyNow(), s.env), until, 'the next key, the same id');
+  } finally {
+    await s.done();
+  }
+});
+
+test("a renewal record written in the old names still gives its approval's end", async t => {
+  const until = '2027-03-01T00:00:00.000Z';
+  const s = await setup({'POST /keys/renew': {body: {...RENEWED.body, renewsUntil: until}}});
+  try {
+    t.equal(await s.renew(), 'renewed');
+    const file = join(stateDir(s.env), 'renewal.json');
+    const {renewsUntil, ...rest} = JSON.parse(readFileSync(file, 'utf8'));
+    t.equal(renewsUntil, until, 'written in the new name');
+    writeFileSync(file, JSON.stringify({...rest, renews_until: until}));
+    t.equal(renewsUntilOf(s.keyNow(), s.env), until, 'read in the old one');
   } finally {
     await s.done();
   }

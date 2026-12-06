@@ -37,7 +37,7 @@ test('the project line: active items, their tickets, and the queue counts', t =>
         name: 'p',
         queue: {
           active: ['A.', 'B.'],
-          in_flight: [
+          inFlight: [
             {title: 'A.', source: null},
             {title: 'B.', source: 'github example/p#15'}
           ],
@@ -60,7 +60,7 @@ test('the project line: active items, their tickets, and the queue counts', t =>
         name: 'p',
         queue: {
           active: ['A.', 'B.', 'C.'],
-          in_flight: [
+          inFlight: [
             {title: 'A.', source: 'github example/p#1', upstream: 'merged'},
             {title: 'B.', source: 'github example/p#2', upstream: 'open'},
             {title: 'C.', source: 'github example/p#3', upstream: null}
@@ -81,7 +81,7 @@ test('the project line: active items, their tickets, and the queue counts', t =>
   out = lines(
     plain({project: {name: 'p', queue: {active: ['A.'], backlog: 0, ready: 0, blocked: 0}}})
   );
-  t.matchString(out[1], /ACTIVE: A\.;/, 'titles alone from a server without in_flight');
+  t.matchString(out[1], /ACTIVE: A\.;/, 'titles alone from a server without inFlight');
   t.doesNotMatchString(out.join('\n'), /inbox|loop stall/, 'no clause for a field not sent');
 
   const fresh = '[pc] p: nothing here yet; a /wrap at the end of this session starts its log.';
@@ -670,13 +670,13 @@ test("the hook reads the key's approval end from its last renewal here", async t
     const record = join(dirname(file), 'renewal.json');
     writeFileSync(
       record,
-      JSON.stringify({id: 'pck_AbCdEfGh', at: expiresAt, renews_until: expiresAt})
+      JSON.stringify({id: 'pck_AbCdEfGh', at: expiresAt, renewsUntil: expiresAt})
     );
     const r = await runHook('brief.mjs', {cwd: repo}, env);
     t.ok(r.stdout.includes('when its 90-day approval ends'), 'Keep, from the file');
     writeFileSync(
       record,
-      JSON.stringify({id: 'pck_ZzZzZzZz', at: expiresAt, renews_until: expiresAt})
+      JSON.stringify({id: 'pck_ZzZzZzZz', at: expiresAt, renewsUntil: expiresAt})
     );
     const other = await runHook('brief.mjs', {cwd: repo}, env);
     t.ok(

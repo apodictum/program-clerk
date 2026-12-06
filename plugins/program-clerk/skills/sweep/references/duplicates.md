@@ -40,9 +40,9 @@ reports. You make the judgment. Only the merge is done by hand, and only by the 
    nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it.
 
 Each worksheet item carries the pair's `distance` and both notes' briefs: title, type, status,
-dates, summary, and the first 30 or so lines of the body (`body_head`). That is usually enough to
+dates, summary, and the first 30 or so lines of the body (`bodyHead`). That is usually enough to
 judge. When it isn't, a sweep's agent, which has no tool that reads a note, answers `skip`; run
-alone, read a full body with `read_file` and the note's path. `path_moved` marks a note that moved
+alone, read a full body with `read_file` and the note's path. `pathMoved` marks a note that moved
 since the filing; the writes use the current paths.
 
 The decisions map holds one value per item id:
@@ -66,7 +66,7 @@ What `resolve` does with each value:
 - `contradiction`: rejects the suggestion and puts your note in the report, since the server has no
   place for contradictions yet.
 - `merge-candidate`: leaves the item pending, reopens its claim, and lists it in the report's
-  `merge_candidates` for the main session.
+  `mergeCandidates` for the main session.
 - `skip` or `null`: leaves the item pending.
 
 The report's `reopened[]` names both the skips and the merge candidates. `resolve` leaves the report
@@ -147,7 +147,7 @@ prompt: |
   Return the harness's JSON report and at most five lines on skips and failures.
 ```
 
-The main session reviews the report's `merge_candidates` and merges any true duplicate by the steps
+The main session reviews the report's `mergeCandidates` and merges any true duplicate by the steps
 in Merge, after the person confirms it.
 
 ## When to run this pass

@@ -26,7 +26,7 @@
 //   {"topics/x.md": {"summary": "...", "key_concepts": ["..."], "tags_suggested": [...],
 //     "related_proposed": ["[[...]]"], "edge_classifications": {"[[target]]": "derived-from"},
 //     "complexity": "prose"}}
-// An item with current_agent (--stale, --refresh) may answer {"summary_holds": true}, which confirms
+// An item with currentAgent (--stale, --refresh) may answer {"summaryHolds": true}, which confirms
 // its summary for the body read.
 //
 // Exit 0 ok, 1 a failed call or an apply with failures, 2 a usage error, 3 enrichments refused

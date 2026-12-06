@@ -187,9 +187,9 @@ const jobsOf = (worksheet, enrichments) => {
       throw refused(`${path}: ${message} — nothing written`);
     };
     if (typeof enrichment !== 'object') err('enrichment must be an object or null');
-    if (enrichment.summary_holds === true) {
-      if (!item.current_agent) {
-        err('summary_holds needs an item with current_agent (--stale, --refresh)');
+    if (enrichment.summaryHolds === true) {
+      if (!item.currentAgent) {
+        err('summaryHolds needs an item with currentAgent (--stale, --refresh)');
       }
       jobs.push({item, confirm: true});
       continue;
@@ -224,7 +224,7 @@ const jobsOf = (worksheet, enrichments) => {
       ) {
         err('edge_classifications must be an object of wikilink → edge type');
       }
-      const links = new Set(item.body_wikilinks);
+      const links = new Set(item.bodyWikilinks);
       for (const [key, type] of Object.entries(enrichment.edge_classifications)) {
         if (!links.has(key)) {
           err(`edge_classifications key ${key} is not a body wikilink of this note`);
@@ -288,7 +288,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     if (answer.status < 200 || answer.status > 299) {
       throw new ApiError(
         answer.status,
-        json?.code ?? 'http_error',
+        json?.code ?? 'httpError',
         json?.error ?? `${answer.status} ${STATUS_CODES[answer.status] ?? ''} on ${method} ${path}`
       );
     }
@@ -359,18 +359,18 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       recordId: candidate.recordId,
       filePath: record.filePath,
       folder: folder.folder,
-      folder_hash: folder.hash,
+      folderHash: folder.hash,
       pieces: folder.pieces,
       type: record.type,
       title: record.title,
       bodyHash: record.bodyHash,
-      existing_tags: frontmatter.tags ?? [],
-      existing_related: frontmatter.related ?? [],
-      ...(opts.stale || opts.refresh ? {current_agent: agent} : {}),
-      body_wikilinks: wikilinks(record.body ?? ''),
-      related_candidates: [],
+      existingTags: frontmatter.tags ?? [],
+      existingRelated: frontmatter.related ?? [],
+      ...(opts.stale || opts.refresh ? {currentAgent: agent} : {}),
+      bodyWikilinks: wikilinks(record.body ?? ''),
+      relatedCandidates: [],
       ...(pieces
-        ? {read: 'folder-delta', changed_pieces: pieces}
+        ? {read: 'folder-delta', changedPieces: pieces}
         : opts.outline
           ? {read: 'outline', outline: outlineOf(body)}
           : {read: 'full', body})
@@ -426,7 +426,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
           const candidate = {
             recordId: item.payload.recordId,
             filePath: item.payload.filePath,
-            suggestion_id: item.id,
+            suggestionId: item.id,
             ...(item.payload.reason ? {reason: item.payload.reason} : {})
           };
           if (!wanted || listed(candidate)) candidates.push(candidate);
@@ -494,7 +494,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
             // no delta: the whole body is read
           }
         }
-        // A delta keeps current_agent.related_proposed, which saves the similar-notes call.
+        // A delta keeps currentAgent.related_proposed, which saves the similar-notes call.
         let similar = [];
         if (!delta) {
           try {
@@ -516,22 +516,22 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
           recordId: candidate.recordId,
           filePath: record.filePath,
           ...(candidate.filePath && candidate.filePath !== record.filePath
-            ? {path_moved: {from: candidate.filePath, to: record.filePath}}
+            ? {pathMoved: {from: candidate.filePath, to: record.filePath}}
             : {}),
           type: record.type,
           title: record.title,
           bodyHash: record.bodyHash,
-          existing_tags: fm.frontmatter.tags ?? [],
-          existing_related: fm.frontmatter.related ?? [],
+          existingTags: fm.frontmatter.tags ?? [],
+          existingRelated: fm.frontmatter.related ?? [],
           ...(opts.stale || opts.refresh
             ? {
-                current_agent: fm.frontmatter.agent ?? null,
-                suggestion_id: candidate.suggestion_id,
+                currentAgent: fm.frontmatter.agent ?? null,
+                suggestionId: candidate.suggestionId,
                 ...(candidate.reason ? {reason: candidate.reason} : {})
               }
             : {}),
-          body_wikilinks: links,
-          related_candidates: similar,
+          bodyWikilinks: links,
+          relatedCandidates: similar,
           ...(delta
             ? {
                 read: 'delta',
@@ -555,23 +555,23 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
     const worksheet = {
       mode: opts.refresh ? 'refresh' : opts.stale ? 'stale' : 'missing',
-      generated_at: new Date().toISOString(),
+      generatedAt: new Date().toISOString(),
       coverage: {
         total: coverage.total,
         enriched: coverage.enriched,
         unenriched: coverage.unenriched,
-        worklist_truncated: (coverage.unenrichedRecords?.length ?? 0) < coverage.unenriched
+        worklistTruncated: (coverage.unenrichedRecords?.length ?? 0) < coverage.unenriched
       },
       ...(opts.stale
-        ? {reads: {delta: deltas, full: items.length - deltas, full_threshold: opts.fullThreshold}}
+        ? {reads: {delta: deltas, full: items.length - deltas, fullThreshold: opts.fullThreshold}}
         : {}),
       claim: work.claim,
       held: work.held,
       unclaimed: unclaimed.sort(),
       taxonomy,
-      needs_a_body: needsBody,
+      needsABody: needsBody,
       items,
-      enrichments_template: Object.fromEntries(items.map(item => [item.filePath, null]))
+      enrichmentsTemplate: Object.fromEntries(items.map(item => [item.filePath, null]))
     };
     // Sub-agents share the session's folder, so the default file is named by the holder.
     let file = opts.out;
@@ -597,7 +597,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       written: [],
       confirmed: [],
       skipped: Object.values(enrichments).filter(e => e === null).length,
-      needs_a_body: [],
+      needsABody: [],
       failures: []
     };
 
@@ -605,9 +605,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       out(
         JSON.stringify(
           {
-            dry_run: true,
-            would_write: jobs.filter(j => !j.confirm).map(j => j.item.filePath),
-            would_confirm: jobs.filter(j => j.confirm).map(j => j.item.filePath),
+            dryRun: true,
+            wouldWrite: jobs.filter(j => !j.confirm).map(j => j.item.filePath),
+            wouldConfirm: jobs.filter(j => j.confirm).map(j => j.item.filePath),
             skipped: report.skipped
           },
           null,
@@ -655,11 +655,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         }
         const {body} = splitDoc(doc.data);
         if (emptyBody(body)) {
-          report.needs_a_body.push(record.filePath);
+          report.needsABody.push(record.filePath);
           return false;
         }
         const agent = {
-          derived_from_hash: item.folder_hash ?? 'auto',
+          derived_from_hash: item.folderHash ?? 'auto',
           // Stamped by the writer; a folder's next stale read takes the pieces written since.
           derived_at: 'auto',
           summary: enrichment.summary.trim(),
@@ -702,7 +702,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         // A folder's summary holds for the composed note it was read from, whose hash
         // summary-checked never sees.
         if (job.item.folder) {
-          return writeOne({item: job.item, enrichment: job.item.current_agent, confirmed: true});
+          return writeOne({item: job.item, enrichment: job.item.currentAgent, confirmed: true});
         }
         return confirmOne(job.item);
       }),

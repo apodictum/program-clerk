@@ -226,15 +226,15 @@ test('prepare without a claim prints the worksheet, each prior read from the sou
       claimed: false,
       holder: null,
       claimToken: null,
-      total_pending: 2
+      totalPending: 2
     });
-    t.deepEqual(worksheet.decisions_template, {e1: null, e2: null});
+    t.deepEqual(worksheet.decisionsTemplate, {e1: null, e2: null});
     const [e1, e2] = worksheet.items;
     t.equal(e1.prior, 'derived-from', 'the exact path wins over an earlier basename');
     t.equal(e2.prior, 'revises', 'a basename one entry has stands in');
     t.equal(e1.snippet, 'as [[projects/b/decisions]] says');
-    t.notOk('path_moved' in e1.from, 'a path that did not move leaves no mark');
-    t.match(e2.to, {recordId: 'r3', record_missing: true});
+    t.notOk('pathMoved' in e1.from, 'a path that did not move leaves no mark');
+    t.match(e2.to, {recordId: 'r3', recordMissing: true});
   } finally {
     await done();
   }
@@ -274,23 +274,23 @@ test('prepare with a claim writes the worksheet to the holder file, with compani
       claimed: true,
       holder: 'h1',
       claimToken: store.get('s1').token,
-      total_pending: 3
+      totalPending: 3
     });
-    t.deepEqual(worksheet.decisions_template, {s1: null, s2: null, s3: null});
+    t.deepEqual(worksheet.decisionsTemplate, {s1: null, s2: null, s3: null});
     const [s1, , s3] = worksheet.items;
     t.match(s1, {
       tag: 'testing',
       inTaxonomy: true,
       canonical: 'testing',
-      tag_description: 'Tests.',
-      companion_verdict: 'rejected',
-      record: {path_moved: {from: 'projects/a/old.md', to: 'projects/a/new.md'}}
+      tagDescription: 'Tests.',
+      companionVerdict: 'rejected',
+      record: {pathMoved: {from: 'projects/a/old.md', to: 'projects/a/new.md'}}
     });
     t.deepEqual(
-      s1.companion_new_tags.map(c => [c.status, c.suggestion_id]),
+      s1.companionNewTags.map(c => [c.status, c.suggestionId]),
       [['rejected', 'n1']]
     );
-    t.equal(s3.companion_verdict, 'pending');
+    t.equal(s3.companionVerdict, 'pending');
   } finally {
     await done();
   }
@@ -321,9 +321,9 @@ test('prepare newTag: the server lookup ranks neighbours; without it, prefix win
     await triage(['prepare', 'newTag']);
     t.deepEqual(calls(1), ['POST /tags/nearest', 'GET /tags?prefix=con&limit=100']);
     let [group] = JSON.parse(lines[0]).items;
-    t.match(group, {tag: 'contract', count: 1, neighbor_windows: [{prefix: 'con', total: 2}]});
+    t.match(group, {tag: 'contract', count: 1, neighborWindows: [{prefix: 'con', total: 2}]});
     t.equal(group.neighbors[0].tag, 'contracts');
-    t.equal(group.records[0].suggestion_id, 't1');
+    t.equal(group.records[0].suggestionId, 't1');
 
     server.routes['POST /tags/nearest'] = {
       body: {queries: [{exact: null, items: [...TAGS].reverse()}]}
@@ -333,7 +333,7 @@ test('prepare newTag: the server lookup ranks neighbours; without it, prefix win
     t.deepEqual(calls(from + 1), ['POST /tags/nearest']);
     t.deepEqual(server.requests[from + 1].json, {tags: ['contract'], k: 10});
     [group] = JSON.parse(lines[1]).items;
-    t.deepEqual(group.neighbor_source, {route: '/tags/nearest', k: 10});
+    t.deepEqual(group.neighborSource, {route: '/tags/nearest', k: 10});
     t.deepEqual(
       group.neighbors.map(n => n.tag),
       ['contracts', 'context'],
@@ -363,9 +363,9 @@ test("prepare duplicate with --scan: the scan line on stderr, each note's head",
     t.equal(calls()[0], 'POST /maintenance/find-duplicates?maxDistance=0.2');
     t.deepEqual(warnings, ['scan: {"filed":1}']);
     const [item] = JSON.parse(lines[0]).items;
-    t.equal(item.a.body_head, 'Body of A.\nSecond line.\n');
-    t.deepEqual(item.b.path_moved, {from: 'b.md', to: 'b2.md'});
-    t.matchString(item.b.body_head, /^<unreadable: 404 /);
+    t.equal(item.a.bodyHead, 'Body of A.\nSecond line.\n');
+    t.deepEqual(item.b.pathMoved, {from: 'b.md', to: 'b2.md'});
+    t.matchString(item.b.bodyHead, /^<unreadable: 404 /);
   } finally {
     await done();
   }
@@ -424,7 +424,7 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
       skipped: 1,
       reopened: ['s3'],
       failures: [],
-      report_file: reportPathFor('h1', env)
+      reportFile: reportPathFor('h1', env)
     });
     t.ok(report.resolvedAt >= started, 'resolvedAt is this run');
     t.deepEqual(JSON.parse(readFileSync(reportPathFor('h1', env), 'utf8')), report);
@@ -599,10 +599,10 @@ test('resolve newTag: a tag the taxonomy has already is accepted in the batch', 
       [report.accepted, report.rejected, report.skipped, report.reopened, report.failures],
       [4, 1, 1, ['t6'], []]
     );
-    t.deepEqual(report.taxonomy_added, [{tag: 'fresh', linked: 1, auto_accepted: 1}]);
+    t.deepEqual(report.taxonomyAdded, [{tag: 'fresh', linked: 1, autoAccepted: 1}]);
     t.deepEqual(report.aliased, []);
-    t.deepEqual(report.descriptions_updated, [{tag: 'duplicates', description: 'Broader.'}]);
-    t.deepEqual(report.tags_stripped, [{tag: 'junk', record: 'e.md', remaining: ['kept']}]);
+    t.deepEqual(report.descriptionsUpdated, [{tag: 'duplicates', description: 'Broader.'}]);
+    t.deepEqual(report.tagsStripped, [{tag: 'junk', record: 'e.md', remaining: ['kept']}]);
     t.deepEqual(
       ['t1', 't2', 't4', 't5', 't6'].map(id => store.get(id).status),
       ['accepted', 'accepted', 'accepted', 'rejected', 'pending']
@@ -701,11 +701,11 @@ test('resolve duplicate: related links both notes, a merge candidate is released
         ['related:d5', 404, 'routeNotFound']
       ]
     );
-    t.deepEqual(report.merge_candidates, [{id: 'd3', a: 'n/3.md', b: 'n/4.md', distance: 0.04}]);
+    t.deepEqual(report.mergeCandidates, [{id: 'd3', a: 'n/3.md', b: 'n/4.md', distance: 0.04}]);
     t.deepEqual(report.contradictions, [
       {id: 'd4', a: 'n/5.md', b: 'n/6.md', note: 'They disagree.'}
     ]);
-    t.deepEqual(report.related_added, [{a: 'n/a.md', b: 'n/b.md'}], 'no pair whose link failed');
+    t.deepEqual(report.relatedAdded, [{a: 'n/a.md', b: 'n/b.md'}], 'no pair whose link failed');
     t.deepEqual(
       ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(id => store.get(id).status),
       ['rejected', 'accepted', 'pending', 'rejected', 'pending', 'pending']

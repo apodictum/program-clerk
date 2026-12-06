@@ -96,9 +96,9 @@ test('neighbour prefixes: one window per word, deduplicated', t => {
 test('adopt-vs-build: the canonical sharing two words ranks first with no shared prefix', t => {
   const ranked = nearestTags('adopt-vs-build', ADOPT_WINDOWS);
   t.equal(ranked[0].tag, 'build-vs-buy');
-  t.equal(ranked[0].token_distance, 0.5);
+  t.equal(ranked[0].tokenDistance, 0.5);
   t.ok(ranked[0].distance > 0.5, `edit distance alone: ${ranked[0].distance}`);
-  t.equal(ranked.find(r => r.tag === 'adoption').token_distance, 1);
+  t.equal(ranked.find(r => r.tag === 'adoption').tokenDistance, 1);
 });
 
 test('a word-order variant scores 0 and outranks the shared-word canonical', t => {
@@ -107,12 +107,12 @@ test('a word-order variant scores 0 and outranks the shared-word canonical', t =
     {tag: 'build-vs-adopt', recordCount: 0}
   ]);
   t.equal(ranked[0].tag, 'build-vs-adopt');
-  t.equal(ranked[0].token_distance, 0);
+  t.equal(ranked[0].tokenDistance, 0);
   t.equal(ranked[1].tag, 'build-vs-buy');
 });
 
 test('a suffix pair still wins on edit distance when no word is shared', t => {
   const ranked = nearestTags('contract', CON_WINDOW);
   t.equal(ranked[0].tag, 'contracts');
-  t.equal(ranked[0].token_distance, 1);
+  t.equal(ranked[0].tokenDistance, 1);
 });

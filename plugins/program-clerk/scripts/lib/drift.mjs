@@ -45,11 +45,18 @@ export const baselineOf = markdown => {
   const start = lines.indexOf('```json');
   if (start < 0) return null;
   const end = lines.indexOf('```', start + 1);
+  let baseline;
   try {
-    return JSON.parse(lines.slice(start + 1, end < 0 ? undefined : end).join('\n'));
+    baseline = JSON.parse(lines.slice(start + 1, end < 0 ? undefined : end).join('\n'));
   } catch {
     return null;
   }
+  // a baseline written before the camelCase names keeps its old one until the next /wrap
+  if (baseline?.lastChecked === undefined && baseline?.last_checked !== undefined) {
+    const {last_checked: lastChecked, ...rest} = baseline;
+    return {...rest, lastChecked};
+  }
+  return baseline;
 };
 
 const npmNameOf = top => {
@@ -155,7 +162,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
   return {
     snapshot: {
       project,
-      last_checked: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      lastChecked: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
       repo: {
         remote: remote ?? '',
         branch: branch ?? '',
@@ -313,7 +320,7 @@ const unreadLine = (failure, baseline, name) => {
     return `npm: cannot get the latest data (${failure.message}), and the baseline holds no record of it`;
   }
   const latest = kept.latest === null ? 'no published version' : `${kept.latest} as the latest`;
-  return `npm: cannot get the latest data (${failure.message}); the baseline recorded ${latest}, at ${baseline.last_checked}`;
+  return `npm: cannot get the latest data (${failure.message}); the baseline recorded ${latest}, at ${baseline.lastChecked}`;
 };
 
 // What the report cannot compare for npm, said apart from what moved.
@@ -352,7 +359,7 @@ export const driftReport = async ({top, project, baselineText, now, versionsOf})
   if (report.length > 0) return {drifted: true, report: report.join('\n'), snapshot, warning};
   return {
     drifted: false,
-    report: `project "${project}": matches its baseline; tree clean; last checked ${snapshot.last_checked}`,
+    report: `project "${project}": matches its baseline; tree clean; last checked ${snapshot.lastChecked}`,
     snapshot,
     warning
   };

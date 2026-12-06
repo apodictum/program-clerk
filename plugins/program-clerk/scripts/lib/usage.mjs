@@ -27,7 +27,7 @@ const callsOf = (file, since) => {
 
 /**
  * The tokens spent since `since`, a row for each of who spent them (`session`, `agents`, or
- * `advisor`) and the model: `input` is all the calls read, with `cache_write` and `cache_read` the
+ * `advisor`) and the model: `input` is all the calls read, with `cacheWrite` and `cacheRead` the
  * parts of it written to the cache and read from it. Null when this session keeps no transcript.
  */
 export const usageSince = (since, env = process.env) => {
@@ -41,14 +41,14 @@ export const usageSince = (since, env = process.env) => {
   const add = (who, model, usage) => {
     const key = who + '\t' + model;
     if (!rows.has(key))
-      rows.set(key, {who, model, calls: 0, input: 0, cache_write: 0, cache_read: 0, output: 0});
+      rows.set(key, {who, model, calls: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0});
     const row = rows.get(key);
     const write = usage.cache_creation_input_tokens ?? 0;
     const read = usage.cache_read_input_tokens ?? 0;
     ++row.calls;
     row.input += (usage.input_tokens ?? 0) + write + read;
-    row.cache_write += write;
-    row.cache_read += read;
+    row.cacheWrite += write;
+    row.cacheRead += read;
     row.output += usage.output_tokens ?? 0;
     return row;
   };
@@ -56,7 +56,7 @@ export const usageSince = (since, env = process.env) => {
   const addCall = (who, {model, usage}) => {
     const row = add(who, model, usage);
     for (const part of usage.iterations ?? [])
-      if (part.type === 'advisor_message') add('advisor', part.model, part);
+      if (part.type === 'advisorMessage') add('advisor', part.model, part);
     return row;
   };
 

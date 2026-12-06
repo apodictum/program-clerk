@@ -1,6 +1,6 @@
 // What a hook reads from its harness and how it answers there. A harness's own hooks file names it
 // with `--harness=<name>`; none is Claude Code. Each adapter turns its harness's payload into the
-// shape the hooks read (Claude Code's, with `cwd` always text, '' for none, and `edit_targets`
+// shape the hooks read (Claude Code's, with `cwd` always text, '' for none, and `editTargets`
 // added), names the tools that edit, and writes the hooks' answers in the harness's own form, so a
 // port adds an adapter here and no hook changes. `lease` is how long a session's lease lives and how
 // often the hooks renew it: a harness with no session-end event takes a short one.
@@ -33,7 +33,7 @@ const CLAUDE_CODE = {
     return {
       ...raw,
       cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
-      edit_targets: typeof target === 'string' && target ? [target] : []
+      editTargets: typeof target === 'string' && target ? [target] : []
     };
   },
   // Claude Code reads a session-start hook's plain stdout as context. `display`, when given, is what
@@ -78,7 +78,7 @@ const ANTIGRAVITY = {
       session_id: textOf(raw.conversationId),
       cwd,
       tool_name: tool,
-      edit_targets: target && ANTIGRAVITY.editTools.includes(tool) ? [target] : []
+      editTargets: target && ANTIGRAVITY.editTools.includes(tool) ? [target] : []
     };
   },
   context: (_, text) => JSON.stringify({injectSteps: [{systemMessage: {systemMessage: text}}]}),

@@ -135,7 +135,7 @@ const projectLine = (project, log, found) => {
   const label = found ? labelOf(found) : project.name;
   const queue = project.queue ?? {};
   const active = queue.active ?? [];
-  const inFlight = queue.in_flight ?? active.map(title => ({title, source: null}));
+  const inFlight = queue.inFlight ?? active.map(title => ({title, source: null}));
   const parts = present([
     active.length
       ? `ACTIVE: ${inFlight
@@ -185,7 +185,7 @@ export const withQueue = (brief, items) => {
       queue: {
         ...brief.project.queue,
         active: active.map(f => f.title),
-        in_flight: active.map(f => ({title: f.title, source: f.source ?? null, upstream: null})),
+        inFlight: active.map(f => ({title: f.title, source: f.source ?? null, upstream: null})),
         inbox: fm.filter(f => f.section === 'inbox').length,
         backlog: backlog.length,
         ready: backlog.length - blocked,

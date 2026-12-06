@@ -10,7 +10,7 @@ waits in the `edgeType` queue: pick a more specific type, or confirm that `cites
 The decision lands in the source note's frontmatter `edges:` map, since the Markdown stays the
 source of truth. The server writes it during the batch resolve, keyed by the note's record id, so a
 note that moved since the filing still gets the write at its current path. The worksheet marks such
-a note with `path_moved`, for your information.
+a note with `pathMoved`, for your information.
 
 ## Steps
 

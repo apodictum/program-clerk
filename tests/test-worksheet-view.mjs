@@ -17,15 +17,15 @@ const delta = {
   type: 'plan',
   read: 'delta',
   reason: 'possiblyStale',
-  existing_tags: ['plan'],
-  current_agent: {
+  existingTags: ['plan'],
+  currentAgent: {
     summary: 'A plan through step 21.',
     key_concepts: ['plan'],
     derived_from_hash: 'h',
     derived_at: 't'
   },
-  body_wikilinks: ['[[a]]'],
-  related_candidates: [],
+  bodyWikilinks: ['[[a]]'],
+  relatedCandidates: [],
   delta: {
     bodyBytes: 9000,
     chunks: {total: 9, added: 2, removed: 0},
@@ -54,7 +54,7 @@ test('renderItem: full, folder-delta, and outline reads', t => {
     {filePath: 'f/one.md', updated: '2026-10-28', body: 'one'},
     {filePath: 'f/two.md', updated: '2026-10-29', body: tail}
   ];
-  const folder = renderItem({filePath: 'f.md', read: 'folder-delta', changed_pieces: pieces}, 1, 1);
+  const folder = renderItem({filePath: 'f.md', read: 'folder-delta', changedPieces: pieces}, 1, 1);
   t.ok(folder.includes(`--- changed piece 2 of 2: f/two.md (2026-10-29) ---\n${tail}`));
   const outline = renderItem(
     {filePath: 'o.md', read: 'outline', outline: {bodyBytes: 99, headings: ['# A', '## B']}},

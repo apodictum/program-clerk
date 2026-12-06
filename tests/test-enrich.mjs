@@ -246,15 +246,15 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
     const ws = json(path);
     t.match(ws, {
       mode: 'missing',
-      coverage: {total: 10, enriched: 4, unenriched: 6, worklist_truncated: true},
+      coverage: {total: 10, enriched: 4, unenriched: 6, worklistTruncated: true},
       claim: {holder: 'h1', claimToken: 'token-1', expiresAt: '2026-11-17T12:30:00.000Z'},
       held: [{resource: 'projects/b/held.md', holder: 'someone-else'}],
       unclaimed: ['projects/b/held.md'],
       taxonomy: ['alpha', 'beta'],
-      needs_a_body: ['projects/b/empty.md']
+      needsABody: ['projects/b/empty.md']
     });
     t.notOk('reads' in ws);
-    t.deepEqual(Object.keys(ws.enrichments_template), [
+    t.deepEqual(Object.keys(ws.enrichmentsTemplate), [
       'projects/a/one.md',
       'projects/a/two.md',
       'projects/p/log/_about.md'
@@ -262,31 +262,31 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
     t.deepEqual(ws.items[0], {
       recordId: 'r1',
       filePath: 'projects/a/one.md',
-      path_moved: {from: 'projects/a/old-one.md', to: 'projects/a/one.md'},
+      pathMoved: {from: 'projects/a/old-one.md', to: 'projects/a/one.md'},
       type: 'note',
       title: 'R1',
       bodyHash: 'hash-r1',
-      existing_tags: ['alpha'],
-      existing_related: ['[[projects/c/known]]'],
-      body_wikilinks: ['[[projects/a/two]]'],
-      related_candidates: [{filePath: 'projects/c/near.md', title: 'Near', distance: 0.2}],
+      existingTags: ['alpha'],
+      existingRelated: ['[[projects/c/known]]'],
+      bodyWikilinks: ['[[projects/a/two]]'],
+      relatedCandidates: [{filePath: 'projects/c/near.md', title: 'Near', distance: 0.2}],
       read: 'full',
       body: ONE_BODY
     });
-    t.deepEqual(ws.items[1].body_wikilinks, ['[[projects/a/one]]'], 'an alias is dropped');
+    t.deepEqual(ws.items[1].bodyWikilinks, ['[[projects/a/one]]'], 'an alias is dropped');
     t.deepEqual(ws.items[2], {
       recordId: 'ra',
       filePath: 'projects/p/log/_about.md',
       folder: 'projects/p/log.md',
-      folder_hash: 'folder-hash',
+      folderHash: 'folder-hash',
       pieces: 2,
       type: 'meta',
       title: 'RA',
       bodyHash: 'hash-ra',
-      existing_tags: [],
-      existing_related: [],
-      body_wikilinks: [],
-      related_candidates: [],
+      existingTags: [],
+      existingRelated: [],
+      bodyWikilinks: [],
+      relatedCandidates: [],
       read: 'full',
       body: LOG_BODY
     });
@@ -340,7 +340,7 @@ test('prepare backfill with --records: only the paths, ids, and folders listed',
       ws.items.map(item => item.filePath),
       ['projects/a/two.md', 'projects/p/log/_about.md']
     );
-    t.deepEqual(ws.needs_a_body, ['projects/b/empty.md']);
+    t.deepEqual(ws.needsABody, ['projects/b/empty.md']);
   } finally {
     await done();
   }
@@ -431,7 +431,7 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
 
     const ws = json(out);
     t.equal(ws.mode, 'stale');
-    t.deepEqual(ws.reads, {delta: 2, full: 1, full_threshold: 0.4});
+    t.deepEqual(ws.reads, {delta: 2, full: 1, fullThreshold: 0.4});
     t.deepEqual(
       w.claims.map(c => [c.holder, [...c.resources].sort(), c.ttlSeconds]),
       [
@@ -446,24 +446,24 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
     const [one, two, log] = ws.items;
     t.match(one, {
       filePath: 'projects/a/one.md',
-      current_agent: oneAgent,
-      suggestion_id: 's1',
+      currentAgent: oneAgent,
+      suggestionId: 's1',
       reason: 'possiblyStale',
       read: 'delta',
       delta
     });
     t.notOk('body' in one);
-    t.match(two, {suggestion_id: 's2', read: 'full', body: NOTES[1].body});
+    t.match(two, {suggestionId: 's2', read: 'full', body: NOTES[1].body});
     t.notOk('reason' in two);
     t.match(log, {
       filePath: 'projects/p/log/_about.md',
-      current_agent: {summary: 'The log.'},
+      currentAgent: {summary: 'The log.'},
       read: 'folder-delta',
-      changed_pieces: [
+      changedPieces: [
         {filePath: 'projects/p/log/b.md', title: 'B', updated: '2026-11-02', body: 'Entry b.'}
       ]
     });
-    t.equal(log.changed_pieces.length, 1, 'neither _about.md nor a nested piece');
+    t.equal(log.changedPieces.length, 1, 'neither _about.md nor a nested piece');
   } finally {
     await done();
   }
@@ -550,8 +550,8 @@ test('prepare --refresh --outline: the listed notes as given, each by its headin
         ['projects/p/log/_about.md', 'outline', {bodyBytes: LOG_BODY.length, headings: ['# Log']}]
       ]
     );
-    t.deepEqual(ws.items[0].current_agent, {summary: 'One, summarized at length.'});
-    t.equal(ws.items[1].current_agent, null);
+    t.deepEqual(ws.items[0].currentAgent, {summary: 'One, summarized at length.'});
+    t.equal(ws.items[1].currentAgent, null);
 
     const from = server.requests.length;
     const gone = file('gone.txt', 'projects/z/gone.md\n');
@@ -608,30 +608,30 @@ const WORKSHEET = {
       recordId: 'r1',
       filePath: 'projects/a/old-one.md',
       bodyHash: 'hash-r1',
-      body_wikilinks: ['[[projects/a/two]]']
+      bodyWikilinks: ['[[projects/a/two]]']
     },
     {
       recordId: 'r2',
       filePath: 'projects/a/two.md',
       bodyHash: 'hash-r2',
-      body_wikilinks: [],
-      current_agent: {summary: 'Two, still.'}
+      bodyWikilinks: [],
+      currentAgent: {summary: 'Two, still.'}
     },
-    {recordId: 'r5', filePath: 'projects/c/view.md', bodyHash: 'hash-r5', body_wikilinks: []},
+    {recordId: 'r5', filePath: 'projects/c/view.md', bodyHash: 'hash-r5', bodyWikilinks: []},
     {
       recordId: 'ra',
       filePath: 'projects/p/log/_about.md',
       folder: 'projects/p/log.md',
-      folder_hash: 'folder-hash',
+      folderHash: 'folder-hash',
       bodyHash: 'hash-ra',
-      body_wikilinks: [],
-      current_agent: {
+      bodyWikilinks: [],
+      currentAgent: {
         summary: 'The log, as it was.',
         key_concepts: ['log'],
         complexity: 'log-entry'
       }
     },
-    {recordId: 'r4', filePath: 'projects/b/empty.md', bodyHash: 'hash-r4', body_wikilinks: []}
+    {recordId: 'r4', filePath: 'projects/b/empty.md', bodyHash: 'hash-r4', bodyWikilinks: []}
   ]
 };
 
@@ -643,9 +643,9 @@ const ENRICHMENTS = {
     edge_classifications: {'[[projects/a/two]]': 'derived-from'},
     complexity: 'prose'
   },
-  'projects/a/two.md': {summary_holds: true},
+  'projects/a/two.md': {summaryHolds: true},
   'projects/c/view.md': {summary: 'A view, enriched.', key_concepts: ['view'], complexity: 'hub'},
-  'projects/p/log/_about.md': {summary_holds: true},
+  'projects/p/log/_about.md': {summaryHolds: true},
   'projects/b/empty.md': null
 };
 
@@ -690,7 +690,7 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
       written: ['projects/a/one.md'],
       confirmed: ['projects/a/two.md', 'projects/p/log/_about.md'],
       skipped: 1,
-      needs_a_body: [],
+      needsABody: [],
       failures: [
         {
           filePath: 'projects/c/view.md',
@@ -744,9 +744,9 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
       0
     );
     t.deepEqual(JSON.parse(lines[0]), {
-      dry_run: true,
-      would_write: ['projects/a/old-one.md', 'projects/c/view.md'],
-      would_confirm: ['projects/a/two.md', 'projects/p/log/_about.md'],
+      dryRun: true,
+      wouldWrite: ['projects/a/old-one.md', 'projects/c/view.md'],
+      wouldConfirm: ['projects/a/two.md', 'projects/p/log/_about.md'],
       skipped: 1
     });
     t.equal(server.requests.length, from, 'a dry run sends nothing');
@@ -801,7 +801,7 @@ test('apply refuses a faulty enrichments file before any write: exit 3', async t
       {'projects/a/old-one.md': {...valid, edge_classifications: {'[[projects/a/two]]': 'kin'}}},
       /edge type "kin" invalid/
     ],
-    [{'projects/a/old-one.md': {summary_holds: true}}, /summary_holds needs an item/]
+    [{'projects/a/old-one.md': {summaryHolds: true}}, /summaryHolds needs an item/]
   ];
   try {
     for (const [enrichments, message] of cases) {

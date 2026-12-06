@@ -182,7 +182,7 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
     const offset = dated === null && mark === null ? spreadOf(key) : 0;
     const since = staled.get(key) ?? null;
     if (since !== null && since >= clock) {
-      if (after(since) >= ARCHIVE_DAYS) due.push({note, heading, stale_since: since});
+      if (after(since) >= ARCHIVE_DAYS) due.push({note, heading, staleSince: since});
     } else if (after(clock) - offset >= STALE_DAYS) {
       stale.push({note, heading, since: clock});
     }
@@ -211,7 +211,7 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
     today,
     first: start === null,
     backfilled,
-    active_days: days.length,
+    activeDays: days.length,
     use: {wraps: wraps.length, marking: wraps.filter(line => marking.has(line.holder)).length},
     lessons: {total: lessons.length, stale, due},
     decisions: {total: decisions.length, archive, kept, due: decided},
@@ -467,7 +467,7 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
           rows.push({
             project,
             first: plan.first,
-            active_days: plan.active_days,
+            activeDays: plan.activeDays,
             lessons: plan.lessons.total,
             stale: plan.lessons.stale.length,
             due: plan.lessons.due.length,
@@ -475,7 +475,7 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
             held: report.held,
             use: plan.use,
             stack: plan.stack.dated,
-            stack_log: plan.stack.log,
+            stackLog: plan.stack.log,
             marks: report.marks
           });
         } catch (error) {
@@ -495,7 +495,7 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
 const rowLine = row =>
   row.error
     ? `${row.project}: not read: ${row.error}`
-    : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.active_days} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}${row.stack_log ? `; the stack reads as a log, ${row.stack} dated entries` : ''}`;
+    : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.activeDays} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}${row.stackLog ? `; the stack reads as a log, ${row.stack} dated entries` : ''}`;
 
 /** The command line: `all` runs every project's pass; `plan` writes one plan; `apply` takes its steps. */
 export const run = async (
@@ -562,7 +562,7 @@ export const run = async (
     else out(json.trimEnd());
     const {lessons, decisions, use, stack} = plan;
     out(
-      `${plan.project}: ${plan.first ? 'first pass' : 'a later pass'}, ${plan.active_days} active days; lessons ${lessons.total}, stale ${lessons.stale.length}, due ${lessons.due.length}; decisions ${decisions.total}, to archive ${decisions.archive.length}, kept ${decisions.kept.length}, due ${decisions.due.length}; wraps ${use.wraps}, marking a lesson used ${use.marking}${stack.log ? `; the stack reads as a log, ${stack.dated} dated entries` : ''}`
+      `${plan.project}: ${plan.first ? 'first pass' : 'a later pass'}, ${plan.activeDays} active days; lessons ${lessons.total}, stale ${lessons.stale.length}, due ${lessons.due.length}; decisions ${decisions.total}, to archive ${decisions.archive.length}, kept ${decisions.kept.length}, due ${decisions.due.length}; wraps ${use.wraps}, marking a lesson used ${use.marking}${stack.log ? `; the stack reads as a log, ${stack.dated} dated entries` : ''}`
     );
     return;
   }

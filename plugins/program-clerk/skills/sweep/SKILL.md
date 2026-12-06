@@ -35,10 +35,9 @@ sweep, whatever its own instructions say. Leave what you can't judge to the pers
 ```
 
 A pass maps to the driver's kinds: `enrich` is
-`--include=enrich_backfill,enrich_stale,enrich_oversized`, `tags` is
-`--include=newTag,tagSuggestion`, `edges` is `--include=edgeType`, `duplicates` is
-`--include=duplicate`, `compact` is `--include=compactionCandidate`, and `reports` is
-`--include=report`.
+`--include=enrichBackfill,enrichStale,enrichOversized`, `tags` is `--include=newTag,tagSuggestion`,
+`edges` is `--include=edgeType`, `duplicates` is `--include=duplicate`, `compact` is
+`--include=compactionCandidate`, and `reports` is `--include=report`.
 
 ## What a sweep does
 
@@ -106,8 +105,8 @@ each claims its own batch under its holder, so their batches never overlap.
    labeled with its kind. The prompt: the entry's `pass` names the reference to follow,
    `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/<pass>.md`, whose sub-agent prompt takes the
    agent's fields: its `holder`; its `scratch`, the folder the driver made for its files and removes
-   at `next`; its `records_file` or its `limit`; for the `enrich` pass its `mode` and `outline`; for
-   a triage pass its `triage_kind` as `<kind>`; and, for the `reports` pass, the project the session
+   at `next`; its `recordsFile` or its `limit`; for the `enrich` pass its `mode` and `outline`; for
+   a triage pass its `triageKind` as `<kind>`; and, for the `reports` pass, the project the session
    works in as `<project>`, the queue an accepted report's follow-up goes on, which the `project:`
    line of `node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" who` names. An entry with `candidates`
    and no agents is compaction: follow `references/compact.md` yourself for each folder it lists,
@@ -130,13 +129,13 @@ each claims its own batch under its holder, so their batches never overlap.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep:
-   - `reason` (`converged`, `no_change_round`, or `max_rounds`), `rounds`, `floors`, `residue`, and
+   - `reason` (`converged`, `noChangeRound`, or `maxRounds`), `rounds`, `floors`, `residue`, and
      `skipped`: what is left, and why.
    - What needs the person: each merge candidate by both paths, which the person's session merges on
      the person's word by the steps of `references/duplicates.md` § Merge, given by its full path;
      each item left pending, with why; each lessons piece past its bound, with its size.
    - Every change by name, from the agents' reports, your compactions, and the one-shots: each
-     folder compacted, by name; each log `expire_logs` removed, by path and age; each tag `gc_tags`
+     folder compacted, by name; each log `expireLogs` removed, by path and age; each tag `gc_tags`
      removed, by name; each note `check_edges` repaired, when it says `repaired: true`. A removal
      stated only as a count is one nobody can trace later.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
@@ -146,12 +145,12 @@ each claims its own batch under its holder, so their batches never overlap.
      a note left for the person carries its remedy and the question it needs. Join none, which is
      the person's call.
    - Each note step 0 split or regrouped, and each piece a regroup removed.
-   - `waiting_folders`: each folder whose stale summary waits, with the pieces changed since it and
+   - `waitingFolders`: each folder whose stale summary waits, with the pieces changed since it and
      the day it comes due. It is not residue.
-   - `usage`, when the report has it, beside `elapsed_s`: what the sweep cost in tokens since
+   - `usage`, when the report has it, beside `elapsedSeconds`: what the sweep cost in tokens since
      `begin`, a row for each of who spent them (`session`, the person's; `agents`, you and the
      agents you started; `advisor`) and the model. Give each row's `calls`, `input`, and `output`,
-     and how much of `input` came from the cache (`cache_read`), which is priced far lower. Name no
+     and how much of `input` came from the cache (`cacheRead`), which is priced far lower. Name no
      price.
    - The retirement: each project's line as printed, then its symptoms in plain words: lessons stale
      or due (a due lesson waits for an agent's review, which the plugin does not run yet), decisions

@@ -155,8 +155,8 @@ test('a dry run measures and writes nothing', async t => {
     world.by = {newTag: 3, compactionCandidate: 2};
     world.unenriched = 5;
     const plan = await sweep(['begin', '--dry-run', '--exclude=duplicate']);
-    t.deepEqual(plan.would_run, ['enrich_backfill', 'newTag', 'compactionCandidate']);
-    t.notOk(plan.action_set.includes('duplicate'));
+    t.deepEqual(plan.wouldRun, ['enrichBackfill', 'newTag', 'compactionCandidate']);
+    t.notOk(plan.actionSet.includes('duplicate'));
     t.notOk(
       server.requests.some(r => r.method === 'POST'),
       'no one-shot on a dry run'
@@ -178,8 +178,8 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
     t.deepEqual(posts.slice(-1), ['/maintenance/check-edges'], 'check-edges after the others');
     t.equal(posts.length, 5);
     t.equal(plan.state, join(sweepDir(env), 'state.json'));
-    t.deepEqual(JSON.parse(readFileSync(plan.state, 'utf8')).one_shots.expire_logs, {
-      skipped: 'route_absent',
+    t.deepEqual(JSON.parse(readFileSync(plan.state, 'utf8')).oneShots.expireLogs, {
+      skipped: 'routeAbsent',
       route: '/maintenance/expire-logs'
     });
     t.match(plan, {status: 'dispatch', round: 1, stage: 2});
@@ -190,7 +190,7 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
       plan.dispatch[0].agents[0].holder,
       /^sweep-\d{4}-\d\d-\d\d-[0-9a-f]{6}-newTag-r1p1$/
     );
-    t.equal(plan.estimate_s, 45 + 100 * 5);
+    t.equal(plan.estimateSeconds, 45 + 100 * 5);
 
     world.by = {newTag: 0, edgeType: 2};
     plan = await sweep(['next']);
@@ -259,28 +259,32 @@ test('enrichment comes first: backfill chunked, stale frozen at begin and sharde
     const plan = await sweep(['begin']);
     t.match(plan, {status: 'dispatch', stage: 1});
     const byKind = Object.fromEntries(plan.dispatch.map(e => [e.kind, e]));
-    t.deepEqual(Object.keys(byKind), ['enrich_backfill', 'enrich_stale', 'enrich_oversized']);
-    t.equal(byKind.enrich_backfill.pass, 'enrich');
+    t.deepEqual(Object.keys(byKind), ['enrichBackfill', 'enrichStale', 'enrichOversized']);
+    t.equal(byKind.enrichBackfill.pass, 'enrich');
     t.deepEqual(
-      byKind.enrich_backfill.agents.map(a => a.records),
+      byKind.enrichBackfill.agents.map(a => a.records),
       [50, 50, 20],
       'a backfill past a hundred notes goes out in chunks of fifty'
     );
     t.equal(
-      readFileSync(byKind.enrich_backfill.agents[2].records_file, 'utf8').split(/\r?\n/)[0],
+      readFileSync(byKind.enrichBackfill.agents[2].recordsFile, 'utf8').split(/\r?\n/)[0],
       'n/100.md'
     );
     t.deepEqual(
-      byKind.enrich_stale.agents.map(a => a.records),
+      byKind.enrichStale.agents.map(a => a.records),
       [4, 1],
       'four stale notes an agent, the one filed after begin left out'
     );
-    t.match(byKind.enrich_oversized.agents, [
+    t.match(byKind.enrichOversized.agents, [
       {mode: 'refresh', outline: true, records: 1},
       {mode: 'refresh', outline: true, records: 1}
     ]);
-    t.equal(readFileSync(byKind.enrich_oversized.agents[1].records_file, 'utf8'), 'r2\n');
-    t.equal(plan.estimate_s, null, 'a backfill has no measured rate, so the plan has no estimate');
+    t.equal(readFileSync(byKind.enrichOversized.agents[1].recordsFile, 'utf8'), 'r2\n');
+    t.equal(
+      plan.estimateSeconds,
+      null,
+      'a backfill has no measured rate, so the plan has no estimate'
+    );
   } finally {
     await done();
   }
@@ -312,7 +316,7 @@ test('a stale folder summary is stale enrichment: counted, sharded by the note i
     const [stale] = plan.dispatch;
     t.match(
       stale,
-      {kind: 'enrich_stale', pass: 'enrich', count: 3},
+      {kind: 'enrichStale', pass: 'enrich', count: 3},
       'counted by source: the suggestion and the two stale folders'
     );
     t.deepEqual(
@@ -320,7 +324,7 @@ test('a stale folder summary is stale enrichment: counted, sharded by the note i
       [2],
       'each note once'
     );
-    t.equal(readFileSync(stale.agents[0].records_file, 'utf8'), 'p/fc/_about.md\np/fa.md\n');
+    t.equal(readFileSync(stale.agents[0].recordsFile, 'utf8'), 'p/fc/_about.md\np/fa.md\n');
 
     world.folders = [folder('fa', false), folder('fb', false), folder('fc', false)];
     world.by = {};
@@ -350,14 +354,14 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
     const waiting = [{folder: 'p/fa.md', changed: 2, pieces: 10, due}];
 
     const dry = await sweep(['begin', '--dry-run']);
-    t.equal(dry.counts.enrich_stale, 3, 'a quarter changed, a week old, or no date');
-    t.deepEqual(dry.waiting_folders, waiting);
+    t.equal(dry.counts.enrichStale, 3, 'a quarter changed, a week old, or no date');
+    t.deepEqual(dry.waitingFolders, waiting);
     const asked = server.requests.find(r => r.path === '/sections');
     t.equal(new URL(asked.url, 'http://x').searchParams.get('updatedSince'), world.summaries.fa);
 
     const plan = await sweep(['begin']);
     t.equal(
-      readFileSync(plan.dispatch[0].agents[0].records_file, 'utf8'),
+      readFileSync(plan.dispatch[0].agents[0].recordsFile, 'utf8'),
       'p/fb.md\np/fc.md\np/fd.md\n'
     );
     world.folders = [
@@ -366,7 +370,7 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
     ];
     const report = await sweep(['next']);
     t.match(report, {status: 'done', reason: 'converged', residue: {}});
-    t.deepEqual(report.waiting_folders, waiting, 'named with its day, and not residue');
+    t.deepEqual(report.waitingFolders, waiting, 'named with its day, and not residue');
   } finally {
     await done();
   }
@@ -394,7 +398,7 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
     await run(['begin', '--dry-run'], {env: other, out: text => dry.push(text)});
     t.match(
       JSON.parse(dry.join('\n')),
-      {dry_run: true, running: {holder: taken.holder, claimedAt: taken.claimedAt}},
+      {dryRun: true, running: {holder: taken.holder, claimedAt: taken.claimedAt}},
       'a dry run is answered meanwhile, and names the sweep that runs'
     );
 
@@ -424,7 +428,7 @@ test('compaction lists its candidate folders for the main session, with no agent
     const plan = await sweep(['begin']);
     t.match(plan.dispatch, [{kind: 'compactionCandidate', pass: 'compact', agents: []}]);
     t.deepEqual(plan.dispatch[0].candidates, [{folder: 'projects/p/logs'}]);
-    t.equal(plan.estimate_s, null);
+    t.equal(plan.estimateSeconds, null);
   } finally {
     await done();
   }

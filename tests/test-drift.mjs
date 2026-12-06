@@ -25,6 +25,11 @@ test('a baseline note: its JSON block, or null', t => {
   t.deepEqual(baselineOf(noteOf({a: 1})), {a: 1});
   t.equal(baselineOf('no block'), null);
   t.equal(baselineOf('```json\n{bad\n```\n'), null);
+  t.deepEqual(
+    baselineOf(noteOf({last_checked: '2026-12-01T00:00:00Z', a: 1})),
+    {a: 1, lastChecked: '2026-12-01T00:00:00Z'},
+    'a baseline written before the camelCase names reads in the new one'
+  );
 });
 
 test('a refreshed baseline is the checkout now, in a note its reader parses, with no other section', async t => {
@@ -311,7 +316,7 @@ test("npm's registry down: the report says so, names what the baseline recorded,
     );
     t.equal(
       warning,
-      `npm: cannot get the latest data (npm's registry did not answer for zz-pkg); the baseline recorded 1.0.0 as the latest, at ${recorded.snapshot.last_checked}`
+      `npm: cannot get the latest data (npm's registry did not answer for zz-pkg); the baseline recorded 1.0.0 as the latest, at ${recorded.snapshot.lastChecked}`
     );
     const none = await driftReport({
       top,

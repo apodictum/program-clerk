@@ -4,7 +4,7 @@
 //
 // Stages, in data-flow order, since an earlier one fills a later one's queue:
 //   0 one-shots: cleanup-lint ∥ embed-pending ∥ expire-logs ∥ gc-tags, then check-edges
-//   1 enrich_backfill ∥ enrich_stale ∥ enrich_oversized
+//   1 enrichBackfill ∥ enrichStale ∥ enrichOversized
 //   2 newTag, alone, since it mints the tags the next stage judges against
 //   3 tagSuggestion ∥ edgeType
 //   4 duplicate
@@ -26,7 +26,7 @@ import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {usageSince} from './usage.mjs';
 
 export const STAGES = [
-  ['enrich_backfill', 'enrich_stale', 'enrich_oversized'],
+  ['enrichBackfill', 'enrichStale', 'enrichOversized'],
   ['newTag'],
   ['tagSuggestion', 'edgeType'],
   ['duplicate'],
@@ -35,18 +35,18 @@ export const STAGES = [
 ];
 export const ALL_KINDS = STAGES.flat();
 const ALIASES = {
-  coverage: 'enrich_backfill',
-  enrichment: 'enrich_backfill',
-  agentEnrichmentStale: 'enrich_stale',
-  oversizedSummaries: 'enrich_oversized',
+  coverage: 'enrichBackfill',
+  enrichment: 'enrichBackfill',
+  agentEnrichmentStale: 'enrichStale',
+  oversizedSummaries: 'enrichOversized',
   inefficiencyDetected: 'report',
   infrastructureUpgrade: 'report'
 };
 // The reference file under the skill each kind's agents follow.
 export const PASS_FOR = {
-  enrich_backfill: 'enrich',
-  enrich_stale: 'enrich',
-  enrich_oversized: 'enrich',
+  enrichBackfill: 'enrich',
+  enrichStale: 'enrich',
+  enrichOversized: 'enrich',
   newTag: 'tags',
   tagSuggestion: 'tags',
   edgeType: 'edges',
@@ -55,7 +55,7 @@ export const PASS_FOR = {
   report: 'reports'
 };
 
-const PER_AGENT = {enrich_stale: 4, enrich_oversized: 1};
+const PER_AGENT = {enrichStale: 4, enrichOversized: 1};
 // A folder's summary says what its note holds and its span, which a few new pieces rarely change.
 const FOLDER_WAIT_MS = 7 * 86400000;
 const FOLDER_SHARE = 0.25;
@@ -66,7 +66,7 @@ const SWEEP_LEASE_S = 3600;
 const MAX_STALE_AGENTS = 6;
 // Seconds, measured on sweep agents: to an agent's first action, a stale note, a triage item.
 const AGENT_START_S = 45;
-const PER_ITEM_S = {enrich_stale: 52, enrich_oversized: 52, triage: 5};
+const PER_ITEM_S = {enrichStale: 52, enrichOversized: 52, triage: 5};
 
 export const USAGE = `usage:
   sweep.mjs begin [--state=FILE] [--include=k,k] [--exclude=k,k] [--max-passes=N] [--max-rounds=N] [--dry-run]
@@ -121,7 +121,7 @@ export const run = async (
   const api = async (method, path, {optional = false} = {}) => {
     const answer = await request(conn, path, {method, env});
     if (answer === null) throw new Error(`no answer on ${method} ${path}`);
-    if (optional && answer.status === 404) return {skipped: 'route_absent', route: path};
+    if (optional && answer.status === 404) return {skipped: 'routeAbsent', route: path};
     if (answer.status >= 300) {
       throw new Error(`${answer.status} on ${method} ${path}: ${answer.text.slice(0, 300)}`);
     }
@@ -185,15 +185,15 @@ export const run = async (
     const staleFolders = stale.filter((_, i) => waits[i] === null);
     return {
       counts: {
-        enrich_backfill: enrichment?.unenriched ?? 0,
-        enrich_stale: (by.agentEnrichmentStale ?? 0) + staleFolders.length,
+        enrichBackfill: enrichment?.unenriched ?? 0,
+        enrichStale: (by.agentEnrichmentStale ?? 0) + staleFolders.length,
         newTag: by.newTag ?? 0,
         tagSuggestion: by.tagSuggestion ?? 0,
         edgeType: by.edgeType ?? 0,
         duplicate: by.duplicate ?? 0,
         compactionCandidate: by.compactionCandidate ?? 0,
         report: (by.inefficiencyDetected ?? 0) + (by.infrastructureUpgrade ?? 0),
-        enrich_oversized: lint.checks?.oversizedSummaries?.count ?? 0
+        enrichOversized: lint.checks?.oversizedSummaries?.count ?? 0
       },
       lists: {
         backfill: enrichment?.unenrichedRecords ?? [],
@@ -284,7 +284,7 @@ export const run = async (
       writeFileSync(file, part.join('\n') + '\n');
       entry.agents.push({
         ...spec,
-        records_file: file,
+        recordsFile: file,
         records: part.length,
         holder: holderFor(state, kind, entry.agents.length)
       });
@@ -294,7 +294,7 @@ export const run = async (
   const buildDispatch = async (state, kind, count, lists) => {
     state.passes[kind] = (state.passes[kind] ?? 0) + 1;
     const entry = {kind, count, pass: PASS_FOR[kind], agents: []};
-    if (kind === 'enrich_backfill') {
+    if (kind === 'enrichBackfill') {
       const worklist = lists.backfill;
       if (count > 100 && worklist.length) {
         const chunkSize = 50;
@@ -307,13 +307,13 @@ export const run = async (
           writeFileSync(file, chunk.map(r => r.filePath).join('\n') + '\n');
           entry.agents.push({
             mode: 'backfill',
-            records_file: file,
+            recordsFile: file,
             records: chunk.length,
             holder: holderFor(state, kind, n)
           });
         }
       } else entry.agents.push({mode: 'backfill', limit: 100, holder: holderFor(state, kind, 0)});
-    } else if (kind === 'enrich_stale') {
+    } else if (kind === 'enrichStale') {
       const frozen = (await pendingItems('agentEnrichmentStale')).filter(
         item => item.created <= state.started
       );
@@ -322,7 +322,7 @@ export const run = async (
         ...frozen.map(item => item.payload.filePath),
         ...lists.staleFolders.filter(f => !named.has(f.recordId)).map(f => f.folder)
       ]);
-    } else if (kind === 'enrich_oversized') {
+    } else if (kind === 'enrichOversized') {
       shard(state, entry, {mode: 'refresh', outline: true}, lists.oversized);
     } else if (kind === 'compactionCandidate') {
       const pending = await api(
@@ -333,7 +333,7 @@ export const run = async (
     } else {
       const shards = Math.min(4, Math.ceil(count / 100));
       for (let i = 0; i < shards; ++i) {
-        entry.agents.push({triage_kind: kind, holder: holderFor(state, kind, i), limit: 100});
+        entry.agents.push({triageKind: kind, holder: holderFor(state, kind, i), limit: 100});
       }
     }
     return entry;
@@ -341,7 +341,7 @@ export const run = async (
 
   const agentSeconds = (kind, agent, count) => {
     if (kind in PER_ITEM_S) return AGENT_START_S + agent.records * PER_ITEM_S[kind];
-    if (agent.triage_kind) return AGENT_START_S + Math.min(count, agent.limit) * PER_ITEM_S.triage;
+    if (agent.triageKind) return AGENT_START_S + Math.min(count, agent.limit) * PER_ITEM_S.triage;
     return null;
   };
 
@@ -389,7 +389,7 @@ export const run = async (
             status: 'dispatch',
             round: state.round,
             stage: state.stage + 1,
-            estimate_s: estimateSeconds(dispatch),
+            estimateSeconds: estimateSeconds(dispatch),
             dispatch
           };
         }
@@ -407,12 +407,12 @@ export const run = async (
     if (residue.length === 0 || state.round >= state.maxRounds || noChange) {
       return {
         status: 'done',
-        reason: residue.length === 0 ? 'converged' : noChange ? 'no_change_round' : 'max_rounds',
+        reason: residue.length === 0 ? 'converged' : noChange ? 'noChangeRound' : 'maxRounds',
         rounds: state.trail,
         floors: state.floors,
         skipped: state.skipped ?? {},
         residue: Object.fromEntries(ALL_KINDS.filter(k => counts[k] > 0).map(k => [k, counts[k]])),
-        one_shots: state.one_shots
+        oneShots: state.oneShots
       };
     }
     ++state.round;
@@ -432,23 +432,23 @@ export const run = async (
       const {items} = await api('GET', `/leases?resource=${encodeURIComponent(SWEEP_LEASE)}`);
       const running = items.find(lease => lease.holder !== holder);
       emit({
-        dry_run: true,
+        dryRun: true,
         ...(running ? {running} : {}),
-        action_set: actionSet(),
+        actionSet: actionSet(),
         counts,
-        would_run: actionSet().filter(k => counts[k] > 0),
-        waiting_folders: lists.waiting,
+        wouldRun: actionSet().filter(k => counts[k] > 0),
+        waitingFolders: lists.waiting,
         ...(await closingLint())
       });
       return;
     }
     const file = resolve(opts.state ?? join(readySweepDir(env), 'state.json'));
     // This session's earlier sweep left its token, so beginning again keeps its own lease.
-    const leaseToken = await takeLease(jsonOf(readText(file))?.lease_token);
+    const leaseToken = await takeLease(jsonOf(readText(file))?.leaseToken);
     const oneShots = {};
     // expire-logs is a one-shot, not a kind to triage: a log's expiry is settled policy, with
     // nothing to judge, and nothing else drains it.
-    [oneShots.cleanup_lint, oneShots.embed_pending, oneShots.expire_logs, oneShots.gc_tags] =
+    [oneShots.cleanup_lint, oneShots.embed_pending, oneShots.expireLogs, oneShots.gc_tags] =
       await Promise.all([
         api('POST', '/maintenance/cleanup-lint'),
         api('POST', '/maintenance/embed-pending'),
@@ -472,8 +472,8 @@ export const run = async (
       holders: {},
       skipped: {},
       pending: [],
-      one_shots: oneShots,
-      lease_token: leaseToken,
+      oneShots: oneShots,
+      leaseToken: leaseToken,
       trail: [{round: 1, before: {...counts}}]
     };
     let result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
@@ -484,17 +484,17 @@ export const run = async (
       result = (await plan(state, fresh.counts, fresh.lists)) ?? endOfRound(state, fresh.counts);
     }
     if (result.status === 'done') {
-      Object.assign(result, {waiting_folders: waiting}, await closingLint());
+      Object.assign(result, {waitingFolders: waiting}, await closingLint());
       await dropLease(leaseToken);
     }
     save(state);
-    emit({state: file, elapsed_s: elapsed(state), ...result});
+    emit({state: file, elapsedSeconds: elapsed(state), ...result});
     return;
   }
 
   const file = resolve(opts.state ?? join(sweepDir(env), 'state.json'));
   const state = JSON.parse(readFileSync(file, 'utf8'));
-  state.lease_token = await takeLease(state.lease_token);
+  state.leaseToken = await takeLease(state.leaseToken);
   // The last plan's agents have returned.
   for (const holder of Object.values(state.holders ?? {}).flat()) {
     rmSync(scratchFor(state, holder), {recursive: true, force: true});
@@ -538,12 +538,12 @@ export const run = async (
     const usage = usageSince(state.started, env);
     Object.assign(
       result,
-      {waiting_folders: lists.waiting},
+      {waitingFolders: lists.waiting},
       await closingLint(),
       usage === null ? {} : {usage}
     );
-    await dropLease(state.lease_token);
+    await dropLease(state.leaseToken);
   }
   save(state);
-  emit({state: file, elapsed_s: elapsed(state), ...result});
+  emit({state: file, elapsedSeconds: elapsed(state), ...result});
 };

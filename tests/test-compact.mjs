@@ -195,12 +195,12 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
     t.match(sheet, {
       folder: FOLDER,
       mode: 'oldest half',
-      total_pieces: 6,
-      selected_count: 3,
-      remaining_after: 3,
-      truncated_to_cap: false,
-      summary_path: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
-      suggested_groups: {'2026-Q1': [`${FOLDER}/a.md`, `${FOLDER}/b.md`, `${FOLDER}/c.md`]},
+      totalPieces: 6,
+      selectedCount: 3,
+      remainingAfter: 3,
+      truncatedToCap: false,
+      summaryPath: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
+      suggestedGroups: {'2026-Q1': [`${FOLDER}/a.md`, `${FOLDER}/b.md`, `${FOLDER}/c.md`]},
       claim: {holder: 'H', expiresAt: EXPIRES}
     });
     t.deepEqual(
@@ -213,7 +213,7 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
       'oldest first, each body without its frontmatter'
     );
     t.deepEqual(
-      sheet.inbound_backlinks.sort(byArchived),
+      sheet.inboundBacklinks.sort(byArchived),
       [
         {archived: `${FOLDER}/a.md`, from: 'topics/t1.md', title: 'T1', edgeType: 'cites'},
         {archived: `${FOLDER}/c.md`, from: 'topics/t3.md', title: 'T3', edgeType: 'cites'}
@@ -277,7 +277,7 @@ test('plan by --keep, by --before, to --out, and capped at 20 a pass', async t =
     t.equal(await compact(['plan', FOLDER, '--keep=4', '--holder=K']), 0);
     const kept = readJson(planPathFor(FOLDER, env));
     t.deepEqual(
-      [kept.mode, kept.selected.map(p => p.title), kept.suggested_groups],
+      [kept.mode, kept.selected.map(p => p.title), kept.suggestedGroups],
       ['keep 4', ['a', 'b'], {'2026-Q1': [`${FOLDER}/a.md`, `${FOLDER}/b.md`]}]
     );
     leases.clear();
@@ -286,7 +286,7 @@ test('plan by --keep, by --before, to --out, and capped at 20 a pass', async t =
     t.equal(await compact(['plan', FOLDER, '--before=2026-02-01', `--out=${out}`]), 0);
     const before = readJson(out);
     t.deepEqual(
-      [before.mode, before.selected.map(p => p.title), before.remaining_after],
+      [before.mode, before.selected.map(p => p.title), before.remainingAfter],
       ['before 2026-02-01', ['a'], 5]
     );
     t.matchString(before.claim.holder, /^compact-.+-[0-9a-f]{6}$/, 'a generated holder');
@@ -302,14 +302,14 @@ test('plan by --keep, by --before, to --out, and capped at 20 a pass', async t =
   try {
     t.equal(await capped.compact(['plan', FOLDER, '--keep=0']), 0);
     const sheet = readJson(planPathFor(FOLDER, capped.env));
-    t.deepEqual([sheet.selected_count, sheet.truncated_to_cap], [20, true]);
+    t.deepEqual([sheet.selectedCount, sheet.truncatedToCap], [20, true]);
     t.equal(capped.leases.size, 20);
     t.matchString(
       capped.lines[0],
       /archive 20 of 22 pieces .* \[capped at 20 — re-run after this pass\], 0 external/
     );
     t.deepEqual(
-      Object.keys(sheet.suggested_groups),
+      Object.keys(sheet.suggestedGroups),
       ['2025-Q1', '2025-Q2', '2025-Q3', '2025-Q4'],
       'twelve months widen to quarters'
     );
@@ -409,13 +409,13 @@ test('execute writes the note, moves each piece with the token, releases, and sc
     t.deepEqual(rest[3].json, {holder: 'H', claimToken: sheet.claim.claimToken});
     t.equal(leases.size, 0);
     t.deepEqual(JSON.parse(lines.join('\n')), {
-      summary_written: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
+      summaryWritten: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
       archived: ['a', 'b', 'c'].map(n => `${FOLDER}/${n}.md → ${archived(n)}`),
       failures: [],
-      remaining_in_folder: 3,
-      inbound_links_now_broken: sheet.inbound_backlinks,
+      remainingInFolder: 3,
+      inboundLinksNowBroken: sheet.inboundBacklinks,
       claim: 'released',
-      rescan: {qualifying: 0, auto_resolved: 1}
+      rescan: {qualifying: 0, autoResolved: 1}
     });
   } finally {
     await done();
@@ -451,7 +451,7 @@ test('execute with a move that fails midway: the rest move, the batch is release
       }
     ]);
     t.equal(report.claim, 'released');
-    t.deepEqual(report.rescan, {qualifying: 0, auto_resolved: 1});
+    t.deepEqual(report.rescan, {qualifying: 0, autoResolved: 1});
     t.equal(leases.size, 0);
   } finally {
     await done();
@@ -474,9 +474,9 @@ test('execute refused for a short summary; --dry-run sends nothing; explicit fil
     writeFileSync(summary, SUMMARY);
     t.equal(await compact(['execute', `--plan=${file}`, `--summary=${summary}`, '--dry-run']), 0);
     t.deepEqual(JSON.parse(lines.join('\n')), {
-      dry_run: true,
-      would_write: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
-      would_move: ['a', 'b', 'c'].map(n => ({
+      dryRun: true,
+      wouldWrite: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
+      wouldMove: ['a', 'b', 'c'].map(n => ({
         from: `${FOLDER}/${n}.md`,
         to: `${FOLDER}/archive/2026/${n}.md`
       }))

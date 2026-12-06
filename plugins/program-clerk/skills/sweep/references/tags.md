@@ -32,7 +32,7 @@ reports. You make the judgment.
 
 2. **Judge.** Read the worksheet, every item whole. Write the decisions map as JSON to a file in a
    folder of your own (in a sweep, the `scratch` folder your prompt names; run alone, one you make
-   with `mktemp -d`), starting from the worksheet's `decisions_template`. `null` leaves an item
+   with `mktemp -d`), starting from the worksheet's `decisionsTemplate`. `null` leaves an item
    pending.
 
 3. **Resolve:**
@@ -46,7 +46,7 @@ reports. You make the judgment.
 
 The worksheet carries what the judgment needs. For `newTag`: each tag's note briefs, its `taxonomy`
 status, and its `neighbors`, the nearest canonical tags, closest first. For `tagSuggestion`: each
-item's `inTaxonomy`, `canonical`, and `companion_verdict`. On both, `path_moved` marks a note that
+item's `inTaxonomy`, `canonical`, and `companionVerdict`. On both, `pathMoved` marks a note that
 moved since the suggestion was filed.
 
 `resolve` checks the whole decisions file before the first write, so a bad file changes nothing.
@@ -105,8 +105,8 @@ most. Each entry carries:
 - `matched`: how the entry got in: `exact`, `alias`, `name`, or `embedding`.
 - `edits`: the raw edit distance between the two tags.
 - `distance`: the same, divided by the longer tag's length.
-- `token_distance`: the Jaccard distance between the tags' hyphen-separated words: 0 for a
-  reordering such as `build-vs-adopt` against `adopt-vs-build`, 1 when no word is shared.
+- `tokenDistance`: the Jaccard distance between the tags' hyphen-separated words: 0 for a reordering
+  such as `build-vs-adopt` against `adopt-vs-build`, 1 when no word is shared.
 
 Read them this way:
 
@@ -132,25 +132,25 @@ is rejected too, in the next stage of the same sweep.
 
 ## Judgment: `tagSuggestion`, per note and tag
 
-| Action     | When to choose                                                                                | Effect                                                                                                                              |
-| ---------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **accept** | The tag describes the note accurately and matches how the tag is used elsewhere.              | The server adds the tag to the note's `tags:`.                                                                                      |
-| **reject** | The tag is tangential, repeats a tag the note already has, or misframes the content.          | The suggestion is rejected and the tag is removed from `agent.tags_suggested`.                                                      |
-| **defer**  | The tag is valid but not in the taxonomy, and you don't want to mint a canonical for it here. | The item stays pending and its claim is released. Its taxonomy question waits in `newTag` as a companion: read `companion_verdict`. |
+| Action     | When to choose                                                                                | Effect                                                                                                                             |
+| ---------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **accept** | The tag describes the note accurately and matches how the tag is used elsewhere.              | The server adds the tag to the note's `tags:`.                                                                                     |
+| **reject** | The tag is tangential, repeats a tag the note already has, or misframes the content.          | The suggestion is rejected and the tag is removed from `agent.tags_suggested`.                                                     |
+| **defer**  | The tag is valid but not in the taxonomy, and you don't want to mint a canonical for it here. | The item stays pending and its claim is released. Its taxonomy question waits in `newTag` as a companion: read `companionVerdict`. |
 
-**Read `companion_verdict` before you decide.** Each `tagSuggestion` item carries the status of the
+**Read `companionVerdict` before you decide.** Each `tagSuggestion` item carries the status of the
 `newTag` suggestion for the same tag, joined when the worksheet is prepared:
 
-| `companion_verdict` | Meaning                                                                          | Do                                                                                                                                                            |
-| ------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"rejected"`        | The taxonomy question is settled **no**, perhaps minutes ago in this same sweep. | **Reject this one too.** Never defer it: the tag is not coming, and a deferred suggestion would stay pending for good.                                        |
-| `"pending"`         | The companion is still open, likely being triaged beside you.                    | Defer is right here; the next pass sees the companion resolved.                                                                                               |
-| `null`              | No rejected or pending companion exists.                                         | Judge on `inTaxonomy` and `canonical`. An accepted companion needs no row of its own: the acceptance put the tag in the taxonomy, where those fields show it. |
+| `companionVerdict` | Meaning                                                                          | Do                                                                                                                                                            |
+| ------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"rejected"`       | The taxonomy question is settled **no**, perhaps minutes ago in this same sweep. | **Reject this one too.** Never defer it: the tag is not coming, and a deferred suggestion would stay pending for good.                                        |
+| `"pending"`        | The companion is still open, likely being triaged beside you.                    | Defer is right here; the next pass sees the companion resolved.                                                                                               |
+| `null`             | No rejected or pending companion exists.                                         | Judge on `inTaxonomy` and `canonical`. An accepted companion needs no row of its own: the acceptance put the tag in the taxonomy, where those fields show it. |
 
-`companion_new_tags` carries the rows behind the verdict (`suggestion_id`, `resolvedBy`,
-`resolvedAt`) when you want to see who settled one. When the worksheet says
-`companion_scan_truncated: true`, the join stopped at its page limit and a verdict may be missing:
-read `null` there as unknown, not absent.
+`companionNewTags` carries the rows behind the verdict (`suggestionId`, `resolvedBy`, `resolvedAt`)
+when you want to see who settled one. When the worksheet says `companionScanTruncated: true`, the
+join stopped at its page limit and a verdict may be missing: read `null` there as unknown, not
+absent.
 
 **Lean toward accept.** `agent.tags_suggested` was written under instructions to suggest only tags
 that are clearly relevant, so reject only a clear misframing. The harness keeps the taxonomy first:
@@ -160,7 +160,7 @@ an alias. Mint it through a `newTag` decision first, or defer.
 ## Sub-agent prompt
 
 A sweep dispatches this pass to a `program-clerk:sweep` agent, once per kind, with the plan entry's
-`triage_kind` as the kind:
+`triageKind` as the kind:
 
 ```text
 subagent_type: program-clerk:sweep

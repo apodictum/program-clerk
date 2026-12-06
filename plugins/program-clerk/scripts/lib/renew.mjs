@@ -115,7 +115,9 @@ export const renewedHere = (key, env = process.env) => renewalOf(key, env) !== n
  * itself until then, unless its person approves it again with Keep on the Keys page.
  */
 export const renewsUntilOf = (key, env = process.env) => {
-  const until = renewalOf(key, env)?.renews_until;
+  const record = renewalOf(key, env);
+  // a record written before the camelCase names keeps its old one until the next renewal
+  const until = record?.renewsUntil ?? record?.renews_until;
   return typeof until === 'string' ? until : null;
 };
 
@@ -225,7 +227,7 @@ export const renewKey = async (
     const record = {
       id: keyId,
       at: new Date(now).toISOString(),
-      ...(typeof until === 'string' && {renews_until: until})
+      ...(typeof until === 'string' && {renewsUntil: until})
     };
     writeFileSync(recordFileOf(env), JSON.stringify(record));
     clearPending(env);

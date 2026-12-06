@@ -114,7 +114,7 @@ const main = async () => {
   const payload = readPayload();
   if (!EDIT_TOOLS.has(payload.tool_name)) return;
   // One edit can write several files on some harnesses; the first refused one refuses the call.
-  for (const target of payload.edit_targets ?? []) {
+  for (const target of payload.editTargets ?? []) {
     const message = await refusalFor(conn, payload, target);
     if (message !== null) {
       refuse(message);

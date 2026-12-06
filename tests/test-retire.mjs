@@ -150,7 +150,7 @@ test('a lesson goes stale past its window of active days, then comes due; a use 
     [`## Old (${old})`],
     'only the lesson past its window with no stale mark yet'
   );
-  t.deepEqual(plan.lessons.due, [{note, heading: '## Stale and unused', stale_since: staleDay}]);
+  t.deepEqual(plan.lessons.due, [{note, heading: '## Stale and unused', staleSince: staleDay}]);
 });
 
 test("the first pass starts an undated lesson's clock that day, spread, so none goes stale at once", t => {

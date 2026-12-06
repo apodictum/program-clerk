@@ -8,7 +8,7 @@ export const PAGE_CHARS = 24000;
 
 const toWhat = item => {
   if (item.read === 'delta') return `${item.delta?.addedChunks?.length ?? 0} added chunks`;
-  if (item.read === 'folder-delta') return `${item.changed_pieces?.length ?? 0} changed pieces`;
+  if (item.read === 'folder-delta') return `${item.changedPieces?.length ?? 0} changed pieces`;
   if (item.read === 'outline') return `${item.outline?.headings?.length ?? 0} headings`;
   return `${item.body?.length ?? 0} characters of body`;
 };
@@ -30,17 +30,17 @@ export const renderItem = (item, n, total) => {
     `item ${n} of ${total}: ${item.filePath}`,
     `title: ${item.title ?? ''}`,
     `type: ${item.type ?? ''} · read: ${item.read}${item.reason ? ` · reason: ${item.reason}` : ''}`,
-    `existing_tags: ${JSON.stringify(item.existing_tags ?? [])}`
+    `existingTags: ${JSON.stringify(item.existingTags ?? [])}`
   ];
-  const agent = item.current_agent;
+  const agent = item.currentAgent;
   if (agent) {
     const {summary, derived_from_hash: _hash, derived_at: _at, ...rest} = agent;
     out.push(section('current summary', summary ?? '(none)'));
     out.push(section('current agent fields', JSON.stringify(rest)));
   }
-  out.push(section('body_wikilinks', JSON.stringify(item.body_wikilinks ?? [])));
-  if (item.related_candidates?.length)
-    out.push(section('related_candidates', JSON.stringify(item.related_candidates)));
+  out.push(section('bodyWikilinks', JSON.stringify(item.bodyWikilinks ?? [])));
+  if (item.relatedCandidates?.length)
+    out.push(section('relatedCandidates', JSON.stringify(item.relatedCandidates)));
 
   if (item.read === 'delta') {
     const {addedChunks: chunks = [], ...counts} = item.delta ?? {};
@@ -51,7 +51,7 @@ export const renderItem = (item, n, total) => {
       )
     );
   } else if (item.read === 'folder-delta') {
-    const pieces = item.changed_pieces ?? [];
+    const pieces = item.changedPieces ?? [];
     pieces.forEach((piece, i) =>
       out.push(
         section(

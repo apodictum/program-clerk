@@ -60,7 +60,7 @@ makes the writes, and releases the lease. You write the enrichment.
 
 3. **Judge.** Write the enrichments map as JSON to a file in a folder of your own (in a sweep, the
    `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), starting from the
-   worksheet's `enrichments_template`, keyed by each item's `filePath` as the worksheet gives it.
+   worksheet's `enrichmentsTemplate`, keyed by each item's `filePath` as the worksheet gives it.
    `null` skips a note.
 
 4. **Apply:**
@@ -88,12 +88,12 @@ The enrichments map:
     "edge_classifications": {"[[backoff]]": "derived-from"},
     "complexity": "prose"
   },
-  "projects/demo/decisions.md": {"summary_holds": true},
+  "projects/demo/decisions.md": {"summaryHolds": true},
   "topics/draft.md": null
 }
 ```
 
-`{"summary_holds": true}` answers only an item that carries `current_agent` (`stale` and `refresh`);
+`{"summaryHolds": true}` answers only an item that carries `currentAgent` (`stale` and `refresh`);
 the sections below say when.
 
 ### Leases
@@ -108,13 +108,12 @@ apply again.
 
 ### What the worksheet holds
 
-Each item carries the note's `body` (or a `delta`, below), `title`, `type`, `existing_tags`,
-`existing_related`, `body_wikilinks` (the links in the body, the exact keys `edge_classifications`
-may use), and `related_candidates` (embedding neighbors at a cosine distance of 0.30 or less, minus
-links the note already has). In `stale` and `refresh` modes it also carries `current_agent`, the
-block to revise instead of recreating. The worksheet's header carries the whole tag taxonomy
-(`taxonomy`), the coverage counts, and `needs_a_body`, the notes whose body is empty, which the
-harness leaves out.
+Each item carries the note's `body` (or a `delta`, below), `title`, `type`, `existingTags`,
+`existingRelated`, `bodyWikilinks` (the links in the body, the exact keys `edge_classifications` may
+use), and `relatedCandidates` (embedding neighbors at a cosine distance of 0.30 or less, minus links
+the note already has). In `stale` and `refresh` modes it also carries `currentAgent`, the block to
+revise instead of recreating. The worksheet's header carries the whole tag taxonomy (`taxonomy`),
+the coverage counts, and `needsABody`, the notes whose body is empty, which the harness leaves out.
 
 ### Read every item whole
 
@@ -141,52 +140,51 @@ When the server has an enrichment baseline for a note and its body changed by at
 since, the item carries `delta` in place of `body`: `addedChunks` (the text of every chunk not there
 at the last enrichment, each prefixed with its heading path), the count and bytes of removed chunks,
 and `changedFraction`. Rolling notes (queues, decision logs, archives) usually arrive this way.
-Judge a delta item as a revision of `current_agent`:
+Judge a delta item as a revision of `currentAgent`:
 
 - Keep the summary when the added chunks are more entries of the kind it already describes, the
   usual case for a rolling note. Revise it only when the added text opens a subject or a section it
   doesn't cover, or moves the span it states, and drop a "newest" clause an older summary still
-  carries (see `summary` in the field guide). The note's own title, type, and `existing_tags` say
+  carries (see `summary` in the field guide). The note's own title, type, and `existingTags` say
   what it is.
 - **An item with `reason: "possiblyStale"` is restated or confirmed.** Its hash reads current, but
   its summary stood through many writes, and its delta holds everything added since that summary was
   written. Write the summary to cover what the delta adds, or, when it still describes the note as
-  it stands, answer `{"summary_holds": true}` in place of an enrichment, and `apply` confirms it for
+  it stands, answer `{"summaryHolds": true}` in place of an enrichment, and `apply` confirms it for
   the body you read. A summary returned word for word as a new enrichment keeps the note on the
   stale queue; never reword an accurate summary only to clear the flag. Before either answer, check
   each dated or positional claim of the summary (the span's end, a "next", what heads an order, what
   is open) against the newest added text, which on an appended note is the end of the last chunk.
   Write a revision from what you read. Never patch the old summary by substituting into its text:
   that keeps every claim the substitution doesn't touch.
-- Keep `current_agent.related_proposed`. A delta item carries no `related_candidates`, since an
-  append rarely moves a note's neighbors and the neighbor query is the slow part of `prepare`.
-- Take `tags_suggested` and `edge_classifications` from the added text only. `body_wikilinks` still
+- Keep `currentAgent.related_proposed`. A delta item carries no `relatedCandidates`, since an append
+  rarely moves a note's neighbors and the neighbor query is the slow part of `prepare`.
+- Take `tags_suggested` and `edge_classifications` from the added text only. `bodyWikilinks` still
   lists every link in the whole body, so `apply` checks the keys as before.
 - Removed chunks come as a count, never as text. When `removedBytes` is large next to `addedBytes`,
   or the added text contradicts the summary, answer `null` for the note and let a full read handle
   it (`--full-threshold=0`).
 
 A `stale` item with `reason: "oversized"`, read in full or as a delta, carries a summary past its
-bound. Restate it as an outline item says, and never answer `summary_holds` for it.
+bound. Restate it as an outline item says, and never answer `summaryHolds` for it.
 
 ### Refresh items (`refresh`)
 
 A summary whose hash reads current can still describe an older note, since a write can stamp the
 block current whatever the edit did. `resume_bundle` marks such a note `summaryPossiblyStale`.
 `refresh` takes the listed notes as given, with no queue filtering them, each item with
-`current_agent` and the whole body (`read: "full"`). Judge it as a stale item read in full: write
-the summary from the note as it stands, covering its newest entries, and drop a "newest", "next", or
+`currentAgent` and the whole body (`read: "full"`). Judge it as a stale item read in full: write the
+summary from the note as it stands, covering its newest entries, and drop a "newest", "next", or
 "open" claim the body no longer supports. When the summary still holds, answer
-`{"summary_holds": true}`.
+`{"summaryHolds": true}`.
 
 ### Outline items (`read: "outline"`)
 
 `refresh` with `--outline` serves the summaries past their size bound. The notes that carry one are
 the long rolling notes, megabytes of body, so an item carries `outline` in place of the body:
-`bodyBytes`, and the headings to level 2, each cut to 160 characters. Restate
-`current_agent.summary` in the rolling form under the bound, from the outline: what the note holds
-and its span, never a clause per entry. Never answer `summary_holds` for one, since the summary is
-what fails the lint.
+`bodyBytes`, and the headings to level 2, each cut to 160 characters. Restate `currentAgent.summary`
+in the rolling form under the bound, from the outline: what the note holds and its span, never a
+clause per entry. Never answer `summaryHolds` for one, since the summary is what fails the lint.
 
 ### Folder items (`folder` set)
 
@@ -196,26 +194,26 @@ the note the folder composes, so a new piece makes it stale. The `lint` tool lis
 folders), and a stale one to `stale`. A sweep's driver hands a stale folder to this pass only once
 its summary is a week old, or once a quarter of the folder's pieces changed since it, since a
 folder's summary says what the note holds and its span, which a few new pieces rarely change. Its
-item is the `_about.md` record with `folder` (the composed note's path), `pieces`, and
-`folder_hash`. It reads one of two ways:
+item is the `_about.md` record with `folder` (the composed note's path), `pieces`, and `folderHash`.
+It reads one of two ways:
 
 - The composed note whole: `read: "full"`, with `body`.
 - When stale with a summary, the pieces written since that summary, when they come to at most the
-  threshold of the note: `read: "folder-delta"`, with `changed_pieces`, each with its path, title,
+  threshold of the note: `read: "folder-delta"`, with `changedPieces`, each with its path, title,
   and body.
 
 Summarize the folder's note as a whole, in the rolling form a decisions or learnings note takes:
-what it holds and its span. Judge a folder delta as a delta item: a revision of `current_agent` for
-what the new pieces add, or `{"summary_holds": true}`. A folder item has no `related_candidates`,
+what it holds and its span. Judge a folder delta as a delta item: a revision of `currentAgent` for
+what the new pieces add, or `{"summaryHolds": true}`. A folder item has no `relatedCandidates`,
 since the text of `_about.md` itself is a stub. `apply` writes the block onto `_about.md` with
-`folder_hash` as its `derived_from_hash`, and confirms a summary that holds by writing it again with
+`folderHash` as its `derived_from_hash`, and confirms a summary that holds by writing it again with
 that hash.
 
 ## What `apply` checks and writes
 
 `apply` refuses the whole file before any write (exit 3) on a path not in the worksheet, a summary
 under 10 characters, an empty `key_concepts`, a bad `complexity`, an `edge_classifications` key that
-is not one of the item's `body_wikilinks`, or an edge type outside the eight below.
+is not one of the item's `bodyWikilinks`, or an edge type outside the eight below.
 
 It writes each block as JSON, never as Markdown text, since a summary's prose can break a YAML
 parse. It sends `derived_from_hash: "auto"`, and the server stamps the hash of the body it writes,
@@ -265,9 +263,9 @@ sends only that key, the server merges it over the stored frontmatter, and each 
 - **`tags_suggested`**: only tags in the worksheet's `taxonomy`, or a new one clearly worth adding.
   Skip when uncertain: a tag outside the taxonomy becomes a `newTag` item for the `tags` pass, and a
   loose proposal is only a typo for it to reject.
-- **`related_proposed`**: judge each entry of the item's `related_candidates`, and propose only real
+- **`related_proposed`**: judge each entry of the item's `relatedCandidates`, and propose only real
   semantic kin. Leave out an ambiguous one.
-- **`edge_classifications`**: classify only the item's `body_wikilinks`, and only where the sentence
+- **`edge_classifications`**: classify only the item's `bodyWikilinks`, and only where the sentence
   around the link states the relation. The server's default for a link is `cites`, and this field is
   an advisory prior for the `edges` pass, never the edge itself. The value is one of eight: `cites`,
   `supersedes`, `revises`, `derived-from`, `basis-for`, `applies-to`, `contradicts`, or
@@ -284,8 +282,8 @@ sends only that key, the server merges it over the stored frontmatter, and each 
   wikilinks), or `log-entry`.
 
 **Empty bodies are reported, never enriched.** The harness leaves them out and lists them under
-`needs_a_body`: a block on a stub means nothing and has to be stripped later. Whether to write
-content or leave the note empty is the person's call.
+`needsABody`: a block on a stub means nothing and has to be stripped later. Whether to write content
+or leave the note empty is the person's call.
 
 ## Report
 
@@ -297,7 +295,7 @@ Enriched <n> notes: <new> new, <stale> refreshed (<delta> from a delta), <skippe
 <remaining> still without a summary: run /sweep enrich for the next batch.
 ```
 
-The written, confirmed, skipped, `needs_a_body`, and `failures` figures come from the apply report;
+The written, confirmed, skipped, `needsABody`, and `failures` figures come from the apply report;
 `remaining` comes from the `lint` tool's `coverage.enrichment.unenriched`.
 
 ## Sub-agent prompt
@@ -305,15 +303,15 @@ The written, confirmed, skipped, `needs_a_body`, and `failures` figures come fro
 A sweep dispatches this pass to `program-clerk:sweep` agents, one Agent call for each agent of the
 plan's entry. Fill `<mode>` with the agent's `mode`, written `refresh with outline` when it has
 `outline: true`; `<holder>` with its `holder`; `<scratch>` with its `scratch`; and `<count>` with
-its `records` or its `limit`. Keep `--records=<records_file>` when the agent has a `records_file`,
-and put `--limit=<limit>` in its place when it has a `limit` instead.
+its `records` or its `limit`. Keep `--records=<recordsFile>` when the agent has a `recordsFile`, and
+put `--limit=<limit>` in its place when it has a `limit` instead.
 
 ```text
 subagent_type: program-clerk:sweep
 description: Enrich <count> notes, mode <mode>
 prompt: |
   Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/enrich.md. Run its steps in mode <mode>:
-  prepare with that mode's options, --holder=<holder>, and --records=<records_file>. Keep the
+  prepare with that mode's options, --holder=<holder>, and --records=<recordsFile>. Keep the
   worksheet where the script puts it. Read every item whole with show --item=N, every page of it,
   never through a cut of your own. Write the enrichment for every item by the field guide, whose
   rules bind you, and judge each kind of item as its section says. Answer null only for a note
