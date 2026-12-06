@@ -221,7 +221,7 @@ export const renewKey = async (
   if (answer === null) return 'waits';
   if (answer.status === 200) {
     if (currentKey(env) === key) saveKey(pending.next, env);
-    const until = jsonOf(answer.text)?.renews_until;
+    const until = jsonOf(answer.text)?.renewsUntil;
     const record = {
       id: keyId,
       at: new Date(now).toISOString(),

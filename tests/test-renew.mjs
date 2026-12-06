@@ -32,7 +32,7 @@ const keyWith = secret => {
 const FIRST = keyWith('23456789ABCDEFGHJKLMNPQR');
 
 const RENEWED = {
-  body: {id: 'AbCdEfGh', name: 'laptop', expiresAt: '2027-01-05T00:00:00Z', renews_until: null}
+  body: {id: 'AbCdEfGh', name: 'laptop', expiresAt: '2027-01-05T00:00:00Z', renewsUntil: null}
 };
 
 const setup = async (routes = {}) => {
@@ -107,7 +107,7 @@ test('a key renews at its first start on this machine, and the key file takes th
 
 test("a renewal keeps the approval's end it answered, for the brief's expiry line", async t => {
   const until = '2027-03-01T00:00:00.000Z';
-  const s = await setup({'POST /keys/renew': {body: {...RENEWED.body, renews_until: until}}});
+  const s = await setup({'POST /keys/renew': {body: {...RENEWED.body, renewsUntil: until}}});
   try {
     t.equal(renewsUntilOf(FIRST, s.env), null, 'none before a renewal here');
     t.equal(await s.renew(), 'renewed');
