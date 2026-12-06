@@ -11,7 +11,15 @@ import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {installPlugin, makeSandbox, report, run, saveKey, session} from './setup.mjs';
+import {
+  installPlugin,
+  makeSandbox,
+  refuseRenewal,
+  report,
+  run,
+  saveKey,
+  session
+} from './setup.mjs';
 import {wrapStandIn} from './stand-in.mjs';
 
 const MCP = 'mcp__plugin_program-clerk_program-clerk';
@@ -21,6 +29,7 @@ const standIn = process.env.STAND_IN === '1';
 
 const key = standIn ? 'pck_madeup0000000000' : readFileSync(0, 'utf8').trim();
 if (!key) throw new TypeError('the key comes on stdin');
+if (!standIn) refuseRenewal();
 installPlugin(process.env.REF);
 saveKey(key);
 // A plugin from a path marketplace runs from its source, which `${CLAUDE_PLUGIN_ROOT}` names; one

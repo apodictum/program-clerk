@@ -6,8 +6,18 @@ import {execFileSync, spawn} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
+import {machineIdOf} from '../../plugins/program-clerk/scripts/lib/renew.mjs';
 
 const SESSION_CAP_MS = 180_000;
+
+/**
+ * Stops a stage on the real server before its key is saved when the container has a machine ID: a
+ * session would renew the test key there, and the next secret would go with the container.
+ */
+export const refuseRenewal = () => {
+  if (machineIdOf())
+    throw new Error('this container has a machine ID, so a session would renew the real test key');
+};
 
 export const run = (command, args, options = {}) =>
   execFileSync(command, args, {

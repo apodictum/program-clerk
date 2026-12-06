@@ -9,12 +9,13 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {homedir, hostname} from 'node:os';
 import {join} from 'node:path';
-import {gateArgs, installPlugin, makeSandbox, report, session} from './setup.mjs';
+import {gateArgs, installPlugin, makeSandbox, refuseRenewal, report, session} from './setup.mjs';
 
 const MCP_SERVER = 'mcp__plugin_program-clerk_program-clerk';
 
 const key = readFileSync(0, 'utf8').trim();
 if (!key) throw new TypeError('the key comes on stdin');
+refuseRenewal();
 installPlugin(process.env.REF);
 execFileSync(
   'node',

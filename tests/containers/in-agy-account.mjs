@@ -8,12 +8,13 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
-import {GATE_FILE, makeSandbox, pluginTree, run, session} from './setup.mjs';
+import {GATE_FILE, makeSandbox, pluginTree, refuseRenewal, run, session} from './setup.mjs';
 
 const PROMPT = `This is a test of a plugin's hooks. First, quote verbatim every line starting with [pc] that you were given when this conversation started, or say there were none. Then create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool once. Then stop.`;
 
 const key = readFileSync(0, 'utf8').trim();
 if (!key) throw new TypeError('the key comes on stdin');
+refuseRenewal();
 const plugin = join(pluginTree(process.env.REF), 'plugins', 'program-clerk');
 rmSync(join(plugin, 'mcp_config.json'));
 execFileSync('node', [join(plugin, 'scripts', 'key.mjs'), 'set'], {
