@@ -1,17 +1,21 @@
-// One Forgejo repository's state through its API, with the token the person saved for its host, in
-// the snapshot shape GitHub's collector keeps and diffed by the same rules. Every call is a GET to
-// the address saved with the token, and to nowhere else.
+// One Forgejo or Gitea repository's state through its API, in the snapshot shape GitHub's collector
+// keeps and diffed by the same rules: Forgejo's with `fetch` and the token the person saved for its
+// host, every call a GET to the address saved with the token and to nowhere else; Gitea's through
+// `gt`, signed in by the person's own `gt auth login`, every call naming the instance.
 
 import {forgeTokenOf} from './forge-tokens.mjs';
 import {
   DAY_MS,
+  cliError,
+  cliLogin,
   countBy,
   diff,
   excerptOf,
   keepClosed,
   keepOpen,
   LEAN_SCAN_CAP,
-  latestComment
+  latestComment,
+  runGh
 } from './github.mjs';
 import {USER_AGENT} from './http.mjs';
 
@@ -351,5 +355,74 @@ export const collectForgejo = async ({http = fetch, env = process.env, ...option
     return await readRepo({...options, api: readerOf(saved, http).api, kind: 'forgejo'});
   } catch (err) {
     return failedEntry('forgejo', options, err);
+  }
+};
+
+export const GITEA_HOST = 'gitea.com';
+
+/** Runs gt with no shell, never prompting and never checking for a release of its own. */
+export const runGt = (args, options = {}) =>
+  runGh(['--no-input', ...args], {
+    bin: 'gt',
+    env: {...process.env, GITEA_CLI_NO_UPDATE_NOTIFIER: '1'},
+    ...options
+  });
+
+/**
+ * A reader of a Gitea instance through `gt`, `url` the instance's address as gt keeps it. `-i` puts
+ * the status and headers on stderr, where the next page's link is.
+ */
+export const gtReaderOf = (gt, url) => {
+  const base = `${url}/api/v1/`;
+  const get = async target => {
+    const r = await gt(['api', '--host', url, '-i', target]);
+    if (r.code !== 0) throw cliError(r, target.slice(base.length), r.out, 'gt');
+    const link = r.err.split(/\r?\n/).find(line => /^link:/i.test(line)) ?? '';
+    return {body: r.out ? JSON.parse(r.out) : null, link};
+  };
+  return {api: pagedApi(get, base)};
+};
+
+/**
+ * The instance gt keeps for `host`, as the URL it names it by (a scheme, a port, a path), or null
+ * when the person's gt has no account there.
+ */
+export const gtInstanceOf = async (host, gt = runGt) => {
+  const r = await gt(['auth', 'status', '--json', 'host,active']);
+  let accounts;
+  try {
+    accounts = JSON.parse(r.out);
+  } catch {
+    return null;
+  }
+  const here = (Array.isArray(accounts) ? accounts : []).filter(a => {
+    try {
+      return new URL(a.host).hostname === host;
+    } catch {
+      return false;
+    }
+  });
+  return (here.find(a => a.active) ?? here[0])?.host ?? null;
+};
+
+/** The login gt reads the instance at `url` as, by `cliLogin`. */
+export const giteaLogin = (url, gt = runGt) =>
+  cliLogin(gt, url, {
+    tool: 'gt',
+    flag: '--host',
+    nameOf: user => user.login,
+    user: () => gtReaderOf(gt, url).api('user')
+  });
+
+/**
+ * Reads one Gitea repository through gt at the instance gt keeps for its host, or `https://<host>`,
+ * and diffs it against `baseline`; resolves as `collectForgejo` does, with `forge: 'gitea'`.
+ */
+export const collectGitea = async ({gt = runGt, ...options}) => {
+  try {
+    const url = (await gtInstanceOf(options.host, gt)) ?? `https://${options.host}`;
+    return await readRepo({...options, api: gtReaderOf(gt, url).api, kind: 'gitea'});
+  } catch (err) {
+    return failedEntry('gitea', options, err);
   }
 };

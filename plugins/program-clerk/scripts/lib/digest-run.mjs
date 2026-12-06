@@ -32,6 +32,7 @@ import {deletionsOf, owedOf, threadsToFile, upkeepLines} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
+import {runGt} from './forgejo.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, forgeRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
@@ -82,12 +83,13 @@ export const collectCheckout = async ({
   api,
   gh = github.runGh,
   glab = runGlab,
+  gt = runGt,
   http = fetch,
   env = process.env,
   fresh = false,
   found = {}
 }) => {
-  const cli = {gh, glab, http, env};
+  const cli = {gh, glab, gt, http, env};
   const remote = top ? await gitConfig(top, 'remote.origin.url') : '';
   const target = remote ? await placeRemote(remote, trackers, cli) : null;
   if (target === null) return {skipped: true};
@@ -136,8 +138,9 @@ const collectCapped = async ({found = {}, capMs = COLLECT_CAP_MS, ...options}) =
   try {
     const gh = options.gh ?? (args => github.runGh(args, {signal: stop.signal}));
     const glab = options.glab ?? (args => runGlab(args, {signal: stop.signal}));
+    const gt = options.gt ?? (args => runGt(args, {signal: stop.signal}));
     const http = options.http ?? ((url, init) => fetch(url, {...init, signal: stop.signal}));
-    const collected = await collectCheckout({...options, gh, glab, http, found});
+    const collected = await collectCheckout({...options, gh, glab, gt, http, found});
     return stop.signal.aborted ? {stopped: true, ...found} : collected;
   } finally {
     clearTimeout(timer);
@@ -267,6 +270,7 @@ export const githubOf = async ({
   prepared,
   gh,
   glab,
+  gt,
   http,
   env,
   capMs,
@@ -284,6 +288,7 @@ export const githubOf = async ({
         api,
         gh,
         glab,
+        gt,
         http,
         env,
         capMs,
@@ -430,6 +435,7 @@ export const digestRun = async ({
   outageMs,
   gh,
   glab,
+  gt,
   http,
   wait = false
 } = {}) => {
@@ -476,6 +482,7 @@ export const digestRun = async ({
             prepared,
             gh,
             glab,
+            gt,
             http,
             env,
             capMs: wait ? Infinity : undefined,
@@ -490,6 +497,7 @@ export const digestRun = async ({
             prepared,
             gh,
             glab,
+            gt,
             http,
             env,
             capMs: wait ? Infinity : undefined,

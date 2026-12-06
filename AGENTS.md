@@ -195,25 +195,26 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   and baseline's shapes every forge shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a
   project collected from GitLab through `glab`, in GitHub's snapshot shape, a merge request keyed
   `!<n>` beside an issue's `<n>`), `forgejo.mjs` (a repository collected from Forgejo with `fetch`
-  and the person's saved token, in the same shape), `forges/` (one module a forge behind one
+  and the person's saved token, or from Gitea 28 and later through `gt`, in the same shape, the two
+  flavors sharing one collector and its paged reader), `forges/` (one module a forge behind one
   interface, `repoOf`, `signedInAt`, `signIn`, `collect`, and the digest's words for it: GitHub's,
   for github.com, GitHub Enterprise Cloud on `*.ghe.com`, and Enterprise Server, GitLab's, for
-  gitlab.com and a self-managed instance, and Forgejo's, for Codeberg and a self-hosted instance;
-  `remote.mjs` reads a remote's host and whole path, and `index.mjs`'s `placeRemote` finds the forge
-  by the address, else by a tracker's `host`, else by the person's saved Forgejo token or `gh` or
-  `glab` login, every CLI call naming its host), and the scripts' logic: `wrap.mjs`,
-  `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its mechanical
-  steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes' harness),
-  `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness),
-  `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a folder's
-  compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the tokens a sweep
-  cost, from Claude Code's transcripts). A script under `scripts/` or `scripts/sweep/` is a thin
-  entry that imports its logic from `lib/` and calls it, with no `import.meta.main` guard, which
-  Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents: `sweep-lead.md`, which runs the
-  skill in a context of its own (`context: fork`) and starts the others, `sweep.md` for the passes a
-  script drives, and `sweep-tools.md`, with the few MCP tools the reports pass and the note splits
-  and trims call. An agent's `tools` are named one by one, never by a wildcard: every schema is read
-  again at each of its calls.
+  gitlab.com and a self-managed instance, Forgejo's, for Codeberg and a self-hosted instance, and
+  Gitea's, for gitea.com and a self-hosted instance; `remote.mjs` reads a remote's host and whole
+  path, and `index.mjs`'s `placeRemote` finds the forge by the address, else by a tracker's `host`,
+  else by the person's saved Forgejo token or `gh`, `glab`, or `gt` login, every CLI call naming its
+  host), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
+  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
+  `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
+  `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written
+  since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's working
+  folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A script under
+  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
+  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s
+  agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts
+  the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP
+  tools the reports pass and the note splits and trims call. An agent's `tools` are named one by
+  one, never by a wildcard: every schema is read again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run

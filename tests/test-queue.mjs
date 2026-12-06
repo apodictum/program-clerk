@@ -187,6 +187,20 @@ test('a forgejo entry is on Codeberg, or on a host it names', t => {
   t.deepEqual(forgeRefs(view, 'forgejo'), ['o/r', 'team/app']);
 });
 
+test('a gitea entry is on gitea.com, or on a host it names', t => {
+  const view = readTrackers('p', [
+    {kind: 'vault', role: 'primary'},
+    {kind: 'gitea', ref: 'o/r'},
+    {kind: 'gitea', ref: 'team/app', host: 'git.example.com'}
+  ]);
+  t.deepEqual(view.problems, []);
+  t.deepEqual(
+    view.trackers.filter(e => e.kind === 'gitea').map(e => e.url),
+    ['https://gitea.com/o/r/issues', 'https://git.example.com/team/app/issues']
+  );
+  t.deepEqual(forgeRefs(view, 'gitea'), ['o/r', 'team/app']);
+});
+
 test('what the queue owes: tickets mirrored, the Inbox, and the Backlog filed since', t => {
   const owed = owedFrom(
     [

@@ -2,12 +2,13 @@
 // `signIn`, `collect`, and the words the digest uses for it (the forge layer's design).
 
 import {forge as forgejo} from './forgejo.mjs';
+import {forge as gitea} from './gitea.mjs';
 import {forge as github} from './github.mjs';
 import {forge as gitlab} from './gitlab.mjs';
 import {remoteOf} from './remote.mjs';
 
 // A saved Forgejo token is a file read, so it is looked for before a CLI's check starts a process.
-const FORGES = [forgejo, github, gitlab];
+const FORGES = [forgejo, github, gitlab, gitea];
 const BY_KIND = new Map(FORGES.map(forge => [forge.kind, forge]));
 
 /** The forge of a kind, GitHub's for one the plugin has no adapter for. */
@@ -29,7 +30,7 @@ export const forgeOfRemote = (remoteUrl, {servers = {}} = {}) => {
  * `forgeOfRemote`, with a host its address doesn't place found as the project's trackers declare
  * it, `{kind, host}`, else as the person's own logins name it: a saved Forgejo token, then one
  * `auth status` call a CLI. `cli` holds each forge's runner and the environment,
- * `{gh, glab, http, env}`.
+ * `{gh, glab, gt, http, env}`.
  */
 export const placeRemote = async (remoteUrl, trackers, cli = {}) => {
   const known = forgeOfRemote(remoteUrl);

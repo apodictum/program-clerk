@@ -133,9 +133,9 @@ repository is too busy for even this read, and nothing changed.
 ## /pc trackers [project]
 
 A project's `trackers:` list, in the frontmatter of `projects/<project>/queue/_about.md`, says where
-its work is tracked: the queue, a GitHub repository, a GitLab project, a Forgejo repository, a
-Linear team, a Jira project, or any other tool the person describes. With no project named, use the
-checkout's.
+its work is tracked: the queue, a GitHub repository, a GitLab project, a Forgejo or Gitea
+repository, a Linear team, a Jira project, or any other tool the person describes. With no project
+named, use the checkout's.
 
 1. **Read what stands**, and report the `primary`, the list, and any `problems`:
 
@@ -158,16 +158,16 @@ checkout's.
    dropped. It finds nothing when the commits name no keys: say so, and go on with step 2.
 
 2. **Ask** with `AskUserQuestion`, one tracker at a time:
-   - `kind`: `github`, `gitlab`, `forgejo`, `linear`, `jira`, or `tool` for any other. The queue
-     needs no question.
-   - `ref`: `owner/repo` for GitHub or Forgejo, or the project's whole path for GitLab
+   - `kind`: `github`, `gitlab`, `forgejo`, `gitea`, `linear`, `jira`, or `tool` for any other. The
+     queue needs no question.
+   - `ref`: `owner/repo` for GitHub, Forgejo, or Gitea, or the project's whole path for GitLab
      (`group/sub/shop`), read from `git remote get-url origin` before you ask; a Linear team key; a
      Jira project key; for a `tool`, its description's name, `tools/<name>.md`, in lowercase with
      hyphens.
-   - `host`, for GitHub, GitLab, or Forgejo on a host of the company's own: the host, such as
-     `gitlab.example.com`. It is needed only when the person's `gh` or `glab` is not signed in to
-     that host, or no Forgejo token is saved for it; github.com, `*.ghe.com`, gitlab.com, and
-     codeberg.org need none.
+   - `host`, for GitHub, GitLab, Forgejo, or Gitea on a host of the company's own: the host, such as
+     `gitlab.example.com`. It is needed only when the person's `gh`, `glab`, or `gt` is not signed
+     in to that host, or no Forgejo token is saved for it; github.com, `*.ghe.com`, gitlab.com,
+     codeberg.org, and gitea.com need none.
    - `role`: `primary`, or `secondary` while the queue stays primary.
    - `create`: `here` when new work may be created in the tracker, `none` when not. A primary
      creates by default.
@@ -179,17 +179,18 @@ checkout's.
    `gh repo view <host>/<owner/repo> --json isPrivate`; for GitLab,
    `glab auth status --hostname <host>`, and
    `glab api --hostname <host> projects/<the path, with each / written %2F>`, whose `visibility`
-   says whether it is public. For Forgejo, run
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token show <host>`, which says whether a token is
-   saved and what it reads as, never the token. With none, give the person the command to save one,
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token set <host>` with the plugin's folder
-   written out, to run in a terminal of their own, and never run `token set` yourself. A repository
-   that isn't public is read only when this list names it. For Linear or Jira, look for that
-   tracker's tools, such as its MCP server, in this session. Report missing access beside the
-   declaration, and write the declaration anyway. For a `tool`, make sure its description exists
-   first (`read_file` on `tools/<name>.md`). With none, learn the tool from its own documentation,
-   or ask the person, and write the note with `write_file`, `type: meta`, and these frontmatter keys
-   beside `title` and `status`:
+   says whether it is public. For Gitea, `gt auth status --host <the instance's address>`, and
+   `gt api --host <the instance's address> repos/<owner/repo>`, whose `private` says whether it is
+   private. For Forgejo, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token show <host>`,
+   which says whether a token is saved and what it reads as, never the token. With none, give the
+   person the command to save one, `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token set <host>`
+   with the plugin's folder written out, to run in a terminal of their own, and never run
+   `token set` yourself. A repository that isn't public is read only when this list names it. For
+   Linear or Jira, look for that tracker's tools, such as its MCP server, in this session. Report
+   missing access beside the declaration, and write the declaration anyway. For a `tool`, make sure
+   its description exists first (`read_file` on `tools/<name>.md`). With none, learn the tool from
+   its own documentation, or ask the person, and write the note with `write_file`, `type: meta`, and
+   these frontmatter keys beside `title` and `status`:
 
    ```yaml
    what: tickets # what the tool holds: tickets, changes, ci, docs, chat

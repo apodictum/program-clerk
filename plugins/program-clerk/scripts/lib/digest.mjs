@@ -299,7 +299,7 @@ const toolLine = tracker => {
 };
 
 // Only a forge is collected; another tracker's own tool reports it, so it is named and not read.
-const COLLECTED = new Set([QUEUE_KIND, 'github', 'gitlab', 'forgejo']);
+const COLLECTED = new Set([QUEUE_KIND, 'github', 'gitlab', 'forgejo', 'gitea']);
 
 const trackerLines = ({primary, trackers = []}) => {
   const lines = [];

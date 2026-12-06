@@ -98,8 +98,8 @@ digest's sections:
   and has not marked fixed (the account's, read from its newest 100 draws), items that mirror a
   ticket, the Inbox, and the checkout's drift: commits, tags, and npm publishes since its baseline,
   unpushed commits, the working tree, and git tags without a publish.
-- **Outside:** the project's trackers, and for its GitHub, GitLab, or Forgejo repository the last CI
-  result, what moved since the last look, and each open thread's title.
+- **Outside:** the project's trackers, and for its GitHub, GitLab, Forgejo, or Gitea repository the
+  last CI result, what moved since the last look, and each open thread's title.
 - **Changed since the last session:** the notes written since, by title.
 - **Upkeep:** the data model's symptoms in the project's notes, each with what it costs and its way
   out: retirement not yet run, lessons gone stale or due for review, wraps that rarely mark the
@@ -183,9 +183,17 @@ token is saved, or once the project's tracker list names the host:
 `{kind: forgejo, ref: team/app, host: git.example.com}`. Forgejo has no security advisories,
 discussions, or alerts, and the digest does not read its reactions, since its lists carry no counts.
 
-A company's repository on GitHub Enterprise, GitLab, or Forgejo is usually private, or internal on
-GitLab. The first `/pickup` then says it is not read, and names the entry to add. Add the repository
-to the trackers, as shown earlier, or run `/pc trackers`, which writes the entry for you.
+On Gitea 28 or later, gitea.com or an instance of your own, the digest reads the repository through
+the [`gt` command](https://gitea.com/gitea/cli), signed in with
+`gt auth login --host <your instance>` in a terminal of your own. A gitea.com repository is known
+from its address, and one on your own instance once your `gt` is signed in to it, or once the
+project's tracker list names the host: `{kind: gitea, ref: team/app, host: git.example.com}`. Gitea
+has no security advisories, discussions, or alerts, and the digest does not read its reactions.
+
+A company's repository on GitHub Enterprise, GitLab, Forgejo, or Gitea is usually private, or
+internal on GitLab. The first `/pickup` then says it is not read, and names the entry to add. Add
+the repository to the trackers, as shown earlier, or run `/pc trackers`, which writes the entry for
+you.
 
 When the trackers name Linear or Jira, the digest names the tracker, and the agent reads its open
 items updated since the last session through that tracker's tools, such as its MCP server, when the

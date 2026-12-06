@@ -84,7 +84,7 @@ test('gitlab.com is known from the address with its groups, a self-managed host 
     'gitlab'
   );
   t.equal(forgeOf('gitlab').cli, 'glab');
-  t.equal(forgeOf('gitea').kind, 'github', 'a kind with no adapter names GitHub');
+  t.equal(forgeOf('bitbucket').kind, 'github', 'a kind with no adapter names GitHub');
 });
 
 test("a self-hosted host is placed by the trackers, then by the person's CLI logins", async t => {
@@ -154,4 +154,24 @@ test('Codeberg is known from its address, a Forgejo host by its saved token befo
   } finally {
     removeAll(home);
   }
+});
+
+test('gitea.com is known from its address, a Gitea host by the instance gt keeps', async t => {
+  t.equal(forgeOfRemote('https://gitea.com/o/r.git').forge.kind, 'gitea');
+  const self = 'http://git.example.com:3000';
+  const cli = {
+    gh: async () => ({code: 1}),
+    glab: async () => ({code: 1}),
+    gt: async args =>
+      args.includes('--json')
+        ? {code: 0, out: JSON.stringify([{host: self, active: true}]), err: ''}
+        : {code: 0, out: '', err: ''},
+    env: {XDG_STATE_HOME: '/nonexistent-state'}
+  };
+  const placed = await placeRemote('git@git.example.com:o/r.git', {trackers: []}, cli);
+  t.deepEqual([placed.forge.kind, placed.host, placed.path], ['gitea', 'git.example.com', 'o/r']);
+  t.equal(
+    forgeOf('gitea').loginLine('signed-out', 'git.example.com'),
+    'gt has no valid login for git.example.com on this machine: run `gt auth login --host git.example.com`.'
+  );
 });

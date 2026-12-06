@@ -15,6 +15,9 @@ import {
 import {
   collectForgejo,
   forgejoLogin,
+  giteaLogin,
+  gtInstanceOf,
+  gtReaderOf,
   readerOf
 } from '../plugins/program-clerk/scripts/lib/forgejo.mjs';
 import {removeAll, scratch} from './helpers.mjs';
@@ -327,4 +330,65 @@ test('the token script saves, checks, lists, and removes a token, and never prin
   } finally {
     removeAll(home);
   }
+});
+
+/** A stand-in for gt: `api` answers routes under the instance, with the headers on stderr. */
+const gtStub = (routes, {accounts = [{host: URL_, active: true}], auth = 0} = {}) => {
+  const calls = [];
+  const gt = async args => {
+    calls.push(args);
+    if (args[0] === 'auth' && args.includes('--json'))
+      return {code: 0, out: JSON.stringify(accounts), err: ''};
+    if (args[0] === 'auth') return {code: auth, out: '', err: auth ? 'Error: not logged in' : ''};
+    const target = args.at(-1);
+    const route = target.startsWith(API) ? target.slice(API.length) : target;
+    const answer = routes[route.replace(/[?&](?:limit|page)=\d+/g, '')];
+    if (answer === undefined)
+      return {
+        code: 1,
+        out: JSON.stringify({message: 'not found'}),
+        err: `HTTP/1.1 404 Not Found\nError: not found (HTTP 404 GET /api/v1/${route})`
+      };
+    const {body, link = ''} = typeof answer === 'function' ? answer(route) : {body: answer};
+    return {
+      code: 0,
+      out: JSON.stringify(body),
+      err: `HTTP/1.1 200 OK${link ? `\nLink: ${link}` : ''}\n`
+    };
+  };
+  return {gt, calls};
+};
+
+test('Gitea through gt: pages on its own instance, errors with their status, the instance by host', async t => {
+  const {gt, calls} = gtStub({
+    'repos/o/r/issues': route =>
+      route.includes('page=2')
+        ? {body: [{number: 2}], link: '<https://elsewhere.example/api/v1/x>; rel="next"'}
+        : {body: [{number: 1}], link: `<${API}repos/o/r/issues?page=2&limit=50>; rel="next"`}
+  });
+  const {api} = gtReaderOf(gt, URL_);
+  t.deepEqual(await api('repos/o/r/issues', {paginate: true}), [{number: 1}, {number: 2}]);
+  t.ok(
+    calls.every(args => args.slice(0, 4).join(' ') === `api --host ${URL_} -i`),
+    'every call names the instance and asks for its headers'
+  );
+  t.ok(
+    calls.every(args => args.at(-1).startsWith(API)),
+    'a link off the instance is never followed'
+  );
+  const err = await api('repos/o/missing').catch(e => e);
+  t.deepEqual([err.status, err.message], [404, 'not found']);
+
+  const self = 'http://git.example.com:3000';
+  t.equal(await gtInstanceOf('git.example.com', gtStub({}, {accounts: [{host: self}]}).gt), self);
+  t.equal(await gtInstanceOf('other.example.com', gtStub({}, {accounts: [{host: self}]}).gt), null);
+  t.equal(
+    await gtInstanceOf('git.example.com', async () => ({code: 4, out: 'not json', err: ''})),
+    null,
+    'an answer that is not the list places nothing'
+  );
+  const login = gtStub({user: {login: 'me'}});
+  t.deepEqual(await giteaLogin(URL_, login.gt), {login: 'me'});
+  t.deepEqual(login.calls[0], ['auth', 'status', '--host', URL_]);
+  t.equal((await giteaLogin(URL_, gtStub({}, {auth: 4}).gt)).problem, 'signed-out');
 });

@@ -149,15 +149,19 @@ export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
  * when the CLI is not installed or has no valid login there (the fix is its `auth login`). Throws
  * when the login is valid and the forge still does not answer. `nameOf` reads the API's `user`.
  */
-export const cliLogin = async (run, host, {tool, nameOf}) => {
-  const status = await run(['auth', 'status', '--hostname', host]);
+export const cliLogin = async (
+  run,
+  host,
+  {tool, nameOf, flag = '--hostname', user = () => readerOf(run, host, tool).api('user')}
+) => {
+  const status = await run(['auth', 'status', flag, host]);
   if (status.missing) return {problem: 'missing', message: status.err};
   if (status.code !== 0)
     return {
       problem: 'signed-out',
       message: (status.err || status.out || `${tool} auth status failed`).split(/\r?\n/)[0]
     };
-  return {login: nameOf(await readerOf(run, host, tool).api('user'))};
+  return {login: nameOf(await user())};
 };
 
 /** The login gh reads GitHub as, by `cliLogin`. */
