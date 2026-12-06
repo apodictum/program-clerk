@@ -2,6 +2,7 @@
 // outside items by title, and the notes changed since. Pure: the run gathers, this writes.
 
 import {ciText} from './brief.mjs';
+import {itemRef, keyRef} from './github.mjs';
 import {BULLET, withoutControls} from './style.mjs';
 
 const BACKLOG_SHOWN = 10;
@@ -61,7 +62,7 @@ export const threadLines = snapshot => {
     .filter(([, item]) => item.state === 'open')
     .map(([number, item]) => ({
       at: item.updated_at,
-      line: `${item.is_pr ? 'PR' : 'issue'} #${number} "${item.title}", by ${item.author}${item.bot ? ' (bot)' : ''}, ${item.comments ?? 0} comments, updated ${day(item.updated_at)}`
+      line: `${item.is_pr ? 'PR' : 'issue'} ${keyRef(number)} "${item.title}", by ${item.author}${item.bot ? ' (bot)' : ''}, ${item.comments ?? 0} comments, updated ${day(item.updated_at)}`
     }));
   const discussions = Object.entries(snapshot.discussions ?? {})
     .filter(([, thread]) => !thread.closed)
@@ -519,8 +520,8 @@ export const intakeOf = trackers => {
 const advisorySource = e => `github ${e.repo} ${e.id}`;
 
 const SOURCE_OF = {
-  'issue.new': e => `github ${e.repo}#${e.number}`,
-  'pr.new': e => `github ${e.repo}#${e.number}`,
+  'issue.new': e => `github ${e.repo}${itemRef(e)}`,
+  'pr.new': e => `github ${e.repo}${itemRef(e)}`,
   'discussion.new': e => `github ${e.repo} discussion#${e.number}`,
   'advisory.new': advisorySource,
   'advisory.cve_assigned': advisorySource
@@ -552,7 +553,7 @@ export const threadsToFile = (events, items, section) => {
     const source = sourceOf(e);
     if (mirrored.has(source)) continue;
     const isThread = e.number !== undefined;
-    const name = isThread ? `#${e.number}` : [e.id, e.cve_id].filter(Boolean).join(' ');
+    const name = isThread ? itemRef(e) : [e.id, e.cve_id].filter(Boolean).join(' ');
     const url = e.url ?? e.html_url;
     threads.push({
       source,

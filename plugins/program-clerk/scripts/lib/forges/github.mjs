@@ -3,19 +3,13 @@
 // call, signed in by the person's own `gh auth login`, so no key sits in the agent's shell.
 
 import {GITHUB_HOST, collectRepo, ghLogin, repoOfRemote, runGh} from '../github.mjs';
-
-// A remote's host and owner/name, their case kept: `https://`, `ssh://`, and git's `user@host:path`,
-// whose user is `SUB@` on GHE.com.
-const REMOTE =
-  /^(?:[a-z][a-z0-9+.-]*:\/\/(?:[^/@]*@)?([^/:]+)(?::\d*)?\/|(?:[^/:@]*@)?([^/:]+):(?!\/\/))([^/]+)\/([^/]+?)(?:\.git)?\/?$/i;
+import {remoteOf} from './remote.mjs';
 
 const CLOUD = /\.ghe\.com$/i;
+const OWNER_NAME = /^[^/]+\/[^/]+$/;
 
 /** A remote's host, lowercase, or null. */
-export const hostOfRemote = remoteUrl => {
-  const m = REMOTE.exec(typeof remoteUrl === 'string' ? remoteUrl.trim() : '');
-  return m ? (m[1] ?? m[2]).toLowerCase() : null;
-};
+export const hostOfRemote = remoteUrl => remoteOf(remoteUrl)?.host ?? null;
 
 /**
  * The Enterprise Server hosts a remote may be on: its host, when the project's trackers name it on a
@@ -40,12 +34,12 @@ export const forge = {
   repoOf: (remoteUrl, {servers = new Set()} = {}) => {
     const dotcom = repoOfRemote(remoteUrl);
     if (dotcom) return {host: GITHUB_HOST, path: `${dotcom.owner}/${dotcom.name}`};
-    const m = REMOTE.exec(typeof remoteUrl === 'string' ? remoteUrl.trim() : '');
-    if (!m) return null;
-    const host = (m[1] ?? m[2]).toLowerCase();
+    const remote = remoteOf(remoteUrl);
+    if (remote === null || !OWNER_NAME.test(remote.path)) return null;
+    const {host, path} = remote;
     const server = servers.has(host);
     if (!server && !CLOUD.test(host)) return null;
-    return {host, path: `${m[3]}/${m[4]}`, ...(server ? {server} : {})};
+    return {host, path, ...(server ? {server} : {})};
   },
 
   /** `{login}`, or `{problem, message}` when `gh` is missing or signed out of the host. */

@@ -33,8 +33,8 @@ export const runGh = (args, {bin = 'gh', ...options} = {}) =>
     );
   });
 
-const ghError = (r, route, body = r.out) => {
-  let message = r.err || 'gh api failed',
+const cliError = (r, route, body = r.out, tool = 'gh') => {
+  let message = r.err || `${tool} api failed`,
     status = null;
   try {
     const j = JSON.parse(body);
@@ -75,7 +75,8 @@ const CURSOR_PAGES_MAX = 20;
 // `--hostname` it goes to whichever host the person configured alone.
 export const GITHUB_HOST = 'github.com';
 
-const readerOf = (gh, host = GITHUB_HOST) => {
+/** A forge CLI's `api` reads at `host`: `gh`'s, or another whose `api` takes the same arguments. */
+export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
   const at = ['--hostname', host];
   // Walks `page=` until a short page, never `--paginate`, whose output shape depends on gh's version.
   const api = async (route, {paginate = false, headers = []} = {}) => {
@@ -85,7 +86,7 @@ const readerOf = (gh, host = GITHUB_HOST) => {
       for (const h of headers) argv.push('-H', h);
       argv.push(paginate ? `${route}${sep}per_page=100&page=${n}` : route);
       const r = await gh(argv);
-      if (r.code !== 0) throw ghError(r, route);
+      if (r.code !== 0) throw cliError(r, route, r.out, tool);
       return r.out ? JSON.parse(r.out) : null;
     };
     if (!paginate) return page(1);
@@ -109,7 +110,7 @@ const readerOf = (gh, host = GITHUB_HOST) => {
       const split = r.out.search(/\r?\n\r?\n/);
       const head = split < 0 ? r.out : r.out.slice(0, split),
         body = split < 0 ? '' : r.out.slice(split).trim();
-      if (r.code !== 0) throw ghError(r, route, body);
+      if (r.code !== 0) throw cliError(r, route, body, tool);
       list.push(...(body ? JSON.parse(body) : []));
       const link = head.split(/\r?\n/).find(line => /^link:/i.test(line)) ?? '';
       // api.github.com, api.<sub>.ghe.com, or an Enterprise Server's <host>/api/v3
@@ -143,20 +144,24 @@ const readerOf = (gh, host = GITHUB_HOST) => {
 };
 
 /**
- * The login gh reads GitHub as: {login}, or {problem: 'missing' | 'signed-out', message} when gh is
- * not installed or has no valid login (the fix is `gh auth login`). Throws when the login is valid
- * and GitHub still does not answer.
+ * The login a forge's CLI reads `host` as: {login}, or {problem: 'missing' | 'signed-out', message}
+ * when the CLI is not installed or has no valid login there (the fix is its `auth login`). Throws
+ * when the login is valid and the forge still does not answer. `nameOf` reads the API's `user`.
  */
-export const ghLogin = async (gh = runGh, host = GITHUB_HOST) => {
-  const status = await gh(['auth', 'status', '--hostname', host]);
+export const cliLogin = async (run, host, {tool, nameOf}) => {
+  const status = await run(['auth', 'status', '--hostname', host]);
   if (status.missing) return {problem: 'missing', message: status.err};
   if (status.code !== 0)
     return {
       problem: 'signed-out',
-      message: (status.err || status.out || 'gh auth status failed').split(/\r?\n/)[0]
+      message: (status.err || status.out || `${tool} auth status failed`).split(/\r?\n/)[0]
     };
-  return {login: (await readerOf(gh, host).api('user')).login};
+  return {login: nameOf(await readerOf(run, host, tool).api('user'))};
 };
+
+/** The login gh reads GitHub as, by `cliLogin`. */
+export const ghLogin = (gh = runGh, host = GITHUB_HOST) =>
+  cliLogin(gh, host, {tool: 'gh', nameOf: user => user.login});
 
 /** The owner and name of a github.com remote URL, else null. */
 export const repoOfRemote = url => {
@@ -205,7 +210,7 @@ export const readBaseline = async (api, project) =>
 
 const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
-const countBy = (list, key) =>
+export const countBy = (list, key) =>
   list.reduce((m, x) => {
     const k = key(x) ?? 'unknown';
     m[k] = (m[k] ?? 0) + 1;
@@ -231,7 +236,7 @@ const clip = (text, n) => {
     at = cut.lastIndexOf(' ');
   return `${(at > n / 2 ? cut.slice(0, at) : cut).trimEnd()}…`;
 };
-const excerptOf = text => {
+export const excerptOf = text => {
   if (!text) return null;
   const line = text
     .replace(/\r/g, '')
@@ -243,7 +248,7 @@ const excerptOf = text => {
   return line ? clip(line, EXCERPT_LEN) : null;
 };
 
-const latestComment = comments => {
+export const latestComment = comments => {
   let last = null;
   for (const c of comments) {
     const at = c.updated_at ?? c.updatedAt;
@@ -253,8 +258,15 @@ const latestComment = comments => {
   return last;
 };
 
-const COMMENT_SCAN_CAP = 60;
-const DAY_MS = 864e5;
+export const COMMENT_SCAN_CAP = 60;
+export const DAY_MS = 864e5;
+
+/** A closed item the baseline holds, kept 90 days: a late comment on it stays a delta, not "new". */
+export const keepClosed = (items, baseline, now) => {
+  const keepAfter = new Date(now - 90 * DAY_MS).toISOString();
+  for (const [n, old] of Object.entries(baseline?.items ?? {}))
+    if (!items[n] && old.state !== 'open' && old.updated_at >= keepAfter) items[n] = old;
+};
 
 // A commit's workflows read as one: each workflow's newest run counts, and one that did not succeed
 // wins, so a passing style check never hides failing tests.
@@ -415,10 +427,7 @@ const readRepo = async ({
       );
     items[it.number] = record;
   }
-  // A late comment on a closed item outside the window stays a delta, not "new", for 90 days.
-  const keepAfter = new Date(now - 90 * DAY_MS).toISOString();
-  for (const [n, old] of Object.entries(baseline?.items ?? {}))
-    if (!items[n] && old.state !== 'open' && old.updated_at >= keepAfter) items[n] = old;
+  keepClosed(items, baseline, now);
 
   const discussions = {};
   if (meta.has_discussions)
@@ -647,9 +656,11 @@ export const diff = (b, s, repo) => {
   const itemEvents = (type, current, previous, key) => {
     for (const [n, it] of Object.entries(current)) {
       const o = previous?.[n];
-      const number = Number(n);
+      const sigil = n.startsWith('!') ? '!' : null;
+      const number = Number(sigil ? n.slice(1) : n);
       const ref = {
         number,
+        ...(sigil ? {sigil} : {}),
         title: it.title,
         author: it.author,
         bot: Boolean(it.bot),
@@ -726,7 +737,7 @@ export const diff = (b, s, repo) => {
   );
   for (const e of events)
     if (e.kind.startsWith('item.')) {
-      const it = s.items[e.number];
+      const it = s.items[e.sigil ? `${e.sigil}${e.number}` : e.number];
       e.kind = `${it?.is_pr ? 'pr' : 'issue'}.${e.kind.slice(5)}`;
     }
   itemEvents('discussion', s.discussions, b.discussions, {
@@ -827,6 +838,15 @@ export const commitBaseline = async (api, entry) => {
   return 'written';
 };
 
+/**
+ * An item's reference as the forge writes it: `#5`, or `!5` for a GitLab merge request, whose
+ * snapshot key carries its sign.
+ */
+export const itemRef = e => `${e.sigil ?? '#'}${e.number}`;
+
+/** A snapshot item's key as the forge writes it: `5` is `#5`, `!5` stays. */
+export const keyRef = key => (String(key).startsWith('!') ? String(key) : `#${key}`);
+
 /** One event as a line of text. */
 export const eventLine = e => {
   const who = e.author ? ` by ${e.author}${e.bot ? ' (bot)' : ''}` : '';
@@ -841,7 +861,7 @@ export const eventLine = e => {
           : e.kind.endsWith('.reactions')
             ? `${e.delta > 0 ? '+' : ''}${e.delta} reaction${Math.abs(e.delta) === 1 ? '' : 's'}`
             : (e.note ?? '');
-      return `${e.kind} #${e.number}${who} — ${e.title}${detail ? ` (${detail})` : ''}${e.excerpt ? ` — ${e.excerpt}` : ''}`;
+      return `${e.kind} ${itemRef(e)}${who} — ${e.title}${detail ? ` (${detail})` : ''}${e.excerpt ? ` — ${e.excerpt}` : ''}`;
     }
     case e.kind === 'fork.new' || e.kind === 'fork.removed':
       return `${e.kind} ${e.login} (${e.full_name})`;
@@ -919,8 +939,8 @@ const short = iso => (iso ?? '').replace(/T(\d\d:\d\d).*$/, ' $1');
 const shortRepo = (repo, ghUser) =>
   ghUser && repo.startsWith(`${ghUser}/`) ? repo.slice(ghUser.length + 1) : repo;
 const signed = n => (n > 0 ? `+${n}` : String(n));
-const itemWord = kind =>
-  kind.startsWith('pr.') ? 'PR' : kind.startsWith('discussion.') ? 'discussion' : 'issue';
+const itemWord = e =>
+  e.kind.startsWith('pr.') ? 'PR' : e.kind.startsWith('discussion.') ? 'discussion' : 'issue';
 
 const isItemKind = kind => /^(issue|pr|discussion)\./.test(kind);
 
@@ -957,15 +977,15 @@ const briefPhrase = e => {
     return `${k === 'alerts.dependabot' ? 'Dependabot' : 'code scanning'} alerts ${e.from} → ${e.to}`;
   if (!isItemKind(k)) return eventLine(e);
   if (k.endsWith('.new'))
-    return `new ${itemWord(k)} #${e.number} by ${e.author} "${e.title}"${e.excerpt ? ` — ${clip(e.excerpt, 80)}` : ''}`;
+    return `new ${itemWord(e)} ${itemRef(e)} by ${e.author} "${e.title}"${e.excerpt ? ` — ${clip(e.excerpt, 80)}` : ''}`;
   if (k.endsWith('.comments')) {
     const lc = e.last_comment;
-    return `${itemWord(k)} #${e.number} "${clip(e.title, 50)}" +${plural(e.delta, 'comment')}${lc ? ` by ${lc.author}${quoteExcerpt(lc.excerpt, 80)}` : ''}`;
+    return `${itemWord(e)} ${itemRef(e)} "${clip(e.title, 50)}" +${plural(e.delta, 'comment')}${lc ? ` by ${lc.author}${quoteExcerpt(lc.excerpt, 80)}` : ''}`;
   }
   if (k.endsWith('.state'))
-    return `${itemWord(k)} #${e.number} "${clip(e.title, 50)}" ${e.from} → ${e.to}`;
+    return `${itemWord(e)} ${itemRef(e)} "${clip(e.title, 50)}" ${e.from} → ${e.to}`;
   if (k.endsWith('.updated'))
-    return `${itemWord(k)} #${e.number} "${clip(e.title, 50)}" active, not in the baseline (${plural(e.comments ?? 0, 'comment')}${e.last_comment ? `, last by ${e.last_comment.author}${quoteExcerpt(e.last_comment.excerpt, 80)}` : ''})`;
+    return `${itemWord(e)} ${itemRef(e)} "${clip(e.title, 50)}" active, not in the baseline (${plural(e.comments ?? 0, 'comment')}${e.last_comment ? `, last by ${e.last_comment.author}${quoteExcerpt(e.last_comment.excerpt, 80)}` : ''})`;
   return eventLine(e);
 };
 
@@ -1000,9 +1020,9 @@ const briefCounters = (repos, ghUser) => {
       } else if (k === 'watcher.removed') add(watchers, name, -1);
       else if (k === 'watchers.count') add(watchers, name, e.to - e.from);
       else if (isItemKind(k) && k.endsWith('.reactions'))
-        add(reactions, `${name}#${e.number}`, e.delta);
+        add(reactions, `${name}${itemRef(e)}`, e.delta);
       else if (isItemKind(k) && k.endsWith('.new') && e.bot)
-        bots.push(`${itemWord(k)} ${name}#${e.number} by ${e.author}`);
+        bots.push(`${itemWord(e)} ${name}${itemRef(e)} by ${e.author}`);
       else if (k.startsWith('alerts.') && e.to < e.from)
         alertsDown.push(`${name} ${k.slice(7).replace('_', ' ')} ${e.from} → ${e.to}`);
     }
