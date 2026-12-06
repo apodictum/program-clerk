@@ -71,11 +71,16 @@ const leaseNews = async (conn, payload, sessionId) => {
 };
 
 const main = async () => {
-  const conn = connectionOf();
-  if (!conn) return;
   const payload = readPayload();
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
+  const conn = connectionOf();
+  // Where the start's lines wait for a tool, the one saying there is no key does too.
+  if (!conn) {
+    const waiting = takeNotes(sessionId, payload.agent_id);
+    if (waiting) tell('PostToolUse', waiting);
+    return;
+  }
   const [lease, notices] = await Promise.all([
     leaseNews(conn, payload, sessionId).catch(() => ''),
     payload.agent_id ? '' : newNotices(conn, sessionId, {atStart: false, deadline}).catch(() => '')

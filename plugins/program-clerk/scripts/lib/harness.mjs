@@ -89,8 +89,26 @@ const ANTIGRAVITY = {
   })
 };
 
-const ADAPTERS = {[CLAUDE_CODE.name]: CLAUDE_CODE, [ANTIGRAVITY.name]: ANTIGRAVITY};
+// Grok Build's grok runs the hooks Claude Code installed, with Claude Code's payload fields beside its
+// own, and names the event in `GROK_HOOK_EVENT`. Of a hook's answers, only a tool result's
+// `additionalContext` reaches its model. Whether it runs a hook in the background is unread.
+const GROK = {
+  ...CLAUDE_CODE,
+  name: 'grok',
+  backgroundHooks: false,
+  startWaitsForTool: true,
+  editTools: ['write', 'search_replace']
+};
 
-/** The adapter the hooks file names, Claude Code's by default; null for a name no adapter has. */
-export const harnessOf = (argv = process.argv.slice(2)) =>
-  ADAPTERS[flagOf(argv, 'harness') ?? CLAUDE_CODE.name] ?? null;
+const ADAPTERS = {
+  [CLAUDE_CODE.name]: CLAUDE_CODE,
+  [ANTIGRAVITY.name]: ANTIGRAVITY,
+  [GROK.name]: GROK
+};
+
+/**
+ * The adapter the hooks file names; with none, grok's when grok runs the hook, else Claude Code's.
+ * Null for a name no adapter has.
+ */
+export const harnessOf = (argv = process.argv.slice(2), env = process.env) =>
+  ADAPTERS[flagOf(argv, 'harness') ?? (env.GROK_HOOK_EVENT ? GROK.name : CLAUDE_CODE.name)] ?? null;

@@ -267,6 +267,101 @@ test('the gate refuses on Antigravity in a deny answer with exit 0, and prints n
   }
 });
 
+// grok runs the hooks Claude Code installed, and sends Claude Code's payload fields beside its own:
+// these are cut from what grok 2.0.13 sent, 2026-12-06.
+const GROK_SESSION = 'c6b1d8c6-428e-47f8-a234-7a951861b5cd';
+const grokEnv = (env, event) => ({...env, GROK_HOOK_EVENT: event});
+const grokTool = (cwd, tool_name, tool_input) => ({
+  hook_event_name: 'PreToolUse',
+  session_id: GROK_SESSION,
+  cwd,
+  tool_name,
+  tool_input
+});
+
+test("grok's variable names its adapter: Claude Code's payload and answers, grok's edit tools", t => {
+  t.equal(harnessOf([], {GROK_HOOK_EVENT: 'PreToolUse'})?.name, 'grok');
+  t.equal(harnessOf(['--harness=antigravity'], {GROK_HOOK_EVENT: 'x'})?.name, 'antigravity');
+  t.equal(harnessOf([], {})?.name, 'claude-code');
+  const grok = harnessOf([], {GROK_HOOK_EVENT: 'PreToolUse'});
+  t.deepEqual(grok.editTools, ['write', 'search_replace']);
+  const write = grokTool('/w', 'write', {file_path: '/w/a.md', content: 'hi\n'});
+  t.deepEqual(grok.payload(write).edit_targets, ['/w/a.md']);
+  const change = grokTool('/w', 'search_replace', {
+    new_string: 'bye',
+    old_string: 'hi',
+    file_path: '/w/a.md'
+  });
+  t.deepEqual(grok.payload(change).edit_targets, ['/w/a.md']);
+  t.deepEqual(JSON.parse(grok.context('PostToolUse', 'news')), {
+    hookSpecificOutput: {hookEventName: 'PostToolUse', additionalContext: 'news'}
+  });
+  t.deepEqual(grok.deny('blocked'), {stdout: '', stderr: 'blocked', exitCode: 2});
+  t.deepEqual([grok.startWaitsForTool, harnessOf([], {}).startWaitsForTool], [true, false]);
+  t.equal(grok.backgroundHooks, false, 'whether grok runs a hook in the background is unread');
+});
+
+test("the gate refuses grok's write and search_replace into a checkout another session holds", async t => {
+  const home = scratch();
+  const held = makeRepo(join(home, 'held'));
+  const free = makeRepo(join(home, 'free'));
+  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
+  const env = hookEnv(home, server.base);
+  const gate = (cwd, tool, input) =>
+    runHook('lease-gate.mjs', grokTool(cwd, tool, input), grokEnv(env, 'PreToolUse'));
+  try {
+    await runHook('lease-claim.mjs', {session_id: 'bbbb2222beef', cwd: held}, env);
+    let r = await gate(held, 'write', {file_path: join(held, 'a.md'), content: 'hi\n'});
+    t.equal(r.code, 2, 'write');
+    t.matchString(r.stderr, /^Edit blocked: \S+ is held by \S+\/bbbb2222\./);
+    r = await gate(held, 'search_replace', {
+      new_string: 'bye',
+      old_string: 'hi',
+      file_path: join(held, 'a.md')
+    });
+    t.equal(r.code, 2, 'search_replace');
+    r = await gate(held, 'read', {file_path: join(held, 'a.md')});
+    t.deepEqual([r.code, r.stderr], [0, ''], 'a tool that does not edit passes');
+    r = await gate(free, 'write', {file_path: join(free, 'b.md'), content: 'hi\n'});
+    t.deepEqual([r.code, r.stderr], [0, ''], 'an edit of a checkout no one holds passes');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test("on grok, the session's start lines wait for its first tool's result, with or without a key", async t => {
+  const home = scratch();
+  const main = makeRepo(join(home, 'main-name'));
+  const server = await fakeServer({
+    'GET /projects/main-name/rules': {body: {text: '[pc] the rules'}},
+    'GET /system/app': {body: {url: 'https://app.pc.example/'}}
+  });
+  const env = hookEnv(home, server.base);
+  const start = {hook_event_name: 'SessionStart', session_id: GROK_SESSION, cwd: main};
+  const tool = grokTool(main, 'write', {file_path: join(main, 'a.md'), content: 'hi\n'});
+  const context = r => JSON.parse(r.stdout || '{}').hookSpecificOutput?.additionalContext ?? '';
+  try {
+    let r = await runHook('rules.mjs', start, grokEnv(env, 'SessionStart'));
+    t.deepEqual([r.code, r.stdout], [0, ''], 'nothing at the start, which grok drops');
+    r = await runHook('after-tool.mjs', tool, grokEnv(env, 'PostToolUse'));
+    t.equal(context(r), '[pc] the rules', "with the first tool's result");
+    r = await runHook('after-tool.mjs', tool, grokEnv(env, 'PostToolUse'));
+    t.equal(r.stdout, '', 'once');
+    r = await runHook('rules.mjs', {...start, session_id: 'aaaa1111beef'}, env);
+    t.equal(r.stdout, '[pc] the rules\n', 'Claude Code reads them at the start');
+
+    const keyless = hookEnv(home, null, {PROGRAM_CLERK_URL: server.base});
+    r = await runHook('brief.mjs', start, grokEnv(keyless, 'SessionStart'));
+    t.deepEqual([r.code, r.stdout], [0, '']);
+    r = await runHook('after-tool.mjs', tool, grokEnv(keyless, 'PostToolUse'));
+    t.matchString(context(r), /^\[pc\] Program Clerk has no key, /, 'the no-key line too');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
 test('a session with no key says so, naming the script that saves it, and which tools need it', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));

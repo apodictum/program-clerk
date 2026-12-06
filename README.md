@@ -35,6 +35,22 @@ your checkouts with `git`.
 4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
    checkout's lease.
 
+### In Grok Build
+
+Grok Build's terminal agent, `grok`, loads the plugins Claude Code installed, this one among them,
+so it needs no install of its own. Four things differ there:
+
+- `grok` runs a repository's plugin hooks only once you trust its folder: type `/hooks-trust`, or
+  start `grok --trust`. Until then, a session there has no lease, no edit gate, and no brief, and
+  nothing says so.
+- `grok` gives the model what a hook says only with a tool's result, so the `[pc]` lines a session
+  starts with reach the model with its first tool call. A session that answers before calling a tool
+  works without them, the project's rules included: start one with `/pickup`, which calls a tool at
+  once.
+- `/pc pair` can't show its address there; pair the machine in Claude Code, or with
+  `node "<the plugin's folder>/scripts/key.mjs" pair` in a terminal of your own.
+- The queue skill is `/program-clerk:queue`, since `grok` has a `/queue` of its own.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

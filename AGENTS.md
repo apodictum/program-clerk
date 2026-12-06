@@ -7,7 +7,9 @@ itself: the MCP connection to an account (`plugins/program-clerk/.mcp.json`), th
 session runs (`plugins/program-clerk/hooks/claude.json`, which the manifest names), and the skills
 (`plugins/program-clerk/skills/`). The same folder is Antigravity's plugin: its manifest
 `.antigravity-plugin/plugin.json`, and `hooks.json` and `mcp_config.json` at the plugin's root,
-which Claude Code ignores. The server is a separate, private product; nothing here is server code.
+which Claude Code ignores. Grok Build's `grok` loads the plugin wherever Claude Code installed it,
+and runs its hooks as they are. The server is a separate, private product; nothing here is server
+code.
 
 ## Critical rules
 
@@ -23,6 +25,13 @@ which Claude Code ignores. The server is a separate, private product; nothing he
 - **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
   none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
   `process.cwd()` or `git -C ''` would read as the session's checkout.
+- **grok runs Claude Code's hooks file, so its adapter is chosen by the environment.** `harnessOf`
+  takes grok's adapter when a hook's environment has `GROK_HOOK_EVENT` and the hooks file passes no
+  `--harness=`. It is Claude Code's, with grok's edit tools (`write`, `search_replace`), and a start
+  whose lines wait for the first tool's result: of a hook's answers, only a tool result's
+  `additionalContext` reaches grok's model, so the start hooks say their lines through `tellStart`
+  (`lib/lease.mjs`), which keeps them as the session's notes there, and `after-tool.mjs` hands them
+  over, with no key too.
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, with the command that saves the key in a terminal of
@@ -183,9 +192,10 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs` `/pc trackers`'s scan of the
   checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/` holds what they share:
   `common.mjs` (settings, paths, the holder id, and a hook's payload and answers), `harness.mjs`
-  (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by default, and
-  Antigravity's: the payload in the shape the hooks read, the tools that edit, the lease's life, and
-  the context and refusal in the harness's form), `http.mjs` (a hook's `call` and a script's
+  (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by default,
+  Antigravity's, and grok's, chosen by `GROK_HOOK_EVENT` in a hook's environment where the hooks
+  file names none: the payload in the shape the hooks read, the tools that edit, the lease's life,
+  and the context and refusal in the harness's form), `http.mjs` (a hook's `call` and a script's
   `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired
   through the Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of
   its state that tells the session record whether a session changed it), `end-line.mjs` (the session
