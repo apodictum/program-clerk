@@ -4,12 +4,13 @@
 
 import {forgeTokenOf} from './forge-tokens.mjs';
 import {
-  COMMENT_SCAN_CAP,
   DAY_MS,
   countBy,
   diff,
   excerptOf,
   keepClosed,
+  keepOpen,
+  LEAN_SCAN_CAP,
   latestComment
 } from './github.mjs';
 import {USER_AGENT} from './http.mjs';
@@ -181,14 +182,16 @@ const readRepo = async ({
     return people.get(user);
   };
 
-  // Issues and pull requests share one list and one count of numbers.
+  // Issues and pull requests share one list and one count of numbers. With a baseline, only what
+  // moved since it is read, so thousands of open threads fit /pickup's time; the rest is carried.
   const raw = new Map();
-  for (const it of await guard(
-    'issues:open',
-    () => api(`${R}/issues?state=open`, {paginate: true}),
-    []
-  ))
-    raw.set(String(it.number), it);
+  if (!baseline)
+    for (const it of await guard(
+      'issues:open',
+      () => api(`${R}/issues?state=open`, {paginate: true}),
+      []
+    ))
+      raw.set(String(it.number), it);
   for (const it of await guard(
     'issues:since',
     () => api(`${R}/issues?state=all&since=${encodeURIComponent(since)}`, {paginate: true}),
@@ -229,7 +232,7 @@ const readRepo = async ({
     else if (old && old.updated_at === it.updated_at) {
       record.last_comment = old.last_comment ?? null;
       record.owner_commented = old.owner_commented ?? null;
-    } else if (baseline && scanned < COMMENT_SCAN_CAP) {
+    } else if (baseline && scanned < LEAN_SCAN_CAP) {
       ++scanned;
       const comments = await guard(
         `comments:#${key}`,
@@ -243,6 +246,7 @@ const readRepo = async ({
     }
     items[key] = record;
   }
+  keepOpen(items, baseline);
   keepClosed(items, baseline, now);
 
   const releases = {};
@@ -302,7 +306,7 @@ const readRepo = async ({
       advisories_without_cve: 0,
       stars: meta.stars,
       forks: meta.forks,
-      comment_scan: scanned >= COMMENT_SCAN_CAP ? 'capped' : 'full'
+      comment_scan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
     },
     errors,
     snapshot

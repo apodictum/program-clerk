@@ -175,6 +175,17 @@ test('a second collection reports what moved, reads only moved items, and asks o
     "a system note isn't a comment"
   );
   t.equal(entry.snapshot.items['!5'].owner_commented, true);
+  t.notOk(
+    calls.some(args => args.at(-1).includes('state=opened')),
+    'with a baseline, the open lists are not read'
+  );
+  const carried = await collect(glabStub(routesOf()).glab, {baseline: entry.snapshot});
+  t.deepEqual(
+    Object.keys(carried.snapshot.items).sort(),
+    Object.keys(entry.snapshot.items).sort(),
+    'the open items that did not move are carried'
+  );
+  t.deepEqual(carried.events, []);
   t.equal(entry.snapshot.items['6'].association, 'NONE');
   t.equal(entry.snapshot.items['!7'].association, 'MEMBER');
 

@@ -260,8 +260,21 @@ export const latestComment = comments => {
   return last;
 };
 
-export const COMMENT_SCAN_CAP = 60;
+const COMMENT_SCAN_CAP = 60;
+// A lean collection, /pickup's, reads comments for this many moved items, the most-commented first:
+// a busy repository moves hundreds a day, at a call or two each, past /pickup's time.
+export const LEAN_SCAN_CAP = 15;
 export const DAY_MS = 864e5;
+
+/**
+ * An open item the baseline holds and this collection did not read, carried as stored: one that
+ * reads only what moved since its baseline knows nothing else changed, since every change but a
+ * reaction moves an item's time.
+ */
+export const keepOpen = (items, baseline) => {
+  for (const [n, old] of Object.entries(baseline?.items ?? {}))
+    if (!items[n] && old.state === 'open') items[n] = old;
+};
 
 /** A closed item the baseline holds, kept 90 days: a late comment on it stays a delta, not "new". */
 export const keepClosed = (items, baseline, now) => {
@@ -354,14 +367,17 @@ const readRepo = async ({
       html_url: a.html_url
     };
 
-  // Open items are read in full every run, since a reaction never bumps updated_at.
+  // A full collection reads every open item, since a reaction never bumps updated_at; a lean one with
+  // a baseline reads only what moved, so thousands of open threads fit /pickup's time.
+  const readOpen = !lean || !baseline;
   const raw = new Map();
-  for (const it of await guard(
-    'issues:open',
-    () => api(`${R}/issues?state=open`, {paginate: true}),
-    []
-  ))
-    raw.set(it.number, it);
+  if (readOpen)
+    for (const it of await guard(
+      'issues:open',
+      () => api(`${R}/issues?state=open`, {paginate: true}),
+      []
+    ))
+      raw.set(it.number, it);
   for (const it of await guard(
     'issues:since',
     () => api(`${R}/issues?state=all&since=${encodeURIComponent(since)}`, {paginate: true}),
@@ -370,6 +386,7 @@ const readRepo = async ({
     raw.set(it.number, it);
 
   const items = {};
+  const scanCap = lean ? LEAN_SCAN_CAP : COMMENT_SCAN_CAP;
   const scanOrder = [...raw.values()].sort((a, b) => b.comments - a.comments);
   let scanned = 0;
   for (const it of scanOrder) {
@@ -409,7 +426,7 @@ const readRepo = async ({
       record.comment_reactions = old?.comment_reactions ?? null;
       record.last_comment = old?.last_comment ?? null;
       record.owner_commented = old?.owner_commented ?? null;
-    } else if (scanned < COMMENT_SCAN_CAP) {
+    } else if (scanned < scanCap) {
       ++scanned;
       const comments = await guard(
         `comments:#${it.number}`,
@@ -435,6 +452,7 @@ const readRepo = async ({
     }
     items[it.number] = record;
   }
+  if (!readOpen) keepOpen(items, baseline);
   keepClosed(items, baseline, now);
 
   const discussions = {};
@@ -615,7 +633,7 @@ const readRepo = async ({
       ).length,
       stars: meta.stars,
       forks: meta.forks,
-      comment_scan: scanned >= COMMENT_SCAN_CAP ? 'capped' : 'full'
+      comment_scan: scanned >= scanCap ? 'capped' : 'full'
     },
     errors,
     snapshot

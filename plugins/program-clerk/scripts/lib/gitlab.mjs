@@ -3,13 +3,14 @@
 // is a read, with the host named: glab otherwise takes it from the folder's remote.
 
 import {
-  COMMENT_SCAN_CAP,
   DAY_MS,
   cliLogin,
   countBy,
   diff,
   excerptOf,
   keepClosed,
+  keepOpen,
+  LEAN_SCAN_CAP,
   latestComment,
   readerOf,
   runGh
@@ -120,14 +121,17 @@ const readProject = async ({
   const add = (list, mr) => {
     for (const it of list) raw.set(mr ? `!${it.iid}` : String(it.iid), {it, mr});
   };
+  // With a baseline, only what moved since it is read, so thousands of open threads fit /pickup's
+  // time; the rest is carried.
   for (const [route, mr] of [
     ['issues', false],
     ['merge_requests', true]
   ]) {
-    add(
-      await guard(`${route}:open`, () => api(`${P}/${route}?state=opened`, {paginate: true}), []),
-      mr
-    );
+    if (!baseline)
+      add(
+        await guard(`${route}:open`, () => api(`${P}/${route}?state=opened`, {paginate: true}), []),
+        mr
+      );
     add(
       await guard(
         `${route}:since`,
@@ -175,7 +179,7 @@ const readProject = async ({
     else if (old && old.updated_at === it.updated_at) {
       record.last_comment = old.last_comment ?? null;
       record.owner_commented = old.owner_commented ?? null;
-    } else if (baseline && scanned < COMMENT_SCAN_CAP) {
+    } else if (baseline && scanned < LEAN_SCAN_CAP) {
       ++scanned;
       const notes = await guard(
         `notes:${key}`,
@@ -190,6 +194,7 @@ const readProject = async ({
     }
     items[key] = record;
   }
+  keepOpen(items, baseline);
   keepClosed(items, baseline, now);
 
   // A release is named by its tag; one whose date is still ahead is GitLab's upcoming release.
@@ -261,7 +266,7 @@ const readProject = async ({
       advisories_without_cve: 0,
       stars: meta.stars,
       forks: meta.forks,
-      comment_scan: scanned >= COMMENT_SCAN_CAP ? 'capped' : 'full'
+      comment_scan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
     },
     errors,
     snapshot

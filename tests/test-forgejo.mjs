@@ -226,6 +226,17 @@ test('a repository read: a first look reads no comments, a second asks who a new
       'issue.new',
       'pr.new'
     ]);
+    t.notOk(
+      second.calls.some(c => c.target.includes('/issues?state=open')),
+      'with a baseline, the open list is not read'
+    );
+    const carried = await collect(httpStub(routesOf({items: []})).http, {baseline: next.snapshot});
+    t.deepEqual(
+      Object.keys(carried.snapshot.items).sort(),
+      Object.keys(next.snapshot.items).sort(),
+      'the open items that did not move are carried'
+    );
+    t.deepEqual(carried.events, []);
   } finally {
     removeAll(home);
   }

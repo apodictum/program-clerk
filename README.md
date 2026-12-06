@@ -116,11 +116,12 @@ draw and leaves the Fixed mark to you, or archives an item whose ticket closed.
 
 `/pickup` waits 30 seconds for a forge. A busy repository's first collection, or one after a long
 gap, can take longer; the digest then says so, and `/pc collect` reads it once with no time limit,
-which can take a few minutes. Later collections read the list of open threads and what moved since:
-19 seconds for a repository with 1,300 open threads, measured once, while one with several thousand
-can take longer than 30 seconds at every `/pickup`. To fit, `/pickup` reads a repository's forks and
-watchers as counts on GitLab and Forgejo, and leaves GitHub's to the fleet sweep, which names who
-forked or watched.
+which can take a few minutes. Later collections read only the threads that moved since the last one,
+and the comments of the 15 most-commented among them: a day's movement took 19 to 21 seconds on
+repositories with 1,300 and 22,000 open threads, measured once each. A reaction alone moves no
+thread, so `/pickup` doesn't report it. To fit, `/pickup` reads a repository's forks and watchers as
+counts on GitLab and Forgejo, and leaves GitHub's to the fleet sweep, which names who forked or
+watched.
 
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
 says so and shows the last stored view. A new issue, pull request, or discussion a person opened,

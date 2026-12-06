@@ -1089,7 +1089,7 @@ test("a lean collection, /pickup's, reads comments only for what moved, and leav
   ];
   const later = quietRoutes({forks_count: 5, subscribers_count: 2});
   later[`${R}/issues?state=open`] = moved;
-  later[`${R}/issues?state=all`] = moved;
+  later[`${R}/issues?state=all`] = moved.slice(1);
   later[`${R}/issues/2/comments`] = [
     comment('ann', 'one', '2026-11-02T00:00:00Z'),
     comment('bo', 'two', '2026-11-10T00:00:00Z')
@@ -1120,7 +1120,15 @@ test("a lean collection, /pickup's, reads comments only for what moved, and leav
     "a review count the baseline did not read compares the issue's comments alone"
   );
   t.equal(next.snapshot.items[3].review_comments, 2);
-  t.equal(next.snapshot.items[1].last_comment, null, 'an unmoved item keeps what was read');
+  t.notOk(
+    second.calls.some(args => args.at(-1).includes('/issues?state=open')),
+    'with a baseline, the open list is not read'
+  );
+  t.deepEqual(
+    next.snapshot.items[1],
+    entry.snapshot.items[1],
+    'an open item that did not move is carried as stored'
+  );
   t.equal(
     next.snapshot.meta.forks,
     4,
