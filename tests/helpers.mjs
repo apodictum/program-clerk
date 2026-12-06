@@ -281,3 +281,15 @@ export const DEAD = await new Promise(resolve => {
     server.close(() => resolve(`http://127.0.0.1:${port}`));
   });
 });
+
+const STEP_MS = 50;
+
+/** Retries `read` until it answers, or gives up after about `ms`: null. */
+export const waitFor = async (read, ms = 3000) => {
+  for (let tries = Math.ceil(ms / STEP_MS); tries > 0; --tries) {
+    const value = await read();
+    if (value) return value;
+    await new Promise(resolve => setTimeout(resolve, STEP_MS));
+  }
+  return null;
+};

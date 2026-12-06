@@ -11,7 +11,7 @@ import {personKeyFileOf, shortHost} from '../plugins/program-clerk/scripts/lib/c
 import {run} from '../plugins/program-clerk/scripts/lib/key-cli.mjs';
 import {challengeOf, looksLocal} from '../plugins/program-clerk/scripts/lib/pair.mjs';
 import {checksumOf} from '../plugins/program-clerk/scripts/lib/renew.mjs';
-import {fakeServer, hookEnv, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, removeAll, runHook, scratch, waitFor} from './helpers.mjs';
 
 const APP = 'https://app.example.test';
 // Built here, so no file holds a key-shaped text for a secret scan to stop.
@@ -247,20 +247,6 @@ const hookAnswer = r => {
     shown: answer.systemMessage ?? '',
     context: answer.hookSpecificOutput?.additionalContext ?? ''
   };
-};
-
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-const STEP_MS = 50;
-
-// Retries `read` until it answers, or gives up after about `ms`.
-const waitFor = async (read, ms = 3000) => {
-  for (let tries = Math.ceil(ms / STEP_MS); tries > 0; --tries) {
-    const value = await read();
-    if (value) return value;
-    await sleep(STEP_MS);
-  }
-  return null;
 };
 
 const refuses = port =>
