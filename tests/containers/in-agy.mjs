@@ -1,14 +1,17 @@
 // Runs inside the Antigravity test image for agy.sh: the plugin from a commit of the mounted checkout,
 // installed into Antigravity without its MCP server, whose sign-in a headless run can't complete, and
-// three short signed-in sessions against a stand-in API. The edit gate lets the session's own edit
+// four short signed-in sessions against a stand-in API. The edit gate lets the session's own edit
 // through, refuses it while another holder has the lease, and fails open when the API can't be
-// reached. Prints the evidence: the requests, the claim's TTL, the reply, whether the file exists, and
-// the holder after. The plugin leaves the sign-in volume at the end, whatever happened.
+// reached; then a made-up key in the key file renews in a process that outlives the session. Prints
+// the evidence: the requests, the claim's TTL, the reply, whether the file exists, the holder after,
+// and the key file after. The plugin leaves the sign-in volume at the end, whatever happened.
 
-import {existsSync, rmSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
-import {DEAD, fakeServer} from '../helpers.mjs';
+import {dirname, join} from 'node:path';
+import {personKeyFileOf} from '../../plugins/program-clerk/scripts/lib/common.mjs';
+import {checksumOf} from '../../plugins/program-clerk/scripts/lib/renew.mjs';
+import {DEAD, fakeServer, waitFor} from '../helpers.mjs';
 import {GATE_FILE, makeSandbox, pluginTree, run, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 
@@ -36,6 +39,67 @@ const requestsOf = api =>
   api.requests
     .map(r => `${r.method} ${r.path}${r.json?.ttl_seconds ? ` (ttl ${r.json.ttl_seconds})` : ''}`)
     .join(', ');
+
+const KEY_ID = 'AbCdEfGh';
+// The key's check retried each second, 20 times, under the renewal's 25 s budget.
+const RETRY_DELAYS = Array(20).fill(1000).join(' ');
+
+// The stand-in answers the key's check with 503 until agy has exited, and a read is retried, so a
+// renewal sent after that shows the process outlived the hook and the session both. The key is built
+// here, so no file holds a key-shaped text.
+const renewal = async cwd => {
+  const label = 'a key in the key file renews';
+  const env = ownState(label);
+  const body = `pck_${KEY_ID}_23456789ABCDEFGHJKLMNPQR`;
+  const key = body + checksumOf(body);
+  const file = personKeyFileOf(env);
+  mkdirSync(dirname(file), {recursive: true});
+  writeFileSync(file, `${key}\n`, {mode: 0o600});
+  let gone = false;
+  let sentAfter = null;
+  const api = await fakeServer({
+    'GET /system/resume-brief': BRIEF,
+    'GET /keys/me': () => (gone ? {body: {key_id: KEY_ID}} : {status: 503, body: {}}),
+    'POST /keys/renew': () => {
+      sentAfter = gone;
+      return {
+        body: {
+          id: KEY_ID,
+          name: 'container',
+          expires_at: '2027-01-05T00:00:00Z',
+          renews_until: null
+        }
+      };
+    }
+  });
+  try {
+    const result = await session(['-p', 'Reply with the word hi, then stop.'], {
+      cwd,
+      command: 'agy',
+      env: {PROGRAM_CLERK_URL: api.base, PROGRAM_CLERK_RETRY_DELAYS: RETRY_DELAYS, ...env}
+    });
+    gone = true;
+    console.log(`\n== ${label}: agy -p ${result.signal ?? `exit ${result.code}`}`);
+    const next = await waitFor(
+      () => api.requests.find(r => r.path === '/keys/renew')?.json?.next,
+      5_000
+    );
+    const keyNow = () => readFileSync(file, 'utf8').trim();
+    if (next) await waitFor(() => keyNow() === next, 5_000);
+    const others = {requests: api.requests.filter(r => r.path !== '/keys/me')};
+    const checks = api.requests.length - others.requests.length;
+    console.log(`  requests: ${requestsOf(others)}; GET /keys/me ${checks} times`);
+    const sent =
+      sentAfter === null ? 'not sent' : `sent ${sentAfter ? 'after' : 'before'} agy exited`;
+    console.log(`  renewal: ${sent}`);
+    const now = keyNow();
+    console.log(
+      `  key file: ${now === key ? 'unchanged' : now === next ? 'holds the next key' : 'another text'}`
+    );
+  } finally {
+    await api.close();
+  }
+};
 
 const plugin = join(pluginTree(process.env.REF), 'plugins', 'program-clerk');
 rmSync(join(plugin, 'mcp_config.json'));
@@ -65,6 +129,8 @@ try {
   await held.close();
 
   await gate('the API unreachable', DEAD, cwd);
+
+  await renewal(cwd);
 } finally {
   console.log(`\n${run('agy', ['plugin', 'uninstall', 'program-clerk'])}`);
 }

@@ -18,7 +18,7 @@ import {
   renewsUntilOf,
   saidLine
 } from '../plugins/program-clerk/scripts/lib/renew.mjs';
-import {fakeServer, hookEnv, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, removeAll, runHook, scratch, waitFor} from './helpers.mjs';
 
 const KEY_ID = 'pck_AbCdEfGh';
 const MACHINE = '0123456789abcdef0123456789abcdef';
@@ -252,13 +252,22 @@ test('a session whose key file moved on sends nothing, and drops the secret it m
       t.equal(s.keyNow(), [...nexts][0]);
       const agy = await setup({'POST /keys/renew': RENEWED});
       try {
-        await runHook(
+        const started = Date.now();
+        const r = await runHook(
           'key-renew.mjs',
           {session_id: 'deadbeef-0003'},
           hookEnv(agy.home, agy.server.base),
           ['--harness=antigravity']
         );
-        t.equal(agy.server.requests.length, 0, 'Antigravity renews no key');
+        t.equal(r.code, 0);
+        t.ok(Date.now() - started < 3_000, 'the hook returns at once, the renewal detached');
+        await waitFor(() => agy.renewals().length > 0, 10_000);
+        t.equal(agy.renewals().length, 1, 'Antigravity renews its key in a process of its own');
+        const {next} = agy.renewals()[0].json;
+        // Its last step clears `renewing/`, so the folder is removed after the process is done with it.
+        await waitFor(() => agy.keyNow() === next && agy.pendingNow().length === 0);
+        t.equal(agy.keyNow(), next, 'and saves the next secret');
+        t.deepEqual(agy.pendingNow(), []);
       } finally {
         await agy.done();
       }

@@ -36,11 +36,12 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `COLLECT_CAP_MS`, and a busy repository past it is read once with `/pc collect`, the digest
   script's `--wait`, which the agent runs with no cap; `key-renew.mjs` runs in the background at
   every start with a 30 s timeout, since a renewal cut after the account system took it leaves the
-  key file on the replaced secret; and `pair.mjs` runs on the prompt `/pc pair` with a 60 s timeout,
-  since a pairing's claim waits up to 30 s. Every other prompt leaves `digest.mjs` and `pair.mjs`
-  before their modules load. Claude Code cuts every SessionEnd hook at 1.5 seconds, whatever its
-  `timeout`, and prints the cut as a failure, so an end hook's calls stop by
-  `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
+  key file on the replaced secret, and on Antigravity, which has no background hook, under 5 s,
+  starting the same renewal in a process of its own; and `pair.mjs` runs on the prompt `/pc pair`
+  with a 60 s timeout, since a pairing's claim waits up to 30 s. Every other prompt leaves
+  `digest.mjs` and `pair.mjs` before their modules load. Claude Code cuts every SessionEnd hook at
+  1.5 seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's calls stop
+  by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
   (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
@@ -127,28 +128,30 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `lib/forgejo.mjs` sends the token only to that address: it follows no redirect, and a next page's
   link elsewhere ends the walk. No line the script or the digest prints holds a token.
 - **A key renews itself, and a renewal never sends two next secrets for one key.** `key-renew.mjs`
-  (Claude Code alone, whose tools read the key file; Antigravity's sign in with OAuth) renews a key
-  from the key file, never one from `PROGRAM_CLERK_KEY`, at its first start on the machine and
-  weekly after (`lib/renew.mjs`). The account system recalls a key whose replaced secret comes with
-  another next one, so the next secret is saved before it is sent, in `renewing/` under the key's
-  hash, created whole by a link, and every session holding that key sends the one saved; a session
-  re-reads the key file before sending and sends nothing once it moved on. A dead key's renewal
-  spends the address's tries, so only a key whose check passed is renewed, or a refused one whose
-  next secret waits. `computerOf` is a contract with every key already renewed: never change it.
-  Per-key files are named by the key's id (`connectionTag`), so a renewal strands none. No test
-  renews a real key.
+  renews a key from the key file on a harness whose tools hold no copy of the key (`renewsKey`:
+  Claude Code's read the key file, Antigravity's sign in with OAuth), never one from
+  `PROGRAM_CLERK_KEY`, at its first start on the machine and weekly after (`lib/renew.mjs`). The
+  account system recalls a key whose replaced secret comes with another next one, so the next secret
+  is saved before it is sent, in `renewing/` under the key's hash, created whole by a link, and
+  every session holding that key sends the one saved; a session re-reads the key file before sending
+  and sends nothing once it moved on. A dead key's renewal spends the address's tries, so only a key
+  whose check passed is renewed, or a refused one whose next secret waits. `computerOf` is a
+  contract with every key already renewed: never change it. Per-key files are named by the key's id
+  (`connectionTag`), so a renewal strands none. No test renews a real key.
 - **A pairing's claim is sent once.** Its first try uses the code up and may have made the key, so
   `lib/pair.mjs` sends it with one `fetch`, never through `call`, which sends a write's 503 again.
   The Keys page hands the code to `127.0.0.1` only with the pairing's `state`, and the claim proves
   the code with the verifier of the address's challenge. The new key is saved before the old one is
   recalled, and the old one is recalled only when this machine renewed it (`renewedHere`): a key
   never renewed here may be another machine's too.
-- **`/pc pair`'s listener is the one process that outlives its hook.** Claude Code shows a hook's
-  output only once it ends, so `hooks/pair.mjs` ends at once with the address, and leaves
-  `scripts/pair-listener.mjs` running in a process of its own for the browser's hand-over. Its
-  output goes to the hook alone, for its port, so Claude Code waits on none of it. It ends at the
-  hand-over, within a second of its pairing being replaced or finished, or after `PAIRING_WAIT_MS`.
-  The person's typing runs `/pc pair`, and the agent never does.
+- **Two processes outlive their hooks: `/pc pair`'s listener, and Antigravity's renewal.** On
+  Antigravity, which has no background hook (`backgroundHooks`), `key-renew.mjs` starts itself again
+  detached with `--detached`, no output kept, and ends with the renewal's 25 s budget. For the
+  listener, Claude Code shows a hook's output only once it ends, so `hooks/pair.mjs` ends at once
+  with the address, and leaves `scripts/pair-listener.mjs` running in a process of its own for the
+  browser's hand-over. Its output goes to the hook alone, for its port, so Claude Code waits on none
+  of it. It ends at the hand-over, within a second of its pairing being replaced or finished, or
+  after `PAIRING_WAIT_MS`. The person's typing runs `/pc pair`, and the agent never does.
 - **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, or Antigravity's
   `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, so a script and the hooks
   compute one holder.
@@ -249,16 +252,18 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   hand-over after the session has ended, then one over SSH that shows the address and one that
   finishes the pairing with the code typed back. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s
   three sessions in Antigravity's CLI, the plugin installed without `mcp_config.json`, since a
-  headless run can't sign in to its MCP server. `tests/containers/agy-account.sh [<commit>]`: one
-  Antigravity session against the real server in `pc-test-sandbox`, the hooks' key saved from
-  `~/.config/program-clerk-test/key` with `scripts/key.mjs set`; it releases its lease at the end.
-  The stages on the real server stop before saving the key when the container has a machine ID
-  (`refuseRenewal`), since a session there would renew the test key and the next secret would go
-  with the container; the images have none. `tests/containers/agy-skills.sh [<commit>]`: `/pickup`
-  and the queue skill's list in Antigravity on the stand-in, the skills' scripts run by `node` from
-  the path the skill names; `node` runs any code, so the agent under test has a shell there, and the
-  stage lifts Docker's seccomp filter for `agy`'s command sandbox: keep it on the stand-in. All
-  three run as the Google sign-in in the Docker volume `pc-test-agy-home`, made once with an
-  interactive `agy` in the image, read none of its files themselves, and take the plugin out of it
-  when they end. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git
-  sees it, untracked files included; `tests/containers/lib.sh` holds what they share.
+  headless run can't sign in to its MCP server, then one whose made-up key renews in a process that
+  outlives the session, the container given a made-up machine ID for it.
+  `tests/containers/agy-account.sh [<commit>]`: one Antigravity session against the real server in
+  `pc-test-sandbox`, the hooks' key saved from `~/.config/program-clerk-test/key` with
+  `scripts/key.mjs set`; it releases its lease at the end. The stages on the real server stop before
+  saving the key when the container has a machine ID (`refuseRenewal`), since a session there would
+  renew the test key and the next secret would go with the container; the images have none.
+  `tests/containers/agy-skills.sh [<commit>]`: `/pickup` and the queue skill's list in Antigravity
+  on the stand-in, the skills' scripts run by `node` from the path the skill names; `node` runs any
+  code, so the agent under test has a shell there, and the stage lifts Docker's seccomp filter for
+  `agy`'s command sandbox: keep it on the stand-in. All three run as the Google sign-in in the
+  Docker volume `pc-test-agy-home`, made once with an interactive `agy` in the image, read none of
+  its files themselves, and take the plugin out of it when they end. Each run takes a commit (HEAD
+  by default), or `--tree` for the working tree as git sees it, untracked files included;
+  `tests/containers/lib.sh` holds what they share.

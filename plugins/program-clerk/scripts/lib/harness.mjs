@@ -19,6 +19,10 @@ const textOf = value => (typeof value === 'string' ? value : '');
 const CLAUDE_CODE = {
   name: 'claude-code',
   toolsReadKeyFile: true,
+  // `renewsKey`: no tool holds its own copy of the key, so renewing the key file cuts none off.
+  renewsKey: true,
+  // `backgroundHooks`: a hook can run without holding up the session's start.
+  backgroundHooks: true,
   editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
@@ -57,8 +61,11 @@ const ANTIGRAVITY = {
     renewEvery: 300,
     end: 'lapses within 20 minutes once the session goes quiet'
   },
-  // Its MCP tools sign in to the account with OAuth, once the person starts it, and read no key file.
+  // Its MCP tools sign in to the account with OAuth, once the person starts it, and read no key file;
+  // so they hold no key, and the hooks' key file renews. It has no background hook.
   toolsReadKeyFile: false,
+  renewsKey: true,
+  backgroundHooks: false,
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(raw.workspacePaths?.[0]);
     const tool = textOf(raw.toolCall?.name);
