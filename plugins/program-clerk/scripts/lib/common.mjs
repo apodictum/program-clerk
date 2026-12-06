@@ -60,18 +60,20 @@ export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys
  */
 export const personKeyFileOf = (env = process.env) => join(stateDir(env), 'key');
 
-/** Saves the person's key: written whole beside the key file, then moved over it, mode 600. */
-export const saveKey = (key, env = process.env) => {
-  const file = personKeyFileOf(env);
+/** A secret's file: written whole beside it, then moved over it, mode 600 in a folder of 700. */
+export const writePrivate = (file, text) => {
   const temp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   mkdirSync(dirname(file), {recursive: true, mode: 0o700});
   try {
-    writeFileSync(temp, `${key}\n`, {mode: 0o600});
+    writeFileSync(temp, text, {mode: 0o600});
     renameSync(temp, file);
   } finally {
     rmSync(temp, {force: true});
   }
 };
+
+/** Saves the person's key, by `writePrivate`. */
+export const saveKey = (key, env = process.env) => writePrivate(personKeyFileOf(env), `${key}\n`);
 
 /** The script that saves the person's key, as a person types it in a terminal of their own. */
 export const KEY_SCRIPT = fileURLToPath(new URL('../key.mjs', import.meta.url));

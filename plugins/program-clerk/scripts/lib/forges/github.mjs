@@ -6,6 +6,20 @@ import {GITHUB_HOST, collectRepo, ghLogin, repoOfRemote, runGh} from '../github.
 import {remoteOf} from './remote.mjs';
 
 const CLOUD = /\.ghe\.com$/i;
+
+/**
+ * The digest's line when a forge's CLI is missing or has no login for `host`, which is absent for
+ * the forge's own host.
+ */
+export const cliLoginLine =
+  ({name, cli}) =>
+  (problem, host) => {
+    if (problem === 'missing') {
+      return `${name} was not read: the ${cli} command is not installed on this machine.`;
+    }
+    const at = host ? ` --hostname ${host}` : '';
+    return `${cli} has no valid login${host ? ` for ${host}` : ''} on this machine: run \`${cli} auth login${at}\`.`;
+  };
 const OWNER_NAME = /^[^/]+\/[^/]+$/;
 
 /** A remote's host, lowercase, or null. */
@@ -40,6 +54,9 @@ export const forge = {
 
   /** `{login}`, or `{problem, message}` when `gh` is missing or signed out of the host. */
   signIn: (host, {gh = runGh} = {}) => ghLogin(gh, host),
+
+  /** The digest's line when `gh` is missing or signed out. */
+  loginLine: cliLoginLine({name: 'GitHub', cli: 'gh'}),
 
   /** The digest's line for what an Enterprise Server lacks. */
   absentLine: absent =>

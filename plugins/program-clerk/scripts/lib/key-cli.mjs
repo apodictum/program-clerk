@@ -21,8 +21,8 @@ import {
 
 const KEY = /^[A-Za-z0-9_-]+$/;
 
-// A line typed in a terminal, read without echo; or everything a pipe sends.
-const readKey = (stdin, ask) =>
+/** A line typed in a terminal after `prompt`, read without echo; or everything a pipe sends. */
+export const readHidden = (stdin, ask, prompt) =>
   new Promise((resolve, reject) => {
     let text = '';
     stdin.setEncoding?.('utf8');
@@ -32,7 +32,7 @@ const readKey = (stdin, ask) =>
       stdin.on('error', reject);
       return;
     }
-    ask('Key from the Keys page (hidden): ');
+    ask(prompt);
     const finish = (error = null) => {
       stdin.off('data', onData);
       stdin.setRawMode(false);
@@ -150,7 +150,7 @@ export const run = async (
   }
   const file = personKeyFileOf(env);
   if (command === 'set') {
-    const key = await readKey(stdin, ask);
+    const key = await readHidden(stdin, ask, 'Key from the Keys page (hidden): ');
     if (!KEY.test(key)) {
       throw new TypeError(
         'a key holds letters, digits, "_", and "-" only: copy it again from the Keys page'

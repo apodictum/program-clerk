@@ -224,15 +224,6 @@ const storedForge = async (api, project, problem, kind = 'github') => {
   }
 };
 
-const loginProblem = (problem, {kind, host}) => {
-  const {name, cli} = forgeOf(kind);
-  if (problem === 'missing') {
-    return `${name} was not read: the ${cli} command is not installed on this machine.`;
-  }
-  const at = host ? ` --hostname ${host}` : '';
-  return `${cli} has no valid login${host ? ` for ${host}` : ''} on this machine: run \`${cli} auth login${at}\`.`;
-};
-
 const fileThreads = async (api, project, threads, kind) => {
   const filed = [];
   for (const thread of threads) {
@@ -277,7 +268,12 @@ export const githubOf = async ({top, project, trackers, items, api, prepared, gh
   if (collected.stopped)
     return storedForge(api, project, `${name} could not be read in time.`, kind);
   if (collected.problem !== undefined) {
-    return storedForge(api, project, loginProblem(collected.problem, collected), kind);
+    return storedForge(
+      api,
+      project,
+      forgeOf(kind).loginLine(collected.problem, collected.host),
+      kind
+    );
   }
   const {run} = collected;
   const [entry] = run.repos;

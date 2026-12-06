@@ -2,6 +2,7 @@
 // with the host named on every call, signed in by the person's own `glab auth login`.
 
 import {GITLAB_HOST, collectProject, glabLogin, runGlab} from '../gitlab.mjs';
+import {cliLoginLine} from './github.mjs';
 import {remoteOf} from './remote.mjs';
 
 export const forge = {
@@ -29,6 +30,9 @@ export const forge = {
 
   /** `{login}`, or `{problem, message}` when `glab` is missing or signed out of the host. */
   signIn: (host, {glab = runGlab} = {}) => glabLogin(glab, host),
+
+  /** The digest's line when `glab` is missing or signed out. */
+  loginLine: cliLoginLine({name: 'GitLab', cli: 'glab'}),
 
   /** The digest's line for what GitLab has no counterpart for, or is not read. */
   absentLine: absent =>
