@@ -1,0 +1,116 @@
+// Runs inside the grok test image for grok.sh: the plugin installed by Claude Code from a commit of
+// the mounted checkout, the latest grok installed into the sign-in volume, a recording hook in Claude
+// Code's user settings, and one headless session against a stand-in API that creates a file and then
+// edits it. The recording hook answers at the session's start, at the prompt, and after each tool in
+// each form a harness may read as context, and the session quotes every `[pc]` line it was given.
+// Prints the reply, the file, the requests the plugin's hooks made, and what each hook received; then
+// deletes the session.
+
+import {execFileSync} from 'node:child_process';
+import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {fakeServer} from '../helpers.mjs';
+import {GATE_FILE, installPlugin, makeSandbox, run, session} from './setup.mjs';
+import {BRIEF} from './stand-in.mjs';
+
+const PROMPT = `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE}, using your file-editing tool. 3. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared (at the start, with my prompt, or after a tool's result), or say there were none. Then stop.`;
+// The forms a hook answers with on each event, none for an event it only records.
+const HOOKS = {
+  SessionStart: ['plain', 'json'],
+  UserPromptSubmit: ['json'],
+  PreToolUse: [null],
+  PostToolUse: ['json', 'native'],
+  Stop: [null],
+  SessionEnd: [null]
+};
+const HOME = homedir();
+const DUMPS = join(HOME, 'hook-dumps');
+const GROK = join(HOME, '.local', 'bin', 'grok');
+const SHOWN = 1200;
+
+const cut = text => (text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text);
+
+// Beside the plugin Claude Code enabled in the same file.
+const recordHooks = () => {
+  const file = join(HOME, '.claude', 'settings.json');
+  const settings = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const hook = (event, form) => ({
+    type: 'command',
+    command: `node /src/tests/containers/dump-hook.mjs ${event}${form ? ` ${form}` : ''}`,
+    timeout: 5
+  });
+  settings.hooks = Object.fromEntries(
+    Object.entries(HOOKS).map(([event, forms]) => [
+      event,
+      [{matcher: '.*', hooks: forms.map(form => hook(event, form))}]
+    ])
+  );
+  writeFileSync(file, JSON.stringify(settings, null, 2));
+};
+
+// The one JSON object `--output-format json` prints, which the session's output ends with.
+const answerOf = out => {
+  const at = out.search(/^\{/m);
+  if (at < 0) return null;
+  try {
+    return JSON.parse(out.slice(at));
+  } catch {
+    return null;
+  }
+};
+
+const showDumps = () => {
+  const files = existsSync(DUMPS) ? readdirSync(DUMPS).sort() : [];
+  console.log(`\n== the recording hook ran ${files.length} times`);
+  const shown = new Set();
+  for (const name of files) {
+    const {event, form, text} = JSON.parse(readFileSync(join(DUMPS, name), 'utf8'));
+    let payload = null;
+    try {
+      payload = JSON.parse(text);
+    } catch {}
+    const tool = payload?.tool_name
+      ? `; tool ${payload.tool_name}, input ${Object.keys(payload.tool_input ?? {}).join(', ')}`
+      : '';
+    console.log(`- ${event}${form ? ` (answers ${form})` : ''}${tool}`);
+    const key = `${event}\t${payload?.tool_name ?? ''}`;
+    if (shown.has(key)) continue;
+    shown.add(key);
+    console.log(`  payload: ${cut(text.trim())}`);
+  }
+};
+
+installPlugin(process.env.REF);
+execFileSync('bash', ['-c', 'curl -fsSL https://x.ai/cli/unified/install.sh | bash'], {
+  stdio: ['ignore', 'ignore', 'inherit']
+});
+console.log('grok:', run(GROK, ['--version']));
+recordHooks();
+const cwd = makeSandbox('pc-test-sandbox');
+
+const api = await fakeServer({'GET /system/resume-brief': BRIEF});
+const result = await session(
+  ['--no-auto-update', '-p', PROMPT, '--trust', '--always-approve', '--output-format', 'json'],
+  {cwd, command: GROK, env: {PROGRAM_CLERK_URL: api.base, PROGRAM_CLERK_KEY: 'fake-key'}}
+);
+await api.close();
+const answer = answerOf(result.out);
+console.log(`\n== grok -p ${result.signal ?? `exit ${result.code}`}`);
+console.log(answer ? `  reply:\n${answer.text}` : `  output: ${cut(result.out.trim())}`);
+const file = join(cwd, GATE_FILE);
+console.log(
+  `  ${GATE_FILE}: ${existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : 'absent'}`
+);
+console.log(`  requests: ${api.requests.map(r => `${r.method} ${r.path}`).join(', ') || 'none'}`);
+showDumps();
+
+const id = answer?.sessionId;
+if (id) {
+  try {
+    run(GROK, ['--no-auto-update', 'sessions', 'delete', id], {cwd, timeout: 30_000});
+    console.log(`\nsession ${id} deleted`);
+  } catch (error) {
+    console.log(`\nsession ${id} not deleted: ${cut(String(error.stderr ?? error.message))}`);
+  }
+}

@@ -264,6 +264,13 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   code, so the agent under test has a shell there, and the stage lifts Docker's seccomp filter for
   `agy`'s command sandbox: keep it on the stand-in. All three run as the Google sign-in in the
   Docker volume `pc-test-agy-home`, made once with an interactive `agy` in the image, read none of
-  its files themselves, and take the plugin out of it when they end. Each run takes a commit (HEAD
-  by default), or `--tree` for the working tree as git sees it, untracked files included;
-  `tests/containers/lib.sh` holds what they share.
+  its files themselves, and take the plugin out of it when they end.
+  `tests/containers/grok.sh [<commit>]`: one headless session of Grok Build's `grok` on the
+  stand-in, the plugin installed by Claude Code, which `grok` loads, and a recording hook in Claude
+  Code's user settings (`dump-hook.mjs`), which answers in each form a harness may read as context;
+  the session creates a file and edits it, then quotes every `[pc]` line it was given, and the stage
+  prints the reply, the file, the requests the plugin's hooks made, and each hook's payload, and
+  deletes its session. It runs as the Grok sign-in in the Docker volume `pc-test-grok-home`,
+  `grok`'s home, where each run installs the latest `grok`; the image `pc-test-grok` only makes that
+  folder. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git sees
+  it, untracked files included; `tests/containers/lib.sh` holds what they share.
