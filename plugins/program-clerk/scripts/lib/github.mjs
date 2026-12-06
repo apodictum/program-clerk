@@ -33,7 +33,8 @@ export const runGh = (args, {bin = 'gh', ...options} = {}) =>
     );
   });
 
-const cliError = (r, route, body = r.out, tool = 'gh') => {
+/** A forge CLI's failed `api` call as an Error with its HTTP `status`, read from its output. */
+export const cliError = (r, route, body = r.out, tool = 'gh') => {
   let message = r.err || `${tool} api failed`,
     status = null;
   try {

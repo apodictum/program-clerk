@@ -9,15 +9,15 @@ const CLOUD = /\.ghe\.com$/i;
 
 /**
  * The digest's line when a forge's CLI is missing or has no login for `host`, which is absent for
- * the forge's own host.
+ * the forge's own host; `flag` is the CLI's option naming a host.
  */
 export const cliLoginLine =
-  ({name, cli}) =>
+  ({name, cli, flag = '--hostname'}) =>
   (problem, host) => {
     if (problem === 'missing') {
       return `${name} was not read: the ${cli} command is not installed on this machine.`;
     }
-    const at = host ? ` --hostname ${host}` : '';
+    const at = host ? ` ${flag} ${host}` : '';
     return `${cli} has no valid login${host ? ` for ${host}` : ''} on this machine: run \`${cli} auth login${at}\`.`;
   };
 const OWNER_NAME = /^[^/]+\/[^/]+$/;

@@ -57,7 +57,16 @@ export const readerOf = ({url, token}, http = fetch) => {
       throw failure(`${body?.message ?? route} (HTTP ${answer.status})`, answer.status);
     return {body, link: answer.headers.get('link') ?? ''};
   };
-  const api = async (route, {paginate = false} = {}) => {
+  return {api: pagedApi(get, base)};
+};
+
+/**
+ * A Forgejo or Gitea API's reads over `get(target)`, which answers `{body, link}` for a URL under
+ * `base`: a list walks its next-page links, and one leading off `base` ends the walk.
+ */
+export const pagedApi =
+  (get, base) =>
+  async (route, {paginate = false} = {}) => {
     if (!paginate) return (await get(base + route)).body;
     const all = [];
     let next = `${base}${route}${route.includes('?') ? '&' : '?'}limit=${LIMIT}`;
@@ -70,8 +79,6 @@ export const readerOf = ({url, token}, http = fetch) => {
     }
     return all;
   };
-  return {api};
-};
 
 /**
  * The login the token saved for `host` reads as: {login}, {problem: 'missing'} with none saved, or
@@ -108,7 +115,10 @@ const ciOf = combined => {
   };
 };
 
+// One repository read through `api`, a reader of the instance, as the forge of `kind` names it.
 const readRepo = async ({
+  api,
+  kind,
   path,
   host,
   project,
@@ -116,13 +126,8 @@ const readRepo = async ({
   baseline: stored = null,
   sinceDays = 30,
   login,
-  http = fetch,
-  env = process.env,
   now = Date.now()
 }) => {
-  const saved = forgeTokenOf(host, env);
-  if (saved === null) throw failure(`no token is saved for ${host}`, null);
-  const {api} = readerOf(saved, http);
   const [owner, name] = path.split('/');
   const R = `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
   // A diff across repositories would report every difference, so another repository's baseline is none.
@@ -269,7 +274,7 @@ const readRepo = async ({
 
   const snapshot = {
     repo: path,
-    forge: 'forgejo',
+    forge: kind,
     host,
     html_url: about.html_url,
     gh_user: login,
@@ -291,7 +296,7 @@ const readRepo = async ({
   const events = diff(baseline, snapshot, path);
   return {
     repo: path,
-    forge: 'forgejo',
+    forge: kind,
     host,
     project,
     absent: FORGEJO_ABSENT,
@@ -313,23 +318,28 @@ const readRepo = async ({
   };
 };
 
+// The entry for a repository the reader could not read.
+const failedEntry = (kind, {path, host, project}, err) => ({
+  repo: path,
+  forge: kind,
+  host,
+  project,
+  error: {status: err.status ?? null, message: err.message},
+  events: [],
+  summary: {events: 0}
+});
+
 /**
  * Reads one Forgejo repository with the token saved for its host and diffs it against `baseline`,
  * the stored snapshot or null; a private one is read only when `tracked`. Resolves to the entry
  * `collectRepo` resolves to for GitHub, with `forge: 'forgejo'`.
  */
-export const collectForgejo = async options => {
+export const collectForgejo = async ({http = fetch, env = process.env, ...options}) => {
   try {
-    return await readRepo(options);
+    const saved = forgeTokenOf(options.host, env);
+    if (saved === null) throw failure(`no token is saved for ${options.host}`, null);
+    return await readRepo({...options, api: readerOf(saved, http).api, kind: 'forgejo'});
   } catch (err) {
-    return {
-      repo: options.path,
-      forge: 'forgejo',
-      host: options.host,
-      project: options.project,
-      error: {status: err.status ?? null, message: err.message},
-      events: [],
-      summary: {events: 0}
-    };
+    return failedEntry('forgejo', options, err);
   }
 };
