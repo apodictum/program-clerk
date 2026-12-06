@@ -185,11 +185,12 @@ named, use the checkout's.
    which says whether a token is saved and what it reads as, never the token. With none, give the
    person the command to save one, `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token set <host>`
    with the plugin's folder written out, to run in a terminal of their own, and never run
-   `token set` yourself. A repository that isn't public is read only when this list names it. For
-   Linear or Jira, look for that tracker's tools, such as its MCP server, in this session. Report
-   missing access beside the declaration, and write the declaration anyway. For a `tool`, make sure
-   its description exists first (`read_file` on `tools/<name>.md`). With none, learn the tool from
-   its own documentation, or ask the person, and write the note with `write_file`, `type: meta`, and
+   `token set` yourself. A repository that isn't public is read only when this list names it, or
+   when the account's `program-clerk/settings.md` says `private_repositories: read`. For Linear or
+   Jira, look for that tracker's tools, such as its MCP server, in this session. Report missing
+   access beside the declaration, and write the declaration anyway. For a `tool`, make sure its
+   description exists first (`read_file` on `tools/<name>.md`). With none, learn the tool from its
+   own documentation, or ask the person, and write the note with `write_file`, `type: meta`, and
    these frontmatter keys beside `title` and `status`:
 
    ```yaml

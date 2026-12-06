@@ -510,6 +510,73 @@ test("/pc collect's fresh run reads the open lists whole over a stored baseline"
   }
 });
 
+test("an account's private_repositories: read collects a private project the trackers don't name", async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
+    const run = async (visibility, setting) => {
+      const base = noGitlabBaseline(fakeApi().api);
+      let asked = 0;
+      const api = async (path, opts = {}) => {
+        if (path === '/notes/query' && opts.body?.folder === 'program-clerk') {
+          ++asked;
+          const items =
+            setting === undefined
+              ? []
+              : [
+                  {
+                    path: 'program-clerk/settings.md',
+                    frontmatter: {private_repositories: setting}
+                  }
+                ];
+          return {status: 200, text: JSON.stringify({items})};
+        }
+        return base(path, opts);
+      };
+      const result = await githubOf({
+        top,
+        project: 'p',
+        trackers: NO_TRACKERS,
+        items: [],
+        api,
+        gh: ghStub({}),
+        glab: glabFor({...SHOP, visibility}).glab
+      });
+      return {result, asked};
+    };
+    const read = await run('private', 'read');
+    t.deepEqual(
+      [read.result.forge, read.result.repo, read.result.problem],
+      ['gitlab', 'group/shop', undefined]
+    );
+    for (const setting of ['named', undefined]) {
+      const named = await run('private', setting);
+      t.equal(
+        named.result.problem,
+        privateLine('group/shop', 'p', 'gitlab'),
+        `${setting ?? 'no setting'}: the line`
+      );
+    }
+    const typo = await run('internal', 'reed');
+    t.matchString(
+      typo.result.problem,
+      /private_repositories: "reed" in program-clerk\/settings\.md is neither read nor named/
+    );
+    t.matchString(
+      typo.result.problem,
+      /or set private_repositories: read in program-clerk\/settings\.md/
+    );
+    const open = await run('public', 'read');
+    t.deepEqual(
+      [open.asked, open.result.problem],
+      [0, undefined],
+      'a public project never reads the setting'
+    );
+  } finally {
+    removeAll(dir);
+  }
+});
+
 /** What `takePrepared` answers for `prepared`, and whether the file was gone after. */
 const taken = async (prepared, options = {}) => {
   const dir = scratch();

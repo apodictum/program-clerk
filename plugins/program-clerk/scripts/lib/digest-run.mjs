@@ -33,6 +33,7 @@ import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
+import {SETTINGS_FOLDER, SETTINGS_PATH} from './lease.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {expectJson, fileItem, forgeRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
@@ -100,19 +101,27 @@ export const collectCheckout = async ({
   if (login.problem !== undefined) return {problem: login.problem, ...where};
   const tracked = forgeRefs(trackers, forge.kind).some(ref => sameRepo(ref, repo));
   let entry;
+  let setting = null;
   try {
     const baseline = await github.readBaseline(api, project, forge.kind);
-    entry = await forge.collect({
-      host,
-      path: repo,
-      server,
-      project,
-      tracked,
-      baseline,
-      login: login.login,
-      fresh,
-      ...cli
-    });
+    const collect = asTracked =>
+      forge.collect({
+        host,
+        path: repo,
+        server,
+        project,
+        tracked: asTracked,
+        baseline,
+        login: login.login,
+        fresh,
+        ...cli
+      });
+    entry = await collect(tracked);
+    // The account's setting is read only for a private repository the trackers don't name.
+    if (entry.skipped && entry.reason === 'private' && !tracked) {
+      setting = await privateSettingOf(api);
+      if (setting.value === 'read') entry = await collect(true);
+    }
   } catch (err) {
     entry = {
       repo,
@@ -124,7 +133,12 @@ export const collectCheckout = async ({
     };
   }
   if (entry.skipped)
-    return {skipped: true, ...where, ...(entry.reason === 'private' ? {private: repo} : {})};
+    return {
+      skipped: true,
+      ...where,
+      ...(entry.reason === 'private' ? {private: repo} : {}),
+      ...(setting?.invalid === undefined ? {} : {invalidSetting: setting.invalid})
+    };
   return {...where, run: github.digestOf([entry], {mode: 'cwd', ghUser: login.login})};
 };
 
@@ -253,9 +267,35 @@ const fileThreads = async (api, project, threads, kind) => {
   return {filed};
 };
 
-// A private repository is read only when the project's trackers name it, so a team opts in.
-export const privateLine = (repo, project, kind = 'github') =>
-  `${forgeOf(kind).name} ${repo} is private, and the project's trackers don't name it, so /pickup reads nothing from it. To read it, add {kind: ${forgeOf(kind).kind}, ref: ${repo}} to the trackers: list in projects/${project}/queue/_about.md; the README shows the whole list.`;
+// The values `private_repositories` takes in the account's settings note.
+const PRIVATE_SETTINGS = ['read', 'named'];
+
+/**
+ * The account's choice for a checkout's private repository, `private_repositories` in
+ * `program-clerk/settings.md`: `read` reads it with no tracker entry, an account's choice to share
+ * its threads' titles with everyone in it; `named`, the default, waits for one. A setting that can't
+ * be read, or a value neither, keeps the default, the side that shares nothing by mistake.
+ */
+export const privateSettingOf = async api => {
+  try {
+    const answer = await api('/notes/query', {
+      method: 'POST',
+      body: {folder: SETTINGS_FOLDER, limit: 100}
+    });
+    const items = expectJson(answer, 'the account settings').items;
+    const value = (Array.isArray(items) ? items : []).find(item => item?.path === SETTINGS_PATH)
+      ?.frontmatter?.private_repositories;
+    if (value === undefined) return {value: 'named'};
+    return PRIVATE_SETTINGS.includes(value) ? {value} : {value: 'named', invalid: String(value)};
+  } catch {
+    return {value: 'named'};
+  }
+};
+
+// A private repository is read only when the project's trackers name it, or the account reads
+// every one of its checkouts', so a team opts in.
+export const privateLine = (repo, project, kind = 'github', invalid) =>
+  `${forgeOf(kind).name} ${repo} is private, and the project's trackers don't name it, so /pickup reads nothing from it. ${invalid === undefined ? '' : `private_repositories: "${invalid}" in ${SETTINGS_PATH} is neither read nor named, so it reads as named. `}To read it, add {kind: ${forgeOf(kind).kind}, ref: ${repo}} to the trackers: list in projects/${project}/queue/_about.md, or set private_repositories: read in ${SETTINGS_PATH} to read every checkout's private repository; the README shows both.`;
 
 /**
  * The forge's part, named `github` as it was first: whatever fails in it becomes a line beside the
@@ -307,7 +347,9 @@ export const githubOf = async ({
   const kind = collected.kind ?? found.kind ?? 'github';
   const {name} = forgeOf(kind);
   if (collected.skipped) {
-    return collected.private ? {problem: privateLine(collected.private, project, kind)} : null;
+    return collected.private
+      ? {problem: privateLine(collected.private, project, kind, collected.invalidSetting)}
+      : null;
   }
   if (collected.stopped) return storedForge(api, project, stoppedLine(name), kind);
   if (collected.problem !== undefined) {
