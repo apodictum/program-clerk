@@ -148,18 +148,6 @@ trackers:
 `intake: triage` files a person's new threads in the Inbox; leave it out to list them without
 filing.
 
-An account can instead read every checkout's private repository with no tracker entry. Add this line
-to the frontmatter of `program-clerk/settings.md`, the note that holds the lease setting:
-
-```yaml
-private_repositories: read
-```
-
-Everyone in the account then reads those repositories' thread titles and excerpts in the shared
-notes, so choose it only where each of them may see every private repository the account's checkouts
-reach. `named`, the default, reads one only once its project's trackers name it. A setting that
-can't be read, or a value that is neither, reads as `named`, and the digest names an unknown value.
-
 On GitHub Enterprise, sign in with `gh auth login --hostname <your host>` in a terminal of your own.
 A repository on GitHub Enterprise Cloud (`*.ghe.com`) is known from its address. One on GitHub
 Enterprise Server is read once your `gh` is signed in to its host, or once the project's tracker
