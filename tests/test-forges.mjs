@@ -10,6 +10,8 @@ import {
   placeRemote
 } from '../plugins/program-clerk/scripts/lib/forges/index.mjs';
 import {remoteOf} from '../plugins/program-clerk/scripts/lib/forges/remote.mjs';
+import {instanceOf, saveForgeToken} from '../plugins/program-clerk/scripts/lib/forge-tokens.mjs';
+import {removeAll, scratch} from './helpers.mjs';
 
 const SERVER = 'github.example.com';
 const SELF = 'gitlab.example.com';
@@ -82,7 +84,7 @@ test('gitlab.com is known from the address with its groups, a self-managed host 
     'gitlab'
   );
   t.equal(forgeOf('gitlab').cli, 'glab');
-  t.equal(forgeOf('forgejo').kind, 'github', 'a kind with no adapter names GitHub');
+  t.equal(forgeOf('gitea').kind, 'github', 'a kind with no adapter names GitHub');
 });
 
 test("a self-hosted host is placed by the trackers, then by the person's CLI logins", async t => {
@@ -113,4 +115,43 @@ test("a self-hosted host is placed by the trackers, then by the person's CLI log
   );
   t.equal(await placeRemote(`git@${SELF}:group/shop.git`, none, cli(1, 1)), null, 'no login');
   t.equal(await placeRemote('', none, cli(0, 0)), null, 'no remote');
+});
+
+test('Codeberg is known from its address, a Forgejo host by its saved token before any CLI', async t => {
+  t.equal(forgeOfRemote('https://codeberg.org/o/r.git').forge.kind, 'forgejo');
+  t.equal(forgeOfRemote('git@codeberg.org:group/sub/r.git'), null, 'Forgejo has no nested groups');
+  const home = scratch();
+  try {
+    const env = {XDG_STATE_HOME: home};
+    const asked = [];
+    const cli = {
+      gh: async args => (asked.push(args.join(' ')), {code: 1}),
+      glab: async args => (asked.push(args.join(' ')), {code: 1}),
+      env
+    };
+    t.equal(await placeRemote('git@git.example.com:o/r.git', {trackers: []}, cli), null);
+    t.equal(asked.length, 2, 'with no token, each CLI is asked');
+    asked.length = 0;
+    saveForgeToken(instanceOf('http://git.example.com:3000'), 'fixture', env);
+    const placed = await placeRemote('git@git.example.com:o/r.git', {trackers: []}, cli);
+    t.deepEqual(
+      [placed.forge.kind, placed.host, placed.path],
+      ['forgejo', 'git.example.com', 'o/r']
+    );
+    t.deepEqual(asked, [], 'a saved token places the host with no process started');
+    const declared = {trackers: [{kind: 'forgejo', ref: 'o/r', host: 'forge.example.org'}]};
+    t.equal(
+      (await placeRemote('https://forge.example.org/o/r', declared, cli)).forge.kind,
+      'forgejo'
+    );
+    const line = forgeOf('forgejo').loginLine('missing', 'git.example.com');
+    t.matchString(line, /^Forgejo git\.example\.com was not read: no token is saved for it\./);
+    t.matchString(line, /forge\.mjs" token set git\.example\.com`\.$/);
+    t.matchString(
+      forgeOf('forgejo').loginLine('signed-out', 'h'),
+      /^h refused the token saved for it/
+    );
+  } finally {
+    removeAll(home);
+  }
 });

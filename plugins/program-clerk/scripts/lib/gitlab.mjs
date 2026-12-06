@@ -166,17 +166,16 @@ const readProject = async ({
       labels: it.labels ?? [],
       assignees: (it.assignees ?? []).map(a => a.username).filter(Boolean),
       owner_commented: null,
-      owner_reacted: null,
       html_url: it.web_url
     };
     if (mr) record.draft = Boolean(it.draft);
-    // An item that has not moved keeps what was read of it, so a run reads only what moved.
-    const moved = !old || old.updated_at !== it.updated_at;
+    // An item that has not moved keeps what was read of it, so a run reads only what moved, and a
+    // first collection, which reports no movement, reads none.
     if (record.comments === 0) record.owner_commented = false;
-    else if (!moved) {
+    else if (old && old.updated_at === it.updated_at) {
       record.last_comment = old.last_comment ?? null;
       record.owner_commented = old.owner_commented ?? null;
-    } else if (scanned < COMMENT_SCAN_CAP) {
+    } else if (baseline && scanned < COMMENT_SCAN_CAP) {
       ++scanned;
       const notes = await guard(
         `notes:${key}`,
@@ -189,33 +188,9 @@ const readProject = async ({
         record.owner_commented = own.some(n => n.author?.username === login);
       }
     }
-    if (record.reactions === 0) record.owner_reacted = false;
-    else if (old && old.reactions === record.reactions) record.owner_reacted = old.owner_reacted;
-    else if (record.state === 'open')
-      record.owner_reacted = await guard(
-        `award_emoji:${key}`,
-        async () =>
-          (await api(`${route}/award_emoji`, {paginate: true})).some(
-            a => a.user?.username === login
-          ),
-        null
-      );
     items[key] = record;
   }
   keepClosed(items, baseline, now);
-
-  let forks = baseline?.forks ?? null;
-  if (!forks || meta.forks !== baseline?.meta?.forks)
-    forks = await guard(
-      'forks',
-      async () =>
-        (await api(`${P}/forks?order_by=created_at&sort=desc`, {paginate: true})).map(f => ({
-          login: f.owner?.username ?? f.namespace?.full_path ?? null,
-          full_name: f.path_with_namespace,
-          created_at: f.created_at
-        })),
-      forks ?? []
-    );
 
   // A release is named by its tag; one whose date is still ahead is GitLab's upcoming release.
   const releases = {};
@@ -260,7 +235,8 @@ const readProject = async ({
     advisories: {},
     items,
     discussions: {},
-    forks,
+    // Forks are counted, never named: their list is read whole, which /pickup's time can't afford.
+    forks: null,
     watchers: null,
     stars: null,
     releases,

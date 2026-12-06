@@ -97,12 +97,7 @@ test('a first collection keeps issues and merge requests apart, with every call 
     ...routesOf({
       issues: [issue(5, {user_notes_count: 2})],
       mrs: [mr(5, {upvotes: 1})]
-    }),
-    [`${P}/issues/5/notes`]: [
-      {system: true, author: author('owner', 1), updated_at: '2026-11-21T00:00:00Z', body: 'x'},
-      {author: author('guest', 2), updated_at: '2026-11-20T00:00:00Z', body: 'A question.'}
-    ],
-    [`${P}/merge_requests/5/award_emoji`]: [{name: 'thumbsup', user: {username: 'owner'}}]
+    })
   });
   const entry = await collect(glab);
   t.equal(entry.forge, 'gitlab');
@@ -114,14 +109,9 @@ test('a first collection keeps issues and merge requests apart, with every call 
   t.deepEqual(Object.keys(items).sort(), ['!5', '5'], 'issue #5 and merge request !5 both kept');
   t.equal(items['5'].is_pr, false);
   t.equal(items['5'].state, 'open');
-  t.deepEqual(items['5'].last_comment, {
-    author: 'guest',
-    at: '2026-11-20T00:00:00Z',
-    excerpt: 'A question.'
-  });
-  t.equal(items['5'].owner_commented, false, "a system note isn't a comment");
+  t.equal(items['5'].last_comment, null, 'a first collection reads no notes');
   t.equal(items['!5'].is_pr, true);
-  t.equal(items['!5'].owner_reacted, true);
+  t.equal(items['!5'].reactions, 1, "the list's upvotes and downvotes");
   t.deepEqual(entry.snapshot.ci, {
     name: 'pipeline',
     status: 'failed',
@@ -135,8 +125,8 @@ test('a first collection keeps issues and merge requests apart, with every call 
     'every call is a read naming its host'
   );
   t.notOk(
-    calls.some(args => args.at(-1).includes('merge_requests/5/notes')),
-    'an item with no notes is not read for them'
+    calls.some(args => /\/notes|award_emoji/.test(args.at(-1))),
+    'a first collection reads no notes, and no emoji at all'
   );
 });
 
@@ -162,7 +152,8 @@ test('a second collection reports what moved, reads only moved items, and asks o
       ]
     }),
     [`${P}/merge_requests/5/notes`]: [
-      {author: author('owner', 1), updated_at: '2026-12-02T00:00:00Z', body: 'Merged.'}
+      {author: author('owner', 1), updated_at: '2026-12-02T00:00:00Z', body: 'Merged.'},
+      {system: true, author: author('bot', 8), updated_at: '2026-12-02T01:00:00Z', body: 'merged'}
     ],
     [`${P}/members/all/3`]: {id: 3, username: 'teammate'}
   });
@@ -178,6 +169,12 @@ test('a second collection reports what moved, reads only moved items, and asks o
     [`${P}/members/all/9`, `${P}/members/all/3`],
     "only a new thread's author is looked up"
   );
+  t.equal(
+    entry.snapshot.items['!5'].last_comment.excerpt,
+    'Merged.',
+    "a system note isn't a comment"
+  );
+  t.equal(entry.snapshot.items['!5'].owner_commented, true);
   t.equal(entry.snapshot.items['6'].association, 'NONE');
   t.equal(entry.snapshot.items['!7'].association, 'MEMBER');
 

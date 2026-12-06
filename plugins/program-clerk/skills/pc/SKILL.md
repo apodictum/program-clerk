@@ -3,8 +3,9 @@ name: pc
 description:
   Program Clerk's account commands. It shows the account's status, answers a question from its
   notes, reports the checkout's drift since the last /wrap, runs the integrity and hygiene lints,
-  declares where a project's work is tracked, and pairs this machine with a key. Use when the person
-  types /pc, /pc query, /pc check, /pc lint, /pc trackers, or /pc pair.
+  declares where a project's work is tracked, reads a busy repository's forge once with no time
+  limit, and pairs this machine with a key. Use when the person types /pc, /pc query, /pc check, /pc
+  lint, /pc trackers, /pc collect, or /pc pair.
 ---
 
 # /pc
@@ -18,6 +19,7 @@ levels above this file's folder, before you run a command or open a path that ho
 /pc check [--update]     the checkout's drift since its baseline
 /pc lint                 the integrity lint and the hygiene lint
 /pc trackers [project]   where a project's work is tracked
+/pc collect              the checkout's forge read once, with no time limit
 /pc pair [code]          this machine paired with a key from the Keys page
 ```
 
@@ -111,11 +113,27 @@ The lints report and never fix. Decide on each finding:
   inbound link at the new path. `backlinks` names the notes that link, and `replace` rewrites each
   link, with `agent: {}`.
 
+## /pc collect
+
+When the digest says a forge could not be read in the time `/pickup` waits, a busy repository's
+first collection, or one after a long gap, needs longer than a hook has. Tell the person it reads
+the whole repository once and can take a few minutes, then run, from the checkout, with a ten-minute
+timeout:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs" --wait
+```
+
+It prints the whole digest, as `/pickup` does, and writes the forge's baseline, so later `/pickup`s
+read only what moved. Reply with the Outside section's lines, and say how long it took. When it runs
+out of the ten minutes, say so: the repository is too busy for even this read, and nothing changed.
+
 ## /pc trackers [project]
 
 A project's `trackers:` list, in the frontmatter of `projects/<project>/queue/_about.md`, says where
-its work is tracked: the queue, a GitHub repository, a GitLab project, a Linear team, a Jira
-project, or any other tool the person describes. With no project named, use the checkout's.
+its work is tracked: the queue, a GitHub repository, a GitLab project, a Forgejo repository, a
+Linear team, a Jira project, or any other tool the person describes. With no project named, use the
+checkout's.
 
 1. **Read what stands**, and report the `primary`, the list, and any `problems`:
 
@@ -124,14 +142,16 @@ project, or any other tool the person describes. With no project named, use the 
    ```
 
 2. **Ask** with `AskUserQuestion`, one tracker at a time:
-   - `kind`: `github`, `gitlab`, `linear`, `jira`, or `tool` for any other. The queue needs no
-     question.
-   - `ref`: `owner/repo` for GitHub, or the project's whole path for GitLab (`group/sub/shop`), read
-     from `git remote get-url origin` before you ask; a Linear team key; a Jira project key; for a
-     `tool`, its description's name, `tools/<name>.md`, in lowercase with hyphens.
-   - `host`, for GitHub or GitLab on a host of the company's own: the host, such as
+   - `kind`: `github`, `gitlab`, `forgejo`, `linear`, `jira`, or `tool` for any other. The queue
+     needs no question.
+   - `ref`: `owner/repo` for GitHub or Forgejo, or the project's whole path for GitLab
+     (`group/sub/shop`), read from `git remote get-url origin` before you ask; a Linear team key; a
+     Jira project key; for a `tool`, its description's name, `tools/<name>.md`, in lowercase with
+     hyphens.
+   - `host`, for GitHub, GitLab, or Forgejo on a host of the company's own: the host, such as
      `gitlab.example.com`. It is needed only when the person's `gh` or `glab` is not signed in to
-     that host; github.com, `*.ghe.com`, and gitlab.com need none.
+     that host, or no Forgejo token is saved for it; github.com, `*.ghe.com`, gitlab.com, and
+     codeberg.org need none.
    - `role`: `primary`, or `secondary` while the queue stays primary.
    - `create`: `here` when new work may be created in the tracker, `none` when not. A primary
      creates by default.
@@ -143,12 +163,17 @@ project, or any other tool the person describes. With no project named, use the 
    `gh repo view <host>/<owner/repo> --json isPrivate`; for GitLab,
    `glab auth status --hostname <host>`, and
    `glab api --hostname <host> projects/<the path, with each / written %2F>`, whose `visibility`
-   says whether it is public. A repository that isn't public is read only when this list names it.
-   For Linear or Jira, look for that tracker's tools, such as its MCP server, in this session.
-   Report missing access beside the declaration, and write the declaration anyway. For a `tool`,
-   make sure its description exists first (`read_file` on `tools/<name>.md`). With none, learn the
-   tool from its own documentation, or ask the person, and write the note with `write_file`,
-   `type: meta`, and these frontmatter keys beside `title` and `status`:
+   says whether it is public. For Forgejo, run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token show <host>`, which says whether a token is
+   saved and what it reads as, never the token. With none, give the person the command to save one,
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token set <host>` with the plugin's folder
+   written out, to run in a terminal of their own, and never run `token set` yourself. A repository
+   that isn't public is read only when this list names it. For Linear or Jira, look for that
+   tracker's tools, such as its MCP server, in this session. Report missing access beside the
+   declaration, and write the declaration anyway. For a `tool`, make sure its description exists
+   first (`read_file` on `tools/<name>.md`). With none, learn the tool from its own documentation,
+   or ask the person, and write the note with `write_file`, `type: meta`, and these frontmatter keys
+   beside `title` and `status`:
 
    ```yaml
    what: tickets # what the tool holds: tickets, changes, ci, docs, chat

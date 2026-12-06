@@ -94,7 +94,7 @@ const isItem = n => !SPECIAL.has(n.path.slice(n.path.lastIndexOf('/') + 1));
 
 // Where a project's work is tracked, from `trackers:` in `queue/_about.md`. With no declaration the
 // queue is the primary tracker; its kind on the wire keeps the product's earlier name.
-export const TRACKER_KINDS = ['vault', 'github', 'gitlab', 'linear', 'jira', 'tool'];
+export const TRACKER_KINDS = ['vault', 'github', 'gitlab', 'forgejo', 'linear', 'jira', 'tool'];
 const QUEUE_KIND = TRACKER_KINDS[0];
 const KINDS = new Set(TRACKER_KINDS);
 const ROLES = new Set(['primary', 'secondary']);
@@ -114,9 +114,10 @@ const QUEUE_PRIMARY = {
 };
 
 // A forge's repository: GitHub's `owner/name`, GitLab's path through its nested groups.
-const FORGE_REF = {github: /^[^/\s]+\/[^/\s]+$/, gitlab: /^[^/\s]+(?:\/[^/\s]+)+$/};
-const FORGE_HOST = {github: 'github.com', gitlab: 'gitlab.com'};
-const ISSUES = {github: 'issues', gitlab: '-/issues'};
+const OWNER_NAME = /^[^/\s]+\/[^/\s]+$/;
+const FORGE_REF = {github: OWNER_NAME, gitlab: /^[^/\s]+(?:\/[^/\s]+)+$/, forgejo: OWNER_NAME};
+const FORGE_HOST = {github: 'github.com', gitlab: 'gitlab.com', forgejo: 'codeberg.org'};
+const ISSUES = {github: 'issues', gitlab: '-/issues', forgejo: 'issues'};
 
 const urlFor = (kind, ref, given, host) => {
   if (typeof given === 'string' && /^https?:\/\//.test(given)) return given;
@@ -126,7 +127,7 @@ const urlFor = (kind, ref, given, host) => {
   return null;
 };
 
-// A self-hosted forge's host a `github` or `gitlab` entry names, for one no CLI login names.
+// A self-hosted forge's host a `github`, `gitlab`, or `forgejo` entry names, for one no login names.
 const HOST_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 const stringIn = (set, value) => (typeof value === 'string' && set.has(value) ? value : null);

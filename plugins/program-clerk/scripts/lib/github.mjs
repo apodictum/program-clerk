@@ -299,6 +299,7 @@ const readRepo = async ({
   ghUser,
   host = GITHUB_HOST,
   server = false,
+  lean = false,
   gh = runGh,
   now = Date.now()
 }) => {
@@ -330,6 +331,13 @@ const readRepo = async ({
     has_discussions: Boolean(repoMeta.has_discussions),
     default_branch: repoMeta.default_branch
   };
+  // A fork's and a watcher's name come from lists read whole, which a busy repository can't afford
+  // in `/pickup`'s time. The fleet sweep shares this baseline and names who forked or watched, so a
+  // lean collection carries the names and their counts as stored, and the sweep sees the change.
+  if (lean && baseline) {
+    meta.forks = baseline.meta?.forks ?? meta.forks;
+    meta.watchers = baseline.meta?.watchers ?? meta.watchers;
+  }
 
   // GitHub answers 404 for a private repository's advisories, and Enterprise Server has none.
   const advisories = {};
@@ -377,7 +385,8 @@ const readRepo = async ({
       created_at: it.created_at,
       updated_at: it.updated_at,
       comments: it.comments ?? 0,
-      review_comments: 0,
+      // Unread in a lean collection is unknown, never zero: `diff` then compares the issue's comments.
+      review_comments: lean && isPr ? null : 0,
       reactions: it.reactions?.total_count ?? 0,
       comment_reactions: null,
       last_comment: null,
@@ -385,11 +394,22 @@ const readRepo = async ({
       assignees: (it.assignees ?? []).map(a => a.login).filter(Boolean),
       // null when this run could not tell.
       owner_commented: null,
-      owner_reacted: null,
       html_url: it.html_url
     };
     if (isPr) record.draft = Boolean(it.draft);
-    if (scanned < COMMENT_SCAN_CAP && (record.comments > 0 || isPr)) {
+    const old = baseline?.items?.[it.number];
+    // A lean collection, `/pickup`'s, reads an item's comments only when it moved, and a first one
+    // reads none, since it reports no movement: what was read of an unmoved item still holds.
+    const unmoved = lean && (!baseline || old?.updated_at === it.updated_at);
+    if (record.comments === 0 && !isPr) {
+      record.comment_reactions = 0;
+      record.owner_commented = false;
+    } else if (unmoved) {
+      record.review_comments = old?.review_comments ?? (isPr ? null : 0);
+      record.comment_reactions = old?.comment_reactions ?? null;
+      record.last_comment = old?.last_comment ?? null;
+      record.owner_commented = old?.owner_commented ?? null;
+    } else if (scanned < COMMENT_SCAN_CAP) {
       ++scanned;
       const comments = await guard(
         `comments:#${it.number}`,
@@ -412,21 +432,7 @@ const readRepo = async ({
         record.last_comment = latestComment([...comments, ...reviews]);
         record.owner_commented = [...comments, ...reviews].some(c => c.user?.login === ghUser);
       }
-    } else if (record.comments === 0 && !isPr) {
-      record.comment_reactions = 0;
-      record.owner_commented = false;
     }
-    // A reaction's author is only in the per-item list: one read, for an open item that has any.
-    if (record.reactions === 0) record.owner_reacted = false;
-    else if (it.state === 'open')
-      record.owner_reacted = await guard(
-        `reactions:#${it.number}`,
-        async () =>
-          (await api(`${R}/issues/${it.number}/reactions`, {paginate: true})).some(
-            r => r.user?.login === ghUser
-          ),
-        null
-      );
     items[it.number] = record;
   }
   keepClosed(items, baseline, now);
@@ -473,7 +479,7 @@ const readRepo = async ({
     );
 
   let forks = baseline?.forks ?? null;
-  if (!forks || meta.forks !== baseline?.meta?.forks)
+  if (!lean && (!forks || meta.forks !== baseline?.meta?.forks))
     forks = await guard(
       'forks',
       async () =>
@@ -486,7 +492,7 @@ const readRepo = async ({
     );
   // A watcher subscribes to notifications, so a spam account watching is worth a name; a star is not.
   let watchers = baseline?.watchers ?? null;
-  if (!watchers || meta.watchers !== baseline?.meta?.watchers)
+  if (!lean && (!watchers || meta.watchers !== baseline?.meta?.watchers))
     watchers = await guard(
       'watchers',
       async () => (await api(`${R}/subscribers`, {paginate: true})).map(u => u.login ?? null),
@@ -637,6 +643,8 @@ export const collectRepo = async options => {
   }
 };
 
+const isCount = n => typeof n === 'number';
+
 /** The events between a stored snapshot and a new one; none without a baseline. */
 export const diff = (b, s, repo) => {
   const events = [];
@@ -670,8 +678,10 @@ export const diff = (b, s, repo) => {
       };
       const state = key.state(it),
         prevState = o ? key.state(o) : null;
-      const comments = (it.comments ?? 0) + (it.review_comments ?? 0),
-        prevComments = o ? (o.comments ?? 0) + (o.review_comments ?? 0) : 0;
+      // A review count one side did not read is unknown, so only the issue's comments compare.
+      const reviewsKnown = !o || (isCount(it.review_comments) && isCount(o.review_comments));
+      const comments = (it.comments ?? 0) + (reviewsKnown ? (it.review_comments ?? 0) : 0),
+        prevComments = o ? (o.comments ?? 0) + (reviewsKnown ? o.review_comments : 0) : 0;
       const reactions = (it.reactions ?? 0) + (it.comment_reactions ?? 0),
         prevReactions = o ? (o.reactions ?? 0) + (o.comment_reactions ?? 0) : 0;
       if (!o) {

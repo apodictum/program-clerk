@@ -173,6 +173,20 @@ test('a gitlab entry names a project through its groups, on gitlab.com or a host
   t.deepEqual(forgeRefs(view, 'github'), []);
 });
 
+test('a forgejo entry is on Codeberg, or on a host it names', t => {
+  const view = readTrackers('p', [
+    {kind: 'vault', role: 'primary'},
+    {kind: 'forgejo', ref: 'o/r'},
+    {kind: 'forgejo', ref: 'team/app', host: 'git.example.com'}
+  ]);
+  t.deepEqual(view.problems, []);
+  t.deepEqual(
+    view.trackers.filter(e => e.kind === 'forgejo').map(e => e.url),
+    ['https://codeberg.org/o/r/issues', 'https://git.example.com/team/app/issues']
+  );
+  t.deepEqual(forgeRefs(view, 'forgejo'), ['o/r', 'team/app']);
+});
+
 test('what the queue owes: tickets mirrored, the Inbox, and the Backlog filed since', t => {
   const owed = owedFrom(
     [

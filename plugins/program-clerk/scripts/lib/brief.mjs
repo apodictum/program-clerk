@@ -222,7 +222,7 @@ export const ciText = ci =>
 
 /**
  * The baselines a checkout's identity points to: GitHub's for github.com and GHE.com, GitLab's for
- * gitlab.com, and both for another host, which either forge may run.
+ * gitlab.com, Forgejo's for Codeberg, and each for another host, which any of them may run.
  */
 export const baselinesOf = who => {
   const host =
@@ -230,8 +230,9 @@ export const baselinesOf = who => {
       ? null
       : (/^([^/\s]+)\//.exec(who?.identity ?? '')?.[1]?.toLowerCase() ?? null);
   if (host === 'gitlab.com') return ['gitlab'];
+  if (host === 'codeberg.org') return ['forgejo'];
   if (host === null || host === 'github.com' || host.endsWith('.ghe.com')) return ['github'];
-  return ['github', 'gitlab'];
+  return ['github', 'gitlab', 'forgejo'];
 };
 
 /** One line from the forge's stored baseline, its age said, so a stale baseline reads as stale. */

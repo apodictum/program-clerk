@@ -98,8 +98,8 @@ digest's sections:
   and has not marked fixed (the account's, read from its newest 100 draws), items that mirror a
   ticket, the Inbox, and the checkout's drift: commits, tags, and npm publishes since its baseline,
   unpushed commits, the working tree, and git tags without a publish.
-- **Outside:** the project's trackers, and for its GitHub or GitLab repository the last CI result,
-  what moved since the last look, and each open thread's title.
+- **Outside:** the project's trackers, and for its GitHub, GitLab, or Forgejo repository the last CI
+  result, what moved since the last look, and each open thread's title.
 - **Changed since the last session:** the notes written since, by title.
 - **Upkeep:** the data model's symptoms in the project's notes, each with what it costs and its way
   out: retirement not yet run, lessons gone stale or due for review, wraps that rarely mark the
@@ -113,6 +113,12 @@ digest's sections:
 Nothing in the digest is a task until you pick it. When you pick a line, the agent does what its
 kind asks: places a new Backlog item by the plan, triages the Inbox, fixes a note marked wrong in a
 draw and leaves the Fixed mark to you, or archives an item whose ticket closed.
+
+`/pickup` waits 30 seconds for a forge. A busy repository's first collection, or one after a long
+gap, can take longer; the digest then says so, and `/pc collect` reads it once with no time limit,
+which can take a few minutes. Later collections read only what moved, so they fit. To fit, `/pickup`
+reads a repository's forks and watchers as counts on GitLab and Forgejo, and leaves GitHub's to the
+fleet sweep, which names who forked or watched.
 
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
 says so and shows the last stored view. A new issue, pull request, or discussion a person opened,
@@ -148,17 +154,34 @@ advisories, and the digest says so.
 On GitLab, the digest reads the project through the
 [`glab` command](https://gitlab.com/gitlab-org/cli), signed in with `glab auth login` in a terminal
 of your own, adding `--hostname <your host>` for a self-managed instance. It shows merge requests as
-`!5` beside issues as `#5`, the default branch's latest pipeline, releases, stars, and forks, and
-files a person's new threads as it does GitHub's; a thread opened by anyone but the project's
-members goes to the Inbox. A project on gitlab.com is known from its address. One on a self-managed
-instance is read once your `glab` is signed in to its host, or once the project's tracker list names
-the host: `{kind: gitlab, ref: group/sub/shop, host: gitlab.example.com}`. GitLab has no security
-advisories, discussions, or watchers, and the digest says so; it does not read GitLab's
-vulnerability counts.
+`!5` beside issues as `#5`, the default branch's latest pipeline, releases, stars, and a count of
+forks, and files a person's new threads as it does GitHub's; a thread opened by anyone but the
+project's members goes to the Inbox. A project on gitlab.com is known from its address. One on a
+self-managed instance is read once your `glab` is signed in to its host, or once the project's
+tracker list names the host: `{kind: gitlab, ref: group/sub/shop, host: gitlab.example.com}`. GitLab
+has no security advisories, discussions, or watchers, and the digest says so; it does not read
+GitLab's vulnerability counts.
 
-A company's repository on GitHub Enterprise or GitLab is usually private, or internal on GitLab. The
-first `/pickup` then says it is not read, and names the entry to add. Add the repository to the
-trackers, as shown earlier, or run `/pc trackers`, which writes the entry for you.
+On Forgejo, Codeberg or an instance of your own, the digest reads the repository with a token you
+make on the instance's **Settings > Applications** page, with the scopes `read:repository`,
+`read:issue`, `read:organization`, and `read:user`. Save it in a terminal of your own, where it is
+read without being shown, and give the instance's address when it has a port or a path:
+
+```bash
+node "<plugin folder>/scripts/forge.mjs" token set codeberg.org
+```
+
+The plugin folder is where Claude Code installed the plugin; when no token is saved, the digest's
+line names the whole command. The token is kept on your machine, mode 600, and sent only to the
+address you saved it for. `token show` lists the hosts with a saved token, and `token remove <host>`
+deletes one. A Codeberg repository is known from its address, and one on your own instance once its
+token is saved, or once the project's tracker list names the host:
+`{kind: forgejo, ref: team/app, host: git.example.com}`. Forgejo has no security advisories,
+discussions, or alerts, and the digest does not read its reactions, since its lists carry no counts.
+
+A company's repository on GitHub Enterprise, GitLab, or Forgejo is usually private, or internal on
+GitLab. The first `/pickup` then says it is not read, and names the entry to add. Add the repository
+to the trackers, as shown earlier, or run `/pc trackers`, which writes the entry for you.
 
 When the trackers name Linear or Jira, the digest names the tracker, and the agent reads its open
 items updated since the last session through that tracker's tools, such as its MCP server, when the

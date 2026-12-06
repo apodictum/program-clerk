@@ -474,7 +474,12 @@ test("a GitLab baseline's line, and which baselines a checkout's address points 
   t.deepEqual(at('github.com/o/r'), ['github']);
   t.deepEqual(at('acme.ghe.com/o/r'), ['github']);
   t.deepEqual(at('gitlab.com/group/sub/shop'), ['gitlab']);
-  t.deepEqual(at('git.example.com/team/app'), ['github', 'gitlab'], 'a self-hosted host: both');
+  t.deepEqual(at('codeberg.org/o/r'), ['forgejo']);
+  t.deepEqual(
+    at('git.example.com/team/app'),
+    ['github', 'gitlab', 'forgejo'],
+    'a self-hosted host: each'
+  );
   t.deepEqual(at('shop', 'folder'), ['github'], 'no address: GitHub, as before');
   t.deepEqual(baselinesOf(null), ['github']);
 });

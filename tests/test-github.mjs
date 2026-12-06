@@ -289,7 +289,6 @@ const storedItem = (number, title, extra) => ({
   labels: [],
   assignees: [],
   owner_commented: false,
-  owner_reacted: false,
   html_url: issueUrl(number),
   ...extra
 });
@@ -529,11 +528,6 @@ const movedRoutes = () => ({
   [`${R}/issues/17/comments`]: [
     comment('peggy', '> quoted\nIt fails for me too.', '2026-11-15T00:00:00Z')
   ],
-  [`${R}/issues/12/reactions`]: [
-    {user: {login: 'owner'}},
-    {user: {login: 'x'}},
-    {user: {login: 'y'}}
-  ],
   graphql: {
     data: {
       repository: {
@@ -741,7 +735,10 @@ test('a run against the baseline reports each family of events', async t => {
   t.deepEqual(Object.keys(items), ['9', '10', '11', '12', '13', '14', '15', '16', '17']);
   t.deepEqual(Object.keys(items[16]), [...Object.keys(storedItem(16, 'x')), 'draft']);
   t.equal(items[11].owner_commented, true);
-  t.equal(items[12].owner_reacted, true);
+  t.notOk(
+    calls.some(args => args.at(-1).includes('/reactions')),
+    'no reaction list is read: nothing reads who reacted'
+  );
   t.equal(items[12].owner_commented, false);
   t.equal(items[13].state, 'merged');
   t.equal(items[13].review_comments, 1);
@@ -1065,6 +1062,81 @@ test('an Enterprise Server repository is read at its host, with no advisories as
     signIn.calls.map(args => args.join(' ')),
     [`auth status --hostname ${SERVER}`, `api --hostname ${SERVER} user`],
     "the sign-in asks the server's own host"
+  );
+});
+
+test("a lean collection, /pickup's, reads comments only for what moved, and leaves forks and watchers to the sweep", async t => {
+  const pr = (number, extra) =>
+    apiIssue(number, {pull_request: {url: 'x'}, user: {login: 'dev', type: 'User'}, ...extra});
+  const listed = [apiIssue(1, {comments: 2}), apiIssue(2, {comments: 1}), pr(3, {comments: 1})];
+  const routes = quietRoutes({forks_count: 4, subscribers_count: 2});
+  routes[`${R}/issues?state=open`] = listed;
+  routes[`${R}/issues?state=all`] = listed;
+  const first = ghStub(routes);
+  const entry = await collect(first.gh, {lean: true});
+  t.notOk(
+    first.calls.some(args => /\/comments|\/forks|\/subscribers/.test(args.at(-1))),
+    'a first lean collection reads no comments, forks, or watchers'
+  );
+  t.deepEqual([entry.snapshot.forks, entry.snapshot.watchers], [null, null], 'no names read');
+  t.equal(entry.snapshot.items[3].review_comments, null, 'an unread review count is unknown');
+  t.equal(entry.snapshot.items[1].last_comment, null);
+
+  const moved = [
+    apiIssue(1, {comments: 2}),
+    apiIssue(2, {comments: 2, updated_at: '2026-11-10T00:00:00Z'}),
+    pr(3, {comments: 2, updated_at: '2026-11-10T00:00:00Z'})
+  ];
+  const later = quietRoutes({forks_count: 5, subscribers_count: 2});
+  later[`${R}/issues?state=open`] = moved;
+  later[`${R}/issues?state=all`] = moved;
+  later[`${R}/issues/2/comments`] = [
+    comment('ann', 'one', '2026-11-02T00:00:00Z'),
+    comment('bo', 'two', '2026-11-10T00:00:00Z')
+  ];
+  later[`${R}/issues/3/comments`] = [
+    comment('cy', 'a', '2026-11-02T00:00:00Z'),
+    comment('cy', 'b', '2026-11-10T00:00:00Z')
+  ];
+  later[`${R}/pulls/3/comments`] = [
+    comment('dee', 'nit', '2026-11-09T00:00:00Z'),
+    comment('dee', 'nit', '2026-11-09T00:00:00Z')
+  ];
+  const second = ghStub(later);
+  const next = await collect(second.gh, {lean: true, baseline: entry.snapshot});
+  t.deepEqual(
+    second.calls
+      .map(args => args.at(-1))
+      .filter(route => route.includes('/comments'))
+      .map(route => route.replace(PARAMS, ''))
+      .sort(),
+    [`${R}/issues/2/comments`, `${R}/issues/3/comments`, `${R}/pulls/3/comments`],
+    'only the items that moved are read'
+  );
+  const byKey = Object.fromEntries(next.events.map(e => [`${e.kind} ${e.number ?? ''}`, e]));
+  t.deepEqual(
+    [byKey['issue.comments 2']?.delta, byKey['pr.comments 3']?.delta],
+    [1, 1],
+    "a review count the baseline did not read compares the issue's comments alone"
+  );
+  t.equal(next.snapshot.items[3].review_comments, 2);
+  t.equal(next.snapshot.items[1].last_comment, null, 'an unmoved item keeps what was read');
+  t.equal(
+    next.snapshot.meta.forks,
+    4,
+    'a fork count is carried, so the fleet sweep, which shares the baseline, names who forked'
+  );
+  t.equal(byKey['forks.count '], undefined);
+  const named = {
+    ...entry.snapshot,
+    forks: [{login: 'fan', full_name: 'fan/demo'}],
+    watchers: ['w']
+  };
+  const kept = await collect(ghStub(later).gh, {lean: true, baseline: named});
+  t.deepEqual(
+    [kept.snapshot.forks, kept.snapshot.watchers],
+    [named.forks, named.watchers],
+    'stored names are carried, never dropped'
   );
 });
 

@@ -82,15 +82,18 @@ export const collectCheckout = async ({
   api,
   gh = github.runGh,
   glab = runGlab,
+  http = fetch,
+  env = process.env,
   found = {}
 }) => {
+  const cli = {gh, glab, http, env};
   const remote = top ? await gitConfig(top, 'remote.origin.url') : '';
-  const target = remote ? await placeRemote(remote, trackers, {gh, glab}) : null;
+  const target = remote ? await placeRemote(remote, trackers, cli) : null;
   if (target === null) return {skipped: true};
   const {forge, host, path: repo, server} = target;
   const where = {kind: forge.kind, ...(host === forge.host ? {} : {host})};
   Object.assign(found, where);
-  const login = await forge.signIn(host, {gh, glab});
+  const login = await forge.signIn(host, cli);
   if (login.problem !== undefined) return {problem: login.problem, ...where};
   const tracked = forgeRefs(trackers, forge.kind).some(ref => sameRepo(ref, repo));
   let entry;
@@ -104,8 +107,7 @@ export const collectCheckout = async ({
       tracked,
       baseline,
       login: login.login,
-      gh,
-      glab
+      ...cli
     });
   } catch (err) {
     entry = {
@@ -122,14 +124,18 @@ export const collectCheckout = async ({
   return {...where, run: github.digestOf([entry], {mode: 'cwd', ghUser: login.login})};
 };
 
-/** `collectCheckout` with its CLI calls stopped at the cap: `{stopped}`, with what `found` knew. */
-const collectCapped = async ({found = {}, ...options}) => {
+/**
+ * `collectCheckout` with its calls stopped at `capMs`: `{stopped}`, with what `found` knew. An
+ * infinite cap, `/pc collect`'s, never stops it.
+ */
+const collectCapped = async ({found = {}, capMs = COLLECT_CAP_MS, ...options}) => {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), COLLECT_CAP_MS);
+  const timer = Number.isFinite(capMs) ? setTimeout(() => stop.abort(), capMs) : null;
   try {
     const gh = options.gh ?? (args => github.runGh(args, {signal: stop.signal}));
     const glab = options.glab ?? (args => runGlab(args, {signal: stop.signal}));
-    const collected = await collectCheckout({...options, gh, glab, found});
+    const http = options.http ?? ((url, init) => fetch(url, {...init, signal: stop.signal}));
+    const collected = await collectCheckout({...options, gh, glab, http, found});
     return stop.signal.aborted ? {stopped: true, ...found} : collected;
   } finally {
     clearTimeout(timer);
@@ -155,7 +161,7 @@ export const prepareCollection = async ({cwd, session, env = process.env, outage
       ? (await projectAt(conn, top, api, env)).name
       : projectNameOf(basename(cwd));
     const {trackers} = await queueOf(api, project);
-    const collected = await collectCapped({top, project, trackers, api});
+    const collected = await collectCapped({top, project, trackers, api, env});
     if (collected.stopped) return;
     writeFileSync(`${json}.partial`, JSON.stringify({project, ...collected}));
     renameSync(`${json}.partial`, json);
@@ -224,6 +230,10 @@ const storedForge = async (api, project, problem, kind = 'github') => {
   }
 };
 
+// A busy repository's first collection, or one after a long gap, can need more than a hook's time.
+const stoppedLine = name =>
+  `${name} could not be read in the ${COLLECT_CAP_MS / 1000} seconds /pickup waits. Run \`/pc collect\` once: it reads with no time limit, which can take a few minutes for a busy repository, and later /pickups read only what moved after it.`;
+
 const fileThreads = async (api, project, threads, kind) => {
   const filed = [];
   for (const thread of threads) {
@@ -246,11 +256,25 @@ export const privateLine = (repo, project, kind = 'github') =>
  * The forge's part, named `github` as it was first: whatever fails in it becomes a line beside the
  * stored view, never a lost digest.
  */
-export const githubOf = async ({top, project, trackers, items, api, prepared, gh, glab}) => {
+export const githubOf = async ({
+  top,
+  project,
+  trackers,
+  items,
+  api,
+  prepared,
+  gh,
+  glab,
+  http,
+  env,
+  capMs
+}) => {
   const found = {};
   let collected;
   try {
-    collected = prepared ?? (await collectCapped({top, project, trackers, api, gh, glab, found}));
+    collected =
+      prepared ??
+      (await collectCapped({top, project, trackers, api, gh, glab, http, env, capMs, found}));
   } catch (err) {
     const {name} = forgeOf(found.kind);
     return storedForge(
@@ -265,8 +289,7 @@ export const githubOf = async ({top, project, trackers, items, api, prepared, gh
   if (collected.skipped) {
     return collected.private ? {problem: privateLine(collected.private, project, kind)} : null;
   }
-  if (collected.stopped)
-    return storedForge(api, project, `${name} could not be read in time.`, kind);
+  if (collected.stopped) return storedForge(api, project, stoppedLine(name), kind);
   if (collected.problem !== undefined) {
     return storedForge(
       api,
@@ -391,7 +414,9 @@ export const digestRun = async ({
   env = process.env,
   outageMs,
   gh,
-  glab
+  glab,
+  http,
+  wait = false
 } = {}) => {
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
@@ -427,7 +452,19 @@ export const digestRun = async ({
     !collects
       ? null
       : queue === null
-        ? githubOf({top, project, trackers: {trackers: []}, items: null, api, prepared, gh, glab})
+        ? githubOf({
+            top,
+            project,
+            trackers: {trackers: []},
+            items: null,
+            api,
+            prepared,
+            gh,
+            glab,
+            http,
+            env,
+            capMs: wait ? Infinity : undefined
+          })
         : githubOf({
             top,
             project,
@@ -436,7 +473,10 @@ export const digestRun = async ({
             api,
             prepared,
             gh,
-            glab
+            glab,
+            http,
+            env,
+            capMs: wait ? Infinity : undefined
           })
   );
   // The data model's retirement plan, read-only: the JSON reads throw past 299, the text reads

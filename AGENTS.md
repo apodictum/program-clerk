@@ -32,14 +32,16 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   answer with exit 0; there the gate prints nothing to allow, since it reads `{}` as a refusal. A
   hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with four exceptions:
   `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on the prompt
-  `/pickup`, each with a 60 s timeout, since a collection from GitHub takes seconds; `key-renew.mjs`
-  runs in the background at every start with a 30 s timeout, since a renewal cut after the account
-  system took it leaves the key file on the replaced secret; and `pair.mjs` runs on the prompt
-  `/pc pair` with a 60 s timeout, since a pairing's claim waits up to 30 s. Every other prompt
-  leaves `digest.mjs` and `pair.mjs` before their modules load. Claude Code cuts every SessionEnd
-  hook at 1.5 seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's
-  calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it
-  calls (`pending-release/`, `pending-end/`), for a session start to send.
+  `/pickup`, each with a 60 s timeout, since a collection from a forge takes seconds: it stops at
+  `COLLECT_CAP_MS`, and a busy repository past it is read once with `/pc collect`, the digest
+  script's `--wait`, which the agent runs with no cap; `key-renew.mjs` runs in the background at
+  every start with a 30 s timeout, since a renewal cut after the account system took it leaves the
+  key file on the replaced secret; and `pair.mjs` runs on the prompt `/pc pair` with a 60 s timeout,
+  since a pairing's claim waits up to 30 s. Every other prompt leaves `digest.mjs` and `pair.mjs`
+  before their modules load. Claude Code cuts every SessionEnd hook at 1.5 seconds, whatever its
+  `timeout`, and prints the cut as a failure, so an end hook's calls stop by
+  `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
+  (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.
@@ -105,7 +107,8 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   a line kept under a key since replaced has no start left to send it. `renewing/`, the next secrets
   waiting to be sent, is emptied at each renewal that lands. `pairing.json`, a pairing's verifier,
   is one file that each pairing replaces and its claim removes. Never prune the state folder's root
-  by age: the person's own `key` lives there.
+  by age: the person's own `key` lives there, and never prune `forges/`, one token a host the person
+  saved, which grows only by their `forge.mjs token set`.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The key lives in the person's key file, and never enters the agent's environment.** The person
   saves it once with `scripts/key.mjs set` in a terminal of their own, or pairs the machine with
@@ -117,6 +120,12 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   the refused call that ends the old one. The plugin has no key option, and nothing is exported, so
   a command the agent runs carries neither the key nor its path. `lease-claim.mjs` prunes, by age,
   the per-session key files an earlier version wrote under the state folder's `keys/`.
+- **A forge's token is the person's, and goes only to the address saved with it.** For a forge whose
+  own CLI reads no API (Forgejo), the person saves a token with `scripts/forge.mjs token set <host>`
+  in a terminal of their own, in the state folder's `forges/<host>.json`, mode 600, with the
+  instance's address (`lib/forge-tokens.mjs`); the agent names the command and never runs `set`.
+  `lib/forgejo.mjs` sends the token only to that address: it follows no redirect, and a next page's
+  link elsewhere ends the walk. No line the script or the digest prints holds a token.
 - **A key renews itself, and a renewal never sends two next secrets for one key.** `key-renew.mjs`
   (Claude Code alone, whose tools read the key file; Antigravity's sign in with OAuth) renews a key
   from the key file, never one from `PROGRAM_CLERK_KEY`, at its first start on the machine and
@@ -164,42 +173,45 @@ which Claude Code ignores. The server is a separate, private product; nothing he
   `skills/wrap/references/data-model.md`), `scripts/queue.mjs` the `queue` skill's commands,
   `scripts/handoff.mjs` the `handoff` skill's (who a session is to a checkout, and a handoff's patch
   moved to and from the server, in `lib/handoff-cli.mjs`), `scripts/key.mjs` the person's own key
-  (`set`, `show`, `remove`, and `pair`, in `lib/key-cli.mjs`), `scripts/pair-listener.mjs` the
-  listener `/pc pair` leaves running, and `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s
-  and `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`); `scripts/lib/` holds what they
-  share: `common.mjs` (settings, paths, the holder id, and a hook's payload and answers),
-  `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by
-  default, and Antigravity's: the payload in the shape the hooks read, the tools that edit, the
-  lease's life, and the context and refusal in the harness's form), `http.mjs` (a hook's `call` and
-  a script's `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine
-  paired through the Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the
-  mark of its state that tells the session record whether a session changed it), `end-line.mjs` (the
-  session record's end line, kept on the machine until the server has it), `lease.mjs` (the mode,
-  tokens, claims, releases, and the lines), `project.mjs` (the checkout's project: found, kept, and
-  recorded), `brief.mjs` (the session-start lines), `notices.mjs`, `transcript.mjs`, and
-  `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its text), `style.mjs`,
-  `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and
-  the baseline's write), `github.mjs` (a repository collected from GitHub, and the digest's, runs',
-  and baseline's shapes every forge shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a
-  project collected from GitLab through `glab`, in GitHub's snapshot shape, a merge request keyed
-  `!<n>` beside an issue's `<n>`), `forges/` (one module a forge behind one interface, `repoOf`,
-  `signedInAt`, `signIn`, `collect`, and the digest's words for it: GitHub's, for github.com, GitHub
-  Enterprise Cloud on `*.ghe.com`, and Enterprise Server, and GitLab's, for gitlab.com and a
-  self-managed instance; `remote.mjs` reads a remote's host and whole path, and `index.mjs`'s
-  `placeRemote` finds the forge by the address, else by a tracker's `host`, else by the person's
-  `gh` or `glab` login, every CLI call naming its host), and the scripts' logic: `wrap.mjs`,
-  `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its mechanical
-  steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes' harness),
-  `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness),
-  `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a folder's
-  compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the tokens a sweep
-  cost, from Claude Code's transcripts). A script under `scripts/` or `scripts/sweep/` is a thin
-  entry that imports its logic from `lib/` and calls it, with no `import.meta.main` guard, which
-  Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents: `sweep-lead.md`, which runs the
-  skill in a context of its own (`context: fork`) and starts the others, `sweep.md` for the passes a
-  script drives, and `sweep-tools.md`, with the few MCP tools the reports pass and the note splits
-  and trims call. An agent's `tools` are named one by one, never by a wildcard: every schema is read
-  again at each of its calls.
+  (`set`, `show`, `remove`, and `pair`, in `lib/key-cli.mjs`), `scripts/forge.mjs` the person's
+  forge tokens (`token set`, `show`, and `remove`, in `lib/forge-cli.mjs`, kept by
+  `lib/forge-tokens.mjs`), `scripts/pair-listener.mjs` the listener `/pc pair` leaves running, and
+  `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s and `/pc lint`'s (logic in
+  `lib/check.mjs` and `lib/hygiene.mjs`); `scripts/lib/` holds what they share: `common.mjs`
+  (settings, paths, the holder id, and a hook's payload and answers), `harness.mjs` (one adapter a
+  harness, named by the hooks file's `--harness=`, Claude Code's by default, and Antigravity's: the
+  payload in the shape the hooks read, the tools that edit, the lease's life, and the context and
+  refusal in the harness's form), `http.mjs` (a hook's `call` and a script's `request`, with their
+  retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired through the Keys page),
+  `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of its state that tells the
+  session record whether a session changed it), `end-line.mjs` (the session record's end line, kept
+  on the machine until the server has it), `lease.mjs` (the mode, tokens, claims, releases, and the
+  lines), `project.mjs` (the checkout's project: found, kept, and recorded), `brief.mjs` (the
+  session-start lines), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it
+  gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and
+  trackers), `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs`
+  (a repository collected from GitHub, and the digest's, runs', and baseline's shapes every forge
+  shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a project collected from GitLab through
+  `glab`, in GitHub's snapshot shape, a merge request keyed `!<n>` beside an issue's `<n>`),
+  `forgejo.mjs` (a repository collected from Forgejo with `fetch` and the person's saved token, in
+  the same shape), `forges/` (one module a forge behind one interface, `repoOf`, `signedInAt`,
+  `signIn`, `collect`, and the digest's words for it: GitHub's, for github.com, GitHub Enterprise
+  Cloud on `*.ghe.com`, and Enterprise Server, GitLab's, for gitlab.com and a self-managed instance,
+  and Forgejo's, for Codeberg and a self-hosted instance; `remote.mjs` reads a remote's host and
+  whole path, and `index.mjs`'s `placeRemote` finds the forge by the address, else by a tracker's
+  `host`, else by the person's saved Forgejo token or `gh` or `glab` login, every CLI call naming
+  its host), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
+  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
+  `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
+  `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written
+  since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's working
+  folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A script under
+  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
+  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s
+  agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts
+  the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP
+  tools the reports pass and the note splits and trims call. An agent's `tools` are named one by
+  one, never by a wildcard: every schema is read again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run

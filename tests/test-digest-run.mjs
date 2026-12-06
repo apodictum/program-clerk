@@ -441,6 +441,35 @@ test('glab missing or signed out, and a self-managed host: a line naming the fix
   }
 });
 
+test('a collection past the cap says so and names /pc collect; no cap waits it out', async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
+    const {glab} = glabFor(SHOP);
+    const slow = async args => (await new Promise(r => setTimeout(r, 30)), glab(args));
+    const run = capMs =>
+      githubOf({
+        top,
+        project: 'p',
+        trackers: NO_TRACKERS,
+        items: [],
+        api: noGitlabBaseline(fakeApi().api),
+        gh: ghStub({}),
+        glab: slow,
+        capMs
+      });
+    const stopped = await run(50);
+    t.matchString(
+      stopped.problem,
+      /^GitLab could not be read in the 30 seconds \/pickup waits\. Run `\/pc collect` once: it reads with no time limit/
+    );
+    const waited = await run(Infinity);
+    t.deepEqual([waited.forge, waited.problem], ['gitlab', undefined]);
+  } finally {
+    removeAll(dir);
+  }
+});
+
 /** What `takePrepared` answers for `prepared`, and whether the file was gone after. */
 const taken = async (prepared, options = {}) => {
   const dir = scratch();
