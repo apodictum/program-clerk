@@ -84,6 +84,7 @@ export const collectCheckout = async ({
   glab = runGlab,
   http = fetch,
   env = process.env,
+  fresh = false,
   found = {}
 }) => {
   const cli = {gh, glab, http, env};
@@ -107,6 +108,7 @@ export const collectCheckout = async ({
       tracked,
       baseline,
       login: login.login,
+      fresh,
       ...cli
     });
   } catch (err) {
@@ -267,14 +269,27 @@ export const githubOf = async ({
   glab,
   http,
   env,
-  capMs
+  capMs,
+  fresh
 }) => {
   const found = {};
   let collected;
   try {
     collected =
       prepared ??
-      (await collectCapped({top, project, trackers, api, gh, glab, http, env, capMs, found}));
+      (await collectCapped({
+        top,
+        project,
+        trackers,
+        api,
+        gh,
+        glab,
+        http,
+        env,
+        capMs,
+        fresh,
+        found
+      }));
   } catch (err) {
     const {name} = forgeOf(found.kind);
     return storedForge(
@@ -463,7 +478,8 @@ export const digestRun = async ({
             glab,
             http,
             env,
-            capMs: wait ? Infinity : undefined
+            capMs: wait ? Infinity : undefined,
+            fresh: wait
           })
         : githubOf({
             top,
@@ -476,7 +492,8 @@ export const digestRun = async ({
             glab,
             http,
             env,
-            capMs: wait ? Infinity : undefined
+            capMs: wait ? Infinity : undefined,
+            fresh: wait
           })
   );
   // The data model's retirement plan, read-only: the JSON reads throw past 299, the text reads

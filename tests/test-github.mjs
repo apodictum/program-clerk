@@ -234,7 +234,11 @@ test('a first run records the baseline and reports no events', async t => {
     'alerts',
     'ci'
   ]);
-  t.deepEqual(entry.snapshot.window, {since: '2026-10-17T12:00:00.000Z', first_run: true});
+  t.deepEqual(entry.snapshot.window, {
+    since: '2026-10-17T12:00:00.000Z',
+    first_run: true,
+    open_read_at: '2026-11-16T12:00:00.000Z'
+  });
   t.deepEqual(entry.snapshot.forks, [
     {login: 'alice', full_name: 'alice/demo', created_at: '2026-01-01T00:00:00Z'}
   ]);
@@ -1146,6 +1150,31 @@ test("a lean collection, /pickup's, reads comments only for what moved, and leav
     [named.forks, named.watchers],
     'stored names are carried, never dropped'
   );
+});
+
+test("a fresh lean collection, /pc collect's, reads the open list whole and drops a deleted thread", async t => {
+  const routes = quietRoutes();
+  routes[`${R}/issues?state=open`] = [apiIssue(1)];
+  routes[`${R}/issues?state=all`] = [];
+  const baseline = {
+    ...(await collect(ghStub(routes).gh, {lean: true})).snapshot,
+    collected_at: '2026-11-10T00:00:00.000Z'
+  };
+  baseline.items[2] = {...baseline.items[1], title: 'Deleted spam'};
+  const carried = await collect(ghStub(routes).gh, {lean: true, baseline});
+  t.ok(carried.snapshot.items[2], 'a later lean collection carries what it did not read');
+  t.equal(
+    carried.snapshot.window.open_read_at,
+    baseline.window.open_read_at,
+    'and when the list was read whole'
+  );
+  const fresh = await collect(ghStub(routes).gh, {lean: true, fresh: true, baseline});
+  t.equal(
+    fresh.snapshot.items[2],
+    undefined,
+    'a fresh one drops a thread the open list no longer has'
+  );
+  t.equal(fresh.snapshot.window.open_read_at, fresh.collected_at);
 });
 
 test("another repository's baseline counts as none", async t => {

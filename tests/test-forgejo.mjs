@@ -237,6 +237,15 @@ test('a repository read: a first look reads no comments, a second asks who a new
       'the open items that did not move are carried'
     );
     t.deepEqual(carried.events, []);
+    const fresh = await collect(httpStub(routesOf({items: []})).http, {
+      baseline: next.snapshot,
+      fresh: true
+    });
+    t.deepEqual(
+      Object.keys(fresh.snapshot.items),
+      [],
+      'a fresh read drops what the open list lacks'
+    );
   } finally {
     removeAll(home);
   }

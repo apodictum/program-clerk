@@ -732,6 +732,27 @@ test('a GitLab project is named with its forge, its merge requests as MR !n, and
   t.ok(self.includes('GitLab gitlab.example.com/g/s.'));
 });
 
+test('open threads read whole over 30 days ago are named, with /pc collect', t => {
+  const lineOf = (openReadAt, collectedAt = '2026-12-06T00:00:00Z') =>
+    digestOf(
+      inputs({
+        github: {
+          repo: 'o/r',
+          filed: [],
+          snapshot: {collected_at: collectedAt, window: {open_read_at: openReadAt}}
+        }
+      })
+    )
+      .split(/\r?\n/)
+      .find(line => line.startsWith('Open threads were last read whole'));
+  t.equal(
+    lineOf('2026-10-01T00:00:00Z'),
+    'Open threads were last read whole on 2026-10-01: run `/pc collect` to read them again and drop any deleted or moved since.'
+  );
+  t.equal(lineOf('2026-11-20T00:00:00Z'), undefined, 'a recent whole read says nothing');
+  t.equal(lineOf(undefined), undefined, 'neither does a snapshot from before the record');
+});
+
 test('a drift check that could not run says so, and a report stays a report', t => {
   const refused = digestOf(
     inputs({drift: {problem: 'retrying.\nthe baseline could not be read: 401'}})

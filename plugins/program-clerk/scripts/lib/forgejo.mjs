@@ -126,6 +126,7 @@ const readRepo = async ({
   baseline: stored = null,
   sinceDays = 30,
   login,
+  fresh = false,
   now = Date.now()
 }) => {
   const [owner, name] = path.split('/');
@@ -143,6 +144,9 @@ const readRepo = async ({
   };
   const collectedAt = new Date(now).toISOString();
   const since = baseline?.collected_at ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
+  // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
+  const readOpen = !baseline || fresh;
 
   const about = await api(R);
   if (about.private && !tracked)
@@ -190,7 +194,7 @@ const readRepo = async ({
   // Issues and pull requests share one list and one count of numbers. With a baseline, only what
   // moved since it is read, so thousands of open threads fit /pickup's time; the rest is carried.
   const raw = new Map();
-  if (!baseline)
+  if (readOpen)
     for (const it of await guard(
       'issues:open',
       () => api(`${R}/issues?state=open`, {paginate: true}),
@@ -251,7 +255,7 @@ const readRepo = async ({
     }
     items[key] = record;
   }
-  keepOpen(items, baseline);
+  if (!readOpen) keepOpen(items, baseline);
   keepClosed(items, baseline, now);
 
   const releases = {};
@@ -279,7 +283,13 @@ const readRepo = async ({
     html_url: about.html_url,
     gh_user: login,
     collected_at: collectedAt,
-    window: {since, first_run: !baseline},
+    window: {
+      since,
+      first_run: !baseline,
+      open_read_at: readOpen
+        ? collectedAt
+        : (baseline.window?.open_read_at ?? baseline.collected_at)
+    },
     meta,
     advisories: {},
     items,

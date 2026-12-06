@@ -19,7 +19,7 @@ levels above this file's folder, before you run a command or open a path that ho
 /pc check [--update]     the checkout's drift since its baseline
 /pc lint                 the integrity lint and the hygiene lint
 /pc trackers [project]   where a project's work is tracked
-/pc collect              the checkout's forge read once, with no time limit
+/pc collect              the checkout's forge read once, whole, with no time limit
 /pc pair [code]          this machine paired with a key from the Keys page
 ```
 
@@ -116,17 +116,19 @@ The lints report and never fix. Decide on each finding:
 ## /pc collect
 
 When the digest says a forge could not be read in the time `/pickup` waits, a busy repository's
-first collection, or one after a long gap, needs longer than a hook has. Tell the person it reads
-the whole repository once and can take a few minutes, then run, from the checkout, with a ten-minute
-timeout:
+first collection, or one after a long gap, needs longer than a hook has. When it says the open
+threads were last read whole over 30 days ago, a thread deleted or moved since may still be listed
+as open. Tell the person it reads the whole repository once and can take a few minutes, then run,
+from the checkout, with a ten-minute timeout:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs" --wait
 ```
 
-It prints the whole digest, as `/pickup` does, and writes the forge's baseline, so later `/pickup`s
-read only what moved. Reply with the Outside section's lines, and say how long it took. When it runs
-out of the ten minutes, say so: the repository is too busy for even this read, and nothing changed.
+It prints the whole digest, as `/pickup` does, reads the open threads whole, dropping any deleted or
+moved, and writes the forge's baseline, so later `/pickup`s read only what moved. Reply with the
+Outside section's lines, and say how long it took. When it runs out of the ten minutes, say so: the
+repository is too busy for even this read, and nothing changed.
 
 ## /pc trackers [project]
 

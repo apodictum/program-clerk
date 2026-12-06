@@ -314,6 +314,7 @@ const readRepo = async ({
   host = GITHUB_HOST,
   server = false,
   lean = false,
+  fresh = false,
   gh = runGh,
   now = Date.now()
 }) => {
@@ -370,7 +371,9 @@ const readRepo = async ({
 
   // A full collection reads every open item, since a reaction never bumps updated_at; a lean one with
   // a baseline reads only what moved, so thousands of open threads fit /pickup's time.
-  const readOpen = !lean || !baseline;
+  // `fresh`, `/pc collect`'s, reads the open list whole again, dropping a thread deleted or moved
+  // to another repository, which no list since a baseline shows.
+  const readOpen = !lean || !baseline || fresh;
   const raw = new Map();
   if (readOpen)
     for (const it of await guard(
@@ -603,7 +606,13 @@ const readRepo = async ({
     html_url: repoMeta.html_url,
     gh_user: ghUser,
     collected_at: collectedAt,
-    window: {since, first_run: !baseline},
+    window: {
+      since,
+      first_run: !baseline,
+      open_read_at: readOpen
+        ? collectedAt
+        : (baseline.window?.open_read_at ?? baseline.collected_at)
+    },
     meta,
     advisories,
     items,

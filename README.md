@@ -119,9 +119,10 @@ gap, can take longer; the digest then says so, and `/pc collect` reads it once w
 which can take a few minutes. Later collections read only the threads that moved since the last one,
 and the comments of the 15 most-commented among them: a day's movement took 19 to 21 seconds on
 repositories with 1,300 and 22,000 open threads, measured once each. A reaction alone moves no
-thread, so `/pickup` doesn't report it. To fit, `/pickup` reads a repository's forks and watchers as
-counts on GitLab and Forgejo, and leaves GitHub's to the fleet sweep, which names who forked or
-watched.
+thread, so `/pickup` doesn't report it, and a thread deleted or moved to another repository stays
+among the open ones until `/pc collect` reads them whole again; the digest names `/pc collect` when
+that read is over 30 days old. To fit, `/pickup` reads a repository's forks and watchers as counts
+on GitLab and Forgejo, and leaves GitHub's to the fleet sweep, which names who forked or watched.
 
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
 says so and shows the last stored view. A new issue, pull request, or discussion a person opened,
@@ -256,7 +257,7 @@ comes back in the report as a line proposed for your `~/.claude/CLAUDE.md`, writ
 | `/pc check [--update]` | The checkout against the baseline `/wrap` recorded, with `scripts/check.mjs`; `--update` records the checkout as the new baseline.                                                                                                                  |
 | `/pc lint`             | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
 | `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
-| `/pc collect`          | The checkout's forge read once with no time limit, when `/pickup` said a busy repository took longer than it waits.                                                                                                                                 |
+| `/pc collect`          | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
 | `/pc pair [code]`      | This machine paired with a key from the Keys page, as in step 2 of the install, run by a hook when you type it.                                                                                                                                     |
 
 ## Leases

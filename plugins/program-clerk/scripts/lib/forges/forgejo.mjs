@@ -44,6 +44,15 @@ export const forge = {
       : null,
 
   /** The repository's entry since its baseline, as the digest and the runs take it. */
-  collect: ({host, path, project, tracked, baseline, login, http = fetch, env = process.env}) =>
-    collectForgejo({path, host, project, tracked, baseline, login, http, env})
+  collect: ({
+    host,
+    path,
+    project,
+    tracked,
+    baseline,
+    login,
+    fresh,
+    http = fetch,
+    env = process.env
+  }) => collectForgejo({path, host, project, tracked, baseline, login, fresh, http, env})
 };

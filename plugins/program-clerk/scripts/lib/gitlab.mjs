@@ -60,6 +60,7 @@ const readProject = async ({
   baseline: stored = null,
   sinceDays = 30,
   login,
+  fresh = false,
   host = GITLAB_HOST,
   glab = runGlab,
   now = Date.now()
@@ -78,6 +79,9 @@ const readProject = async ({
   };
   const collectedAt = new Date(now).toISOString();
   const since = baseline?.collected_at ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
+  // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
+  const readOpen = !baseline || fresh;
   const after = encodeURIComponent(since);
 
   const about = await api(`projects/${encodeURIComponent(path)}`);
@@ -127,7 +131,7 @@ const readProject = async ({
     ['issues', false],
     ['merge_requests', true]
   ]) {
-    if (!baseline)
+    if (readOpen)
       add(
         await guard(`${route}:open`, () => api(`${P}/${route}?state=opened`, {paginate: true}), []),
         mr
@@ -194,7 +198,7 @@ const readProject = async ({
     }
     items[key] = record;
   }
-  keepOpen(items, baseline);
+  if (!readOpen) keepOpen(items, baseline);
   keepClosed(items, baseline, now);
 
   // A release is named by its tag; one whose date is still ahead is GitLab's upcoming release.
@@ -235,7 +239,13 @@ const readProject = async ({
     html_url: about.web_url,
     gh_user: login,
     collected_at: collectedAt,
-    window: {since, first_run: !baseline},
+    window: {
+      since,
+      first_run: !baseline,
+      open_read_at: readOpen
+        ? collectedAt
+        : (baseline.window?.open_read_at ?? baseline.collected_at)
+    },
     meta,
     advisories: {},
     items,

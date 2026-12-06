@@ -254,3 +254,21 @@ test('no pipeline is no CI, and a failed read is a CI error, never a pipeline', 
   const gone = await collect(glabStub({}).glab);
   t.deepEqual([gone.error.status, gone.forge, gone.repo], [404, 'gitlab', PATH]);
 });
+
+test('a fresh collection reads the open lists whole and drops a deleted thread', async t => {
+  const first = await collect(glabStub(routesOf({issues: [issue(5)]})).glab);
+  const baseline = {
+    ...first.snapshot,
+    items: {...first.snapshot.items, 9: {...first.snapshot.items['5'], title: 'Deleted'}}
+  };
+  const carried = await collect(glabStub(routesOf({issues: [issue(5)]})).glab, {baseline});
+  t.ok(carried.snapshot.items['9']);
+  const {glab, calls} = glabStub(routesOf({issues: [issue(5)]}));
+  const fresh = await collect(glab, {baseline, fresh: true});
+  t.ok(
+    calls.some(args => args.at(-1).includes('state=opened')),
+    'the open lists are read'
+  );
+  t.equal(fresh.snapshot.items['9'], undefined, 'a thread the lists no longer have is dropped');
+  t.equal(fresh.snapshot.window.open_read_at, fresh.collected_at);
+});

@@ -470,6 +470,46 @@ test('a collection past the cap says so and names /pc collect; no cap waits it o
   }
 });
 
+test("/pc collect's fresh run reads the open lists whole over a stored baseline", async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
+    const stored = {
+      repo: 'group/shop',
+      forge: 'gitlab',
+      collected_at: '2026-12-01T00:00:00.000Z',
+      window: {open_read_at: '2026-10-01T00:00:00.000Z'},
+      meta: {},
+      items: {9: {state: 'open', title: 'Deleted', updated_at: '2026-10-01T00:00:00Z'}}
+    };
+    const base = fakeApi().api;
+    const api = async (path, opts = {}) =>
+      path.endsWith('/gitlab.json') && (opts.method ?? 'GET') === 'GET'
+        ? {status: 200, text: JSON.stringify(stored)}
+        : base(path, opts);
+    const run = async fresh => {
+      const {glab, calls} = glabFor(SHOP);
+      const result = await githubOf({
+        top,
+        project: 'p',
+        trackers: NO_TRACKERS,
+        items: [],
+        api,
+        gh: ghStub({}),
+        glab,
+        fresh
+      });
+      return {result, opened: calls.some(c => c.includes('state=opened'))};
+    };
+    const lean = await run(false);
+    t.deepEqual([lean.opened, Boolean(lean.result.snapshot.items[9])], [false, true]);
+    const fresh = await run(true);
+    t.deepEqual([fresh.opened, fresh.result.snapshot.items[9]], [true, undefined]);
+  } finally {
+    removeAll(dir);
+  }
+});
+
 /** What `takePrepared` answers for `prepared`, and whether the file was gone after. */
 const taken = async (prepared, options = {}) => {
   const dir = scratch();

@@ -314,6 +314,17 @@ const trackerLines = ({primary, trackers = []}) => {
   return lines;
 };
 
+// A later collection carries the open threads that did not move, so one deleted or moved to another
+// repository stays until a whole read, `/pc collect`'s, which the line names past this age.
+const OPEN_READ_DAYS = 30;
+
+const openReadLine = snapshot => {
+  const at = snapshot?.window?.open_read_at;
+  if (!at || !snapshot.collected_at) return null;
+  if (Date.parse(snapshot.collected_at) - Date.parse(at) < OPEN_READ_DAYS * 864e5) return null;
+  return `Open threads were last read whole on ${day(at)}: run \`/pc collect\` to read them again and drop any deleted or moved since.`;
+};
+
 // A repository with no CI has it skipped on purpose, so the line says nothing of it.
 const ciClause = ({snapshot, ciError}) => {
   if (snapshot.ci) return `: CI ${ciText(snapshot.ci)}`;
@@ -338,6 +349,8 @@ const externalLines = ({project: p, github}) => {
   const threads = threadLines(snapshot);
   if (github.brief || threads.length > 0 || github.filed.length > 0) lines.push(FROM_OUTSIDE);
   if (github.firstRun) lines.push('First collection, so no movement to report.');
+  const stale = openReadLine(snapshot);
+  if (stale !== null) lines.push(stale);
   if (github.brief) lines.push('Since the last look:', github.brief);
   if (github.filed.length > 0) lines.push('Filed on the queue:', ...bullets(github.filed));
   lines.push(

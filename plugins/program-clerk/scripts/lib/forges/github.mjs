@@ -65,7 +65,7 @@ export const forge = {
       : null,
 
   /** The repository's entry since its baseline, as the digest and the runs take it. */
-  collect: ({host, path, server = false, project, tracked, baseline, login, gh = runGh}) => {
+  collect: ({host, path, server = false, project, tracked, baseline, login, fresh, gh = runGh}) => {
     const [owner, name] = path.split('/');
     return collectRepo({
       owner,
@@ -77,6 +77,7 @@ export const forge = {
       baseline,
       ghUser: login,
       lean: true,
+      fresh,
       gh
     });
   }

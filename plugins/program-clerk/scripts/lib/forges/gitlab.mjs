@@ -41,6 +41,6 @@ export const forge = {
       : null,
 
   /** The project's entry since its baseline, as the digest and the runs take it. */
-  collect: ({host, path, project, tracked, baseline, login, glab = runGlab}) =>
-    collectProject({path, host, project, tracked, baseline, login, glab})
+  collect: ({host, path, project, tracked, baseline, login, fresh, glab = runGlab}) =>
+    collectProject({path, host, project, tracked, baseline, login, fresh, glab})
 };
