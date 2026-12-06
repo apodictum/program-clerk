@@ -34,7 +34,7 @@ const using = async fn => {
     'GET /projects/store/rules': {body: {text: "[pc] the store's rules"}},
     'POST /data/*': {body: {}},
     'PUT /data/*': {body: {}},
-    'PUT /vault/*': {body: {}}
+    'PUT /notes/*': {body: {}}
   });
   const env = hookEnv(home, server.base);
   const conn = {base: server.base, key: 'test-key'};
@@ -232,9 +232,9 @@ test('the question names both repositories and what each answer calls', t => {
 test('/pickup records a new project, and collects nothing while another repository holds its name', async t =>
   using(async ({home, server, env}) => {
     const STATE = {
-      lint: {ok: true, total_issues: 0, checks: {}},
-      workflow: {clarify_pending: 0},
-      suggestions: {total: 0, by_kind: {}},
+      lint: {ok: true, totalIssues: 0, checks: {}},
+      workflow: {clarifyPending: 0},
+      suggestions: {total: 0, byKind: {}},
       stalls: null,
       store: null,
       disk: null,

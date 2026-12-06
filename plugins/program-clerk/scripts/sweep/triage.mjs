@@ -7,13 +7,13 @@
 //   node triage.mjs resolve <kind> --worksheet=FILE --decisions=FILE [--label=L] [--dry-run]
 //   node triage.mjs release <kind> --holder=H | --worksheet=FILE
 //
-// kinds: new_tag | tag_suggestion | edge_type | duplicate
+// kinds: newTag | tagSuggestion | edgeType | duplicate
 //
 // The decisions file is JSON, the bare map or {decisions: {...}}:
-//   new_tag        by tag: {"action":"taxonomy","description"?} |
+//   newTag        by tag: {"action":"taxonomy","description"?} |
 //                          {"action":"alias","canonical":"...","description"?} | {"action":"reject"} | null
-//   tag_suggestion by id:  "accept" | "reject" | "defer" | null
-//   edge_type      by id:  "<edge-type>" | "reject" | "cites" (the default is right: a reject) | "skip" | null
+//   tagSuggestion by id:  "accept" | "reject" | "defer" | null
+//   edgeType      by id:  "<edge-type>" | "reject" | "cites" (the default is right: a reject) | "skip" | null
 //   duplicate      by id:  "reject" | "related" | "merge-candidate" |
 //                          {"action":"contradiction","note":"..."} | "skip" | null
 // null, skip, and defer reopen a claimed item and leave it pending; the report's `reopened` names

@@ -4,7 +4,7 @@ import {dirname, join} from 'node:path';
 import {DEAD, fakeServer, removeAll, scratch} from './helpers.mjs';
 import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
 
-// Each path answers its script in turn, the last answer repeated: '503:tenant_unavailable' is a 503
+// Each path answers its script in turn, the last answer repeated: '503:tenantUnavailable' is a 503
 // whose body names that code, '503' one with no code, as a balancer's.
 const scripted = scripts => {
   const seen = {};
@@ -28,13 +28,13 @@ test('which answers a call sends again, how often, and the remembered outage', a
   const marker = outageMarker(env);
   const server = await fakeServer(
     scripted({
-      'POST /w-unreached': ['503:tenant_unavailable', '200'],
-      'POST /w-unverified': ['503:verification_unavailable', '200'],
-      'POST /w-paused': ['503:writes_paused', '200'],
-      'POST /w-busy': ['503:data_busy', '200'],
-      'POST /w-maybe': ['503:database_unavailable', '200'],
+      'POST /w-unreached': ['503:tenantUnavailable', '200'],
+      'POST /w-unverified': ['503:verificationUnavailable', '200'],
+      'POST /w-paused': ['503:writesPaused', '200'],
+      'POST /w-busy': ['503:dataBusy', '200'],
+      'POST /w-maybe': ['503:databaseUnavailable', '200'],
       'POST /w-gateway': ['502', '200'],
-      'GET /r-maybe': ['503:database_unavailable', '200'],
+      'GET /r-maybe': ['503:databaseUnavailable', '200'],
       'GET /r-gateway': ['502'],
       'GET /r-again': ['502', '200'],
       'POST /r-query': ['503', '200']
@@ -118,7 +118,7 @@ test("a suspended account's 503 is final: answered at once, and it ends a rememb
   const text = "This account is paused for maintenance by Program Clerk's operators.";
   const suspended = {
     status: 503,
-    body: {error: text, code: 'tenant_suspended', details: {reason: 'maintenance'}},
+    body: {error: text, code: 'tenantSuspended', details: {reason: 'maintenance'}},
     headers: {'retry-after': '5'}
   };
   const server = await fakeServer({'GET /r': suspended, 'POST /w': suspended});
@@ -138,7 +138,7 @@ test("a suspended account's 503 is final: answered at once, and it ends a rememb
   await call(conn, '/r', {deadline, env});
   t.notOk(existsSync(marker), 'an outage another call remembered ends with it');
 
-  t.equal(suspensionOf({status: 503, text: '{"code":"tenant_unavailable","error":"x"}'}), null);
+  t.equal(suspensionOf({status: 503, text: '{"code":"tenantUnavailable","error":"x"}'}), null);
   t.equal(suspensionOf({status: 503, text: 'Service Unavailable'}), null, "a balancer's page");
   t.equal(suspensionOf(null), null, 'no answer');
   await server.close();

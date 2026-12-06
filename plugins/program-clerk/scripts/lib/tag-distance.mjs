@@ -1,6 +1,6 @@
-// The nearest-tag ranking behind the triage worksheet for `new_tag`, kept pure so its test pins it.
+// The nearest-tag ranking behind the triage worksheet for `newTag`, kept pure so its test pins it.
 //
-// Alias or mint is a nearest-string question, but `/tags` orders by `record_count`, so the canonical
+// Alias or mint is a nearest-string question, but `/tags` orders by `recordCount`, so the canonical
 // a new candidate most likely duplicates, itself rarely used, sorts last and is the first cut. The
 // whole prefix window is fetched and ranked here; the server caps `limit` at 100, and `total` says
 // when a window no longer fits instead of silently dropping the neighbour that mattered.
@@ -71,6 +71,6 @@ export const nearestTags = (tag, tags) =>
     })
     .sort(
       (x, y) =>
-        nearness(x) - nearness(y) || y.record_count - x.record_count || (x.tag < y.tag ? -1 : 1)
+        nearness(x) - nearness(y) || y.recordCount - x.recordCount || (x.tag < y.tag ? -1 : 1)
     )
     .slice(0, NEIGHBOR_KEEP);

@@ -6,14 +6,14 @@ import {cacheDir} from './common.mjs';
 
 // Codes of a 503 that applied nothing, so even a write is safe to send again.
 const APPLIED_NOTHING = new Set([
-  'tenant_unavailable',
-  'verification_unavailable',
-  'writes_paused',
-  'data_busy'
+  'tenantUnavailable',
+  'verificationUnavailable',
+  'writesPaused',
+  'dataBusy'
 ]);
 
 // A suspended account's 503: final, since nothing is served until an operator resumes the account.
-const SUSPENDED = 'tenant_suspended';
+const SUSPENDED = 'tenantSuspended';
 
 const delaysOf = (env = process.env) => {
   const text = env.PROGRAM_CLERK_RETRY_DELAYS;

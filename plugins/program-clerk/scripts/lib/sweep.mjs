@@ -5,10 +5,10 @@
 // Stages, in data-flow order, since an earlier one fills a later one's queue:
 //   0 one-shots: cleanup-lint ∥ embed-pending ∥ expire-logs ∥ gc-tags, then check-edges
 //   1 enrich_backfill ∥ enrich_stale ∥ enrich_oversized
-//   2 new_tag, alone, since it mints the tags the next stage judges against
-//   3 tag_suggestion ∥ edge_type
+//   2 newTag, alone, since it mints the tags the next stage judges against
+//   3 tagSuggestion ∥ edgeType
 //   4 duplicate
-//   5 compaction_candidate
+//   5 compactionCandidate
 //   6 report, last, so a backlog report is judged against the queue the sweep left
 //
 // Stale enrichment is sharded, a few notes an agent: the stale suggestions filed before `begin`,
@@ -27,31 +27,31 @@ import {usageSince} from './usage.mjs';
 
 export const STAGES = [
   ['enrich_backfill', 'enrich_stale', 'enrich_oversized'],
-  ['new_tag'],
-  ['tag_suggestion', 'edge_type'],
+  ['newTag'],
+  ['tagSuggestion', 'edgeType'],
   ['duplicate'],
-  ['compaction_candidate'],
+  ['compactionCandidate'],
   ['report']
 ];
 export const ALL_KINDS = STAGES.flat();
 const ALIASES = {
   coverage: 'enrich_backfill',
   enrichment: 'enrich_backfill',
-  agent_enrichment_stale: 'enrich_stale',
-  oversized_summaries: 'enrich_oversized',
-  inefficiency_detected: 'report',
-  infrastructure_upgrade: 'report'
+  agentEnrichmentStale: 'enrich_stale',
+  oversizedSummaries: 'enrich_oversized',
+  inefficiencyDetected: 'report',
+  infrastructureUpgrade: 'report'
 };
 // The reference file under the skill each kind's agents follow.
 export const PASS_FOR = {
   enrich_backfill: 'enrich',
   enrich_stale: 'enrich',
   enrich_oversized: 'enrich',
-  new_tag: 'tags',
-  tag_suggestion: 'tags',
-  edge_type: 'edges',
+  newTag: 'tags',
+  tagSuggestion: 'tags',
+  edgeType: 'edges',
   duplicate: 'duplicates',
-  compaction_candidate: 'compact',
+  compactionCandidate: 'compact',
   report: 'reports'
 };
 
@@ -134,12 +134,12 @@ export const run = async (
   const takeLease = async token => {
     const answer = await request(conn, '/leases/claim', {
       method: 'POST',
-      body: {resource: SWEEP_LEASE, holder, ttl_seconds: SWEEP_LEASE_S, claim_token: token},
+      body: {resource: SWEEP_LEASE, holder, ttlSeconds: SWEEP_LEASE_S, claimToken: token},
       env
     });
     if (answer === null) throw new Error('no answer on POST /leases/claim');
     const body = jsonOf(answer.text);
-    if (answer.status < 300) return body.claim_token;
+    if (answer.status < 300) return body.claimToken;
     const current = body?.details?.current;
     if (answer.status !== 409 || !current) {
       throw new Error(`${answer.status} on POST /leases/claim: ${answer.text.slice(0, 300)}`);
@@ -148,7 +148,7 @@ export const run = async (
       ? `${current.holder} (${current.person.name})`
       : current.holder;
     throw new Error(
-      `another sweep runs in this account: ${who}, since ${current.claimed_at}, its last step at ${current.renewed_at}; if it stopped, its lease lapses at ${current.expires_at}`
+      `another sweep runs in this account: ${who}, since ${current.claimedAt}, its last step at ${current.renewedAt}; if it stopped, its lease lapses at ${current.expiresAt}`
     );
   };
 
@@ -156,18 +156,18 @@ export const run = async (
   const dropLease = token =>
     request(conn, '/leases/release', {
       method: 'POST',
-      body: {resource: SWEEP_LEASE, holder, claim_token: token},
+      body: {resource: SWEEP_LEASE, holder, claimToken: token},
       env
     });
 
   // A stale folder summary waits a week from its writing, unless a quarter of the folder's pieces
   // changed since; one with no date is due. Null when due, else what it waits for.
   const waitingOf = async folder => {
-    const {frontmatter} = await api('GET', `/sections/${folder.record_id}/fm?exclude=body`);
+    const {frontmatter} = await api('GET', `/sections/${folder.recordId}/fm?fields=-body`);
     const written = Date.parse(frontmatter?.agent?.derived_at);
     if (Number.isNaN(written) || written + FOLDER_WAIT_MS <= now().getTime()) return null;
     const since = new Date(written).toISOString();
-    const rows = await piecesSince(path => api('GET', path), folder.folder, since, 'file_path');
+    const rows = await piecesSince(path => api('GET', path), folder.folder, since, 'filePath');
     if (rows.length >= FOLDER_SHARE * folder.pieces) return null;
     const due = new Date(written + FOLDER_WAIT_MS).toISOString().slice(0, 10);
     return {folder: folder.folder, changed: rows.length, pieces: folder.pieces, due};
@@ -178,7 +178,7 @@ export const run = async (
       api('GET', '/system/lint'),
       api('GET', '/suggestions/summary')
     ]);
-    const by = summary.by_kind ?? {};
+    const by = summary.byKind ?? {};
     const enrichment = lint.coverage?.enrichment;
     const stale = (enrichment?.folders ?? []).filter(folder => folder.stale);
     const waits = await Promise.all(stale.map(waitingOf));
@@ -186,20 +186,20 @@ export const run = async (
     return {
       counts: {
         enrich_backfill: enrichment?.unenriched ?? 0,
-        enrich_stale: (by.agent_enrichment_stale ?? 0) + staleFolders.length,
-        new_tag: by.new_tag ?? 0,
-        tag_suggestion: by.tag_suggestion ?? 0,
-        edge_type: by.edge_type ?? 0,
+        enrich_stale: (by.agentEnrichmentStale ?? 0) + staleFolders.length,
+        newTag: by.newTag ?? 0,
+        tagSuggestion: by.tagSuggestion ?? 0,
+        edgeType: by.edgeType ?? 0,
         duplicate: by.duplicate ?? 0,
-        compaction_candidate: by.compaction_candidate ?? 0,
-        report: (by.inefficiency_detected ?? 0) + (by.infrastructure_upgrade ?? 0),
-        enrich_oversized: lint.checks?.oversized_summaries?.count ?? 0
+        compactionCandidate: by.compactionCandidate ?? 0,
+        report: (by.inefficiencyDetected ?? 0) + (by.infrastructureUpgrade ?? 0),
+        enrich_oversized: lint.checks?.oversizedSummaries?.count ?? 0
       },
       lists: {
-        backfill: enrichment?.unenriched_records ?? [],
-        staleFolders: staleFolders.map(({record_id, folder}) => ({record_id, folder})),
+        backfill: enrichment?.unenrichedRecords ?? [],
+        staleFolders: staleFolders.map(({recordId, folder}) => ({recordId, folder})),
         // by record id, which the enrichment reads as the folder a `_about.md` composes
-        oversized: (lint.checks?.oversized_summaries?.samples ?? []).map(item => item.id),
+        oversized: (lint.checks?.oversizedSummaries?.samples ?? []).map(item => item.id),
         waiting: waits.filter(Boolean)
       }
     };
@@ -215,15 +215,15 @@ export const run = async (
         .map(([name, {count, samples}]) => [name, {count, samples}])
     );
     return {
-      lint: {ok: lint.ok, total_issues: lint.total_issues, failing},
-      size_bound: (lint.checks?.size_bound?.samples ?? []).map(
-        ({file_path, role, bytes, bound, remedy}) => ({file_path, role, bytes, bound, remedy})
+      lint: {ok: lint.ok, totalIssues: lint.totalIssues, failing},
+      sizeBound: (lint.checks?.sizeBound?.samples ?? []).map(
+        ({filePath, role, bytes, bound, remedy}) => ({filePath, role, bytes, bound, remedy})
       ),
-      ungrouped_pieces: (lint.checks?.ungrouped_pieces?.samples ?? []).map(
-        ({file_path, role, ungrouped}) => ({file_path, role, ungrouped})
+      ungroupedPieces: (lint.checks?.ungroupedPieces?.samples ?? []).map(
+        ({filePath, role, ungrouped}) => ({filePath, role, ungrouped})
       ),
-      small_splits: (lint.checks?.small_splits?.samples ?? []).map(
-        ({file_path, role, bytes, bound}) => ({file_path, role, bytes, bound})
+      smallSplits: (lint.checks?.smallSplits?.samples ?? []).map(
+        ({filePath, role, bytes, bound}) => ({filePath, role, bytes, bound})
       )
     };
   };
@@ -239,7 +239,7 @@ export const run = async (
       } catch {
         continue;
       }
-      if (!(report.resolved_at >= state.started)) continue;
+      if (!(report.resolvedAt >= state.started)) continue;
       for (const id of report.reopened ?? []) ids.add(id);
     }
     return ids;
@@ -304,7 +304,7 @@ export const run = async (
           const chunk = worklist.slice(i, i + chunkSize);
           const n = entry.agents.length;
           const file = join(dir, `sweep-chunk-r${state.round}p${state.passes[kind]}-${n}.txt`);
-          writeFileSync(file, chunk.map(r => r.file_path).join('\n') + '\n');
+          writeFileSync(file, chunk.map(r => r.filePath).join('\n') + '\n');
           entry.agents.push({
             mode: 'backfill',
             records_file: file,
@@ -314,20 +314,20 @@ export const run = async (
         }
       } else entry.agents.push({mode: 'backfill', limit: 100, holder: holderFor(state, kind, 0)});
     } else if (kind === 'enrich_stale') {
-      const frozen = (await pendingItems('agent_enrichment_stale')).filter(
+      const frozen = (await pendingItems('agentEnrichmentStale')).filter(
         item => item.created <= state.started
       );
-      const named = new Set(frozen.map(item => item.payload.record_id));
+      const named = new Set(frozen.map(item => item.payload.recordId));
       shard(state, entry, {mode: 'stale'}, [
-        ...frozen.map(item => item.payload.file_path),
-        ...lists.staleFolders.filter(f => !named.has(f.record_id)).map(f => f.folder)
+        ...frozen.map(item => item.payload.filePath),
+        ...lists.staleFolders.filter(f => !named.has(f.recordId)).map(f => f.folder)
       ]);
     } else if (kind === 'enrich_oversized') {
       shard(state, entry, {mode: 'refresh', outline: true}, lists.oversized);
-    } else if (kind === 'compaction_candidate') {
+    } else if (kind === 'compactionCandidate') {
       const pending = await api(
         'GET',
-        '/suggestions?kind=compaction_candidate&status=pending&limit=100'
+        '/suggestions?kind=compactionCandidate&status=pending&limit=100'
       );
       entry.candidates = pending.items.map(item => item.payload);
     } else {

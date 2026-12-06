@@ -117,7 +117,7 @@ test("a wrap appends each mark to its note's project's month of marks before the
     [`POST /data/${other}`]: ok,
     [`PUT /data/${bodyPath}`]: ok,
     [`POST /data/projects/proj/data/sessions/${month}.jsonl`]: ok,
-    'PUT /vault/projects/proj/state.md': ok
+    'PUT /notes/projects/proj/state.md': ok
   });
   try {
     writeFileSync(
@@ -166,13 +166,13 @@ test('a wrap writes the body, then its line, then the baseline, the line built h
   const {file, server, wrap, lines, done} = await setUp({
     [`PUT /data/${bodyPath}`]: ok,
     [`POST /data/${month}`]: ok,
-    'PUT /vault/projects/proj/state.md': ok
+    'PUT /notes/projects/proj/state.md': ok
   });
   try {
     await wrap([file, '--slug', 'the slug']);
     t.deepEqual(
       server.requests.map(r => `${r.method} ${r.path}`),
-      [`PUT /data/${bodyPath}`, `POST /data/${month}`, 'PUT /vault/projects/proj/state.md']
+      [`PUT /data/${bodyPath}`, `POST /data/${month}`, 'PUT /notes/projects/proj/state.md']
     );
     t.equal(server.requests[0].body, 'Did it.\n\n## Open\n\n- Is it right?\n');
     t.equal(server.requests[0].auth, 'Bearer test-key');
@@ -210,14 +210,14 @@ test('a wrap removes its file once the log and its line landed, and the folder w
       `${NOW.toISOString().slice(0, 7)}.jsonl`
     );
     server.routes[`POST ${month}`] = ok;
-    server.routes['PUT /vault/projects/proj/state.md'] = {status: 400, body: {}};
+    server.routes['PUT /notes/projects/proj/state.md'] = {status: 400, body: {}};
     await t.rejects(wrap([file]), /the baseline: 400/);
     t.notOk(existsSync(folder), 'gone once the line landed, the baseline aside');
 
     mkdirSync(folder);
     writeFileSync(file, LOG);
     writeFileSync(join(folder, 'other.txt'), 'x');
-    server.routes['PUT /vault/projects/proj/state.md'] = ok;
+    server.routes['PUT /notes/projects/proj/state.md'] = ok;
     await wrap([file]);
     t.deepEqual(readdirSync(folder), ['other.txt'], 'a folder with more in it stays');
   } finally {
@@ -231,7 +231,7 @@ test("an Antigravity conversation's wrap is named by its id, as a Claude Code se
   const {file, server, wrap, done} = await setUp({
     [`PUT /data/${bodyPath}`]: ok,
     [`POST /data/${month}`]: ok,
-    'PUT /vault/projects/proj/state.md': ok
+    'PUT /notes/projects/proj/state.md': ok
   });
   try {
     await wrap([file, '--slug', 'the slug'], {
@@ -272,7 +272,7 @@ test('a failed step stops the next; another project gets the log and no baseline
 });
 
 test("npm's registry down: the baseline's line, then one saying npm's latest was not read", async t => {
-  const {top, env, lines, done} = await setUp({'PUT /vault/projects/proj/state.md': ok});
+  const {top, env, lines, done} = await setUp({'PUT /notes/projects/proj/state.md': ok});
   try {
     writeFileSync(join(top, 'package.json'), '{"name": "zz-pkg"}');
     await run(['baseline'], {
@@ -306,7 +306,7 @@ test('no key, no session id, or no project: refused before any call', async t =>
 });
 
 test('the scripts run as processes: their output, and exit 1 with the reason on a failure', async t => {
-  const {top, env, file, server, done} = await setUp({'PUT /vault/projects/proj/state.md': ok});
+  const {top, env, file, server, done} = await setUp({'PUT /notes/projects/proj/state.md': ok});
   const all = {...process.env, ...env};
   try {
     let r = await runScript('wrap.mjs', ['baseline'], {cwd: top, env: all});
@@ -330,7 +330,7 @@ test('no skill asks resume_bundle for whole notes, which pass the tool-result li
   const asking = readdirSync(skills, {recursive: true})
     .filter(name => name.endsWith('.md'))
     .filter(name =>
-      readFileSync(new URL(name.replaceAll('\\', '/'), skills), 'utf8').includes('project_bodies')
+      readFileSync(new URL(name.replaceAll('\\', '/'), skills), 'utf8').includes('projectBodies')
     );
   t.deepEqual(asking, []);
 });

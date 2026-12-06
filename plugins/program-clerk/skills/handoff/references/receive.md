@@ -9,8 +9,8 @@ When a session rings you about one, take it up before the work in hand goes on.
 
 ## 1. Claim it
 
-Call `handoff_claim` with its `id` and your holder id, and keep the `claim_token` it returns. A
-claim left alone for about half an hour reopens on its own.
+Call `handoff_claim` with its `id` and your holder id, and keep the `claimToken` it returns. A claim
+left alone for about half an hour reopens on its own.
 
 ## 2. Read before applying
 
@@ -50,7 +50,7 @@ who commits): resolving deletes the server's copy, and the submitter's branch ma
 
 ## 4. Resolve it once
 
-`handoff_resolve` with the `claim_token`:
+`handoff_resolve` with the `claimToken`:
 
 - `done`: applied; `result` is an object, such as `{summary}`, with the `commit` once one records
   the change.

@@ -20,7 +20,7 @@ import {keysOf, remoteOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
 import {projectAt} from './project.mjs';
 
-// The server's cap on an artifact (413 artifact_too_large past it).
+// The server's cap on an artifact (413 artifactTooLarge past it).
 const MAX_BYTES = 10 * 1024 * 1024;
 const MODE_WAIT_MS = 10_000;
 const PATCHES_KEPT_MS = 7 * 864e5;

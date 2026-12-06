@@ -24,8 +24,8 @@ const EXPIRES = '2099-01-01T00:00:00.000Z';
 const SUMMARY = `## 2026-Q1\n\n${'The first quarter: what was built, decided, and left open. '.repeat(3)}\n`;
 
 const piece = (id, name, created, extra = {}) => ({
-  record_id: id,
-  file_path: `${FOLDER}/${name}.md`,
+  recordId: id,
+  filePath: `${FOLDER}/${name}.md`,
   title: name,
   type: 'log',
   status: 'active',
@@ -58,7 +58,7 @@ const TEXTS = {
 };
 
 const linker = (id, path, title, type) => ({
-  from_record: {record_id: id, file_path: path, title},
+  fromRecord: {recordId: id, filePath: path, title},
   edge: {type}
 });
 
@@ -80,27 +80,27 @@ const batchLeaseRoutes = leases => ({
     const held = [];
     for (const resource of json.resources) {
       const current = leases.get(resource);
-      if (current) held.push({resource, holder: current.holder, expires_at: current.expires_at});
+      if (current) held.push({resource, holder: current.holder, expiresAt: current.expiresAt});
       else claimed.push(resource);
     }
     const token = claimed.length ? randomUUID() : null;
     for (const resource of claimed) {
-      leases.set(resource, {holder: json.holder, token, expires_at: EXPIRES});
+      leases.set(resource, {holder: json.holder, token, expiresAt: EXPIRES});
     }
     return {
-      body: {claim_token: token, claimed, held, expires_at: token ? EXPIRES : null}
+      body: {claimToken: token, claimed, held, expiresAt: token ? EXPIRES : null}
     };
   },
   'POST /leases/release': ({json}) => {
-    const mine = [...leases].filter(([, lease]) => lease.token === json.claim_token);
+    const mine = [...leases].filter(([, lease]) => lease.token === json.claimToken);
     if (!mine.length) {
       return {
         status: 404,
-        body: {code: 'lease_not_found', error: 'no live lease holds that token'}
+        body: {code: 'leaseNotFound', error: 'no live lease holds that token'}
       };
     }
     if (mine.some(([, lease]) => lease.holder !== json.holder)) {
-      return {status: 409, body: {code: 'claim_token_mismatch', error: 'another holder'}};
+      return {status: 409, body: {code: 'claimTokenMismatch', error: 'another holder'}};
     }
     for (const [resource] of mine) leases.delete(resource);
     return {body: {status: 'released', released: mine.length}};
@@ -118,22 +118,22 @@ const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
       const p = url.searchParams;
       const offset = Number(p.get('offset'));
       const items = records
-        .filter(r => r.file_path.startsWith(p.get('file_prefix')))
+        .filter(r => r.filePath.startsWith(p.get('filePrefix')))
         .slice(offset, offset + Math.min(Number(p.get('limit')), 2));
       return {body: {items}};
     },
-    [`POST /vault/move`]: ({json}) => {
+    [`POST /notes/move`]: ({json}) => {
       const lease = leases.get(`note:${json.from}`);
-      if (lease && lease.token !== json.claim_token) {
+      if (lease && lease.token !== json.claimToken) {
         return {status: 409, body: {code: 'lease_held', error: `${json.from} is leased`}};
       }
       moved.push(json);
       return {body: {from: json.from, to: json.to}};
     },
-    [`PUT /vault/${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`]: {body: {}},
+    [`PUT /notes/${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`]: {body: {}},
     'POST /maintenance/find-compaction-candidates': {body: {qualifying: 0, autoResolved: 1}}
   };
-  for (const [path, text] of Object.entries(texts)) all[`GET /vault/${path}`] = {body: text};
+  for (const [path, text] of Object.entries(texts)) all[`GET /notes/${path}`] = {body: text};
   for (const [id, rows] of Object.entries(BACKLINKS)) {
     all[`GET /sections/${id}/backlinks`] = ({url}) => {
       const offset = Number(url.searchParams.get('offset'));
@@ -201,10 +201,10 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
       truncated_to_cap: false,
       summary_path: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
       suggested_groups: {'2026-Q1': [`${FOLDER}/a.md`, `${FOLDER}/b.md`, `${FOLDER}/c.md`]},
-      claim: {holder: 'H', expires_at: EXPIRES}
+      claim: {holder: 'H', expiresAt: EXPIRES}
     });
     t.deepEqual(
-      sheet.selected.map(p => [p.record_id, p.created, p.body]),
+      sheet.selected.map(p => [p.recordId, p.created, p.body]),
       [
         ['r1', '2026-01-05', 'Body of a.\n'],
         ['r2', '2026-02-10', 'Body of b.\n'],
@@ -215,8 +215,8 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
     t.deepEqual(
       sheet.inbound_backlinks.sort(byArchived),
       [
-        {archived: `${FOLDER}/a.md`, from: 'topics/t1.md', title: 'T1', edge_type: 'cites'},
-        {archived: `${FOLDER}/c.md`, from: 'topics/t3.md', title: 'T3', edge_type: 'cites'}
+        {archived: `${FOLDER}/a.md`, from: 'topics/t1.md', title: 'T1', edgeType: 'cites'},
+        {archived: `${FOLDER}/c.md`, from: 'topics/t3.md', title: 'T3', edgeType: 'cites'}
       ],
       'neither a piece compacted with it, nor a link whose text does not name it'
     );
@@ -228,17 +228,17 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
         {
           holder: 'H',
           resources: ['a', 'b', 'c'].map(n => `note:${FOLDER}/${n}.md`),
-          ttl_seconds: 3600
+          ttlSeconds: 3600
         }
       ]
     );
-    t.equal(sheet.claim.claim_token, leases.get(`note:${FOLDER}/a.md`).token);
+    t.equal(sheet.claim.claimToken, leases.get(`note:${FOLDER}/a.md`).token);
     t.equal(leases.size, 3);
 
     const sections = server.requests.filter(r => r.path === '/sections');
     t.equal(sections.length, 7, 'eleven records two a page, then the empty page');
-    t.matchString(sections[0].url, /file_prefix=projects%2Fp%2Flogs%2F&limit=100&offset=0/);
-    t.matchString(sections[0].url, /&exclude=body&sort=created$/);
+    t.matchString(sections[0].url, /filePrefix=projects%2Fp%2Flogs%2F&limit=100&offset=0/);
+    t.matchString(sections[0].url, /&fields=-body&sort=created$/);
     t.deepEqual(
       server.requests
         .filter(r => r.path.endsWith('/backlinks'))
@@ -253,10 +253,10 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
     );
     t.deepEqual(
       server.requests
-        .filter(r => r.path.startsWith('/vault/topics/'))
+        .filter(r => r.path.startsWith('/notes/topics/'))
         .map(r => r.path)
         .sort(),
-      ['/vault/topics/t1.md', '/vault/topics/t2.md', '/vault/topics/t3.md'],
+      ['/notes/topics/t1.md', '/notes/topics/t2.md', '/notes/topics/t3.md'],
       'each outside linker read once'
     );
   } finally {
@@ -297,7 +297,7 @@ test('plan by --keep, by --before, to --out, and capped at 20 a pass', async t =
 
   const capped = await setUp({
     records: many,
-    texts: Object.fromEntries(many.map(p => [p.file_path, 'A piece.\n']))
+    texts: Object.fromEntries(many.map(p => [p.filePath, 'A piece.\n']))
   });
   try {
     t.equal(await capped.compact(['plan', FOLDER, '--keep=0']), 0);
@@ -321,7 +321,7 @@ test('plan by --keep, by --before, to --out, and capped at 20 a pass', async t =
 test('plan refused: a piece another holder has, or an empty selection; nothing kept', async t => {
   const {env, server, leases, compact, lines, done} = await setUp();
   try {
-    leases.set(`note:${FOLDER}/b.md`, {holder: 'other', token: 'T', expires_at: EXPIRES});
+    leases.set(`note:${FOLDER}/b.md`, {holder: 'other', token: 'T', expiresAt: EXPIRES});
     const e = await t.rejects(compact(['plan', FOLDER, '--holder=H']));
     t.equal(e.exitCode, 3);
     t.equal(
@@ -331,7 +331,7 @@ test('plan refused: a piece another holder has, or an empty selection; nothing k
     t.deepEqual([...leases.keys()], [`note:${FOLDER}/b.md`], 'the part it got, given back');
     t.ok(server.requests.some(r => r.path === '/leases/release' && r.json.holder === 'H'));
     t.notOk(
-      server.requests.some(r => r.path.startsWith('/vault/')),
+      server.requests.some(r => r.path.startsWith('/notes/')),
       'no body read'
     );
     t.notOk(existsSync(planPathFor(FOLDER, env)), 'no plan written');
@@ -351,7 +351,7 @@ test('plan that fails after its claim gives the batch back', async t => {
   const {env, leases, compact, done} = await setUp({texts});
   try {
     const e = await t.rejects(compact(['plan', FOLDER, '--keep=5', '--holder=H']));
-    t.matchString(e.message, /^404 route_not_found — 404 Not Found on GET \/vault\/projects/);
+    t.matchString(e.message, /^404 routeNotFound — 404 Not Found on GET \/notes\/projects/);
     t.equal(e.exitCode, undefined);
     t.equal(leases.size, 0, 'no lease left to lapse');
     t.notOk(existsSync(planPathFor(FOLDER, env)));
@@ -378,10 +378,10 @@ test('execute writes the note, moves each piece with the token, releases, and sc
     const day = new Date().toISOString().slice(0, 10);
     const archived = n => `${FOLDER}/archive/2026/${n}.md`;
     t.deepEqual(calls(from), [
-      `PUT /vault/${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
-      'POST /vault/move',
-      'POST /vault/move',
-      'POST /vault/move',
+      `PUT /notes/${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
+      'POST /notes/move',
+      'POST /notes/move',
+      'POST /notes/move',
       'POST /leases/release',
       'POST /maintenance/find-compaction-candidates'
     ]);
@@ -403,10 +403,10 @@ test('execute writes the note, moves each piece with the token, releases, and sc
       ['a', 'b', 'c'].map(n => ({
         from: `${FOLDER}/${n}.md`,
         to: archived(n),
-        claim_token: sheet.claim.claim_token
+        claimToken: sheet.claim.claimToken
       }))
     );
-    t.deepEqual(rest[3].json, {holder: 'H', claim_token: sheet.claim.claim_token});
+    t.deepEqual(rest[3].json, {holder: 'H', claimToken: sheet.claim.claimToken});
     t.equal(leases.size, 0);
     t.deepEqual(JSON.parse(lines.join('\n')), {
       summary_written: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
@@ -425,7 +425,7 @@ test('execute writes the note, moves each piece with the token, releases, and sc
 test('execute with a move that fails midway: the rest move, the batch is released, exit 1', async t => {
   const setup = await setUp({
     routes: {
-      [`POST /vault/move`]: ({json}) =>
+      [`POST /notes/move`]: ({json}) =>
         json.from.endsWith('/b.md')
           ? {status: 409, body: {code: 'target_exists', error: `${json.to} exists`}}
           : {body: json}
@@ -435,7 +435,7 @@ test('execute with a move that fails midway: the rest move, the batch is release
   try {
     const {from} = await planned(setup);
     t.equal(await compact(['execute', FOLDER]), 1);
-    t.equal(calls(from).filter(c => c === 'POST /vault/move').length, 3);
+    t.equal(calls(from).filter(c => c === 'POST /notes/move').length, 3);
     const report = JSON.parse(lines.join('\n'));
     t.deepEqual(report.archived, [
       `${FOLDER}/a.md → ${FOLDER}/archive/2026/a.md`,

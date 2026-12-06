@@ -16,8 +16,8 @@ export const noticeLines = (notices, seen, now = Date.now()) =>
     .map(notice => {
       let line = `[pc] notice: ${notice.text}`;
       if (notice.minutes != null) {
-        const starts = Date.parse(notice.starts_at);
-        const when = String(notice.starts_at).slice(0, 16).replace('T', ' ');
+        const starts = Date.parse(notice.startsAt);
+        const when = String(notice.startsAt).slice(0, 16).replace('T', ' ');
         const minutes = `${notice.minutes} minute${notice.minutes === 1 ? '' : 's'}`;
         line += ` (${starts > now ? 'starts' : 'started'} ${when}Z, for about ${minutes})`;
       }

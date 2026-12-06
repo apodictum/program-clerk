@@ -22,9 +22,9 @@ const NOW = Date.parse('2026-11-16T12:00:00Z');
 const hoursAgo = h => new Date(NOW - h * 3600000).toISOString();
 const ahead = h => new Date(NOW + h * 3600000).toISOString();
 const plain = extra => ({
-  lint: {ok: true, total_issues: 0},
-  suggestions_pending: 0,
-  latest_log: null,
+  lint: {ok: true, totalIssues: 0},
+  suggestionsPending: 0,
+  latestLog: null,
   project: null,
   ...extra
 });
@@ -123,9 +123,9 @@ test('the project line: active items, their tickets, and the queue counts', t =>
     'another repository has the shorter name'
   );
   const fleetLog = {updated: '2026-11-16T23:33:18Z', title: 'A log', scope: 'fleet'};
-  out = lines(plain({project: {name: 'p'}, latest_log: fleetLog}));
+  out = lines(plain({project: {name: 'p'}, latestLog: fleetLog}));
   t.equal(out[1], fresh, "another project's log leaves it new");
-  out = lines(plain({project: {name: 'p'}, latest_log: {...fleetLog, scope: 'project'}}));
+  out = lines(plain({project: {name: 'p'}, latestLog: {...fleetLog, scope: 'project'}}));
   t.equal(out[1], '[pc] p: nothing queued.', 'a log of its own and an empty queue');
 
   out = lines(
@@ -133,8 +133,8 @@ test('the project line: active items, their tickets, and the queue counts', t =>
       project: {
         name: 'p',
         queue: {active: [], backlog: 0, ready: 0, blocked: 0},
-        handoffs_returned: 2,
-        sessions_unlogged: 1,
+        handoffsReturned: 2,
+        sessionsUnlogged: 1,
         feedback: {updated: '2026-11-16'}
       }
     })
@@ -170,26 +170,26 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
     /worst 2 ms, filed by the server \(/
   );
   t.equal(
-    lines(plain({lint: {ok: false, total_issues: 3}, suggestions_pending: 21}))[0],
+    lines(plain({lint: {ok: false, totalIssues: 3}, suggestionsPending: 21}))[0],
     '[pc] lint: 3 issues; 21 pending suggestions'
   );
   t.equal(
-    lines(plain({suggestions_pending: 2, proposalsOpen: 1}))[0],
+    lines(plain({suggestionsPending: 2, proposalsOpen: 1}))[0],
     `[pc] lint ok; 2 pending suggestions; 1 proposed rule waiting at ${APP}/ui/proposals`,
     'the proposed rules a person settles'
   );
   t.equal(lines(plain({proposalsOpen: 0}))[0], '[pc] lint ok', 'none waiting, nothing said');
   t.equal(
-    lines(plain({lint: {ok: true, total_issues: 0, sizeBound: 3}}))[0],
+    lines(plain({lint: {ok: true, totalIssues: 0, sizeBound: 3}}))[0],
     '[pc] lint ok; 3 notes past their size bound (named at /pickup)',
     'the notes past their bound, which lint leaves out of ok'
   );
   t.equal(
-    lines(plain({lint: {ok: true, total_issues: 0, sizeBound: 1}}))[0],
+    lines(plain({lint: {ok: true, totalIssues: 0, sizeBound: 1}}))[0],
     '[pc] lint ok; 1 note past its size bound (named at /pickup)'
   );
   t.equal(
-    lines(plain({lint: {ok: true, total_issues: 0, sizeBound: 0}}))[0],
+    lines(plain({lint: {ok: true, totalIssues: 0, sizeBound: 0}}))[0],
     '[pc] lint ok',
     'none past, nothing said'
   );
@@ -216,18 +216,18 @@ test('the first line: lint, suggestions, stalls, the store, the disk', t => {
   t.equal(
     disk({
       path: '/data',
-      free_bytes: 483183820,
-      total_bytes: 21474836480,
+      freeBytes: 483183820,
+      totalBytes: 21474836480,
       low: true,
-      build_room_bytes: 6442450944
+      buildRoomBytes: 6442450944
     }),
     '[pc] lint ok; disk: 0.4 GB free of 20 GB under /data, low; a deploy needs 6 GB (/system/status)'
   );
   t.equal(
-    disk({path: '/data', free_bytes: 483183820, total_bytes: 21474836480, low: true}),
+    disk({path: '/data', freeBytes: 483183820, totalBytes: 21474836480, low: true}),
     '[pc] lint ok; disk: 0.4 GB free of 20 GB under /data, low (/system/status)'
   );
-  t.equal(disk({path: '/data', free_bytes: 1, total_bytes: 2, low: false}), '[pc] lint ok');
+  t.equal(disk({path: '/data', freeBytes: 1, totalBytes: 2, low: false}), '[pc] lint ok');
 });
 
 test("the caller's key, named within a week of its expiry, says renewing stops nothing", t => {
@@ -345,7 +345,7 @@ test('a page is linked on the app the server names, and named with no link when 
   );
   const held = {
     status: 409,
-    text: JSON.stringify({details: {current: {holder: 'h/x', takeover_after: 3600}}})
+    text: JSON.stringify({details: {current: {holder: 'h/x', takeoverAfter: 3600}}})
   };
   const at = app => claimLine(held, {resource: 'repo:r', role: 'repo:r', me: 'h/y', app});
   t.matchString(at(APP), /Agents page \(https:\/\/app\.pc\.example\/ui\/agents\)\./);
@@ -358,7 +358,7 @@ test('the app the server names: its origin from a 200 with a web address, and no
     [{body: {url: 'https://app.pc.example/'}}, 'https://app.pc.example'],
     [{body: {url: '/'}}, 'self'],
     [{status: 404, body: {}}, null],
-    [{status: 401, body: {code: 'sign_in_required'}}, null],
+    [{status: 401, body: {code: 'signInRequired'}}, null],
     [{body: {}}, null],
     [{body: {url: 'mailto:someone@example.com'}}, null],
     [{body: {url: 'http://['}}, null]
@@ -379,7 +379,7 @@ test('handoffs waiting in other projects, and returned to their filer', t => {
   t.equal(
     lines(
       plain({
-        handoffs_waiting: [
+        handoffsWaiting: [
           {project: 'web', open: 1, oldest: hoursAgo(121)},
           {project: 'tool', open: 2, oldest: hoursAgo(26.1)}
         ]
@@ -387,19 +387,17 @@ test('handoffs waiting in other projects, and returned to their filer', t => {
     )[1],
     '[pc] handoffs waiting over a day in other projects: web 1 (oldest 5 days), tool 2 (oldest 26 h); a session there picks them up'
   );
-  t.deepEqual(lines(plain({handoffs_waiting: []})), ['[pc] lint ok']);
+  t.deepEqual(lines(plain({handoffsWaiting: []})), ['[pc] lint ok']);
   t.equal(
     lines(
       plain({
-        handoffs_returned: [{filer: 'github.com/example/x', returned: 1, oldest: hoursAgo(121)}]
+        handoffsReturned: [{filer: 'github.com/example/x', returned: 1, oldest: hoursAgo(121)}]
       })
     )[1],
     '[pc] handoffs returned for rework over a day ago: github.com/example/x 1 (oldest 5 days); their filer resubmits them'
   );
   t.equal(
-    lines(
-      plain({latest_log: {updated: '2026-11-16T23:33:18Z', title: 'A log', scope: 'fleet'}})
-    )[1],
+    lines(plain({latestLog: {updated: '2026-11-16T23:33:18Z', title: 'A log', scope: 'fleet'}}))[1],
     '[pc] last log 2026-11-16T23:33:18Z (all projects): A log'
   );
 });
@@ -425,27 +423,27 @@ test('a queue kept one item to a note: the counts come from the items', t => {
 test('the GitHub line from the stored baseline', t => {
   const block = {
     repo: 'example/p',
-    collected_at: hoursAgo(3),
+    collectedAt: hoursAgo(3),
     items: {
-      1: {state: 'open', is_pr: false},
-      2: {state: 'open', is_pr: true},
-      3: {state: 'closed', is_pr: false}
+      1: {state: 'open', isPr: false},
+      2: {state: 'open', isPr: true},
+      3: {state: 'closed', isPr: false}
     },
     advisories: {
-      'GHSA-1': {state: 'published', cve_id: null},
-      'GHSA-2': {state: 'published', cve_id: 'CVE-1'}
+      'GHSA-1': {state: 'published', cveId: null},
+      'GHSA-2': {state: 'published', cveId: 'CVE-1'}
     },
-    alerts: {code_scanning: {open: 2}, dependabot: {open: 0}},
+    alerts: {codeScanning: {open: 2}, dependabot: {open: 0}},
     ci: {conclusion: 'success'}
   };
   t.equal(
     githubLine(block, NOW),
     `[pc] github example/p: 2 open (1 issues, 1 PRs); 1 advisories without CVE; alerts code scanning 2; CI success; collected ${hoursAgo(3).slice(0, 16).replace('T', ' ')} (3h ago)`
   );
-  t.matchString(githubLine({...block, collected_at: hoursAgo(50)}, NOW), /\(2d ago\)$/);
+  t.matchString(githubLine({...block, collectedAt: hoursAgo(50)}, NOW), /\(2d ago\)$/);
   const merged = {
     conclusion: 'failure',
-    pull_request: {number: 7, merged_at: '2026-11-15T10:00:00Z'}
+    pullRequest: {number: 7, mergedAt: '2026-11-15T10:00:00Z'}
   };
   t.matchString(
     githubLine({...block, ci: merged}, NOW),
@@ -462,8 +460,8 @@ test("a GitLab baseline's line, and which baselines a checkout's address points 
   const block = {
     repo: 'group/shop',
     forge: 'gitlab',
-    collected_at: hoursAgo(1),
-    items: {5: {state: 'open', is_pr: false}, '!5': {state: 'open', is_pr: true}},
+    collectedAt: hoursAgo(1),
+    items: {5: {state: 'open', isPr: false}, '!5': {state: 'open', isPr: true}},
     ci: {conclusion: 'failure', status: 'failed'}
   };
   t.matchString(
@@ -543,12 +541,12 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   server = await fakeServer({
     'GET /system/resume-brief': {
       status: 503,
-      body: {error: paused, code: 'tenant_suspended', details: {reason: 'maintenance'}}
+      body: {error: paused, code: 'tenantSuspended', details: {reason: 'maintenance'}}
     },
-    'GET /system/notices': {status: 503, body: {error: paused, code: 'tenant_suspended'}},
+    'GET /system/notices': {status: 503, body: {error: paused, code: 'tenantSuspended'}},
     'POST /maintenance/warm-embedder': {
       status: 503,
-      body: {error: paused, code: 'tenant_suspended'}
+      body: {error: paused, code: 'tenantSuspended'}
     }
   });
   r = await runHook('brief.mjs', {cwd: repo, session_id: 'abc123'}, hookEnv(home, server.base));
@@ -558,7 +556,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
     "a suspension is one line, the server's text first, and no trailer"
   );
   t.equal(server.requests.filter(q => q.path === '/system/resume-brief').length, 1, 'asked once');
-  t.equal(suspendedLine({status: 503, text: '{"code":"data_busy","error":"x"}'}), null);
+  t.equal(suspendedLine({status: 503, text: '{"code":"dataBusy","error":"x"}'}), null);
   await server.close();
 
   server = await fakeServer({

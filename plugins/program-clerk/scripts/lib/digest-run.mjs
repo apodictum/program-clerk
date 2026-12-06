@@ -358,7 +358,7 @@ export const githubOf = async ({
     ...(entry.absent ? {absent: entry.absent} : {}),
     snapshot: entry.snapshot,
     ciError: entry.errors.find(e => e.where === 'ci')?.message,
-    firstRun: entry.first_run,
+    firstRun: entry.firstRun,
     brief: entry.events.length > 0 ? github.renderBrief(run).trim() : '',
     filed,
     problem: failure
@@ -408,7 +408,7 @@ const proposalsOf = async (answer, conn, env) => {
 const driftOf = async (api, top, project) => {
   if (!top) return {problem: 'not inside a git checkout'};
   try {
-    const answer = await api(`/vault/projects/${project}/state.md`);
+    const answer = await api(`/notes/projects/${project}/state.md`);
     if (answer === null) return {problem: 'the baseline could not be read: no answer'};
     if (answer.status !== 200 && answer.status !== 404) {
       return {problem: `the baseline could not be read: ${answer.status}`};
@@ -535,7 +535,7 @@ export const digestRun = async ({
       statePromise,
       queuePromise,
       orElse(
-        api(`/vault/projects/${project}/plans/`).then(answer =>
+        api(`/notes/projects/${project}/plans/`).then(answer =>
           answer?.status === 200 ? JSON.parse(answer.text) : {files: []}
         ),
         {files: []},
@@ -555,7 +555,7 @@ export const digestRun = async ({
       // The account's notes past their size bound, which the integrity checks leave out of `ok`.
       orElse(
         api('/system/lint').then(answer =>
-          answer?.status === 200 ? (jsonOf(answer.text)?.checks?.size_bound?.samples ?? []) : []
+          answer?.status === 200 ? (jsonOf(answer.text)?.checks?.sizeBound?.samples ?? []) : []
         ),
         [],
         'The size bounds'
@@ -571,9 +571,9 @@ export const digestRun = async ({
   const trackers = queue?.trackers ?? {trackers: [], problems: []};
   const bundle = {...state, project: p === null ? null : {...p, trackers}};
   const owedItems = owedFrom(queue?.notes ?? [], p?.changes?.since.ended ?? null);
-  const logBody = p?.logs?.[0]?.data_path
+  const logBody = p?.logs?.[0]?.dataPath
     ? await orElse(
-        api(`/data/${p.logs[0].data_path}`).then(answer =>
+        api(`/data/${p.logs[0].dataPath}`).then(answer =>
           answer?.status === 200 ? answer.text : null
         ),
         null,

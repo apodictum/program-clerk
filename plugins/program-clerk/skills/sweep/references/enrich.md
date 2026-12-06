@@ -9,16 +9,16 @@ wikilinks, and a complexity label. The block lives in the note's Markdown, which
 truth, and the server indexes it: the summary is embedded as its own vector, and search scores a
 note by the better of its best chunk and its summary. The server stamps each block with the hash of
 the body it was derived from. When the body changes, the hash drifts and the server files an
-`agent_enrichment_stale` suggestion, which settles by itself once the block is refreshed.
+`agentEnrichmentStale` suggestion, which settles by itself once the block is refreshed.
 
 A pass runs in one mode:
 
-| Mode                   | Notes                                                                                         | `prepare` options                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `backfill`             | Notes with no summary block.                                                                  | none; `--type=<type>` narrows to one type                |
-| `stale`                | Summaries that no longer match: the `agent_enrichment_stale` queue, the lint's stale folders. | `--stale`; `--full-threshold=<fraction>`, 0.4 by default |
-| `refresh`              | The notes listed, as given, each with its summary and its whole body.                         | `--refresh --records=<file>`                             |
-| `refresh` with outline | Summaries past their size bound, restated from the note's headings in place of its body.      | `--refresh --outline --records=<file>`                   |
+| Mode                   | Notes                                                                                       | `prepare` options                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `backfill`             | Notes with no summary block.                                                                | none; `--type=<type>` narrows to one type                |
+| `stale`                | Summaries that no longer match: the `agentEnrichmentStale` queue, the lint's stale folders. | `--stale`; `--full-threshold=<fraction>`, 0.4 by default |
+| `refresh`              | The notes listed, as given, each with its summary and its whole body.                       | `--refresh --records=<file>`                             |
+| `refresh` with outline | Summaries past their size bound, restated from the note's headings in place of its body.    | `--refresh --outline --records=<file>`                   |
 
 The worksheet's `mode` names `backfill` as `missing`. `--records=<file>` names the notes, one path
 or record id a line. It is how a sweep hands each agent its shard, and it narrows `backfill` and
@@ -29,9 +29,9 @@ records file without `--limit` is taken whole, up to 200 notes.
 
 The server decides. The `lint` tool's `coverage.enrichment` counts the notes that take a block
 (today the `permanent`, `project`, `design`, `research`, and `query` notes) and lists those without
-one in `unenriched_records`; its folder list names each atomized folder and whether it has a
-summary. `prepare` takes its worklist from there. Never build the list yourself: a list of your own
-drifts from the server's.
+one in `unenrichedRecords`; its folder list names each atomized folder and whether it has a summary.
+`prepare` takes its worklist from there. Never build the list yourself: a list of your own drifts
+from the server's.
 
 ## Steps
 
@@ -60,7 +60,7 @@ makes the writes, and releases the lease. You write the enrichment.
 
 3. **Judge.** Write the enrichments map as JSON to a file in a folder of your own (in a sweep, the
    `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), starting from the
-   worksheet's `enrichments_template`, keyed by each item's `file_path` as the worksheet gives it.
+   worksheet's `enrichments_template`, keyed by each item's `filePath` as the worksheet gives it.
    `null` skips a note.
 
 4. **Apply:**
@@ -138,17 +138,17 @@ and a `stale` item with no baseline to compare against or with a change past the
 ### Delta items (`read: "delta"`, `stale` only)
 
 When the server has an enrichment baseline for a note and its body changed by at most the threshold
-since, the item carries `delta` in place of `body`: `added_chunks` (the text of every chunk not
-there at the last enrichment, each prefixed with its heading path), the count and bytes of removed
-chunks, and `changed_fraction`. Rolling notes (queues, decision logs, archives) usually arrive this
-way. Judge a delta item as a revision of `current_agent`:
+since, the item carries `delta` in place of `body`: `addedChunks` (the text of every chunk not there
+at the last enrichment, each prefixed with its heading path), the count and bytes of removed chunks,
+and `changedFraction`. Rolling notes (queues, decision logs, archives) usually arrive this way.
+Judge a delta item as a revision of `current_agent`:
 
 - Keep the summary when the added chunks are more entries of the kind it already describes, the
   usual case for a rolling note. Revise it only when the added text opens a subject or a section it
   doesn't cover, or moves the span it states, and drop a "newest" clause an older summary still
   carries (see `summary` in the field guide). The note's own title, type, and `existing_tags` say
   what it is.
-- **An item with `reason: "possibly_stale"` is restated or confirmed.** Its hash reads current, but
+- **An item with `reason: "possiblyStale"` is restated or confirmed.** Its hash reads current, but
   its summary stood through many writes, and its delta holds everything added since that summary was
   written. Write the summary to cover what the delta adds, or, when it still describes the note as
   it stands, answer `{"summary_holds": true}` in place of an enrichment, and `apply` confirms it for
@@ -162,9 +162,9 @@ way. Judge a delta item as a revision of `current_agent`:
   append rarely moves a note's neighbors and the neighbor query is the slow part of `prepare`.
 - Take `tags_suggested` and `edge_classifications` from the added text only. `body_wikilinks` still
   lists every link in the whole body, so `apply` checks the keys as before.
-- Removed chunks come as a count, never as text. When `removed_bytes` is large next to
-  `added_bytes`, or the added text contradicts the summary, answer `null` for the note and let a
-  full read handle it (`--full-threshold=0`).
+- Removed chunks come as a count, never as text. When `removedBytes` is large next to `addedBytes`,
+  or the added text contradicts the summary, answer `null` for the note and let a full read handle
+  it (`--full-threshold=0`).
 
 A `stale` item with `reason: "oversized"`, read in full or as a delta, carries a summary past its
 bound. Restate it as an outline item says, and never answer `summary_holds` for it.
@@ -183,7 +183,7 @@ the summary from the note as it stands, covering its newest entries, and drop a 
 
 `refresh` with `--outline` serves the summaries past their size bound. The notes that carry one are
 the long rolling notes, megabytes of body, so an item carries `outline` in place of the body:
-`body_bytes`, and the headings to level 2, each cut to 160 characters. Restate
+`bodyBytes`, and the headings to level 2, each cut to 160 characters. Restate
 `current_agent.summary` in the rolling form under the bound, from the outline: what the note holds
 and its span, never a clause per entry. Never answer `summary_holds` for one, since the summary is
 what fails the lint.
@@ -257,14 +257,14 @@ sends only that key, the server merges it over the stored frontmatter, and each 
   archive, or a learnings, stack, or feedback note) gets a summary of what it holds and its span
   ("the decision log of the billing service, January to June: storage, sync, and pricing"), never
   its newest entry. A "Newest: …" clause goes stale at the next append and puts the note back on the
-  stale queue by construction; recency is what session logs and `summary_stale` carry. Any summary
-  stays under 3,000 characters: the `lint` tool counts a longer one under `oversized_summaries`, and
+  stale queue by construction; recency is what session logs and `summaryStale` carry. Any summary
+  stays under 3,000 characters: the `lint` tool counts a longer one under `oversizedSummaries`, and
   the server refuses a new one.
 - **`key_concepts`**: three to five lowercase, hyphen-separated noun phrases the note hangs on. They
   are retrieval anchors and need not be taxonomy tags.
 - **`tags_suggested`**: only tags in the worksheet's `taxonomy`, or a new one clearly worth adding.
-  Skip when uncertain: a tag outside the taxonomy becomes a `new_tag` item for the `tags` pass, and
-  a loose proposal is only a typo for it to reject.
+  Skip when uncertain: a tag outside the taxonomy becomes a `newTag` item for the `tags` pass, and a
+  loose proposal is only a typo for it to reject.
 - **`related_proposed`**: judge each entry of the item's `related_candidates`, and propose only real
   semantic kin. Leave out an ambiguous one.
 - **`edge_classifications`**: classify only the item's `body_wikilinks`, and only where the sentence
@@ -329,10 +329,10 @@ note's etag.
 ## When to run this pass
 
 - Notes without a summary block have piled up: the `lint` tool's `coverage.enrichment` counts them.
-- Notes changed enough that their summaries no longer match: `agent_enrichment_stale` items are
+- Notes changed enough that their summaries no longer match: `agentEnrichmentStale` items are
   pending, or the `lint` tool's `coverage.enrichment.folders` marks a folder `stale`, for which the
   server files no suggestion.
-- A summary grew past its bound: the `lint` tool counts it under `oversized_summaries`.
+- A summary grew past its bound: the `lint` tool counts it under `oversizedSummaries`.
 - `resume_bundle` marks a summary `summaryPossiblyStale`: refresh that note with `--refresh` and
   `--records`.
 

@@ -24,7 +24,7 @@ const project = (extra = {}) => ({
       title: 'p: did a thing (2026-11-02)',
       summary: 'Did the thing.',
       at: '2026-11-02T10:00:00Z',
-      data_path: 'projects/p/data/sessions/logs/x.markdown'
+      dataPath: 'projects/p/data/sessions/logs/x.markdown'
     }
   ],
   sessions: {unlogged: []},
@@ -87,23 +87,23 @@ test('open threads are meta only, newest first, closed ones and CVE-assigned adv
   const lines = threadLines({
     items: {
       1: {
-        is_pr: true,
+        isPr: true,
         title: 'A PR',
         state: 'open',
         author: 'ann',
         comments: 2,
-        updated_at: '2026-11-02T00:00:00Z',
+        updatedAt: '2026-11-02T00:00:00Z',
         body: 'never shown'
       },
-      2: {is_pr: false, title: 'Closed', state: 'closed', author: 'x'},
+      2: {isPr: false, title: 'Closed', state: 'closed', author: 'x'},
       3: {
-        is_pr: false,
+        isPr: false,
         title: 'An issue',
         state: 'open',
         author: 'dep',
         bot: true,
         comments: 0,
-        updated_at: '2026-11-01T00:00:00Z'
+        updatedAt: '2026-11-01T00:00:00Z'
       }
     },
     discussions: {
@@ -112,14 +112,14 @@ test('open threads are meta only, newest first, closed ones and CVE-assigned adv
         closed: false,
         author: 'bob',
         category: 'Q&A',
-        updated_at: '2026-11-03T00:00:00Z',
+        updatedAt: '2026-11-03T00:00:00Z',
         excerpt: 'never shown'
       },
       5: {title: 'Done', closed: true}
     },
     advisories: {
-      'GHSA-a': {cve_id: null, summary: 'Bad', severity: 'high', state: 'draft'},
-      'GHSA-b': {cve_id: 'CVE-1', summary: 'Known', severity: 'low', state: 'published'}
+      'GHSA-a': {cveId: null, summary: 'Bad', severity: 'high', state: 'draft'},
+      'GHSA-b': {cveId: 'CVE-1', summary: 'Known', severity: 'low', state: 'published'}
     }
   });
   t.deepEqual(lines, [
@@ -148,14 +148,14 @@ test('a person’s new thread and a CVE, with no mirroring item, are filed', t =
     {kind: 'discussion.new', repo: 'o/r', number: 4, title: 'Talk'},
     {kind: 'advisory.new', repo: 'o/r', id: 'GHSA-x', summary: 'Hole'},
     {
-      kind: 'advisory.cve_assigned',
+      kind: 'advisory.cveAssigned',
       repo: 'o/r',
       id: 'GHSA-y',
       summary: 'Known',
-      cve_id: 'CVE-1',
-      html_url: 'h'
+      cveId: 'CVE-1',
+      htmlUrl: 'h'
     },
-    {kind: 'advisory.cve_assigned', repo: 'o/r', id: 'GHSA-z', summary: 'Open', cve_id: 'CVE-2'},
+    {kind: 'advisory.cveAssigned', repo: 'o/r', id: 'GHSA-z', summary: 'Open', cveId: 'CVE-2'},
     {kind: 'advisory.updated', repo: 'o/r', id: 'GHSA-y', summary: 'Known'},
     {kind: 'pr.comments', repo: 'o/r', number: 3, title: 'Mirrored'}
   ];
@@ -182,7 +182,7 @@ test('a person’s new thread and a CVE, with no mirroring item, are filed', t =
     {
       source: 'github o/r GHSA-y',
       title: 'GitHub: o/r GHSA-y CVE-1 Known.',
-      body: 'advisory.cve_assigned GHSA-y CVE-1, h',
+      body: 'advisory.cveAssigned GHSA-y CVE-1, h',
       section: 'inbox'
     }
   ]);
@@ -225,7 +225,7 @@ test("a note past its size bound is named under Open with lint's remedy, the lar
   const past = [
     {
       id: 'r1',
-      file_path: 'projects/p/plans/big.md',
+      filePath: 'projects/p/plans/big.md',
       role: 'record',
       bytes: 29990,
       bound: 20480,
@@ -233,7 +233,7 @@ test("a note past its size bound is named under Open with lint's remedy, the lar
     },
     {
       id: 'r2',
-      file_path: 'topics/t.md',
+      filePath: 'topics/t.md',
       role: 'lessons',
       bytes: 20531,
       bound: 20480,
@@ -257,7 +257,7 @@ test("the last log's data path follows its summary, so the next read needs no gu
     )
   );
   const [log] = project().logs;
-  const pathless = project({logs: [{...log, data_path: undefined}]});
+  const pathless = project({logs: [{...log, dataPath: undefined}]});
   t.notOk(digestOf(inputs({bundle: {project: pathless}})).includes('The log:'), 'none without one');
 });
 
@@ -369,7 +369,7 @@ test('every section the digest owes, in order, from the log, the queue, and GitH
             {
               file: 'stack',
               type: 'contradicts',
-              by: {title: 'A note', file_path: 'projects/p/n.md'}
+              by: {title: 'A note', filePath: 'projects/p/n.md'}
             }
           ],
           changes: {
@@ -383,8 +383,8 @@ test('every section the digest owes, in order, from the log, the queue, and GitH
             ]
           },
           files: {
-            stack: {summary: 'Node.', summary_stale: false},
-            decisions: {summary: 'D1 to D9.', summary_stale: true},
+            stack: {summary: 'Node.', summaryStale: false},
+            decisions: {summary: 'D1 to D9.', summaryStale: true},
             learnings: null
           }
         })
@@ -405,8 +405,8 @@ test('every section the digest owes, in order, from the log, the queue, and GitH
       github: {
         repo: 'o/r',
         snapshot: {
-          ci: {conclusion: 'success', pull_request: {number: 6, merged_at: '2026-11-15T10:00:00Z'}},
-          items: {7: {is_pr: true, title: 'Fix', state: 'open', author: 'ann', updated_at: 'x'}}
+          ci: {conclusion: 'success', pullRequest: {number: 6, mergedAt: '2026-11-15T10:00:00Z'}},
+          items: {7: {isPr: true, title: 'Fix', state: 'open', author: 'ann', updatedAt: 'x'}}
         },
         brief: 'new PR #7',
         filed: ['GitHub: o/r #7 Fix']
@@ -649,7 +649,7 @@ test('GitHub unreadable reports it beside the stored view; a clean tree shows no
       github: {
         problem: 'gh has no valid login on this host: run `gh auth login`.',
         repo: 'o/r',
-        snapshot: {collected_at: '2026-11-01T00:00:00Z'},
+        snapshot: {collectedAt: '2026-11-01T00:00:00Z'},
         stored: true,
         filed: []
       }
@@ -666,7 +666,7 @@ test('the GitHub line says CI when it ran, unknown when unread, and nothing when
     digestOf(inputs({github: {repo: 'o/r', filed: [], ...github}}))
       .split(/\r?\n/)
       .find(line => line.startsWith('GitHub o/r'));
-  const stored = {snapshot: {collected_at: '2026-11-01T00:00:00Z'}, stored: true};
+  const stored = {snapshot: {collectedAt: '2026-11-01T00:00:00Z'}, stored: true};
   t.equal(lineOf({snapshot: {ci: {conclusion: 'success'}}}), 'GitHub o/r: CI success.');
   t.equal(lineOf({snapshot: {ci: null}}), 'GitHub o/r.');
   t.equal(
@@ -708,13 +708,13 @@ test('a GitLab project is named with its forge, its merge requests as MR !n, and
           ci: {conclusion: 'failure'},
           items: {
             '!3': {
-              is_pr: true,
+              isPr: true,
               state: 'open',
               title: 'Fix',
               author: 'me',
-              updated_at: '2026-12-01'
+              updatedAt: '2026-12-01'
             },
-            3: {is_pr: false, state: 'open', title: 'Bug', author: 'you', updated_at: '2026-12-02'}
+            3: {isPr: false, state: 'open', title: 'Bug', author: 'you', updatedAt: '2026-12-02'}
           }
         }
       }
@@ -739,7 +739,7 @@ test('open threads read whole over 30 days ago are named, with /pc collect', t =
         github: {
           repo: 'o/r',
           filed: [],
-          snapshot: {collected_at: collectedAt, window: {open_read_at: openReadAt}}
+          snapshot: {collectedAt: collectedAt, window: {openReadAt: openReadAt}}
         }
       })
     )

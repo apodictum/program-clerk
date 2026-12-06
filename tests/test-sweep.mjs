@@ -34,29 +34,29 @@ const setUp = async () => {
     'GET /system/lint': () => ({
       body: {
         ok: !world.failing,
-        total_issues: world.failing ? 1 : 0,
+        totalIssues: world.failing ? 1 : 0,
         coverage: {
           enrichment: {
             unenriched: world.unenriched,
-            unenriched_records: world.backfill,
+            unenrichedRecords: world.backfill,
             folders: world.folders
           }
         },
         checks: {
-          oversized_summaries: {
+          oversizedSummaries: {
             count: world.oversized,
             samples: world.oversizedIds.map(id => ({id}))
           },
           broken_links: {count: world.failing ? 1 : 0, samples: world.failing ? ['a.md'] : []},
-          size_bound: {
+          sizeBound: {
             count: 1,
             advisory: true,
-            samples: [{file_path: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}]
+            samples: [{filePath: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}]
           }
         }
       }
     }),
-    'GET /suggestions/summary': () => ({body: {by_kind: world.by}}),
+    'GET /suggestions/summary': () => ({body: {byKind: world.by}}),
     'POST /maintenance/cleanup-lint': {body: {removed: 0}},
     'POST /maintenance/embed-pending': {body: {embedded: 0}},
     'POST /maintenance/gc-tags': {body: {tags: []}},
@@ -67,11 +67,11 @@ const setUp = async () => {
       return {body: {frontmatter: derived_at ? {agent: {summary: 's', derived_at}} : {}}};
     },
     'GET /sections': ({url}) => {
-      const dir = url.searchParams.get('file_prefix');
+      const dir = url.searchParams.get('filePrefix');
       const items = [
-        ...Array.from({length: world.written[dir] ?? 0}, (_, i) => ({file_path: `${dir}${i}.md`})),
-        {file_path: `${dir}_about.md`},
-        {file_path: `${dir}archive/old.md`}
+        ...Array.from({length: world.written[dir] ?? 0}, (_, i) => ({filePath: `${dir}${i}.md`})),
+        {filePath: `${dir}_about.md`},
+        {filePath: `${dir}archive/old.md`}
       ];
       return {
         body: {items: items.slice(Number(url.searchParams.get('offset'))), total: items.length}
@@ -137,8 +137,8 @@ test('each sweep agent names its tools one by one, and the reference names an ag
 });
 
 test('options: kinds by name or alias, and a TypeError for anything else', t => {
-  t.deepEqual(optionsOf(['begin', '--include=new_tag,inefficiency_detected']).opts.include, [
-    'new_tag',
+  t.deepEqual(optionsOf(['begin', '--include=newTag,inefficiencyDetected']).opts.include, [
+    'newTag',
     'report'
   ]);
   t.deepEqual(optionsOf(['next', '--state=s.json']).opts.state, 's.json');
@@ -152,10 +152,10 @@ test('options: kinds by name or alias, and a TypeError for anything else', t => 
 test('a dry run measures and writes nothing', async t => {
   const {env, server, world, sweep, done} = await setUp();
   try {
-    world.by = {new_tag: 3, compaction_candidate: 2};
+    world.by = {newTag: 3, compactionCandidate: 2};
     world.unenriched = 5;
     const plan = await sweep(['begin', '--dry-run', '--exclude=duplicate']);
-    t.deepEqual(plan.would_run, ['enrich_backfill', 'new_tag', 'compaction_candidate']);
+    t.deepEqual(plan.would_run, ['enrich_backfill', 'newTag', 'compactionCandidate']);
     t.notOk(plan.action_set.includes('duplicate'));
     t.notOk(
       server.requests.some(r => r.method === 'POST'),
@@ -170,7 +170,7 @@ test('a dry run measures and writes nothing', async t => {
 test('begin runs the one-shots, then plans the first stage with work; next moves on and floors', async t => {
   const {env, server, world, sweep, done} = await setUp();
   try {
-    world.by = {new_tag: 150, edge_type: 2, report: 0};
+    world.by = {newTag: 150, edgeType: 2, report: 0};
     let plan = await sweep(['begin']);
     const posts = server.requests
       .filter(r => r.method === 'POST' && r.path.startsWith('/maintenance/'))
@@ -184,30 +184,30 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
     });
     t.match(plan, {status: 'dispatch', round: 1, stage: 2});
     t.equal(plan.dispatch.length, 1);
-    t.match(plan.dispatch[0], {kind: 'new_tag', pass: 'tags', count: 150});
+    t.match(plan.dispatch[0], {kind: 'newTag', pass: 'tags', count: 150});
     t.equal(plan.dispatch[0].agents.length, 2, 'one agent a hundred items');
     t.matchString(
       plan.dispatch[0].agents[0].holder,
-      /^sweep-\d{4}-\d\d-\d\d-[0-9a-f]{6}-new_tag-r1p1$/
+      /^sweep-\d{4}-\d\d-\d\d-[0-9a-f]{6}-newTag-r1p1$/
     );
     t.equal(plan.estimate_s, 45 + 100 * 5);
 
-    world.by = {new_tag: 0, edge_type: 2};
+    world.by = {newTag: 0, edgeType: 2};
     plan = await sweep(['next']);
     t.match(plan, {status: 'dispatch', stage: 3});
     t.deepEqual(
       plan.dispatch.map(e => e.kind),
-      ['edge_type']
+      ['edgeType']
     );
 
     plan = await sweep(['next']);
     t.equal(plan.status, 'done', 'a count that did not drop is floored, and nothing is left');
-    t.deepEqual(plan.floors, {edge_type: 2});
+    t.deepEqual(plan.floors, {edgeType: 2});
     t.equal(plan.reason, 'converged');
-    t.deepEqual(plan.residue, {edge_type: 2});
+    t.deepEqual(plan.residue, {edgeType: 2});
     t.match(plan.lint, {ok: true, failing: {}});
-    t.deepEqual(plan.size_bound, [
-      {file_path: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}
+    t.deepEqual(plan.sizeBound, [
+      {filePath: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}
     ]);
   } finally {
     await done();
@@ -217,7 +217,7 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
 test('each agent gets a scratch folder of its own beside the state, and next removes them', async t => {
   const {env, world, sweep, done} = await setUp();
   try {
-    world.by = {new_tag: 150};
+    world.by = {newTag: 150};
     let plan = await sweep(['begin']);
     const folders = plan.dispatch.flatMap(entry => entry.agents.map(agent => agent.scratch));
     t.equal(folders.length, 2);
@@ -228,7 +228,7 @@ test('each agent gets a scratch folder of its own beside the state, and next rem
     }
     writeFileSync(join(folders[0], 'decisions.json'), '{}');
 
-    world.by = {new_tag: 0};
+    world.by = {newTag: 0};
     plan = await sweep(['next']);
     t.equal(plan.status, 'done');
     for (const folder of folders) t.notOk(existsSync(folder), 'next removes it, files and all');
@@ -242,16 +242,16 @@ test('enrichment comes first: backfill chunked, stale frozen at begin and sharde
   const {world, sweep, done} = await setUp();
   try {
     world.unenriched = 120;
-    world.backfill = Array.from({length: 120}, (_, i) => ({file_path: `n/${i}.md`}));
-    world.by = {agent_enrichment_stale: 5, new_tag: 1};
+    world.backfill = Array.from({length: 120}, (_, i) => ({filePath: `n/${i}.md`}));
+    world.by = {agentEnrichmentStale: 5, newTag: 1};
     world.pending = {
-      agent_enrichment_stale: [
+      agentEnrichmentStale: [
         ...Array.from({length: 5}, (_, i) => ({
           id: `s${i}`,
-          payload: {file_path: `s/${i}.md`},
+          payload: {filePath: `s/${i}.md`},
           created: '2000-01-01T00:00:00Z'
         })),
-        {id: 'late', payload: {file_path: 's/late.md'}, created: '2999-01-01T00:00:00Z'}
+        {id: 'late', payload: {filePath: 's/late.md'}, created: '2999-01-01T00:00:00Z'}
       ]
     };
     world.oversized = 2;
@@ -289,20 +289,20 @@ test('enrichment comes first: backfill chunked, stale frozen at begin and sharde
 test('a stale folder summary is stale enrichment: counted, sharded by the note it composes, once', async t => {
   const {world, sweep, done} = await setUp();
   const folder = (id, stale) => ({
-    record_id: id,
-    file_path: `p/${id}/_about.md`,
+    recordId: id,
+    filePath: `p/${id}/_about.md`,
     folder: `p/${id}.md`,
     stale
   });
   try {
     world.folders = [folder('fa', true), folder('fb', false), folder('fc', true)];
     // An oversized summary on a folder's _about.md is a stale suggestion for the same note.
-    world.by = {agent_enrichment_stale: 1};
+    world.by = {agentEnrichmentStale: 1};
     world.pending = {
-      agent_enrichment_stale: [
+      agentEnrichmentStale: [
         {
           id: 's0',
-          payload: {record_id: 'fc', file_path: 'p/fc/_about.md'},
+          payload: {recordId: 'fc', filePath: 'p/fc/_about.md'},
           created: '2000-01-01T00:00:00Z'
         }
       ]
@@ -336,8 +336,8 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
   const {world, server, sweep, done} = await setUp();
   const ago = days => new Date(Date.now() - days * 86400000).toISOString();
   const folder = id => ({
-    record_id: id,
-    file_path: `p/${id}/_about.md`,
+    recordId: id,
+    filePath: `p/${id}/_about.md`,
     folder: `p/${id}.md`,
     pieces: 10,
     stale: true
@@ -353,7 +353,7 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
     t.equal(dry.counts.enrich_stale, 3, 'a quarter changed, a week old, or no date');
     t.deepEqual(dry.waiting_folders, waiting);
     const asked = server.requests.find(r => r.path === '/sections');
-    t.equal(new URL(asked.url, 'http://x').searchParams.get('updated_since'), world.summaries.fa);
+    t.equal(new URL(asked.url, 'http://x').searchParams.get('updatedSince'), world.summaries.fa);
 
     const plan = await sweep(['begin']);
     t.equal(
@@ -383,28 +383,28 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
     await sweep(['begin']);
     const taken = {...lease()};
     t.match(taken, {holder: `${hostname().split('.')[0]}/5eed5eed`});
-    t.ok(Date.parse(taken.expires_at) - Date.now() <= 3600 * 1000, 'it lapses within the hour');
+    t.ok(Date.parse(taken.expiresAt) - Date.now() <= 3600 * 1000, 'it lapses within the hour');
 
     const other = {...env, CLAUDE_CODE_SESSION_ID: '0ther0ther-0000'};
     await t.rejects(
       run(['begin'], {env: other, out: () => {}}),
-      new RegExp(`another sweep runs in this account: ${taken.holder}, since ${taken.claimed_at}`)
+      new RegExp(`another sweep runs in this account: ${taken.holder}, since ${taken.claimedAt}`)
     );
     const dry = [];
     await run(['begin', '--dry-run'], {env: other, out: text => dry.push(text)});
     t.match(
       JSON.parse(dry.join('\n')),
-      {dry_run: true, running: {holder: taken.holder, claimed_at: taken.claimed_at}},
+      {dry_run: true, running: {holder: taken.holder, claimedAt: taken.claimedAt}},
       'a dry run is answered meanwhile, and names the sweep that runs'
     );
 
     await sweep(['begin']);
-    t.equal(lease().claimed_at, taken.claimed_at, 'the same session begins again on its own lease');
-    const before = lease().renewed_at;
+    t.equal(lease().claimedAt, taken.claimedAt, 'the same session begins again on its own lease');
+    const before = lease().renewedAt;
     await new Promise(resolve => setTimeout(resolve, 5));
     world.by = {duplicate: 1};
     t.match(await sweep(['next']), {status: 'dispatch'});
-    t.ok(lease().renewed_at > before, 'each step renews it');
+    t.ok(lease().renewedAt > before, 'each step renews it');
 
     world.by = {};
     t.match(await sweep(['next']), {status: 'done'});
@@ -417,12 +417,12 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
 test('compaction lists its candidate folders for the main session, with no agents', async t => {
   const {world, sweep, done} = await setUp();
   try {
-    world.by = {compaction_candidate: 1};
+    world.by = {compactionCandidate: 1};
     world.pending = {
-      compaction_candidate: [{id: 'c1', payload: {folder: 'projects/p/logs'}, created: 'x'}]
+      compactionCandidate: [{id: 'c1', payload: {folder: 'projects/p/logs'}, created: 'x'}]
     };
     const plan = await sweep(['begin']);
-    t.match(plan.dispatch, [{kind: 'compaction_candidate', pass: 'compact', agents: []}]);
+    t.match(plan.dispatch, [{kind: 'compactionCandidate', pass: 'compact', agents: []}]);
     t.deepEqual(plan.dispatch[0].candidates, [{folder: 'projects/p/logs'}]);
     t.equal(plan.estimate_s, null);
   } finally {
@@ -440,7 +440,7 @@ test('a pending set the last pass released back whole is floored at once, its it
     mkdirSync(dirname(report), {recursive: true});
     writeFileSync(
       report,
-      JSON.stringify({resolved_at: new Date().toISOString(), reopened: ['d1', 'd2']})
+      JSON.stringify({resolvedAt: new Date().toISOString(), reopened: ['d1', 'd2']})
     );
     world.by = {duplicate: 1};
     world.pending = {duplicate: [{id: 'd1', payload: {a: 1}, created: 'x'}]};

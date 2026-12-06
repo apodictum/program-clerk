@@ -370,7 +370,7 @@ const writeFolderNotes = async (api, project) => {
     ]
   ]) {
     expectJson(
-      await api(`/vault/${dir}/_about.md`, {
+      await api(`/notes/${dir}/_about.md`, {
         method: 'PUT',
         body: {frontmatter: {...about, type: 'meta', status: 'active'}, body}
       }),
@@ -385,7 +385,7 @@ const readyToFile = async (api, project) => {
     await api('/resolve', {method: 'POST', body: {wikilinks: [`projects/${project}/queue.md`]}}),
     `resolve the queue of ${project}`
   );
-  const path = items[0].file_path;
+  const path = items[0].filePath;
   if (path === `${folderOf(project)}/_about.md`) return;
   if (path !== null) throw new Error(`${path} is one note, which a queue of item notes is not`);
   await writeFolderNotes(api, project);
@@ -420,7 +420,7 @@ export const fileItem = async (
     same?.path ??
     `${folder}/${uniqueName(slugOf(title), new Set(notes.map(n => n.path.slice(folder.length + 1))))}`;
   expectJson(
-    await api(`/vault/${path}`, {
+    await api(`/notes/${path}`, {
       method: 'PUT',
       body: {
         frontmatter: openFields({
@@ -460,7 +460,7 @@ export const listItems = async (api, project, {section} = {}) =>
 
 /** Every project's open items, in order, each with its project. */
 export const listAll = async (api, {section, priority, limit} = {}) => {
-  const {files} = expectJson(await api(`/vault/projects/`), 'the projects');
+  const {files} = expectJson(await api(`/notes/projects/`), 'the projects');
   const names = files.filter(f => f.endsWith('/')).map(f => f.slice(0, -1));
   const {items: resolved} = expectJson(
     await api('/resolve', {
@@ -471,7 +471,7 @@ export const listAll = async (api, {section, priority, limit} = {}) => {
   );
   const all = [];
   for (const [i, project] of names.entries()) {
-    if (resolved[i].file_path !== `${folderOf(project)}/_about.md`) continue;
+    if (resolved[i].filePath !== `${folderOf(project)}/_about.md`) continue;
     const notes = (await queryAll(api, folderOf(project))).filter(isItem);
     all.push(...notes.map(n => ({project, ...shaped(n)})));
   }
@@ -512,7 +512,7 @@ export const moveItem = async (api, project, ref, {section, priority}) => {
     throw new RangeError(`a section is one of ${SECTIONS.join(', ')}`);
   }
   const note = await findNote(api, project, ref);
-  await patchScalars(api, note.record_id, {
+  await patchScalars(api, note.recordId, {
     section,
     ...(priority === undefined ? {} : {priority: priority === 0 ? null : priority})
   });
@@ -528,7 +528,7 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
   const date = today();
   const name = reason[0].toUpperCase() + reason.slice(1);
   expectJson(
-    await api(`/vault/edit`, {
+    await api(`/notes/edit`, {
       method: 'POST',
       body: {
         path: note.path,
@@ -540,7 +540,7 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
   );
   const folder = closedFolderOf(project);
   const closed = (await queryAll(api, folder)).filter(isItem);
-  await patchScalars(api, note.record_id, {
+  await patchScalars(api, note.recordId, {
     status: 'archived',
     closed_at: date,
     close_reason: reason,
@@ -550,7 +550,7 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
   const taken = new Set(closed.map(n => n.path.slice(folder.length + 1)));
   const to = `${folder}/${uniqueName(slugOf(note.frontmatter.title ?? note.title), taken)}`;
   expectJson(
-    await api(`/vault/move`, {method: 'POST', body: {from: note.path, to}}),
+    await api(`/notes/move`, {method: 'POST', body: {from: note.path, to}}),
     `move ${note.path}`
   );
   return {path: to};

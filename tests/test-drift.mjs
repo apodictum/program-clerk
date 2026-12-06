@@ -39,7 +39,7 @@ test('a refreshed baseline is the checkout now, in a note its reader parses, wit
     const answer = await refreshBaseline({api, top, project: 'p', versionsOf: noVersions});
     t.equal(answer.status, 200);
     t.equal(writes.length, 1);
-    t.match(writes[0], {path: '/vault/projects/p/state.md', method: 'PUT'});
+    t.match(writes[0], {path: '/notes/projects/p/state.md', method: 'PUT'});
     t.deepEqual(writes[0].body.frontmatter, {
       title: 'p — state snapshot',
       type: 'state',
@@ -357,7 +357,7 @@ test("npm's registry down: the baseline keeps what it recorded, and a baseline i
     let {api, gets, puts} = apiOf({status: 200, text: noteOf(recorded)});
     const kept = await refreshBaseline({api, top, project: 'p', versionsOf: registryDown});
     t.equal(kept.status, 200);
-    t.deepEqual(gets, ['/vault/projects/p/state.md']);
+    t.deepEqual(gets, ['/notes/projects/p/state.md']);
     t.deepEqual(baselineOf(puts[0].body).publishable.npm, recorded.publishable.npm, 'carried');
     t.matchString(
       kept.warning,

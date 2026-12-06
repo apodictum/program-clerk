@@ -58,7 +58,7 @@ const memoryApi = (files = {}, refuse = {}) => {
     if (method === 'GET')
       return path in files
         ? {status: 200, text: files[path]}
-        : {status: 404, text: '{"code":"not_found"}'};
+        : {status: 404, text: '{"code":"notFound"}'};
     files[path] = method === 'POST' ? (files[path] ?? '') + body : body;
     return {status: method === 'POST' ? 201 : 200, text: '{}'};
   };
@@ -186,6 +186,25 @@ test('readBaseline: a stored snapshot, none, and a failure', async t => {
   );
 });
 
+test('readBaseline: a snapshot stored in the old names reads in the new ones', async t => {
+  const path = '/data/projects/demo/data/github.json';
+  const old = {
+    repo: 'example/demo',
+    collected_at: '2026-11-01T00:00:00.000Z',
+    window: {since: '2026-10-01T00:00:00.000Z', first_run: false},
+    items: {5: {state: 'open', is_pr: true, last_comment: null, labels: ['github_actions']}},
+    alerts: {code_scanning: {open: 1, by_severity: {high: 1}}}
+  };
+  const {api} = memoryApi({[path]: JSON.stringify(old)});
+  t.deepEqual(await readBaseline(api, 'demo'), {
+    repo: 'example/demo',
+    collectedAt: '2026-11-01T00:00:00.000Z',
+    window: {since: '2026-10-01T00:00:00.000Z', firstRun: false},
+    items: {5: {state: 'open', isPr: true, lastComment: null, labels: ['github_actions']}},
+    alerts: {codeScanning: {open: 1, bySeverity: {high: 1}}}
+  });
+});
+
 test('a first run records the baseline and reports no events', async t => {
   const routes = quietRoutes({stargazers_count: 4, forks_count: 1});
   routes[`${R}/forks?sort=newest`] = [
@@ -203,15 +222,15 @@ test('a first run records the baseline and reports no events', async t => {
   const {gh, calls} = ghStub(routes);
   const entry = await collect(gh);
 
-  t.equal(entry.first_run, true);
+  t.equal(entry.firstRun, true);
   t.deepEqual(entry.events, []);
   t.deepEqual(entry.errors, []);
-  t.equal(entry.collected_at, '2026-11-16T12:00:00.000Z');
+  t.equal(entry.collectedAt, '2026-11-16T12:00:00.000Z');
   t.deepEqual(Object.keys(entry), [
     'repo',
     'project',
-    'first_run',
-    'collected_at',
+    'firstRun',
+    'collectedAt',
     'events',
     'summary',
     'errors',
@@ -219,9 +238,9 @@ test('a first run records the baseline and reports no events', async t => {
   ]);
   t.deepEqual(Object.keys(entry.snapshot), [
     'repo',
-    'html_url',
-    'gh_user',
-    'collected_at',
+    'htmlUrl',
+    'ghUser',
+    'collectedAt',
     'window',
     'meta',
     'advisories',
@@ -236,27 +255,27 @@ test('a first run records the baseline and reports no events', async t => {
   ]);
   t.deepEqual(entry.snapshot.window, {
     since: '2026-10-17T12:00:00.000Z',
-    first_run: true,
-    open_read_at: '2026-11-16T12:00:00.000Z'
+    firstRun: true,
+    openReadAt: '2026-11-16T12:00:00.000Z'
   });
   t.deepEqual(entry.snapshot.forks, [
-    {login: 'alice', full_name: 'alice/demo', created_at: '2026-01-01T00:00:00Z'}
+    {login: 'alice', fullName: 'alice/demo', createdAt: '2026-01-01T00:00:00Z'}
   ]);
   t.deepEqual(entry.snapshot.alerts, {
-    dependabot: {open: 0, by_severity: {}},
-    code_scanning: {open: 20, by_severity: {warning: 20}, truncated: true}
+    dependabot: {open: 0, bySeverity: {}},
+    codeScanning: {open: 20, bySeverity: {warning: 20}, truncated: true}
   });
   t.equal(pages, 20);
   t.equal(entry.snapshot.stars, null);
   t.equal(entry.snapshot.ci, null);
   t.deepEqual(entry.summary, {
     events: 0,
-    by_kind: {},
-    open_items: 0,
-    advisories_without_cve: 0,
+    byKind: {},
+    openItems: 0,
+    advisoriesWithoutCve: 0,
     stars: 4,
     forks: 1,
-    comment_scan: 'full'
+    commentScan: 'full'
   });
   t.ok(
     calls.some(
@@ -276,82 +295,82 @@ const adv = id => `${WEB}/security/advisories/${id}`;
 const issueUrl = n => `${WEB}/issues/${n}`;
 
 const storedItem = (number, title, extra) => ({
-  is_pr: false,
+  isPr: false,
   title,
   excerpt: null,
   state: 'open',
   author: 'mallory',
   bot: false,
   association: 'NONE',
-  created_at: '2026-11-01T00:00:00Z',
-  updated_at: '2026-11-01T00:00:00Z',
+  createdAt: '2026-11-01T00:00:00Z',
+  updatedAt: '2026-11-01T00:00:00Z',
   comments: 0,
-  review_comments: 0,
+  reviewComments: 0,
   reactions: 0,
-  comment_reactions: 0,
-  last_comment: null,
+  commentReactions: 0,
+  lastComment: null,
   labels: [],
   assignees: [],
-  owner_commented: false,
-  html_url: issueUrl(number),
+  ownerCommented: false,
+  htmlUrl: issueUrl(number),
   ...extra
 });
 
 const baselineFixture = () => ({
   repo: 'example/demo',
-  html_url: WEB,
-  gh_user: 'owner',
-  collected_at: BASE_TIME,
-  window: {since: '2026-10-11T00:00:00.000Z', first_run: true},
+  htmlUrl: WEB,
+  ghUser: 'owner',
+  collectedAt: BASE_TIME,
+  window: {since: '2026-10-11T00:00:00.000Z', firstRun: true},
   meta: {
     stars: 10,
     forks: 2,
     watchers: 3,
-    open_issues: 4,
-    has_discussions: true,
-    default_branch: 'main'
+    openIssues: 4,
+    hasDiscussions: true,
+    defaultBranch: 'main'
   },
   advisories: {
     'GHSA-aaaa-aaaa-aaaa': {
-      cve_id: null,
+      cveId: null,
       state: 'published',
       severity: 'high',
       summary: 'Crash on deep input',
-      published_at: '2026-11-01T00:00:00Z',
-      updated_at: '2026-11-01T00:00:00Z',
-      html_url: adv('GHSA-aaaa-aaaa-aaaa')
+      publishedAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+      htmlUrl: adv('GHSA-aaaa-aaaa-aaaa')
     },
     'GHSA-bbbb-bbbb-bbbb': {
-      cve_id: null,
+      cveId: null,
       state: 'triage',
       severity: 'medium',
       summary: 'Slow on long keys',
-      published_at: null,
-      updated_at: '2026-11-02T00:00:00Z',
-      html_url: adv('GHSA-bbbb-bbbb-bbbb')
+      publishedAt: null,
+      updatedAt: '2026-11-02T00:00:00Z',
+      htmlUrl: adv('GHSA-bbbb-bbbb-bbbb')
     },
     'GHSA-cccc-cccc-cccc': {
-      cve_id: 'CVE-2026-1000',
+      cveId: 'CVE-2026-1000',
       state: 'published',
       severity: 'low',
       summary: 'Leak',
-      published_at: '2026-11-03T00:00:00Z',
-      updated_at: '2026-11-03T00:00:00Z',
-      html_url: adv('GHSA-cccc-cccc-cccc')
+      publishedAt: '2026-11-03T00:00:00Z',
+      updatedAt: '2026-11-03T00:00:00Z',
+      htmlUrl: adv('GHSA-cccc-cccc-cccc')
     }
   },
   items: {
-    8: storedItem(8, 'Old', {state: 'closed', updated_at: '2026-07-01T00:00:00Z'}),
-    9: storedItem(9, 'Closed lately', {state: 'closed', updated_at: '2026-10-01T00:00:00Z'}),
+    8: storedItem(8, 'Old', {state: 'closed', updatedAt: '2026-07-01T00:00:00Z'}),
+    9: storedItem(9, 'Closed lately', {state: 'closed', updatedAt: '2026-10-01T00:00:00Z'}),
     10: storedItem(10, 'Will close', {
       comments: 1,
-      updated_at: '2026-11-08T00:00:00Z',
-      last_comment: {author: 'mallory', at: '2026-11-02T00:00:00Z', excerpt: 'Thanks'}
+      updatedAt: '2026-11-08T00:00:00Z',
+      lastComment: {author: 'mallory', at: '2026-11-02T00:00:00Z', excerpt: 'Thanks'}
     }),
     11: storedItem(11, 'Gets comments'),
     12: storedItem(12, 'Gets reactions', {reactions: 1}),
-    13: storedItem(13, 'Will merge', {is_pr: true, review_comments: 1, draft: false}),
-    14: storedItem(14, 'Edited', {state: 'closed', updated_at: '2026-11-09T00:00:00Z'})
+    13: storedItem(13, 'Will merge', {isPr: true, reviewComments: 1, draft: false}),
+    14: storedItem(14, 'Edited', {state: 'closed', updatedAt: '2026-11-09T00:00:00Z'})
   },
   discussions: {
     5: {
@@ -362,43 +381,43 @@ const baselineFixture = () => ({
       author: 'owner',
       bot: false,
       category: 'Ideas',
-      created_at: '2026-10-01T00:00:00Z',
-      updated_at: '2026-10-01T00:00:00Z',
+      createdAt: '2026-10-01T00:00:00Z',
+      updatedAt: '2026-10-01T00:00:00Z',
       comments: 0,
       reactions: 0,
-      comment_reactions: 0,
-      last_comment: null,
-      owner_commented: false,
-      owner_reacted: false,
+      commentReactions: 0,
+      lastComment: null,
+      ownerCommented: false,
+      ownerReacted: false,
       url: `${WEB}/discussions/5`
     }
   },
   forks: [
-    {login: 'alice', full_name: 'alice/demo', created_at: '2026-01-01T00:00:00Z'},
-    {login: 'bob', full_name: 'bob/demo', created_at: '2026-02-01T00:00:00Z'}
+    {login: 'alice', fullName: 'alice/demo', createdAt: '2026-01-01T00:00:00Z'},
+    {login: 'bob', fullName: 'bob/demo', createdAt: '2026-02-01T00:00:00Z'}
   ],
   watchers: ['owner', 'carol', 'dave'],
   stars: null,
   releases: {
     100: {
-      tag_name: '1.0.0',
+      tagName: '1.0.0',
       name: 'Release 1.0.0',
       draft: true,
       prerelease: false,
-      published_at: null,
-      html_url: `${WEB}/releases/tag/1.0.0`
+      publishedAt: null,
+      htmlUrl: `${WEB}/releases/tag/1.0.0`
     }
   },
   alerts: {
-    dependabot: {open: 1, by_severity: {high: 1}},
-    code_scanning: {open: 2, by_severity: {warning: 2}}
+    dependabot: {open: 1, bySeverity: {high: 1}},
+    codeScanning: {open: 2, bySeverity: {warning: 2}}
   },
   ci: {
     name: 'CI',
     status: 'completed',
     conclusion: 'success',
-    updated_at: '2026-11-09T00:00:00Z',
-    html_url: `${WEB}/actions/runs/1`
+    updatedAt: '2026-11-09T00:00:00Z',
+    htmlUrl: `${WEB}/actions/runs/1`
   }
 });
 
@@ -638,11 +657,11 @@ test('a run against the baseline reports each family of events', async t => {
   const {gh, calls} = ghStub(movedRoutes());
   const entry = await collect(gh, {baseline: baselineFixture()});
   t.deepEqual(entry.errors, []);
-  t.equal(entry.first_run, false);
+  t.equal(entry.firstRun, false);
   t.deepEqual(
     entry.events.map(e => `${e.kind} ${e.number ?? e.id ?? e.login ?? ''}`.trimEnd()),
     [
-      'advisory.cve_assigned GHSA-aaaa-aaaa-aaaa',
+      'advisory.cveAssigned GHSA-aaaa-aaaa-aaaa',
       'advisory.state GHSA-bbbb-bbbb-bbbb',
       'advisory.updated GHSA-cccc-cccc-cccc',
       'advisory.new GHSA-dddd-dddd-dddd',
@@ -666,7 +685,7 @@ test('a run against the baseline reports each family of events', async t => {
       'release.published 100',
       'release.new 101',
       'alerts.dependabot',
-      'alerts.code_scanning',
+      'alerts.codeScanning',
       'ci.conclusion'
     ]
   );
@@ -681,7 +700,7 @@ test('a run against the baseline reports each family of events', async t => {
     url: issueUrl(11),
     delta: 2,
     total: 2,
-    last_comment: {
+    lastComment: {
       author: 'ivan',
       at: '2026-11-15T00:00:00Z',
       excerpt: 'Same here on Windows; trace attached below.'
@@ -707,8 +726,8 @@ test('a run against the baseline reports each family of events', async t => {
     "a new discussion names its author's association"
   );
   t.equal(byKey['issue.updated 17'].note, 'not in baseline');
-  t.equal(byKey['issue.updated 17'].last_comment.author, 'peggy');
-  t.equal(byKey['issue.updated 14'].updated_at, '2026-11-13T00:00:00Z');
+  t.equal(byKey['issue.updated 17'].lastComment.author, 'peggy');
+  t.equal(byKey['issue.updated 14'].updatedAt, '2026-11-13T00:00:00Z');
   t.deepEqual([byKey['pr.state 13'].from, byKey['pr.state 13'].to], ['open', 'merged']);
   t.deepEqual([byKey['issue.reactions 12'].delta, byKey['issue.reactions 12'].total], [2, 3]);
   t.equal(byKey['pr.new 16'].bot, true);
@@ -724,7 +743,7 @@ test('a run against the baseline reports each family of events', async t => {
     repo: 'example/demo',
     from: 1,
     to: 3,
-    by_severity: {high: 2, low: 1}
+    bySeverity: {high: 2, low: 1}
   });
   t.deepEqual(byKey['ci.conclusion '], {
     kind: 'ci.conclusion',
@@ -738,25 +757,25 @@ test('a run against the baseline reports each family of events', async t => {
   const {items, discussions} = entry.snapshot;
   t.deepEqual(Object.keys(items), ['9', '10', '11', '12', '13', '14', '15', '16', '17']);
   t.deepEqual(Object.keys(items[16]), [...Object.keys(storedItem(16, 'x')), 'draft']);
-  t.equal(items[11].owner_commented, true);
+  t.equal(items[11].ownerCommented, true);
   t.notOk(
     calls.some(args => args.at(-1).includes('/reactions')),
     'no reaction list is read: nothing reads who reacted'
   );
-  t.equal(items[12].owner_commented, false);
+  t.equal(items[12].ownerCommented, false);
   t.equal(items[13].state, 'merged');
-  t.equal(items[13].review_comments, 1);
+  t.equal(items[13].reviewComments, 1);
   t.deepEqual(items[15].labels, ['bug']);
   t.deepEqual(items[15].assignees, ['owner']);
   t.equal(items[15].association, 'CONTRIBUTOR', 'the record keeps the author association');
   t.equal(items[11].association, null, 'and none when GitHub sent none');
   t.equal(discussions[6].association, 'NONE');
-  t.equal(discussions[6].owner_reacted, false);
-  t.equal(discussions[5].last_comment.author, 'quinn');
+  t.equal(discussions[6].ownerReacted, false);
+  t.equal(discussions[5].lastComment.author, 'quinn');
   t.equal(entry.snapshot.window.since, BASE_TIME);
   t.deepEqual(Object.keys(entry.snapshot.releases), ['100', '101']);
-  t.equal(entry.summary.open_items, 5);
-  t.equal(entry.summary.advisories_without_cve, 1);
+  t.equal(entry.summary.openItems, 5);
+  t.equal(entry.summary.advisoriesWithoutCve, 1);
   t.equal(entry.summary.events, 26);
   t.ok(
     calls.some(args => args.at(-1).includes('since=2026-11-10T00%3A00%3A00.000Z')),
@@ -792,12 +811,12 @@ const EVENT_CASES = [
     to: 'published'
   },
   {
-    kind: 'advisory.cve_assigned',
+    kind: 'advisory.cveAssigned',
     repo: 'owner/alpha',
     id: 'GHSA-aaaa-aaaa-aaaa',
     summary: 'Crash on deep input',
     severity: 'high',
-    cve_id: 'CVE-2026-2000'
+    cveId: 'CVE-2026-2000'
   },
   {
     kind: 'pr.state',
@@ -818,7 +837,7 @@ const EVENT_CASES = [
     bot: false,
     delta: 1,
     total: 3,
-    last_comment: {author: 'ivan', at: '2026-11-15T00:00:00Z', excerpt: 'Same here.'}
+    lastComment: {author: 'ivan', at: '2026-11-15T00:00:00Z', excerpt: 'Same here.'}
   },
   {
     kind: 'discussion.comments',
@@ -829,7 +848,7 @@ const EVENT_CASES = [
     bot: false,
     delta: 2,
     total: 2,
-    last_comment: null
+    lastComment: null
   },
   {
     kind: 'issue.reactions',
@@ -871,8 +890,8 @@ const EVENT_CASES = [
     bot: false,
     excerpt: 'A question about streams.'
   },
-  {kind: 'fork.new', repo: 'owner/alpha', login: 'gina', full_name: 'gina/alpha'},
-  {kind: 'fork.removed', repo: 'owner/alpha', login: 'bob', full_name: 'bob/alpha'},
+  {kind: 'fork.new', repo: 'owner/alpha', login: 'gina', fullName: 'gina/alpha'},
+  {kind: 'fork.removed', repo: 'owner/alpha', login: 'bob', fullName: 'bob/alpha'},
   {kind: 'star.new', repo: 'owner/alpha', login: 'ann'},
   {kind: 'watcher.removed', repo: 'owner/alpha', login: 'dave'},
   {kind: 'stars.count', repo: 'owner/alpha', from: 10, to: 13, delta: 3},
@@ -880,7 +899,7 @@ const EVENT_CASES = [
   {kind: 'watchers.count', repo: 'owner/alpha', from: 4, to: 3},
   {kind: 'release.new', repo: 'owner/alpha', id: 101, tag: '1.1.0', name: 'Release 1.1.0'},
   {kind: 'release.published', repo: 'owner/alpha', id: 100, tag: '1.0.0', name: null},
-  {kind: 'alerts.code_scanning', repo: 'owner/alpha', from: 2, to: 1, by_severity: {}},
+  {kind: 'alerts.codeScanning', repo: 'owner/alpha', from: 2, to: 1, bySeverity: {}},
   {kind: 'ci.conclusion', repo: 'owner/alpha', from: 'success', to: 'failure', name: 'CI'},
   {kind: 'package.dependents', repo: 'owner/alpha', package: 'alpha', from: 40, to: 43, delta: 3},
   {kind: 'other.kind', repo: 'owner/alpha', value: 1}
@@ -889,7 +908,7 @@ const EVENT_CASES = [
 // Each kind's line for an entry holding EVENT_CASES and no snapshot, as stored runs print it.
 const EVENT_LINES = [
   'advisory.state GHSA-bbbb-bbbb-bbbb triage → published — Slow on long keys',
-  'advisory.cve_assigned GHSA-aaaa-aaaa-aaaa CVE-2026-2000 — Crash on deep input',
+  'advisory.cveAssigned GHSA-aaaa-aaaa-aaaa CVE-2026-2000 — Crash on deep input',
   'pr.state #16 by dependabot[bot] (bot) — Bump marked (open → merged)',
   'issue.comments #11 by mallory — Gets comments (+1 comment, last ivan: "Same here.")',
   'discussion.comments #5 by owner — Roadmap (+2 comments)',
@@ -907,7 +926,7 @@ const EVENT_LINES = [
   'watchers.count 4 → 3',
   'release.new 1.1.0 — Release 1.1.0',
   'release.published 1.0.0',
-  'alerts.code_scanning 2 → 1 open',
+  'alerts.codeScanning 2 → 1 open',
   'ci CI: success → failure',
   'package.dependents alpha 40 → 43',
   'other.kind {"kind":"other.kind","repo":"owner/alpha","value":1}'
@@ -919,20 +938,20 @@ test('eventLine prints each kind as a stored run shows it', t => {
 
 test('diff: login lists, counts alone, a discussion closing, reactions with no scan', t => {
   const base = {
-    collected_at: BASE_TIME,
+    collectedAt: BASE_TIME,
     meta: {stars: 2, forks: 1, watchers: 1},
     advisories: {},
     items: {
       3: {
         state: 'open',
         comments: 70,
-        review_comments: 0,
+        reviewComments: 0,
         reactions: 1,
-        comment_reactions: null,
-        updated_at: 'a'
+        commentReactions: null,
+        updatedAt: 'a'
       }
     },
-    discussions: {4: {title: 'Q', closed: false, comments: 0, reactions: 0, comment_reactions: 0}},
+    discussions: {4: {title: 'Q', closed: false, comments: 0, reactions: 0, commentReactions: 0}},
     forks: null,
     watchers: null,
     stars: ['ann', 'ben'],
@@ -943,10 +962,10 @@ test('diff: login lists, counts alone, a discussion closing, reactions with no s
   const now = {
     ...base,
     meta: {stars: 2, forks: 2, watchers: 3},
-    items: {3: {...base.items[3], reactions: 4, updated_at: 'b'}},
+    items: {3: {...base.items[3], reactions: 4, updatedAt: 'b'}},
     discussions: {4: {...base.discussions[4], closed: true}},
     stars: ['ann', 'cat'],
-    alerts: {dependabot: {open: 2, by_severity: {low: 2}}}
+    alerts: {dependabot: {open: 2, bySeverity: {low: 2}}}
   };
   t.deepEqual(diff(base, now, 'example/demo'), [
     {
@@ -994,7 +1013,7 @@ test('a private repository is read only when tracked, and without its advisories
   t.equal(calls.length, 1, 'nothing past the repository is read');
 
   const entry = await collect(gh, {tracked: true});
-  t.equal(entry.first_run, true);
+  t.equal(entry.firstRun, true);
   t.deepEqual(entry.errors, []);
   t.deepEqual(entry.snapshot.advisories, {});
 });
@@ -1083,8 +1102,8 @@ test("a lean collection, /pickup's, reads comments only for what moved, and leav
     'a first lean collection reads no comments, forks, or watchers'
   );
   t.deepEqual([entry.snapshot.forks, entry.snapshot.watchers], [null, null], 'no names read');
-  t.equal(entry.snapshot.items[3].review_comments, null, 'an unread review count is unknown');
-  t.equal(entry.snapshot.items[1].last_comment, null);
+  t.equal(entry.snapshot.items[3].reviewComments, null, 'an unread review count is unknown');
+  t.equal(entry.snapshot.items[1].lastComment, null);
 
   const moved = [
     apiIssue(1, {comments: 2}),
@@ -1123,7 +1142,7 @@ test("a lean collection, /pickup's, reads comments only for what moved, and leav
     [1, 1],
     "a review count the baseline did not read compares the issue's comments alone"
   );
-  t.equal(next.snapshot.items[3].review_comments, 2);
+  t.equal(next.snapshot.items[3].reviewComments, 2);
   t.notOk(
     second.calls.some(args => args.at(-1).includes('/issues?state=open')),
     'with a baseline, the open list is not read'
@@ -1141,7 +1160,7 @@ test("a lean collection, /pickup's, reads comments only for what moved, and leav
   t.equal(byKey['forks.count '], undefined);
   const named = {
     ...entry.snapshot,
-    forks: [{login: 'fan', full_name: 'fan/demo'}],
+    forks: [{login: 'fan', fullName: 'fan/demo'}],
     watchers: ['w']
   };
   const kept = await collect(ghStub(later).gh, {lean: true, baseline: named});
@@ -1158,14 +1177,14 @@ test("a fresh lean collection, /pc collect's, reads the open list whole and drop
   routes[`${R}/issues?state=all`] = [];
   const baseline = {
     ...(await collect(ghStub(routes).gh, {lean: true})).snapshot,
-    collected_at: '2026-11-10T00:00:00.000Z'
+    collectedAt: '2026-11-10T00:00:00.000Z'
   };
   baseline.items[2] = {...baseline.items[1], title: 'Deleted spam'};
   const carried = await collect(ghStub(routes).gh, {lean: true, baseline});
   t.ok(carried.snapshot.items[2], 'a later lean collection carries what it did not read');
   t.equal(
-    carried.snapshot.window.open_read_at,
-    baseline.window.open_read_at,
+    carried.snapshot.window.openReadAt,
+    baseline.window.openReadAt,
     'and when the list was read whole'
   );
   const fresh = await collect(ghStub(routes).gh, {lean: true, fresh: true, baseline});
@@ -1174,18 +1193,18 @@ test("a fresh lean collection, /pc collect's, reads the open list whole and drop
     undefined,
     'a fresh one drops a thread the open list no longer has'
   );
-  t.equal(fresh.snapshot.window.open_read_at, fresh.collected_at);
+  t.equal(fresh.snapshot.window.openReadAt, fresh.collectedAt);
 });
 
 test("another repository's baseline counts as none", async t => {
   const {gh} = ghStub(quietRoutes());
   const entry = await collect(gh, {baseline: {...baselineFixture(), repo: 'example/old'}});
-  t.equal(entry.first_run, true);
-  t.equal(entry.replaced_baseline, 'example/old');
+  t.equal(entry.firstRun, true);
+  t.equal(entry.replacedBaseline, 'example/old');
   t.deepEqual(entry.events, []);
   const same = await collect(gh, {baseline: {...baselineFixture(), repo: 'Example/Demo'}});
-  t.equal(same.first_run, false);
-  t.equal(same.replaced_baseline, undefined);
+  t.equal(same.firstRun, false);
+  t.equal(same.replacedBaseline, undefined);
 });
 
 const ciRun = (event, conclusion, created_at, extra = {}) => ({
@@ -1225,9 +1244,9 @@ test("CI: a pull request merged after the default branch's last run stands in fo
     name: 'CI',
     status: 'completed',
     conclusion: 'success',
-    updated_at: '2026-11-14T00:00:00Z',
-    html_url: `${WEB}/actions/runs/2026-11-14T00:00:00Z`,
-    pull_request: {number: 7, merged_at: '2026-11-15T00:00:00Z'}
+    updatedAt: '2026-11-14T00:00:00Z',
+    htmlUrl: `${WEB}/actions/runs/2026-11-14T00:00:00Z`,
+    pullRequest: {number: 7, mergedAt: '2026-11-15T00:00:00Z'}
   });
   t.notOk(calls.some(args => /head_sha=(older|unmerged|before)/.test(args.at(-1))));
 });
@@ -1246,12 +1265,12 @@ test("CI: a merged pull request with no run yields to an older one, then to the 
     workflow_runs: [ciRun('pull_request', 'success', '2026-10-31T00:00:00Z')]
   };
   const {gh} = ghStub(routes);
-  t.equal((await collect(gh)).snapshot.ci.pull_request?.number, 6);
+  t.equal((await collect(gh)).snapshot.ci.pullRequest?.number, 6);
 
   routes[`${R}/actions/runs?event=pull_request&head_sha=code`] = {workflow_runs: []};
   const fallback = (await collect(ghStub(routes).gh)).snapshot.ci;
   t.equal(fallback.conclusion, 'failure');
-  t.equal(fallback.pull_request, undefined);
+  t.equal(fallback.pullRequest, undefined);
 });
 
 test("CI: a commit's runs read as one, a workflow's newest run counting and a failure winning", async t => {
@@ -1290,7 +1309,7 @@ test("CI: a commit's runs read as one, a workflow's newest run counting and a fa
   };
   ci = (await collect(ghStub(routes).gh)).snapshot.ci;
   t.equal(ci.conclusion, 'failure');
-  t.equal(ci.updated_at, '2026-11-16T00:00:01Z');
+  t.equal(ci.updatedAt, '2026-11-16T00:00:01Z');
 });
 
 test("CI: the default branch's own run wins over a pull request merged before it", async t => {
@@ -1304,8 +1323,8 @@ test("CI: the default branch's own run wins over a pull request merged before it
   const {gh, calls} = ghStub(routes);
   const entry = await collect(gh);
   t.deepEqual(entry.errors, []);
-  t.equal(entry.snapshot.ci.updated_at, '2026-11-15T00:01:00Z');
-  t.equal(entry.snapshot.ci.pull_request, undefined);
+  t.equal(entry.snapshot.ci.updatedAt, '2026-11-15T00:01:00Z');
+  t.equal(entry.snapshot.ci.pullRequest, undefined);
   t.notOk(calls.some(args => /head_sha=/.test(args.at(-1))));
 
   routes[`${R}/actions/runs?branch=main`] = {workflow_runs: []};
@@ -1361,13 +1380,13 @@ const ALPHA_EVENTS = [
       'The parser stops at depth 100 and throws a RangeError when the input nests deeper than the default limit allows.'
   },
   {
-    kind: 'advisory.cve_assigned',
+    kind: 'advisory.cveAssigned',
     repo: 'owner/alpha',
     id: 'GHSA-aaaa-aaaa-aaaa',
     summary: 'Crash on deep input',
     severity: 'high',
-    html_url: 'https://github.com/owner/alpha/security/advisories/GHSA-aaaa-aaaa-aaaa',
-    cve_id: 'CVE-2026-2000'
+    htmlUrl: 'https://github.com/owner/alpha/security/advisories/GHSA-aaaa-aaaa-aaaa',
+    cveId: 'CVE-2026-2000'
   },
   {
     kind: 'issue.comments',
@@ -1379,7 +1398,7 @@ const ALPHA_EVENTS = [
     url: 'https://github.com/owner/alpha/issues/11',
     delta: 2,
     total: 2,
-    last_comment: {
+    lastComment: {
       author: 'ivan',
       at: '2026-11-15T00:00:00Z',
       excerpt:
@@ -1415,14 +1434,14 @@ const ALPHA_EVENTS = [
     name: 'CI',
     url: 'https://github.com/owner/alpha/actions/runs/2'
   },
-  {kind: 'alerts.dependabot', repo: 'owner/alpha', from: 1, to: 3, by_severity: {high: 2, low: 1}},
+  {kind: 'alerts.dependabot', repo: 'owner/alpha', from: 1, to: 3, bySeverity: {high: 2, low: 1}},
   {kind: 'stars.count', repo: 'owner/alpha', from: 10, to: 12, delta: 2},
   {
     kind: 'fork.new',
     repo: 'owner/alpha',
     login: 'gina',
-    full_name: 'gina/alpha',
-    created_at: '2026-11-12T00:00:00Z'
+    fullName: 'gina/alpha',
+    createdAt: '2026-11-12T00:00:00Z'
   },
   {
     kind: 'issue.reactions',
@@ -1454,19 +1473,19 @@ const ALPHA_EVENTS = [
 const ALPHA = {
   repo: 'owner/alpha',
   project: 'alpha',
-  first_run: false,
-  collected_at: '2026-11-16T12:00:00.000Z',
+  firstRun: false,
+  collectedAt: '2026-11-16T12:00:00.000Z',
   events: ALPHA_EVENTS,
   summary: {events: 12},
   errors: [],
-  snapshot: {window: {since: '2026-11-10T08:30:00.000Z', first_run: false}}
+  snapshot: {window: {since: '2026-11-10T08:30:00.000Z', firstRun: false}}
 };
 
 const BETA = {
   repo: 'owner/beta',
   project: 'beta',
-  first_run: false,
-  collected_at: '2026-11-16T12:00:00.000Z',
+  firstRun: false,
+  collectedAt: '2026-11-16T12:00:00.000Z',
   events: [
     {
       kind: 'issue.comments',
@@ -1478,7 +1497,7 @@ const BETA = {
       url: 'https://github.com/owner/beta/issues/3',
       delta: 1,
       total: 4,
-      last_comment: {author: 'owner', at: '2026-11-15T00:00:00Z', excerpt: 'Fixed in 1.2.'}
+      lastComment: {author: 'owner', at: '2026-11-15T00:00:00Z', excerpt: 'Fixed in 1.2.'}
     },
     {
       kind: 'issue.updated',
@@ -1488,37 +1507,37 @@ const BETA = {
       author: 'sam',
       bot: false,
       url: 'https://github.com/owner/beta/issues/4',
-      updated_at: '2026-11-15T00:00:00Z'
+      updatedAt: '2026-11-15T00:00:00Z'
     }
   ],
   summary: {events: 2},
   errors: [],
-  snapshot: {window: {since: '2026-11-09T00:00:00.000Z', first_run: false}}
+  snapshot: {window: {since: '2026-11-09T00:00:00.000Z', firstRun: false}}
 };
 
 const GAMMA = {
   repo: 'owner/gamma',
   project: 'gamma',
-  first_run: true,
-  collected_at: '2026-11-16T12:00:00.000Z',
+  firstRun: true,
+  collectedAt: '2026-11-16T12:00:00.000Z',
   events: [],
   summary: {
     events: 0,
-    by_kind: {},
-    open_items: 1,
-    advisories_without_cve: 2,
+    byKind: {},
+    openItems: 1,
+    advisoriesWithoutCve: 2,
     stars: 1,
     forks: 0,
-    comment_scan: 'full'
+    commentScan: 'full'
   },
   errors: [],
-  snapshot: {window: {since: '2026-10-17T12:00:00.000Z', first_run: true}}
+  snapshot: {window: {since: '2026-10-17T12:00:00.000Z', firstRun: true}}
 };
 
 const EPSILON = {
   repo: 'other/epsilon',
   project: 'epsilon',
-  first_run: false,
+  firstRun: false,
   since: '2026-11-11T00:00:00.000Z',
   events: [
     {
@@ -1527,9 +1546,9 @@ const EPSILON = {
       id: 'GHSA-dddd-dddd-dddd',
       summary: 'New report',
       severity: null,
-      html_url: 'https://github.com/other/epsilon/security/advisories/GHSA-dddd-dddd-dddd',
+      htmlUrl: 'https://github.com/other/epsilon/security/advisories/GHSA-dddd-dddd-dddd',
       state: 'draft',
-      cve_id: null
+      cveId: null
     },
     {
       kind: 'discussion.new',
@@ -1557,14 +1576,14 @@ const EPSILON = {
       reactions: 0,
       excerpt: null,
       note: 'not in baseline',
-      last_comment: {author: 'tom', at: '2026-11-14T00:00:00Z', excerpt: 'Try the pipeline helper.'}
+      lastComment: {author: 'tom', at: '2026-11-14T00:00:00Z', excerpt: 'Try the pipeline helper.'}
     },
     {
-      kind: 'alerts.code_scanning',
+      kind: 'alerts.codeScanning',
       repo: 'other/epsilon',
       from: 2,
       to: 1,
-      by_severity: {warning: 1}
+      bySeverity: {warning: 1}
     },
     {kind: 'forks.count', repo: 'other/epsilon', from: 4, to: 3},
     {kind: 'watcher.removed', repo: 'other/epsilon', login: 'dave'},
@@ -1574,7 +1593,7 @@ const EPSILON = {
       id: 'GHSA-bbbb-bbbb-bbbb',
       summary: 'Slow on long keys',
       severity: 'medium',
-      html_url: 'https://github.com/other/epsilon/security/advisories/GHSA-bbbb-bbbb-bbbb',
+      htmlUrl: 'https://github.com/other/epsilon/security/advisories/GHSA-bbbb-bbbb-bbbb',
       from: 'triage',
       to: 'published'
     }
@@ -1584,9 +1603,9 @@ const EPSILON = {
 };
 
 const FLEET_DIGEST = {
-  collected_at: '2026-11-16T12:00:00.000Z',
+  collectedAt: '2026-11-16T12:00:00.000Z',
   mode: 'fleet',
-  gh_user: 'owner',
+  ghUser: 'owner',
   repos: [
     ALPHA,
     BETA,
@@ -1616,22 +1635,22 @@ const FLEET_DIGEST = {
       summary: {events: 1},
       errors: [],
       packages: {
-        collected_at: '2026-11-16T12:00:00.000Z',
+        collectedAt: '2026-11-16T12:00:00.000Z',
         packages: [{name: 'heya-things', published: true}]
       }
     },
     {
       repo: 'owner/zeta',
       project: 'zeta',
-      first_run: false,
+      firstRun: false,
       events: [],
       summary: {events: 0},
       errors: [{where: 'ci', status: 502, message: 'Bad Gateway'}],
-      snapshot: {window: {since: '2026-11-12T00:00:00.000Z', first_run: false}}
+      snapshot: {window: {since: '2026-11-12T00:00:00.000Z', firstRun: false}}
     }
   ],
-  package_errors: [{where: 'npm search', message: 'timeout'}],
-  totals: {repos: 6, events: 22, first_run: 1, errors: 1, partial_errors: 2, packages: 1}
+  packageErrors: [{where: 'npm search', message: 'timeout'}],
+  totals: {repos: 6, events: 22, firstRun: 1, errors: 1, partialErrors: 2, packages: 1}
 };
 
 const BRIEF_CASES = [
@@ -1646,31 +1665,31 @@ const BRIEF_CASES = [
   [
     'one repository',
     {
-      collected_at: '2026-11-16T12:00:00.000Z',
+      collectedAt: '2026-11-16T12:00:00.000Z',
       mode: 'cwd',
-      gh_user: 'owner',
+      ghUser: 'owner',
       repos: [ALPHA],
-      totals: {repos: 1, events: 12, first_run: 0, errors: 0, partial_errors: 0, packages: 0}
+      totals: {repos: 1, events: 12, firstRun: 0, errors: 0, partialErrors: 0, packages: 0}
     }
   ],
   [
     'first run',
     {
-      collected_at: '2026-11-16T12:00:00.000Z',
+      collectedAt: '2026-11-16T12:00:00.000Z',
       mode: 'cwd',
-      gh_user: 'owner',
+      ghUser: 'owner',
       repos: [{...GAMMA, repo: 'other/gamma'}],
-      totals: {repos: 1, events: 0, first_run: 1, errors: 0, partial_errors: 0, packages: 0}
+      totals: {repos: 1, events: 0, firstRun: 1, errors: 0, partialErrors: 0, packages: 0}
     }
   ],
   [
     'nothing worth a line',
     {
-      collected_at: '2026-11-16T12:00:00.000Z',
+      collectedAt: '2026-11-16T12:00:00.000Z',
       mode: 'repo',
-      gh_user: 'owner',
+      ghUser: 'owner',
       repos: [BETA],
-      totals: {repos: 1, events: 2, first_run: 0, errors: 0, partial_errors: 0, packages: 0}
+      totals: {repos: 1, events: 2, firstRun: 0, errors: 0, partialErrors: 0, packages: 0}
     }
   ],
   ['skipped', {skipped: true, mode: 'cwd', reason: 'not_github', remote: 'https://gitlab.com/x/y'}],
@@ -1740,7 +1759,7 @@ test("a caller's header, counters, and footer print a fleet brief with no fleet 
         dependents.set(e.package, (dependents.get(e.package) ?? 0) + (e.delta ?? e.to - e.from));
     const total = [...dependents.values()].reduce((a, b) => a + b, 0);
     const stored = digest.stored
-      ? ` (${plural(digest.stored.runs, 'stored run', 'stored runs')}, newest ${short(digest.collected_at)})`
+      ? ` (${plural(digest.stored.runs, 'stored run', 'stored runs')}, newest ${short(digest.collectedAt)})`
       : '';
     return renderBrief(
       {
@@ -1780,11 +1799,11 @@ test('appendRuns stores a run with no events when asked, with the fields given',
   const quiet = {...FLEET_DIGEST, mode: 'repos', repos: [{...ALPHA, events: []}]};
   quiet.totals = {...quiet.totals, events: 0};
   t.deepEqual(await appendRuns(api, quiet), [], 'no events, nothing stored');
-  const written = await appendRuns(api, quiet, {always: true, fields: {packages_only: true}});
+  const written = await appendRuns(api, quiet, {always: true, fields: {packagesOnly: true}});
   t.equal(written.length, 1, 'stored when asked');
   const [{body}] = calls.filter(c => c.method === 'POST');
   const record = JSON.parse(body);
-  t.equal(record.packages_only, true, 'with the fields given');
+  t.equal(record.packagesOnly, true, 'with the fields given');
   t.equal(record.mode, 'repos');
 });
 
@@ -1793,7 +1812,7 @@ test('digestOf totals its entries as a collection does', t => {
     mode: 'fleet',
     ghUser: 'owner',
     collectedAt: '2026-11-16T12:00:00.000Z',
-    packageErrors: FLEET_DIGEST.package_errors
+    packageErrors: FLEET_DIGEST.packageErrors
   });
   t.deepEqual(digest, FLEET_DIGEST);
   t.deepEqual(Object.keys(digest), Object.keys(FLEET_DIGEST));
@@ -1824,7 +1843,7 @@ test('commitBaseline writes a changed baseline and leaves the same one', async t
   t.equal(Array.isArray(stored.items), false, 'items stay keyed by number');
   t.equal(Object.keys(stored.advisories).length, 4);
 
-  const refused = memoryApi({}, {[`PUT ${path}`]: {status: 507, text: '{"code":"storage_full"}'}});
+  const refused = memoryApi({}, {[`PUT ${path}`]: {status: 507, text: '{"code":"storageFull"}'}});
   const error = await t.rejects(commitBaseline(refused.api, entry));
   t.matchString(error?.message, /^PUT \/data\/projects\/demo\/data\/github\.json: 507/);
   t.equal(error?.status, 507);
@@ -1852,7 +1871,7 @@ test('appendRuns splits a fleet run into one line per project', async t => {
     t.ok(text.endsWith('\n') && text.split(/\r?\n/).length === 2, `${path}: one line`);
     const line = JSON.parse(text);
     const project = path.split('/')[3];
-    t.deepEqual(Object.keys(line), ['collected_at', 'mode', 'gh_user', 'totals', 'repos']);
+    t.deepEqual(Object.keys(line), ['collectedAt', 'mode', 'ghUser', 'totals', 'repos']);
     t.deepEqual(line.totals, FLEET_DIGEST.totals, `${project}: the run's totals`);
     t.deepEqual(
       line.repos,
@@ -1873,12 +1892,12 @@ test('appendRuns splits a fleet run into one line per project', async t => {
 test('appendRuns: a two-project run, a quiet run, and a failed append', async t => {
   const two = {
     ...FLEET_DIGEST,
-    collected_at: '2026-12-01T03:00:00.000Z',
+    collectedAt: '2026-12-01T03:00:00.000Z',
     mode: 'fleet',
     repos: [ALPHA, BETA],
-    totals: {repos: 2, events: 14, first_run: 0, errors: 0, partial_errors: 0, packages: 0}
+    totals: {repos: 2, events: 14, firstRun: 0, errors: 0, partialErrors: 0, packages: 0}
   };
-  delete two.package_errors;
+  delete two.packageErrors;
   const {api, files} = memoryApi({
     '/data/projects/alpha/data/github-runs/2026-12.jsonl': '{"earlier":true}\n'
   });

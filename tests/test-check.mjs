@@ -42,7 +42,7 @@ test('a checkout that matches its baseline exits 0; one that moved exits 1 and s
   const {top, server, lines, check, done} = await setUp();
   try {
     const {snapshot} = await currentOf({top, project: 'proj', versionsOf: noVersions});
-    server.routes['GET /vault/projects/proj/state.md'] = {
+    server.routes['GET /notes/projects/proj/state.md'] = {
       body: noteText(baselineNote('proj', snapshot))
     };
     t.equal(await check([]), 0);
@@ -62,7 +62,7 @@ test('a checkout that matches its baseline exits 0; one that moved exits 1 and s
 
 test('--update writes the checkout as the new baseline after the report; no baseline reads as drift', async t => {
   const {server, lines, check, done} = await setUp({
-    'PUT /vault/projects/proj/state.md': {body: {}}
+    'PUT /notes/projects/proj/state.md': {body: {}}
   });
   try {
     t.equal(await check(['--update']), 1, 'no baseline yet');
@@ -80,7 +80,7 @@ test('refusals: an unknown option, no key, a baseline that cannot be read, no ch
   try {
     await t.rejects(check(['--updat']), TypeError);
     await t.rejects(check([], {PROGRAM_CLERK_KEY: ''}), /no key/);
-    server.routes['GET /vault/projects/proj/state.md'] = {status: 403, body: {}};
+    server.routes['GET /notes/projects/proj/state.md'] = {status: 403, body: {}};
     await t.rejects(check([]), /the baseline could not be read: 403/);
     await t.rejects(
       run([], {env, cwd: dir, out: () => {}, versionsOf: noVersions}),
@@ -93,7 +93,7 @@ test('refusals: an unknown option, no key, a baseline that cannot be read, no ch
 
 test('a checkout git fails to read stops the check before any report or write', async t => {
   const {top, server, lines, check, done} = await setUp({
-    'PUT /vault/projects/proj/state.md': {body: {}}
+    'PUT /notes/projects/proj/state.md': {body: {}}
   });
   try {
     writeFileSync(join(top, '.git', 'index'), 'not an index');
@@ -131,13 +131,13 @@ test('the script runs as a process: exit 2 on a usage error', async t => {
 });
 
 test("npm's registry down: the check says so after the report, and exits as git alone says", async t => {
-  const {top, env, server, done} = await setUp({'PUT /vault/projects/proj/state.md': {body: {}}});
+  const {top, env, server, done} = await setUp({'PUT /notes/projects/proj/state.md': {body: {}}});
   try {
     writeFileSync(join(top, 'package.json'), '{"name": "zz-pkg"}');
     git(top, 'add', 'package.json');
     git(top, 'commit', '-q', '-m', 'package');
     const {snapshot} = await currentOf({top, project: 'proj', versionsOf: async () => ['1.0.0']});
-    server.routes['GET /vault/projects/proj/state.md'] = {
+    server.routes['GET /notes/projects/proj/state.md'] = {
       body: noteText(baselineNote('proj', snapshot))
     };
     const lines = [];

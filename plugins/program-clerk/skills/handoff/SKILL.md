@@ -43,7 +43,7 @@ set to the `lease` that `who` printed, and its tree, `git -C <path> status --por
 
 - **Unclaimed and clean** (no modified, staged, or untracked files that git doesn't ignore): take a
   side claim, `lease_claim` with `resource`, `holder`, and `attestation: "clean at <short sha>"`.
-  Keep the `claim_token` it returns, edit the tree directly, run the repository's checks, then
+  Keep the `claimToken` it returns, edit the tree directly, run the repository's checks, then
   `lease_release` with the token, and tell the person the change is there to review. A session that
   starts in that checkout takes a side claim over at once, and the session end does not release it,
   since the hooks never saw its token: release it yourself.

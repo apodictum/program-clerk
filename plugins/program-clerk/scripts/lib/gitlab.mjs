@@ -78,7 +78,7 @@ const readProject = async ({
     }
   };
   const collectedAt = new Date(now).toISOString();
-  const since = baseline?.collected_at ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
   // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
   // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
   const readOpen = !baseline || fresh;
@@ -100,9 +100,9 @@ const readProject = async ({
     stars: about.star_count,
     forks: about.forks_count,
     watchers: null,
-    open_issues: about.open_issues_count ?? null,
-    has_discussions: false,
-    default_branch: about.default_branch
+    openIssues: about.open_issues_count ?? null,
+    hasDiscussions: false,
+    defaultBranch: about.default_branch
   };
 
   // GitHub names each author's association; here one member read an author of a new thread.
@@ -155,7 +155,7 @@ const readProject = async ({
     const old = baseline?.items?.[key];
     const route = `${P}/${mr ? 'merge_requests' : 'issues'}/${it.iid}`;
     const record = {
-      is_pr: mr,
+      isPr: mr,
       title: it.title,
       excerpt: excerptOf(it.description),
       state: STATE[it.state] ?? it.state,
@@ -163,26 +163,26 @@ const readProject = async ({
       bot: isBot(it.author),
       // Only a thread new since the baseline is filed, so only its author is looked up.
       association: baseline && it.created_at >= since ? await associationOf(it.author) : null,
-      created_at: it.created_at,
-      updated_at: it.updated_at,
+      createdAt: it.created_at,
+      updatedAt: it.updated_at,
       comments: it.user_notes_count ?? 0,
-      review_comments: 0,
+      reviewComments: 0,
       reactions: (it.upvotes ?? 0) + (it.downvotes ?? 0),
       // A note's emoji are one read a note, so this run cannot tell.
-      comment_reactions: null,
-      last_comment: null,
+      commentReactions: null,
+      lastComment: null,
       labels: it.labels ?? [],
       assignees: (it.assignees ?? []).map(a => a.username).filter(Boolean),
-      owner_commented: null,
-      html_url: it.web_url
+      ownerCommented: null,
+      htmlUrl: it.web_url
     };
     if (mr) record.draft = Boolean(it.draft);
     // An item that has not moved keeps what was read of it, so a run reads only what moved, and a
     // first collection, which reports no movement, reads none.
-    if (record.comments === 0) record.owner_commented = false;
-    else if (old && old.updated_at === it.updated_at) {
-      record.last_comment = old.last_comment ?? null;
-      record.owner_commented = old.owner_commented ?? null;
+    if (record.comments === 0) record.ownerCommented = false;
+    else if (old && old.updatedAt === it.updated_at) {
+      record.lastComment = old.lastComment ?? null;
+      record.ownerCommented = old.ownerCommented ?? null;
     } else if (baseline && scanned < LEAN_SCAN_CAP) {
       ++scanned;
       const notes = await guard(
@@ -192,8 +192,8 @@ const readProject = async ({
       );
       if (notes) {
         const own = notes.filter(n => !n.system);
-        record.last_comment = latestComment(own.map(asComment));
-        record.owner_commented = own.some(n => n.author?.username === login);
+        record.lastComment = latestComment(own.map(asComment));
+        record.ownerCommented = own.some(n => n.author?.username === login);
       }
     }
     items[key] = record;
@@ -205,12 +205,12 @@ const readProject = async ({
   const releases = {};
   for (const r of await guard('releases', () => api(`${P}/releases?per_page=30`), []))
     releases[r.tag_name] = {
-      tag_name: r.tag_name,
+      tagName: r.tag_name,
       name: r.name,
       draft: false,
       prerelease: Boolean(r.upcoming_release),
-      published_at: r.released_at ?? null,
-      html_url: r._links?.self ?? null
+      publishedAt: r.released_at ?? null,
+      htmlUrl: r._links?.self ?? null
     };
 
   // The list, never `pipelines/latest`, which an older instance lacks: it is empty with no pipeline.
@@ -218,15 +218,15 @@ const readProject = async ({
     'ci',
     async () => {
       const [p] = await api(
-        `${P}/pipelines?ref=${encodeURIComponent(meta.default_branch)}&per_page=1`
+        `${P}/pipelines?ref=${encodeURIComponent(meta.defaultBranch)}&per_page=1`
       );
       if (!p) return null;
       return {
         name: 'pipeline',
         status: p.status,
         conclusion: CONCLUSION[p.status] ?? null,
-        updated_at: p.updated_at,
-        html_url: p.web_url
+        updatedAt: p.updated_at,
+        htmlUrl: p.web_url
       };
     },
     null
@@ -236,15 +236,13 @@ const readProject = async ({
     repo: path,
     forge: 'gitlab',
     ...(host === GITLAB_HOST ? {} : {host}),
-    html_url: about.web_url,
-    gh_user: login,
-    collected_at: collectedAt,
+    htmlUrl: about.web_url,
+    ghUser: login,
+    collectedAt: collectedAt,
     window: {
       since,
-      first_run: !baseline,
-      open_read_at: readOpen
-        ? collectedAt
-        : (baseline.window?.open_read_at ?? baseline.collected_at)
+      firstRun: !baseline,
+      openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
     },
     meta,
     advisories: {},
@@ -265,18 +263,18 @@ const readProject = async ({
     ...(host === GITLAB_HOST ? {} : {host}),
     project,
     absent: GITLAB_ABSENT,
-    first_run: !baseline,
-    ...(baseline !== stored ? {replaced_baseline: stored.repo} : {}),
-    collected_at: collectedAt,
+    firstRun: !baseline,
+    ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
+    collectedAt: collectedAt,
     events,
     summary: {
       events: events.length,
-      by_kind: countBy(events, e => e.kind),
-      open_items: Object.values(items).filter(i => i.state === 'open').length,
-      advisories_without_cve: 0,
+      byKind: countBy(events, e => e.kind),
+      openItems: Object.values(items).filter(i => i.state === 'open').length,
+      advisoriesWithoutCve: 0,
       stars: meta.stars,
       forks: meta.forks,
-      comment_scan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
+      commentScan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
     },
     errors,
     snapshot

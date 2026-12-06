@@ -149,13 +149,13 @@ test('a refused claim is said once, and the edit still goes through', async t =>
   await server.close();
 
   server = await fakeServer({
-    'POST /leases/claim': {status: 400, body: {code: 'bad_request', error: 'rank must be a number'}}
+    'POST /leases/claim': {status: 400, body: {code: 'badRequest', error: 'rank must be a number'}}
   });
   const env = hookEnv(home, server.base);
   r = await runHook('after-tool.mjs', after(repo, S1), env);
   t.matchString(
     contextOf(r.stdout),
-    /not claimed: the server answered HTTP 400 \(bad_request\)/,
+    /not claimed: the server answered HTTP 400 \(badRequest\)/,
     'a refused re-claim reaches the context'
   );
   r = await runHook('after-tool.mjs', after(repo, S1), env);
@@ -170,7 +170,7 @@ test("a refused lookup is said at that call's end, once a window; a restart is s
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const key = `${ROLE}@${host}:${repo}`;
-  const refuse = {status: 429, headers: {'retry-after': '1'}, body: {code: 'too_many_requests'}};
+  const refuse = {status: 429, headers: {'retry-after': '1'}, body: {code: 'tooManyRequests'}};
   let server = await fakeServer({
     'GET /leases': refuse,
     'POST /leases/claim': refuse,
@@ -185,7 +185,7 @@ test("a refused lookup is said at that call's end, once a window; a restart is s
   r = await runHook('after-tool.mjs', after(elsewhere, 'feedfacecafe'), env);
   t.equal(
     contextOf(r.stdout).split(/\r?\n/)[0],
-    `[pc] lease: the check of ${key} was refused (HTTP 429, too_many_requests), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${key}, move the change to a worktree and a handoff addressed to it (the handoff skill). Said once per 15 minutes a checkout.`
+    `[pc] lease: the check of ${key} was refused (HTTP 429, tooManyRequests), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${key}, move the change to a worktree and a handoff addressed to it (the handoff skill). Said once per 15 minutes a checkout.`
   );
   r = await runHook('after-tool.mjs', after(elsewhere, 'feedfacecafe'), env);
   t.equal(contextOf(r.stdout), '', 'said once');
@@ -210,7 +210,7 @@ test("a refused lookup is said at that call's end, once a window; a restart is s
 
   for (const status of [502, 503, 504]) {
     server = await fakeServer({
-      'GET /leases': {status, body: {code: 'tenant_unavailable'}},
+      'GET /leases': {status, body: {code: 'tenantUnavailable'}},
       'POST /notes/query': {status, body: {}}
     });
     const session = `0dd0${status}cafe`;
@@ -251,7 +251,7 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   t.equal(server.holderOf(key), ME1, 'the server shows session 1 holding the checkout key');
   const lease = server.leases.get(key);
   t.deepEqual(
-    [lease.rank, lease.takeover_after, lease.priority],
+    [lease.rank, lease.takeoverAfter, lease.priority],
     [10, 3600, null],
     'rank 10, an hour to take over, no priority'
   );
@@ -272,7 +272,7 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   r = await runHook('lease-gate.mjs', edit(join(repo, 'a.txt'), S1, repo), env);
   t.equal(r.code, 0, "the holder's own edit is allowed");
   t.ok(
-    server.requests.some(q => q.path === '/leases/renew' && q.json?.claim_token === token),
+    server.requests.some(q => q.path === '/leases/renew' && q.json?.claimToken === token),
     'and renews with the token'
   );
 

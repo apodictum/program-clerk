@@ -18,7 +18,7 @@ import {fakeServer, removeAll, scratch} from './helpers.mjs';
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 
 // A live claim yields only to its token; a lapsed one reads as pending, so a resolve takes it and a
-// release answers already_pending.
+// release answers alreadyPending.
 const suggestionRoutes = rows => {
   const shown = ({token, context, ...row}) => row;
   const withContext = row => ({...shown(row), context: row.context});
@@ -39,12 +39,12 @@ const suggestionRoutes = rows => {
       );
       const taken = pending.slice(0, json.limit);
       const token = taken.length ? randomUUID() : null;
-      for (const r of taken) Object.assign(r, {status: 'claimed', claimed_by: json.holder, token});
+      for (const r of taken) Object.assign(r, {status: 'claimed', claimedBy: json.holder, token});
       return {
         body: {
           claimed: taken.length,
-          claim_token: token,
-          remaining_pending: pending.length - taken.length,
+          claimToken: token,
+          remainingPending: pending.length - taken.length,
           items: taken.map(withContext)
         }
       };
@@ -57,21 +57,21 @@ const suggestionRoutes = rows => {
       for (const {id, decision} of json.items) {
         const r = rows.get(id);
         const refusal = !r
-          ? 'suggestion_not_found'
+          ? 'suggestionNotFound'
           : r.status === 'claimed'
-            ? r.token === json.claim_token
+            ? r.token === json.claimToken
               ? null
-              : 'claimed_by_other'
+              : 'claimedByOther'
             : r.status === 'pending'
               ? null
-              : 'already_resolved';
+              : 'alreadyResolved';
         if (refusal) {
           ++failed;
           results.push({id, error: {code: refusal, message: `refused: ${refusal}`}});
           continue;
         }
         const status = decision === 'accept' ? 'accepted' : 'rejected';
-        Object.assign(r, {status, claimed_by: null, token: null, resolved_by: json.resolved_by});
+        Object.assign(r, {status, claimedBy: null, token: null, resolvedBy: json.resolvedBy});
         if (status === 'accepted') ++accepted;
         else ++rejected;
         results.push({id, status});
@@ -84,14 +84,14 @@ const suggestionRoutes = rows => {
       const r = rows.get(id);
       const refusal =
         r.status === 'claimed'
-          ? json?.claim_token === r.token
+          ? json?.claimToken === r.token
             ? null
-            : 'claimed_by_other'
+            : 'claimedByOther'
           : r.status === 'pending'
-            ? 'already_pending'
+            ? 'alreadyPending'
             : null;
       if (refusal) return {status: 409, body: {code: refusal, error: `refused: ${refusal}`}};
-      Object.assign(r, {status: 'pending', claimed_by: null, token: null});
+      Object.assign(r, {status: 'pending', claimedBy: null, token: null});
       return {body: shown(r)};
     };
   }
@@ -100,7 +100,7 @@ const suggestionRoutes = rows => {
 
 const setUp = async (rows = [], routes = {}) => {
   const dir = scratch();
-  const store = new Map(rows.map(r => [r.id, {claimed_by: null, token: null, ...r}]));
+  const store = new Map(rows.map(r => [r.id, {claimedBy: null, token: null, ...r}]));
   const server = await fakeServer({...suggestionRoutes(store), ...routes});
   const env = {
     PROGRAM_CLERK_URL: server.base,
@@ -119,9 +119,9 @@ const setUp = async (rows = [], routes = {}) => {
     });
   // A claim that lapsed, and one taken by another claim, possibly under the same holder name.
   const lapse = id =>
-    Object.assign(store.get(id), {status: 'pending', claimed_by: null, token: null});
+    Object.assign(store.get(id), {status: 'pending', claimedBy: null, token: null});
   const take = (id, holder) =>
-    Object.assign(store.get(id), {status: 'claimed', claimed_by: holder, token: randomUUID()});
+    Object.assign(store.get(id), {status: 'claimed', claimedBy: holder, token: randomUUID()});
   const calls = (from = 0) => server.requests.slice(from).map(r => `${r.method} ${r.url}`);
   const done = async () => {
     await server.close();
@@ -130,47 +130,47 @@ const setUp = async (rows = [], routes = {}) => {
   return {dir, env, store, server, triage, lines, warnings, lapse, take, calls, done};
 };
 
-const record = (path, title) => ({file_path: path, title, type: 'note', status: 'active'});
+const record = (path, title) => ({filePath: path, title, type: 'note', status: 'active'});
 
 const TAG_ROWS = [
   {
     id: 's1',
-    kind: 'tag_suggestion',
+    kind: 'tagSuggestion',
     status: 'pending',
-    payload: {tag: 'testing', record_id: 'r1', file_path: 'projects/a/old.md'},
+    payload: {tag: 'testing', recordId: 'r1', filePath: 'projects/a/old.md'},
     context: {
       records: {r1: record('projects/a/new.md', 'A')},
-      tag: {in_taxonomy: true, canonical: 'testing', description: 'Tests.'}
+      tag: {inTaxonomy: true, canonical: 'testing', description: 'Tests.'}
     }
   },
   {
     id: 's2',
-    kind: 'tag_suggestion',
+    kind: 'tagSuggestion',
     status: 'pending',
-    payload: {tag: 'testing', record_id: 'r2', file_path: 'projects/b/b.md'},
-    context: {records: {r2: record('projects/b/b.md', 'B')}, tag: {in_taxonomy: true}}
+    payload: {tag: 'testing', recordId: 'r2', filePath: 'projects/b/b.md'},
+    context: {records: {r2: record('projects/b/b.md', 'B')}, tag: {inTaxonomy: true}}
   },
   {
     id: 's3',
-    kind: 'tag_suggestion',
+    kind: 'tagSuggestion',
     status: 'pending',
-    payload: {tag: 'other', record_id: 'r3', file_path: 'projects/c/c.md'},
-    context: {records: {r3: record('projects/c/c.md', 'C')}, tag: {in_taxonomy: true}}
+    payload: {tag: 'other', recordId: 'r3', filePath: 'projects/c/c.md'},
+    context: {records: {r3: record('projects/c/c.md', 'C')}, tag: {inTaxonomy: true}}
   },
-  {id: 'n1', kind: 'new_tag', status: 'rejected', payload: {tag: 'testing', record_id: 'r9'}},
-  {id: 'n2', kind: 'new_tag', status: 'pending', payload: {tag: 'other', record_id: 'r8'}}
+  {id: 'n1', kind: 'newTag', status: 'rejected', payload: {tag: 'testing', recordId: 'r9'}},
+  {id: 'n2', kind: 'newTag', status: 'pending', payload: {tag: 'other', recordId: 'r8'}}
 ];
 
 const EDGE_ROWS = [
   {
     id: 'e1',
-    kind: 'edge_type',
+    kind: 'edgeType',
     status: 'pending',
     payload: {
-      from_record: 'r1',
-      to_record: 'r2',
-      from_path: 'projects/a/x.md',
-      to_path: 'projects/b/decisions.md',
+      fromRecord: 'r1',
+      toRecord: 'r2',
+      fromPath: 'projects/a/x.md',
+      toPath: 'projects/b/decisions.md',
       context: 'as [[projects/b/decisions]] says'
     },
     context: {
@@ -179,13 +179,13 @@ const EDGE_ROWS = [
   },
   {
     id: 'e2',
-    kind: 'edge_type',
+    kind: 'edgeType',
     status: 'pending',
     payload: {
-      from_record: 'r1',
-      to_record: 'r3',
-      from_path: 'projects/a/x.md',
-      to_path: 'projects/c/queue.md',
+      fromRecord: 'r1',
+      toRecord: 'r3',
+      fromPath: 'projects/a/x.md',
+      toPath: 'projects/c/queue.md',
       context: 'see [[projects/c/queue]]'
     },
     context: {records: {r1: record('projects/a/x.md', 'X')}}
@@ -212,20 +212,20 @@ const EDGE_FM = {
 test('prepare without a claim prints the worksheet, each prior read from the source note', async t => {
   const {server, triage, lines, calls, done} = await setUp(EDGE_ROWS, EDGE_FM);
   try {
-    t.equal(await triage(['prepare', 'edge_type', '--limit=2']), 0);
+    t.equal(await triage(['prepare', 'edgeType', '--limit=2']), 0);
     t.deepEqual(calls(), [
-      'GET /suggestions?kind=edge_type&status=pending&limit=2&expand=context',
-      'GET /sections/r1/fm?exclude=body'
+      'GET /suggestions?kind=edgeType&status=pending&limit=2&expand=context',
+      'GET /sections/r1/fm?fields=-body'
     ]);
     t.equal(server.requests[0].auth, 'Bearer test-key');
     t.matchString(server.requests[0].agent, /^program-clerk-plugin\//);
     t.equal(lines.length, 1);
     const worksheet = JSON.parse(lines[0]);
     t.match(worksheet, {
-      kind: 'edge_type',
+      kind: 'edgeType',
       claimed: false,
       holder: null,
-      claim_token: null,
+      claimToken: null,
       total_pending: 2
     });
     t.deepEqual(worksheet.decisions_template, {e1: null, e2: null});
@@ -234,7 +234,7 @@ test('prepare without a claim prints the worksheet, each prior read from the sou
     t.equal(e2.prior, 'revises', 'a basename one entry has stands in');
     t.equal(e1.snippet, 'as [[projects/b/decisions]] says');
     t.notOk('path_moved' in e1.from, 'a path that did not move leaves no mark');
-    t.match(e2.to, {record_id: 'r3', record_missing: true});
+    t.match(e2.to, {recordId: 'r3', record_missing: true});
   } finally {
     await done();
   }
@@ -246,7 +246,7 @@ test('prepare with a claim writes the worksheet to the holder file, with compani
     t.equal(
       await triage([
         'prepare',
-        'tag_suggestion',
+        'tagSuggestion',
         '--claim',
         '--holder=h1',
         '--ttl=600',
@@ -256,31 +256,31 @@ test('prepare with a claim writes the worksheet to the holder file, with compani
     );
     t.deepEqual(calls(), [
       'POST /suggestions/claim?expand=context',
-      'GET /suggestions?kind=new_tag&status=rejected&limit=100&offset=0',
-      'GET /suggestions?kind=new_tag&status=pending&limit=100&offset=0'
+      'GET /suggestions?kind=newTag&status=rejected&limit=100&offset=0',
+      'GET /suggestions?kind=newTag&status=pending&limit=100&offset=0'
     ]);
     t.deepEqual(server.requests[0].json, {
-      kind: 'tag_suggestion',
+      kind: 'tagSuggestion',
       holder: 'h1',
       limit: 5,
-      ttl_seconds: 600
+      ttlSeconds: 600
     });
     const file = worksheetPathFor('h1', env);
     t.deepEqual(lines, [`worksheet: ${file} — 3 item(s), 3 pending total, claimed by h1`]);
     if (process.platform !== 'win32') t.equal(statSync(dirname(file)).mode & 0o777, 0o700);
     const worksheet = JSON.parse(readFileSync(file, 'utf8'));
     t.match(worksheet, {
-      kind: 'tag_suggestion',
+      kind: 'tagSuggestion',
       claimed: true,
       holder: 'h1',
-      claim_token: store.get('s1').token,
+      claimToken: store.get('s1').token,
       total_pending: 3
     });
     t.deepEqual(worksheet.decisions_template, {s1: null, s2: null, s3: null});
     const [s1, , s3] = worksheet.items;
     t.match(s1, {
       tag: 'testing',
-      in_taxonomy: true,
+      inTaxonomy: true,
       canonical: 'testing',
       tag_description: 'Tests.',
       companion_verdict: 'rejected',
@@ -296,19 +296,19 @@ test('prepare with a claim writes the worksheet to the holder file, with compani
   }
 });
 
-test('prepare new_tag: the server lookup ranks neighbours; without it, prefix windows', async t => {
+test('prepare newTag: the server lookup ranks neighbours; without it, prefix windows', async t => {
   const NEW_TAG = [
     {
       id: 't1',
-      kind: 'new_tag',
+      kind: 'newTag',
       status: 'pending',
-      payload: {tag: 'contract', record_id: 'r1', file_path: 'a.md'},
+      payload: {tag: 'contract', recordId: 'r1', filePath: 'a.md'},
       context: {records: {r1: record('a.md', 'A')}, tag: null}
     }
   ];
   const TAGS = [
-    {tag: 'context', record_count: 60},
-    {tag: 'contracts', record_count: 2}
+    {tag: 'context', recordCount: 60},
+    {tag: 'contracts', recordCount: 2}
   ];
   const {server, triage, lines, calls, done} = await setUp(NEW_TAG, {
     'GET /tags': ({url}) => {
@@ -318,7 +318,7 @@ test('prepare new_tag: the server lookup ranks neighbours; without it, prefix wi
     }
   });
   try {
-    await triage(['prepare', 'new_tag']);
+    await triage(['prepare', 'newTag']);
     t.deepEqual(calls(1), ['POST /tags/nearest', 'GET /tags?prefix=con&limit=100']);
     let [group] = JSON.parse(lines[0]).items;
     t.match(group, {tag: 'contract', count: 1, neighbor_windows: [{prefix: 'con', total: 2}]});
@@ -329,7 +329,7 @@ test('prepare new_tag: the server lookup ranks neighbours; without it, prefix wi
       body: {queries: [{exact: null, items: [...TAGS].reverse()}]}
     };
     const from = server.requests.length;
-    await triage(['prepare', 'new_tag']);
+    await triage(['prepare', 'newTag']);
     t.deepEqual(calls(from + 1), ['POST /tags/nearest']);
     t.deepEqual(server.requests[from + 1].json, {tags: ['contract'], k: 10});
     [group] = JSON.parse(lines[1]).items;
@@ -350,17 +350,17 @@ test("prepare duplicate with --scan: the scan line on stderr, each note's head",
       id: 'd1',
       kind: 'duplicate',
       status: 'pending',
-      payload: {a_record: 'r1', b_record: 'r2', a_path: 'a.md', b_path: 'b.md', distance: 0.05},
+      payload: {aRecord: 'r1', bRecord: 'r2', aPath: 'a.md', bPath: 'b.md', distance: 0.05},
       context: {records: {r1: record('a.md', 'A'), r2: record('b2.md', 'B')}}
     }
   ];
   const {triage, lines, warnings, calls, done} = await setUp(DUP, {
     'POST /maintenance/find-duplicates': {body: {filed: 1}},
-    'GET /vault/a.md': {body: '---\ntitle: A\n---\nBody of A.\r\nSecond line.\n'}
+    'GET /notes/a.md': {body: '---\ntitle: A\n---\nBody of A.\r\nSecond line.\n'}
   });
   try {
     await triage(['prepare', 'duplicate', '--scan=0.2']);
-    t.equal(calls()[0], 'POST /maintenance/find-duplicates?max_distance=0.2');
+    t.equal(calls()[0], 'POST /maintenance/find-duplicates?maxDistance=0.2');
     t.deepEqual(warnings, ['scan: {"filed":1}']);
     const [item] = JSON.parse(lines[0]).items;
     t.equal(item.a.body_head, 'Body of A.\nSecond line.\n');
@@ -378,7 +378,7 @@ const decide = (dir, decisions) => {
 };
 
 const claimed = async (setup, holder = 'h1') => {
-  await setup.triage(['prepare', 'tag_suggestion', '--claim', `--holder=${holder}`]);
+  await setup.triage(['prepare', 'tagSuggestion', '--claim', `--holder=${holder}`]);
   return worksheetPathFor(holder, setup.env);
 };
 
@@ -394,7 +394,7 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
     t.equal(
       await triage([
         'resolve',
-        'tag_suggestion',
+        'tagSuggestion',
         `--worksheet=${worksheet}`,
         `--decisions=${decisions}`
       ]),
@@ -403,22 +403,22 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
     t.notOk(existsSync(decisions), 'the decisions served, and under the temp folder they go');
     t.deepEqual(calls(from), ['POST /suggestions/resolve-batch', 'POST /suggestions/s3/reopen']);
     t.deepEqual(server.requests[from].json, {
-      resolved_by: 'h1',
-      claim_token: token,
+      resolvedBy: 'h1',
+      claimToken: token,
       items: [
         {id: 's1', decision: 'accept'},
         {id: 's2', decision: 'reject'}
       ]
     });
-    t.deepEqual(server.requests[from + 1].json, {claim_token: token});
+    t.deepEqual(server.requests[from + 1].json, {claimToken: token});
     t.deepEqual(
       ['s1', 's2', 's3'].map(id => store.get(id).status),
       ['accepted', 'rejected', 'pending']
     );
     const report = JSON.parse(lines.at(-1));
     t.match(report, {
-      kind: 'tag_suggestion',
-      resolved_by: 'h1',
+      kind: 'tagSuggestion',
+      resolvedBy: 'h1',
       accepted: 1,
       rejected: 1,
       skipped: 1,
@@ -426,7 +426,7 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
       failures: [],
       report_file: reportPathFor('h1', env)
     });
-    t.ok(report.resolved_at >= started, 'resolved_at is this run');
+    t.ok(report.resolvedAt >= started, 'resolvedAt is this run');
     t.deepEqual(JSON.parse(readFileSync(reportPathFor('h1', env), 'utf8')), report);
   } finally {
     await done();
@@ -443,7 +443,7 @@ test('a claim that lapsed before resolve: the batch lands, and a skip reads as r
     t.equal(
       await triage([
         'resolve',
-        'tag_suggestion',
+        'tagSuggestion',
         `--worksheet=${worksheet}`,
         `--decisions=${decisions}`
       ]),
@@ -468,7 +468,7 @@ test('a claim taken before resolve: its items fail, the report is still written,
     t.equal(
       await triage([
         'resolve',
-        'tag_suggestion',
+        'tagSuggestion',
         `--worksheet=${worksheet}`,
         `--decisions=${decisions}`
       ]),
@@ -479,12 +479,12 @@ test('a claim taken before resolve: its items fail, the report is still written,
     t.deepEqual(
       report.failures.map(f => [f.where, f.status, f.code]),
       [
-        ['resolve:s1', 200, 'claimed_by_other'],
-        ['reopen:s3', 409, 'claimed_by_other']
+        ['resolve:s1', 200, 'claimedByOther'],
+        ['reopen:s3', 409, 'claimedByOther']
       ]
     );
     t.deepEqual(
-      ['s1', 's3'].map(id => [store.get(id).status, store.get(id).claimed_by]),
+      ['s1', 's3'].map(id => [store.get(id).status, store.get(id).claimedBy]),
       [
         ['claimed', 'other'],
         ['claimed', 'h1']
@@ -504,10 +504,10 @@ test('a reopen that meets a suspended account stops resolve with its line', asyn
     const worksheet = await claimed(setup);
     server.routes['POST /suggestions/s3/reopen'] = {
       status: 503,
-      body: {error: 'Paused.', code: 'tenant_suspended'}
+      body: {error: 'Paused.', code: 'tenantSuspended'}
     };
     const decisions = decide(dir, {s1: 'accept', s2: 'reject', s3: 'skip'});
-    const argv = ['resolve', 'tag_suggestion', `--worksheet=${worksheet}`];
+    const argv = ['resolve', 'tagSuggestion', `--worksheet=${worksheet}`];
     const error = await triage([...argv, `--decisions=${decisions}`]).then(
       () => null,
       e => e
@@ -530,13 +530,13 @@ const NEW_TAG_ROWS = [
   ['t6', 'later', 'r6', 'f.md']
 ].map(([id, tag, recordId, path]) => ({
   id,
-  kind: 'new_tag',
+  kind: 'newTag',
   status: 'pending',
-  payload: {tag, record_id: recordId, file_path: path},
+  payload: {tag, recordId: recordId, filePath: path},
   context: {records: {[recordId]: record(path, id)}, tag: null}
 }));
 
-test('resolve new_tag: a tag the taxonomy has already is accepted in the batch', async t => {
+test('resolve newTag: a tag the taxonomy has already is accepted in the batch', async t => {
   const conflict = {status: 409, body: {code: 'conflict', error: 'already in the taxonomy'}};
   const setup = await setUp(NEW_TAG_ROWS, {
     'POST /tags/nearest': {body: {queries: [{exact: null, items: []}]}},
@@ -548,7 +548,7 @@ test('resolve new_tag: a tag the taxonomy has already is accepted in the batch',
   });
   const {dir, env, store, server, triage, lines, calls, done} = setup;
   try {
-    await triage(['prepare', 'new_tag', '--claim', '--holder=h2']);
+    await triage(['prepare', 'newTag', '--claim', '--holder=h2']);
     const worksheet = worksheetPathFor('h2', env);
     const token = store.get('t1').token;
     const decisions = decide(dir, {
@@ -560,7 +560,7 @@ test('resolve new_tag: a tag the taxonomy has already is accepted in the batch',
     });
     const from = server.requests.length;
     t.equal(
-      await triage(['resolve', 'new_tag', `--worksheet=${worksheet}`, `--decisions=${decisions}`]),
+      await triage(['resolve', 'newTag', `--worksheet=${worksheet}`, `--decisions=${decisions}`]),
       0
     );
     t.deepEqual(calls(from), [
@@ -582,8 +582,8 @@ test('resolve new_tag: a tag the taxonomy has already is accepted in the batch',
     t.deepEqual(
       sent[5],
       {
-        resolved_by: 'h2',
-        claim_token: token,
+        resolvedBy: 'h2',
+        claimToken: token,
         items: [
           {id: 't1', decision: 'accept'},
           {id: 't2', decision: 'accept'},
@@ -593,7 +593,7 @@ test('resolve new_tag: a tag the taxonomy has already is accepted in the batch',
       },
       "conflict on the add or the alias accepts the tag's items; the add that landed accepted its own"
     );
-    t.deepEqual(sent[6], {claim_token: token});
+    t.deepEqual(sent[6], {claimToken: token});
     const report = JSON.parse(lines.at(-1));
     t.deepEqual(
       [report.accepted, report.rejected, report.skipped, report.reopened, report.failures],
@@ -616,7 +616,7 @@ const pair = (id, [aId, aPath], [bId, bPath], bMissing = false) => ({
   id,
   kind: 'duplicate',
   status: 'pending',
-  payload: {a_record: aId, b_record: bId, a_path: aPath, b_path: bPath, distance: 0.04},
+  payload: {aRecord: aId, bRecord: bId, aPath: aPath, bPath: bPath, distance: 0.04},
   context: {
     records: {[aId]: record(aPath, aId), ...(bMissing ? {} : {[bId]: record(bPath, bId)})}
   }
@@ -697,8 +697,8 @@ test('resolve duplicate: related links both notes, a merge candidate is released
     t.deepEqual(
       report.failures.map(f => [f.where, f.status, f.code]),
       [
-        ['related:d5', 404, 'route_not_found'],
-        ['related:d5', 404, 'route_not_found']
+        ['related:d5', 404, 'routeNotFound'],
+        ['related:d5', 404, 'routeNotFound']
       ]
     );
     t.deepEqual(report.merge_candidates, [{id: 'd3', a: 'n/3.md', b: 'n/4.md', distance: 0.04}]);
@@ -723,17 +723,17 @@ test('decisions refused before any write: exit 3, nothing sent', async t => {
     const from = server.requests.length;
     const resolve = (kind, decisions, file = worksheet) =>
       triage(['resolve', kind, `--worksheet=${file}`, `--decisions=${decide(dir, decisions)}`]);
-    let e = await t.rejects(resolve('tag_suggestion', {s1: 'accept', zz: 'reject'}));
+    let e = await t.rejects(resolve('tagSuggestion', {s1: 'accept', zz: 'reject'}));
     t.equal(e.exitCode, 3);
     t.matchString(e.message, /not in the worksheet: zz$/);
-    e = await t.rejects(resolve('tag_suggestion', {s1: 'maybe'}));
+    e = await t.rejects(resolve('tagSuggestion', {s1: 'maybe'}));
     t.equal(e.exitCode, 3);
-    e = await t.rejects(resolve('edge_type', {s1: 'accept'}));
-    t.matchString(e.message, /worksheet is for kind tag_suggestion, not edge_type/);
+    e = await t.rejects(resolve('edgeType', {s1: 'accept'}));
+    t.matchString(e.message, /worksheet is for kind tagSuggestion, not edgeType/);
 
     const out = join(dir, 'edges.json');
-    await triage(['prepare', 'edge_type', `--out=${out}`]);
-    e = await t.rejects(resolve('edge_type', {e1: 'cousin-of'}, out));
+    await triage(['prepare', 'edgeType', `--out=${out}`]);
+    e = await t.rejects(resolve('edgeType', {e1: 'cousin-of'}, out));
     t.matchString(e.message, /unknown edge decision "cousin-of"/);
     t.notOk(
       server.requests.slice(from).some(r => r.method !== 'GET'),
@@ -753,9 +753,9 @@ test("release reopens what the worksheet's token still holds", async t => {
     take('s2', 'h1');
     take('s3', 'other');
     const from = server.requests.length;
-    t.equal(await triage(['release', 'tag_suggestion', '--holder=h1']), 0);
+    t.equal(await triage(['release', 'tagSuggestion', '--holder=h1']), 0);
     t.deepEqual(calls(from), [
-      'GET /suggestions?kind=tag_suggestion&status=claimed&limit=100',
+      'GET /suggestions?kind=tagSuggestion&status=claimed&limit=100',
       'POST /suggestions/s1/reopen',
       'POST /suggestions/s2/reopen'
     ]);
@@ -764,8 +764,8 @@ test("release reopens what the worksheet's token still holds", async t => {
       ['s1', 's2', 's3'].map(id => store.get(id).status),
       ['pending', 'claimed', 'claimed']
     );
-    await t.rejects(triage(['release', 'tag_suggestion']), TypeError);
-    const e = await t.rejects(triage(['release', 'tag_suggestion', '--holder=nobody']), TypeError);
+    await t.rejects(triage(['release', 'tagSuggestion']), TypeError);
+    const e = await t.rejects(triage(['release', 'tagSuggestion', '--holder=nobody']), TypeError);
     t.matchString(e.message, /^release: no readable worksheet at /);
   } finally {
     await done();
@@ -777,17 +777,17 @@ test('usage errors are TypeErrors, sent before any call; no key is refused too',
   try {
     for (const argv of [
       [],
-      ['triage', 'new_tag'],
+      ['triage', 'newTag'],
       ['prepare', 'bogus'],
-      ['prepare', 'new_tag', '--limit=0'],
-      ['prepare', 'new_tag', '--limit=101'],
-      ['prepare', 'new_tag', '--nope'],
-      ['prepare', 'new_tag', '--scan'],
-      ['resolve', 'new_tag', '--worksheet=w.json']
+      ['prepare', 'newTag', '--limit=0'],
+      ['prepare', 'newTag', '--limit=101'],
+      ['prepare', 'newTag', '--nope'],
+      ['prepare', 'newTag', '--scan'],
+      ['resolve', 'newTag', '--worksheet=w.json']
     ]) {
       await t.rejects(triage(argv), TypeError, argv.join(' ') || '(nothing)');
     }
-    const e = await t.rejects(triage(['prepare', 'new_tag'], {PROGRAM_CLERK_KEY: ''}));
+    const e = await t.rejects(triage(['prepare', 'newTag'], {PROGRAM_CLERK_KEY: ''}));
     t.notOk(e instanceof TypeError);
     t.matchString(e.message, /^no key/);
     t.equal(server.requests.length, 0);
@@ -803,7 +803,7 @@ test('a failed call names its status and code; the ApiError rides on cause', asy
     'POST /suggestions/claim': {status: 409, body: {code: 'busy', error: 'come back later'}}
   });
   try {
-    const e = await t.rejects(triage(['prepare', 'new_tag', '--claim']));
+    const e = await t.rejects(triage(['prepare', 'newTag', '--claim']));
     t.equal(e.message, '409 busy — come back later');
     t.ok(e.cause instanceof ApiError);
     t.deepEqual([e.cause.status, e.cause.code], [409, 'busy']);
@@ -836,7 +836,7 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
   const {dir, env, take, done} = setup;
   const all = {...process.env, ...env};
   try {
-    let r = await runEntry(['prepare', 'edge_type'], all);
+    let r = await runEntry(['prepare', 'edgeType'], all);
     t.deepEqual([r.code, r.stderr], [0, '']);
     t.equal(JSON.parse(r.stdout).items.length, 2);
 
@@ -848,7 +848,7 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
     r = await runEntry(
       [
         'resolve',
-        'tag_suggestion',
+        'tagSuggestion',
         `--worksheet=${worksheet}`,
         `--decisions=${decide(dir, {zz: 'accept'})}`
       ],
@@ -861,7 +861,7 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
     r = await runEntry(
       [
         'resolve',
-        'tag_suggestion',
+        'tagSuggestion',
         `--worksheet=${worksheet}`,
         `--decisions=${decide(dir, {s1: 'accept', s2: 'accept', s3: 'accept'})}`
       ],

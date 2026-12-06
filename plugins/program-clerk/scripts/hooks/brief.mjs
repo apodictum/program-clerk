@@ -21,6 +21,7 @@ import {tellStart} from '../lib/lease.mjs';
 import {newNotices} from '../lib/notices.mjs';
 import {findProject, keepPerson, keptProject, loadFor} from '../lib/project.mjs';
 import {renewsUntilOf, saidLine} from '../lib/renew.mjs';
+import {storedRecord} from '../lib/stored-names.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -104,7 +105,7 @@ const main = async () => {
         })
       );
       try {
-        const line = github?.status === 200 ? githubLine(jsonOf(github.text)) : null;
+        const line = github?.status === 200 ? githubLine(storedRecord(jsonOf(github.text))) : null;
         if (line) lines.push(line);
       } catch {
         // a baseline this reader cannot read costs its own line, never the brief

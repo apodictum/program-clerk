@@ -21,9 +21,9 @@ worktree has a key of its own, which nobody holds, so the gate lets its edits th
 
 Call `handoff_create` with:
 
-- `idempotency_key`: one you can make again, such as `<project>-<topic>-<short sha>`. A failed
-  create is ambiguous, and the same key returns the first handoff (`status: "existing"`) instead of
-  filing two.
+- `idempotencyKey`: one you can make again, such as `<project>-<topic>-<short sha>`. A failed create
+  is ambiguous, and the same key returns the first handoff (`status: "existing"`) instead of filing
+  two.
 - `project` and `to`: the target's `project` and `to`, as `who` printed them for its checkout.
 - `kind`: `apply-patch` for a change to apply, `review-branch` for a branch to read, `run-check` for
   a check to run, or `answer-question`.
@@ -51,7 +51,7 @@ The script makes the patch with `git format-patch --base`, which keeps the commi
 authors and records what the patch applies to, uploads it, and checks that the server holds the same
 bytes. Past the server's 10 MB cap it refuses: name a branch in `ref` instead. When the server
 refuses the patch for what looks like a secret, the script prints what it found; tell the person,
-and send it again only on their word, through `handoff_put_artifact` with `allow_secret`. A binary
+and send it again only on their word, through `handoff_put_artifact` with `allowSecret`. A binary
 change or a bundle goes through `handoff_put_artifact` with `ext: "bundle"` and base64 too.
 
 Then record each check you ran: `handoff_verify` with `check`, `sha` (the commit the check ran on),

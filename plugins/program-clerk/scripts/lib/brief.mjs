@@ -59,11 +59,11 @@ const statusLine = (brief, app) => {
   const store = brief.store;
   const disk = brief.disk;
   return `[pc] ${present([
-    brief.lint?.ok ? 'lint ok' : `lint: ${brief.lint?.total_issues} issues`,
+    brief.lint?.ok ? 'lint ok' : `lint: ${brief.lint?.totalIssues} issues`,
     brief.lint?.sizeBound > 0
       ? `${plural(brief.lint.sizeBound, 'note')} past ${brief.lint.sizeBound === 1 ? 'its' : 'their'} size bound (named at /pickup)`
       : null,
-    brief.suggestions_pending > 0 ? `${brief.suggestions_pending} pending suggestions` : null,
+    brief.suggestionsPending > 0 ? `${brief.suggestionsPending} pending suggestions` : null,
     brief.proposalsOpen > 0
       ? `${plural(brief.proposalsOpen, 'proposed rule')} waiting ${app ? `at ${app}/ui/proposals` : "on the account's Proposals page"}`
       : null,
@@ -78,7 +78,7 @@ const statusLine = (brief, app) => {
           ? `store: ${store.lastError}`
           : null,
     disk?.low
-      ? `disk: ${Math.floor((disk.free_bytes / 1073741824) * 10) / 10} GB free of ${Math.floor(disk.total_bytes / 1073741824)} GB under ${disk.path}, low${disk.build_room_bytes ? `; a deploy needs ${Math.floor(disk.build_room_bytes / 1073741824)} GB` : ''} (/system/status)`
+      ? `disk: ${Math.floor((disk.freeBytes / 1073741824) * 10) / 10} GB free of ${Math.floor(disk.totalBytes / 1073741824)} GB under ${disk.path}, low${disk.buildRoomBytes ? `; a deploy needs ${Math.floor(disk.buildRoomBytes / 1073741824)} GB` : ''} (/system/status)`
       : null
   ])}`;
 };
@@ -105,14 +105,14 @@ const keyLine = (key, app, now, source, renewsUntil) => {
 
 const handoffLines = (brief, now) => {
   const lines = [];
-  const waiting = brief.handoffs_waiting ?? [];
+  const waiting = brief.handoffsWaiting ?? [];
   if (waiting.length)
     lines.push(
       `[pc] handoffs waiting over a day in other projects: ${waiting
         .map(h => `${h.project} ${h.open} (oldest ${age(hoursSince(h.oldest, now))})`)
         .join(', ')}; a session there picks them up`
     );
-  const returned = brief.handoffs_returned ?? [];
+  const returned = brief.handoffsReturned ?? [];
   if (returned.length)
     lines.push(
       `[pc] handoffs returned for rework over a day ago: ${returned
@@ -152,11 +152,11 @@ const projectLine = (project, log, found) => {
     queue.backlog != null ? `${queue.ready}/${queue.backlog} backlog ready` : null,
     queue.blocked > 0 ? `${queue.blocked} blocked` : null,
     project.feedback ? `feedback.md updated ${project.feedback.updated}` : null,
-    project.sessions_unlogged > 0
-      ? `${project.sessions_unlogged} session(s) ended without a log`
+    project.sessionsUnlogged > 0
+      ? `${project.sessionsUnlogged} session(s) ended without a log`
       : null,
-    project.handoffs_returned > 0
-      ? `${project.handoffs_returned} of its handoffs returned for rework`
+    project.handoffsReturned > 0
+      ? `${project.handoffsReturned} of its handoffs returned for rework`
       : null
   ]);
   if (parts) return `[pc] ${label}: ${parts}`;
@@ -168,7 +168,7 @@ const projectLine = (project, log, found) => {
 
 const logLine = log =>
   log
-    ? `[pc] last log ${log.updated}${log.scope === 'fleet' ? ' (all projects)' : ''}: ${log.title ?? log.file_path}`
+    ? `[pc] last log ${log.updated}${log.scope === 'fleet' ? ' (all projects)' : ''}: ${log.title ?? log.filePath}`
     : null;
 
 /** A queue kept one item to a note: the brief's counts come from the items' frontmatter. */
@@ -211,14 +211,14 @@ export const briefLines = (
     keyLine(brief.key, app, now, source, renewsUntil),
     tools && source === 'variable' ? TOOLS_WITHOUT_KEY : null,
     ...handoffLines(brief, now),
-    projectLine(brief.project, brief.latest_log, project),
+    projectLine(brief.project, brief.latestLog, project),
     project && isUndecided(project) ? `[pc] ${questionOf(project)}` : null,
-    logLine(brief.latest_log)
+    logLine(brief.latestLog)
   ].filter(Boolean);
 
 /** A collected CI run's state, and the pull request whose run it was, which may be weeks old. */
 export const ciText = ci =>
-  `${ci.conclusion ?? ci.status}${ci.pull_request ? `, PR #${ci.pull_request.number} merged ${String(ci.pull_request.merged_at).slice(0, 10)}` : ''}`;
+  `${ci.conclusion ?? ci.status}${ci.pullRequest ? `, PR #${ci.pullRequest.number} merged ${String(ci.pullRequest.mergedAt).slice(0, 10)}` : ''}`;
 
 /**
  * The baselines a checkout's identity points to: GitHub's for github.com and GHE.com, GitLab's for
@@ -239,23 +239,23 @@ export const baselinesOf = who => {
 
 /** One line from the forge's stored baseline, its age said, so a stale baseline reads as stale. */
 export const githubLine = (block, now = Date.now()) => {
-  if (!block?.repo || !block.collected_at) return null;
-  const hours = hoursSince(block.collected_at, now);
+  if (!block?.repo || !block.collectedAt) return null;
+  const hours = hoursSince(block.collectedAt, now);
   const when = hours < 48 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
   const open = valuesOf(block.items).filter(item => item?.state === 'open');
   const advisories = valuesOf(block.advisories).filter(
-    a => a?.state === 'published' && a.cve_id == null
+    a => a?.state === 'published' && a.cveId == null
   ).length;
   const alerts = Object.entries(block.alerts ?? {})
     .filter(([, value]) => (value?.open ?? 0) > 0)
-    .map(([name, value]) => `${name.replace('_', ' ')} ${value.open}`);
+    .map(([name, value]) => `${name.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)} ${value.open}`);
   const changes = block.forge === 'gitlab' ? 'MRs' : 'PRs';
   return `[pc] ${block.forge ?? 'github'} ${block.repo}: ${present([
-    `${open.length} open (${open.filter(i => !i.is_pr).length} issues, ${open.filter(i => i.is_pr).length} ${changes})`,
+    `${open.length} open (${open.filter(i => !i.isPr).length} issues, ${open.filter(i => i.isPr).length} ${changes})`,
     advisories > 0 ? `${advisories} advisories without CVE` : null,
     alerts.length ? `alerts ${alerts.join(', ')}` : null,
     block.ci ? `CI ${ciText(block.ci)}` : null,
-    `collected ${String(block.collected_at).slice(0, 16).replace('T', ' ')} (${when})`
+    `collected ${String(block.collectedAt).slice(0, 16).replace('T', ' ')} (${when})`
   ])}`;
 };
 

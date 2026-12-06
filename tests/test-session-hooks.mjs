@@ -59,9 +59,9 @@ test('notices: each once a session, with its window in UTC', async t => {
   t.deepEqual(
     noticeLines(
       [
-        {id: 'a', text: 'Deploy.', starts_at: '2026-11-16T13:00:00.000Z', minutes: 5},
-        {id: 'b', text: 'Done.', starts_at: '2026-11-16T11:00:00Z', minutes: 1},
-        {id: 'c', text: 'Note.', starts_at: '2026-11-16T11:00:00Z', minutes: null},
+        {id: 'a', text: 'Deploy.', startsAt: '2026-11-16T13:00:00.000Z', minutes: 5},
+        {id: 'b', text: 'Done.', startsAt: '2026-11-16T11:00:00Z', minutes: 1},
+        {id: 'c', text: 'Note.', startsAt: '2026-11-16T11:00:00Z', minutes: null},
         {id: 'd', text: 'Seen.', minutes: null}
       ],
       new Set(['d']),
@@ -114,17 +114,17 @@ test('the session record: what the session wrote, from its transcript', t => {
     tool('Bash', {command: 'node scripts/x-put.mjs topics/x.md --fm fm.json --body body.md'}),
     tool('mcp__program-clerk__write_file', {path: 'topics/new-name.md', body: 'x'}),
     tool('mcp__program-clerk__supersede', {
-      old_path: 'topics/old.md',
-      new_path: 'archive/2026/old.md'
+      oldPath: 'topics/old.md',
+      newPath: 'archive/2026/old.md'
     }),
     tool('mcp__program-clerk__move_item', {
-      from_path: 'projects/demo/queue.md',
-      to_path: 'projects/demo/queue-archive.md'
+      fromPath: 'projects/demo/queue.md',
+      toPath: 'projects/demo/queue-archive.md'
     }),
     tool('Bash', {
       command: 'pc-curl /data/projects/demo/data/x.markdown -X PUT --data-binary @b.md'
     }),
-    tool('Bash', {command: 'pc-curl /vault/topics/pc.md -X PUT --data-binary @body.md'}),
+    tool('Bash', {command: 'pc-curl /notes/topics/pc.md -X PUT --data-binary @body.md'}),
     tool('mcp__program-clerk__read_file', {path: 'topics/read-only.md'}),
     tool('mcp__other__append', {path: 'topics/elsewhere.md'}),
     tool('mcp__program-clerk__split', {path: 'projects/demo/learnings.md'}),
@@ -272,12 +272,12 @@ test('an end line the server did not take waits on the machine for the next star
   const monthPath = m => `/data/projects/vs-demo/data/sessions/${m}.jsonl`;
   const pending = join(home, 'state', 'program-clerk', 'pending-end');
   const left = () => (existsSync(pending) ? readdirSync(pending) : []);
-  const DOWN = {status: 503, body: {code: 'tenant_unavailable'}};
+  const DOWN = {status: 503, body: {code: 'tenantUnavailable'}};
   const store = {texts: {}, down: false, status: 200, keptDuringPost: []};
   const routesOf = m => ({
     [`GET ${monthPath(m)}`]: () => {
       if (store.down) return DOWN;
-      if (!store.texts[m]) return {status: 404, body: {code: 'not_found'}};
+      if (!store.texts[m]) return {status: 404, body: {code: 'notFound'}};
       return {body: store.texts[m]};
     },
     [`POST ${monthPath(m)}`]: ({body}) => {

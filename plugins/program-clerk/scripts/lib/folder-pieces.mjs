@@ -11,10 +11,10 @@ export const piecesSince = async (get, folder, since, fields = '') => {
   const rows = [];
   for (let offset = 0; ;) {
     const page = await get(
-      `/sections?file_prefix=${encodeURIComponent(dir)}&updated_since=${encodeURIComponent(since)}${narrow}&sort=file_path_asc&limit=100&offset=${offset}`
+      `/sections?filePrefix=${encodeURIComponent(dir)}&updatedSince=${encodeURIComponent(since)}${narrow}&sort=filePath&order=asc&limit=100&offset=${offset}`
     );
     for (const row of page.items) {
-      const name = row.file_path.slice(dir.length);
+      const name = row.filePath.slice(dir.length);
       if (!name.includes('/') && name !== '_about.md') rows.push(row);
     }
     offset += page.items.length;

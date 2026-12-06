@@ -21,7 +21,7 @@
 // note's size and its headings to level 2 in place of the body, for a summary past the lint's bound.
 // A folder's summary lives on its `_about.md` and is judged against the note the folder composes.
 //
-// The enrichments file is JSON, the bare map or {enrichments: {...}}, keyed by file_path as in the
+// The enrichments file is JSON, the bare map or {enrichments: {...}}, keyed by filePath as in the
 // worksheet; null skips an item:
 //   {"topics/x.md": {"summary": "...", "key_concepts": ["..."], "tags_suggested": [...],
 //     "related_proposed": ["[[...]]"], "edge_classifications": {"[[target]]": "derived-from"},

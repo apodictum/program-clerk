@@ -36,8 +36,8 @@ sweep, whatever its own instructions say. Leave what you can't judge to the pers
 
 A pass maps to the driver's kinds: `enrich` is
 `--include=enrich_backfill,enrich_stale,enrich_oversized`, `tags` is
-`--include=new_tag,tag_suggestion`, `edges` is `--include=edge_type`, `duplicates` is
-`--include=duplicate`, `compact` is `--include=compaction_candidate`, and `reports` is
+`--include=newTag,tagSuggestion`, `edges` is `--include=edgeType`, `duplicates` is
+`--include=duplicate`, `compact` is `--include=compactionCandidate`, and `reports` is
 `--include=report`.
 
 ## What a sweep does
@@ -57,7 +57,7 @@ A pass maps to the driver's kinds: `enrich` is
 A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
 suggestion, which asks a person about one note.
 
-The stages run in this order because an earlier one fills a later one's queue, and `new_tag` runs
+The stages run in this order because an earlier one fills a later one's queue, and `newTag` runs
 alone because it changes the tags the next stage judges against. Agents of one kind run together:
 each claims its own batch under its holder, so their batches never overlap.
 
@@ -67,7 +67,7 @@ each claims its own batch under its holder, so their batches never overlap.
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin --dry-run` with the person's options.
    One sweep runs at a time in an account: when its `running` names another, report whose it is,
    since when, and when its lease lapses, and stop. When the person asked for `--dry-run`, report
-   its counts and lists and stop. Otherwise read its `size_bound` and `ungrouped_pieces`, then
+   its counts and lists and stop. Otherwise read its `sizeBound` and `ungroupedPieces`, then
    dispatch one `program-clerk:sweep-tools` agent per note, all in one message:
    - A note past its bound (`remedy` exactly `split`): read its `##` headings with their sizes, name
      topics, and `split` it with `topics`. A decisions note splits with no topics, one note a
@@ -75,14 +75,14 @@ each claims its own batch under its holder, so their batches never overlap.
    - A piece past its bound (`remedy` `split with topics and pieces ["<name>"] on <note>`): read
      that piece alone, name two or more topics covering its sections, and regroup the note with
      `topics` and that `pieces` list.
-   - Appended pieces (`ungrouped_pieces`): read each appended piece and the topic pieces' titles
-     (`list_pieces` with the folder as `file_prefix`), pick the topic each joins, or a new one, and
+   - Appended pieces (`ungroupedPieces`): read each appended piece and the topic pieces' titles
+     (`list_pieces` with the folder as `filePrefix`), pick the topic each joins, or a new one, and
      regroup with `topics` naming each topic's sections plus the ones joining it, and `pieces`
      naming the appended pieces and those topic pieces, never the folder's other pieces.
 
    The brief for each agent: topics group whole sections read together, each under 20 KB, every
    section of the named pieces once; keep each existing topic's name; read the note with `read_file`
-   and `include_etag`, and send `split` with `expected_etag`, reading again and retrying once on a
+   and `includeEtag`, and send `split` with `expectedEtag`, reading again and retrying once on a
    412; never `join` a note to regroup it, since a join deletes every piece with its history and
    summary; report the answer's `pieces`, `removed`, and `oversized`.
 
@@ -141,10 +141,10 @@ each claims its own batch under its holder, so their batches never overlap.
      stated only as a count is one nobody can trace later.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them.
-   - `size_bound`, `ungrouped_pieces`, and `small_splits`: the notes step 0 trimmed, and those it
-     left past their bound, with appended pieces, or split into pieces under half their bound. Name
-     each; a note left for the person carries its remedy and the question it needs. Join none, which
-     is the person's call.
+   - `sizeBound`, `ungroupedPieces`, and `smallSplits`: the notes step 0 trimmed, and those it left
+     past their bound, with appended pieces, or split into pieces under half their bound. Name each;
+     a note left for the person carries its remedy and the question it needs. Join none, which is
+     the person's call.
    - Each note step 0 split or regrouped, and each piece a regroup removed.
    - `waiting_folders`: each folder whose stale summary waits, with the pieces changed since it and
      the day it comes due. It is not residue.

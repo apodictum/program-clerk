@@ -42,13 +42,13 @@ try {
   const answer = await request(conn, `/leases?prefix=${encodeURIComponent(prefix)}`);
   const leases = answer?.status === 200 ? (jsonOf(answer.text)?.items ?? []) : [];
   console.log(`\nleases under ${prefix}: ${leases.length} (HTTP ${answer?.status})`);
-  for (const {resource, holder, expires_at} of leases) {
-    const minutes = Math.round((Date.parse(expires_at) - Date.now()) / 60000);
+  for (const {resource, holder, expiresAt} of leases) {
+    const minutes = Math.round((Date.parse(expiresAt) - Date.now()) / 60000);
     const token = tokenOf(holder, resource);
     const released = token
       ? await request(conn, '/leases/release', {
           method: 'POST',
-          body: {resource, holder, claim_token: token}
+          body: {resource, holder, claimToken: token}
         })
       : null;
     console.log(

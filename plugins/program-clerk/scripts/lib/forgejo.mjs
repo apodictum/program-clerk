@@ -114,8 +114,8 @@ const ciOf = combined => {
     name: failing.context ?? 'status',
     status: combined.state,
     conclusion: CONCLUSION[combined.state] ?? null,
-    updated_at: failing.updated_at ?? null,
-    html_url: failing.target_url || null
+    updatedAt: failing.updated_at ?? null,
+    htmlUrl: failing.target_url || null
   };
 };
 
@@ -147,7 +147,7 @@ const readRepo = async ({
     }
   };
   const collectedAt = new Date(now).toISOString();
-  const since = baseline?.collected_at ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
   // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
   // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
   const readOpen = !baseline || fresh;
@@ -166,9 +166,9 @@ const readRepo = async ({
     stars: about.stars_count,
     forks: about.forks_count,
     watchers: about.watchers_count,
-    open_issues: about.open_issues_count,
-    has_discussions: false,
-    default_branch: about.default_branch
+    openIssues: about.open_issues_count,
+    hasDiscussions: false,
+    defaultBranch: about.default_branch
   };
 
   // GitHub names each author's association; here a new thread's author is looked up, a collaborator
@@ -218,7 +218,7 @@ const readRepo = async ({
     const old = baseline?.items?.[key];
     const pr = it.pull_request ?? null;
     const record = {
-      is_pr: pr !== null,
+      isPr: pr !== null,
       title: it.title,
       excerpt: excerptOf(it.body),
       state: pr?.merged ? 'merged' : it.state,
@@ -226,25 +226,25 @@ const readRepo = async ({
       bot: BOT_NAME.test(it.user?.login ?? ''),
       // Only a thread new since the baseline is filed, so only its author is looked up.
       association: baseline && it.created_at >= since ? await associationOf(it.user?.login) : null,
-      created_at: it.created_at,
-      updated_at: it.updated_at,
+      createdAt: it.created_at,
+      updatedAt: it.updated_at,
       comments: it.comments ?? 0,
-      review_comments: 0,
+      reviewComments: 0,
       reactions: 0,
-      comment_reactions: null,
-      last_comment: null,
+      commentReactions: null,
+      lastComment: null,
       labels: (it.labels ?? []).map(l => l.name),
       assignees: (it.assignees ?? []).map(a => a.login).filter(Boolean),
-      owner_commented: null,
-      html_url: it.html_url
+      ownerCommented: null,
+      htmlUrl: it.html_url
     };
     if (pr) record.draft = Boolean(pr.draft);
     // A comment moves its item's time; an item that has not moved keeps what was read of it, and a
     // first collection, which reports no movement, reads none.
-    if (record.comments === 0) record.owner_commented = false;
-    else if (old && old.updated_at === it.updated_at) {
-      record.last_comment = old.last_comment ?? null;
-      record.owner_commented = old.owner_commented ?? null;
+    if (record.comments === 0) record.ownerCommented = false;
+    else if (old && old.updatedAt === it.updated_at) {
+      record.lastComment = old.lastComment ?? null;
+      record.ownerCommented = old.ownerCommented ?? null;
     } else if (baseline && scanned < LEAN_SCAN_CAP) {
       ++scanned;
       const comments = await guard(
@@ -253,8 +253,8 @@ const readRepo = async ({
         null
       );
       if (comments) {
-        record.last_comment = latestComment(comments);
-        record.owner_commented = comments.some(c => c.user?.login === login);
+        record.lastComment = latestComment(comments);
+        record.ownerCommented = comments.some(c => c.user?.login === login);
       }
     }
     items[key] = record;
@@ -265,18 +265,18 @@ const readRepo = async ({
   const releases = {};
   for (const r of await guard('releases', () => api(`${R}/releases?limit=30`), []))
     releases[r.id] = {
-      tag_name: r.tag_name,
+      tagName: r.tag_name,
       name: r.name,
       draft: Boolean(r.draft),
       prerelease: Boolean(r.prerelease),
-      published_at: r.published_at ?? null,
-      html_url: r.html_url
+      publishedAt: r.published_at ?? null,
+      htmlUrl: r.html_url
     };
 
   // The combined status of the default branch's head carries Forgejo Actions and any other CI alike.
   const ci = await guard(
     'ci',
-    async () => ciOf(await api(`${R}/commits/${encodeURIComponent(meta.default_branch)}/status`)),
+    async () => ciOf(await api(`${R}/commits/${encodeURIComponent(meta.defaultBranch)}/status`)),
     null
   );
 
@@ -284,15 +284,13 @@ const readRepo = async ({
     repo: path,
     forge: kind,
     host,
-    html_url: about.html_url,
-    gh_user: login,
-    collected_at: collectedAt,
+    htmlUrl: about.html_url,
+    ghUser: login,
+    collectedAt: collectedAt,
     window: {
       since,
-      first_run: !baseline,
-      open_read_at: readOpen
-        ? collectedAt
-        : (baseline.window?.open_read_at ?? baseline.collected_at)
+      firstRun: !baseline,
+      openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
     },
     meta,
     advisories: {},
@@ -314,18 +312,18 @@ const readRepo = async ({
     host,
     project,
     absent: FORGEJO_ABSENT,
-    first_run: !baseline,
-    ...(baseline !== stored ? {replaced_baseline: stored.repo} : {}),
-    collected_at: collectedAt,
+    firstRun: !baseline,
+    ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
+    collectedAt: collectedAt,
     events,
     summary: {
       events: events.length,
-      by_kind: countBy(events, e => e.kind),
-      open_items: Object.values(items).filter(i => i.state === 'open').length,
-      advisories_without_cve: 0,
+      byKind: countBy(events, e => e.kind),
+      openItems: Object.values(items).filter(i => i.state === 'open').length,
+      advisoriesWithoutCve: 0,
       stars: meta.stars,
       forks: meta.forks,
-      comment_scan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
+      commentScan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
     },
     errors,
     snapshot

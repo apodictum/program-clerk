@@ -29,7 +29,7 @@ const setup = async (routes = {}, where = LOCAL) => {
     'GET /system/app': {body: {url: APP}},
     'POST /pairings/claim': {
       status: 201,
-      body: {id: 'NwKeyId1', key: NEW, name: 'laptop', expires_at: '2027-01-04T00:00:00Z'}
+      body: {id: 'NwKeyId1', key: NEW, name: 'laptop', expiresAt: '2027-01-04T00:00:00Z'}
     },
     'POST /keys/recall': {status: 204},
     ...routes
@@ -165,7 +165,7 @@ test('a claim is sent once, whatever it answers, and a refused one leaves the ke
     'POST /pairings/claim': {
       status: 503,
       body: {
-        code: 'verification_unavailable',
+        code: 'verificationUnavailable',
         error: 'the account system did not answer, so the code may be used up'
       }
     }
@@ -203,7 +203,7 @@ test('a key this machine never renewed stays, since another machine may hold it'
 });
 
 test("an old key already ended, and a full account's refusal", async t => {
-  const s = await setup({'POST /keys/recall': {status: 404, body: {code: 'not_found'}}}, REMOTE);
+  const s = await setup({'POST /keys/recall': {status: 404, body: {code: 'notFound'}}}, REMOTE);
   try {
     s.saveOld();
     await s.pair();
@@ -217,7 +217,7 @@ test("an old key already ended, and a full account's refusal", async t => {
     {
       'POST /pairings/claim': {
         status: 409,
-        body: {code: 'key_limit', error: "Your account's keys are all in use."}
+        body: {code: 'keyLimit', error: "Your account's keys are all in use."}
       }
     },
     REMOTE

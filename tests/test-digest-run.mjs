@@ -62,12 +62,12 @@ test("/pickup with a refused key links the Keys page on the app the server names
 });
 
 const event = {kind: 'issue.new', repo: 'o/r', number: 1, title: 'New', url: 'u'};
-const STORED = {repo: 'o/r', collected_at: '2026-11-01T00:00:00Z', items: {}};
+const STORED = {repo: 'o/r', collectedAt: '2026-11-01T00:00:00Z', items: {}};
 
 const entryOf = (extra = {}) => ({
   repo: 'o/r',
   project: 'p',
-  first_run: false,
+  firstRun: false,
   events: [event],
   summary: {events: 1},
   errors: [],
@@ -75,9 +75,9 @@ const entryOf = (extra = {}) => ({
   ...extra
 });
 const runOf = entry => ({
-  collected_at: '2026-11-17T10:00:00.000Z',
+  collectedAt: '2026-11-17T10:00:00.000Z',
   mode: 'cwd',
-  gh_user: 'me',
+  ghUser: 'me',
   repos: [entry],
   totals: {repos: 1, events: entry.events.length}
 });
@@ -96,7 +96,7 @@ const fakeApi = ({fail = null, stored = STORED, down = false} = {}) => {
     if (fail !== null && path.startsWith(fail)) return {status: 500, text: '{"code":"broken"}'};
     if (method === 'POST' && path === '/notes/query') return {status: 200, text: '{"items":[]}'};
     if (method === 'POST' && path === '/resolve') {
-      return {status: 200, text: '{"items":[{"file_path":"projects/p/queue/_about.md"}]}'};
+      return {status: 200, text: '{"items":[{"filePath":"projects/p/queue/_about.md"}]}'};
     }
     if (method === 'GET' && path === '/data/projects/p/data/github.json') {
       return stored === null
@@ -122,13 +122,13 @@ test('a new thread is filed, then the baseline committed and the run appended', 
   t.deepEqual(writes, [
     'POST /resolve',
     'POST /notes/query',
-    'PUT /vault/projects/p/queue/github-o-r-1-new.md',
+    'PUT /notes/projects/p/queue/github-o-r-1-new.md',
     'PUT /data/projects/p/data/github.json',
     'POST /data/projects/p/data/github-runs/2026-11.jsonl'
   ]);
   t.deepEqual(result.filed, ['GitHub: o/r #1 New.']);
   t.equal(
-    bodies['/vault/projects/p/queue/github-o-r-1-new.md']?.frontmatter?.section,
+    bodies['/notes/projects/p/queue/github-o-r-1-new.md']?.frontmatter?.section,
     'inbox',
     'an author GitHub names no association for files into the Inbox'
   );
@@ -151,12 +151,12 @@ test("a collaborator's new thread files where the tracker says, a stranger's int
     prepared: preparedOf({events})
   });
   t.deepEqual(result.filed, ['GitHub: o/r #1 New.', 'GitHub: o/r #2 Odd.']);
-  t.equal(bodies['/vault/projects/p/queue/github-o-r-1-new.md']?.frontmatter?.section, 'active');
-  t.equal(bodies['/vault/projects/p/queue/github-o-r-2-odd.md']?.frontmatter?.section, 'inbox');
+  t.equal(bodies['/notes/projects/p/queue/github-o-r-1-new.md']?.frontmatter?.section, 'active');
+  t.equal(bodies['/notes/projects/p/queue/github-o-r-2-odd.md']?.frontmatter?.section, 'inbox');
 });
 
 test('a filing that fails keeps the fresh view, says so, and advances nothing', async t => {
-  const {api, writes} = fakeApi({fail: '/vault/projects/p/queue/github'});
+  const {api, writes} = fakeApi({fail: '/notes/projects/p/queue/github'});
   const result = await githubOf({
     project: 'p',
     trackers: NO_TRACKERS,
@@ -223,7 +223,7 @@ test('GitHub refusing the repository falls back to the stored view, with a line'
   const result = await githubOf({project: 'p', trackers: NO_TRACKERS, items: [], api, prepared});
   t.equal(result.problem, 'GitHub answered: renamed');
   t.equal(result.stored, true);
-  t.equal(result.snapshot.collected_at, STORED.collected_at);
+  t.equal(result.snapshot.collectedAt, STORED.collectedAt);
   t.deepEqual(writes, [], 'nothing filed or committed');
 });
 
@@ -355,7 +355,7 @@ const SHOP = {
   visibility: 'public',
   star_count: 0,
   forks_count: 0,
-  default_branch: 'main',
+  defaultBranch: 'main',
   web_url: 'https://gitlab.com/group/shop'
 };
 const noGitlabBaseline =
@@ -477,10 +477,10 @@ test("/pc collect's fresh run reads the open lists whole over a stored baseline"
     const stored = {
       repo: 'group/shop',
       forge: 'gitlab',
-      collected_at: '2026-12-01T00:00:00.000Z',
-      window: {open_read_at: '2026-10-01T00:00:00.000Z'},
+      collectedAt: '2026-12-01T00:00:00.000Z',
+      window: {openReadAt: '2026-10-01T00:00:00.000Z'},
       meta: {},
-      items: {9: {state: 'open', title: 'Deleted', updated_at: '2026-10-01T00:00:00Z'}}
+      items: {9: {state: 'open', title: 'Deleted', updatedAt: '2026-10-01T00:00:00Z'}}
     };
     const base = fakeApi().api;
     const api = async (path, opts = {}) =>

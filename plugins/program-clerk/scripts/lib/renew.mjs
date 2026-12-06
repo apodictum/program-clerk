@@ -175,8 +175,8 @@ const clearPending = env => {
   for (const name of names) rmSync(join(dir, name), {force: true});
 };
 
-const DEFECTS = new Set(['bad_next', 'bad_computer', 'bad_system']);
-const PASSED_ON = new Set(['other_machine', 'key_recalled', 'terms_not_accepted', 'not_included']);
+const DEFECTS = new Set(['badNext', 'badComputer', 'badSystem']);
+const PASSED_ON = new Set(['otherMachine', 'keyRecalled', 'termsNotAccepted', 'notIncluded']);
 
 /**
  * Renews the key in the person's key file when it is due, or when a next secret already waits for
@@ -233,7 +233,7 @@ export const renewKey = async (
     return 'renewed';
   }
   const {code, error} = jsonOf(answer.text) ?? {};
-  if (answer.status === 404 || DEFECTS.has(code) || code === 'key_recalled') {
+  if (answer.status === 404 || DEFECTS.has(code) || code === 'keyRecalled') {
     rmSync(pending.file, {force: true});
   }
   if (DEFECTS.has(code)) {

@@ -179,7 +179,7 @@ test('a repository read: a first look reads no comments, a second asks who a new
     );
     const entry = await collect(first.http);
     t.deepEqual(
-      [entry.forge, entry.host, entry.first_run, entry.snapshot.ci],
+      [entry.forge, entry.host, entry.firstRun, entry.snapshot.ci],
       ['forgejo', 'git.example.com', true, null]
     );
     t.deepEqual(entry.absent, ['advisories', 'discussions', 'alerts', 'reactions']);
@@ -187,9 +187,9 @@ test('a repository read: a first look reads no comments, a second asks who a new
       first.calls.some(c => c.target.includes('/comments')),
       'a first look reads no comments'
     );
-    t.equal(entry.snapshot.items['1'].last_comment, null);
+    t.equal(entry.snapshot.items['1'].lastComment, null);
 
-    const baseline = {...entry.snapshot, collected_at: '2026-12-01T00:00:00.000Z'};
+    const baseline = {...entry.snapshot, collectedAt: '2026-12-01T00:00:00.000Z'};
     const second = httpStub(
       routesOf({
         items: [
@@ -217,12 +217,12 @@ test('a repository read: a first look reads no comments, a second asks who a new
       [items['2'].association, items['3'].association, items['4'].association],
       ['NONE', 'COLLABORATOR', 'OWNER']
     );
-    t.deepEqual(items['1'].last_comment, {
+    t.deepEqual(items['1'].lastComment, {
       author: 'guest',
       at: '2026-12-02T00:00:00Z',
       excerpt: 'Still broken.'
     });
-    t.deepEqual([items['4'].is_pr, items['4'].draft], [true, true]);
+    t.deepEqual([items['4'].isPr, items['4'].draft], [true, true]);
     t.deepEqual(next.events.map(e => e.kind).sort(), [
       'issue.comments',
       'issue.new',

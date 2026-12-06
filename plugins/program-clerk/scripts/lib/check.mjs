@@ -24,7 +24,7 @@ export const run = async (
   const updates = argv.includes('--update');
   const found = await projectAt(conn, top, api, env);
   const {name: project} = updates ? await recordedOf(conn, found, api, env) : found;
-  const answer = await api(`/vault/projects/${project}/state.md`);
+  const answer = await api(`/notes/projects/${project}/state.md`);
   if (answer === null || (answer.status !== 200 && answer.status !== 404)) {
     throw new Error(`the baseline could not be read: ${answer?.status ?? 'no answer'}`);
   }

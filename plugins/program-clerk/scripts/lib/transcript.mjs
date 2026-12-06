@@ -19,14 +19,14 @@ const pathsOf = use => {
   const input = use.input ?? {};
   const tool = TOOL.exec(use.name ?? '')?.[1];
   if (tool && ONE_PATH.has(tool)) return [input.path];
-  if (tool === 'supersede') return [input.old_path, input.new_path ?? input.old_path];
-  if (tool === 'move_item') return [input.from_path, input.to_path];
+  if (tool === 'supersede') return [input.oldPath, input.newPath ?? input.oldPath];
+  if (tool === 'move_item') return [input.fromPath, input.toPath];
   if (tool === 'move') return [input.from, input.to];
   if (use.name !== 'Bash' || typeof input.command !== 'string') return [];
   // A put script's writes, and a curl wrapper's PUT or DELETE of a note.
   return [
     ...input.command.matchAll(/-put\.mjs +([^ ]+\.md) +--(?:fm|append|replace)/g),
-    ...input.command.matchAll(/[a-z]+-curl +\/vault\/([^ ?]+\.md) +-X +(?:PUT|DELETE)/g)
+    ...input.command.matchAll(/[a-z]+-curl +\/notes\/([^ ?]+\.md) +-X +(?:PUT|DELETE)/g)
   ].map(match => match[1]);
 };
 

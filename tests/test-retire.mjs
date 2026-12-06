@@ -259,25 +259,25 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
   const old = `${dayOf(TODAY, -60)}T00:00:00Z`;
   const server = await fakeServer({
     'GET /sections': ({url}) => {
-      const prefix = url.searchParams.get('file_prefix');
+      const prefix = url.searchParams.get('filePrefix');
       const rows =
         {
           'projects/p/learnings/': [
-            {file_path: 'projects/p/learnings/_about.md'},
-            {file_path: 'projects/p/learnings/tools.md'}
+            {filePath: 'projects/p/learnings/_about.md'},
+            {filePath: 'projects/p/learnings/tools.md'}
           ],
-          'projects/p/plans/': [{file_path: 'projects/p/plans/plan.md'}],
+          'projects/p/plans/': [{filePath: 'projects/p/plans/plan.md'}],
           'projects/p/decisions/': [
-            {record_id: 'r1', file_path: 'projects/p/decisions/d1-a.md', created: old},
-            {record_id: 'r2', file_path: 'projects/p/decisions/d2-b.md', created: old},
-            {record_id: 'r3', file_path: 'projects/p/decisions/d3-c.md', created: old}
+            {recordId: 'r1', filePath: 'projects/p/decisions/d1-a.md', created: old},
+            {recordId: 'r2', filePath: 'projects/p/decisions/d2-b.md', created: old},
+            {recordId: 'r3', filePath: 'projects/p/decisions/d3-c.md', created: old}
           ]
         }[prefix] ?? [];
       return {body: {items: rows, total: rows.length}};
     },
-    'GET /vault/projects/p/learnings/tools.md': {body: '## Old lesson (2025-01-01)\n'},
-    'GET /vault/projects/p/feedback.md': {body: 'Per D2.'},
-    'GET /vault/projects/p/plans/plan.md': {body: 'nothing cited'},
+    'GET /notes/projects/p/learnings/tools.md': {body: '## Old lesson (2025-01-01)\n'},
+    'GET /notes/projects/p/feedback.md': {body: 'Per D2.'},
+    'GET /notes/projects/p/plans/plan.md': {body: 'nothing cited'},
     'GET /data': ({url}) => {
       const path = 'projects/p/data/sessions/2026-12.jsonl';
       const items = path.startsWith(url.searchParams.get('prefix')) ? [{path}] : [];
@@ -287,13 +287,13 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
       body: '{"kind":"end","ended":"2026-12-01T00:00:00Z"}\n'
     },
     'GET /sections/r1/backlinks': {
-      body: {items: [{from_record: {file_path: 'projects/p/archive/x.md'}}]}
+      body: {items: [{fromRecord: {filePath: 'projects/p/archive/x.md'}}]}
     },
     'GET /sections/r3/backlinks': {
-      body: {items: [{from_record: {file_path: 'projects/p/plans/plan.md'}}]}
+      body: {items: [{fromRecord: {filePath: 'projects/p/plans/plan.md'}}]}
     },
     'POST /data/projects/p/data/notes/marks/2026-12.jsonl': {body: {}},
-    'POST /vault/move': ({json}) =>
+    'POST /notes/move': ({json}) =>
       json.from.endsWith('d1-a.md') ? {body: {}} : {status: 409, body: {}}
   });
   try {
@@ -370,7 +370,7 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
 test('the command line plans a project and prints its counts; a usage error is a TypeError', async t => {
   const server = await fakeServer({
     'GET /sections': {body: {items: [], total: 0}},
-    'GET /vault/projects/p/learnings.md': {body: '## One lesson\n'},
+    'GET /notes/projects/p/learnings.md': {body: '## One lesson\n'},
     'GET /data': {body: {count: 0, items: []}}
   });
   const dir = scratch();
@@ -402,9 +402,9 @@ test('the command line plans a project and prints its counts; a usage error is a
 
 test("every project's pass runs under the sweep's lease, skipping a project with no lessons or decisions", async t => {
   const server = await fakeServer({
-    'GET /vault/projects/': {body: {files: ['a/', 'b/', 'readme.md']}},
+    'GET /notes/projects/': {body: {files: ['a/', 'b/', 'readme.md']}},
     'GET /sections': {body: {items: [], total: 0}},
-    'GET /vault/projects/a/learnings.md': {body: '## A lesson (2026-11-01)\n'},
+    'GET /notes/projects/a/learnings.md': {body: '## A lesson (2026-11-01)\n'},
     'GET /data': {body: {count: 0, items: []}},
     'POST /data/projects/a/data/notes/marks/2026-12.jsonl': {body: {}},
     'POST /leases/release': ({json}) => {
@@ -437,7 +437,7 @@ test("every project's pass runs under the sweep's lease, skipping a project with
     await api('POST', '/leases/claim', {
       resource: 'sweep:account',
       holder: 'other',
-      ttl_seconds: 3600
+      ttlSeconds: 3600
     });
     await t.rejects(
       retireAll({api, text, holder: 'h/s', today: TODAY}),
@@ -473,18 +473,18 @@ test('a stack kept as a log moves whole to the archive, each file keeping its re
   const server = await fakeServer({
     'GET /sections': ({url}) => {
       const rows =
-        url.searchParams.get('file_prefix') === 'projects/p/stack/'
+        url.searchParams.get('filePrefix') === 'projects/p/stack/'
           ? ['_about.md', '_lead.md', 'tiers.md'].map(name => ({
-              file_path: `projects/p/stack/${name}`
+              filePath: `projects/p/stack/${name}`
             }))
           : [];
       return {body: {items: rows, total: rows.length}};
     },
-    'POST /vault/move': ({json}) => {
+    'POST /notes/move': ({json}) => {
       moves.push(json);
       return {body: {}};
     },
-    'PUT /vault/projects/p/stack.md': {body: {}}
+    'PUT /notes/projects/p/stack.md': {body: {}}
   });
   try {
     const api = async (method, path, body) => {
@@ -519,7 +519,7 @@ test('a project quiet for months still finds its start and every mark, however o
   };
   const server = await fakeServer({
     'GET /sections': {body: {items: [], total: 0}},
-    'GET /vault/projects/q/learnings.md': {body: '## A lesson\n'},
+    'GET /notes/projects/q/learnings.md': {body: '## A lesson\n'},
     'GET /data': ({url}) => {
       const prefix = url.searchParams.get('prefix');
       const items = Object.keys(months)

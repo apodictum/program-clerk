@@ -36,7 +36,7 @@ const POLICY = (harnessOf() ?? harnessOf([])).lease;
 export const RENEW_EVERY = POLICY.renewEvery;
 export const LEASE_TTL = POLICY.ttlSeconds;
 // A renewal with no TTL resets the lease to the server's default.
-const TTL = LEASE_TTL ? {ttl_seconds: LEASE_TTL} : {};
+const TTL = LEASE_TTL ? {ttlSeconds: LEASE_TTL} : {};
 
 const writeSafely = (file, text) => {
   try {
@@ -184,15 +184,15 @@ export const claimBody = (resource, holder, token) => ({
   holder,
   kind: 'agent',
   rank: 10,
-  takeover_after: 3600,
+  takeoverAfter: 3600,
   ...TTL,
-  ...(token ? {claim_token: token} : {})
+  ...(token ? {claimToken: token} : {})
 });
 
 export const tokenBody = (resource, holder, token) => ({
   resource,
   holder,
-  ...(token ? {claim_token: token} : {})
+  ...(token ? {claimToken: token} : {})
 });
 
 // ── what the last lookup saw, and when this session last renewed ─────────
@@ -328,7 +328,7 @@ export const lookup = async (conn, resource, now, deadline) => {
   const items = jsonOf(answer.text)?.items;
   if (!Array.isArray(items)) return null;
   const lease = items[0] ?? {};
-  const seen = {holder: lease.holder ?? '', kind: lease.holder_kind ?? ''};
+  const seen = {holder: lease.holder ?? '', kind: lease.holderKind ?? ''};
   saveHolder(resource, {at: now, ...seen});
   return seen;
 };
@@ -341,7 +341,7 @@ export const claimOwn = async (conn, resource, me, now, deadline) => {
   });
   if (!answer) return null;
   if (answer.status === 200) {
-    saveToken(me, resource, jsonOf(answer.text)?.claim_token);
+    saveToken(me, resource, jsonOf(answer.text)?.claimToken);
     saveHolder(resource, {at: now, holder: me, kind: 'agent'});
     saveStamp(resource, now);
     return {holder: me, kind: 'agent'};
@@ -349,7 +349,7 @@ export const claimOwn = async (conn, resource, me, now, deadline) => {
   if (answer.status === 409) {
     const current = jsonOf(answer.text)?.details?.current ?? {};
     if (!current.holder) return null;
-    const seen = {holder: current.holder, kind: current.holder_kind ?? ''};
+    const seen = {holder: current.holder, kind: current.holderKind ?? ''};
     saveHolder(resource, {at: now, ...seen});
     return seen;
   }
@@ -395,25 +395,25 @@ const timeLeft = (expiresAt, now) => {
 export const claimLine = ({status, text}, {resource, role, me, app, now = Date.now()}) => {
   const body = jsonOf(text) ?? {};
   if (status === 200) {
-    const ttl = timeLeft(body.lease?.expires_at, now);
+    const ttl = timeLeft(body.lease?.expiresAt, now);
     const prior = body.prior ?? {};
     const after = `Renews on activity; ${POLICY.end}.`;
-    if (body.status === 'preempted' && prior.takeover_after != null)
-      return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, taking over from ${prior.holder}, unrenewed since ${prior.renewed_at} (a cwd lease yields after an hour without renewal). ${after}`;
+    if (body.status === 'preempted' && prior.takeoverAfter != null)
+      return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, taking over from ${prior.holder}, unrenewed since ${prior.renewedAt} (a cwd lease yields after an hour without renewal). ${after}`;
     if (body.status === 'preempted')
       return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, preempting a side holder, which learns at its next edit. ${after}`;
     const verb = body.status === 'renewed' ? 'renewed' : 'claimed';
     return `[pc] lease: ${resource} — ${verb} (cwd) as ${me}${ttl}. Yours; renews on activity; ${POLICY.end}.`;
   }
   if (status === 409) {
-    if (body.code === 'claim_token_mismatch')
+    if (body.code === 'claimTokenMismatch')
       return `[pc] lease: ${resource} is held under this session's holder id ${me} by a claim whose token this machine no longer has, so it cannot be renewed or released from here; it lapses at its TTL. Treat the checkout as held by you meanwhile.`;
     const current = body.details?.current ?? {};
     if (!current.holder) return '';
-    if (current.holder_kind === 'human')
+    if (current.holderKind === 'human')
       return `[pc] lease: ${resource} is held by ${current.holder} (a person). Ask before editing this working tree; work goes in a worktree and a handoff to "${role}" (the handoff skill).`;
-    const how = current.takeover_after != null ? 'cwd' : 'side';
-    return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimed_at ?? '?'}, renewed ${current.renewed_at ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking the lease is a person's act, on the account's Agents page${pageAt(app, '/ui/agents')}. A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
+    const how = current.takeoverAfter != null ? 'cwd' : 'side';
+    return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimedAt ?? '?'}, renewed ${current.renewedAt ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking the lease is a person's act, on the account's Agents page${pageAt(app, '/ui/agents')}. A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
   }
   return refusedLine(resource, status, text);
 };

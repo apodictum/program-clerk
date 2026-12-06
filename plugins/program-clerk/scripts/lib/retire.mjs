@@ -242,11 +242,11 @@ const piecesIn = async (api, folder) => {
   for (let offset = 0; ;) {
     const page = await api(
       'GET',
-      `/sections?file_prefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&exclude=body&sort=created`
+      `/sections?filePrefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&fields=-body&sort=created`
     );
     if (!page?.items?.length) return rows;
     for (const row of page.items) {
-      const name = row.file_path.slice(prefix.length);
+      const name = row.filePath.slice(prefix.length);
       if (!name.includes('/') && name !== '_about.md') rows.push(row);
     }
     offset += page.items.length;
@@ -264,16 +264,16 @@ const piecesIn = async (api, folder) => {
 export const gather = async ({api, text, project, today, agents = '', links = true}) => {
   const base = `projects/${project}`;
   const pieces = await piecesIn(api, `${base}/learnings`);
-  const notes = pieces.length ? pieces.map(row => row.file_path) : [`${base}/learnings.md`];
+  const notes = pieces.length ? pieces.map(row => row.filePath) : [`${base}/learnings.md`];
   const lessons = (
-    await Promise.all(notes.map(async note => lessonsOf(note, await text(`/vault/${note}`))))
+    await Promise.all(notes.map(async note => lessonsOf(note, await text(`/notes/${note}`))))
   ).flat();
   const rows = await piecesIn(api, `${base}/decisions`);
   const stackPieces = await piecesIn(api, `${base}/stack`);
   const stackNotes = stackPieces.length
-    ? stackPieces.map(row => row.file_path)
+    ? stackPieces.map(row => row.filePath)
     : [`${base}/stack.md`];
-  const stackTexts = await Promise.all(stackNotes.map(note => text(`/vault/${note}`)));
+  const stackTexts = await Promise.all(stackNotes.map(note => text(`/notes/${note}`)));
   const stack = {
     notes: stackNotes.filter((_, i) => stackTexts[i]),
     text: stackTexts.join('\n')
@@ -298,22 +298,22 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
   const sessions = linesOf(sessionTexts);
   const plans = await piecesIn(api, `${base}/plans`);
   const views = await Promise.all([
-    text(`/vault/${base}/feedback.md`),
-    ...plans.map(row => text(`/vault/${row.file_path}`))
+    text(`/notes/${base}/feedback.md`),
+    ...plans.map(row => text(`/notes/${row.filePath}`))
   ]);
   const cited = citedOf([...views, agents]);
   const backfilled = marks.some(mark => mark.kind === 'backfill');
   const cutoff = daysBefore(today, DECISION_DAYS);
   const decisions = await Promise.all(
     rows.map(async row => {
-      const number = decisionNumber(row.file_path);
+      const number = decisionNumber(row.filePath);
       const asked =
         links &&
         !backfilled &&
         String(row.created).slice(0, 10) <= cutoff &&
         !cited.has(number ?? '');
-      const inbound = asked ? await liveLinks(api, row.record_id) : null;
-      return {path: row.file_path, created: row.created, inbound};
+      const inbound = asked ? await liveLinks(api, row.recordId) : null;
+      return {path: row.filePath, created: row.created, inbound};
     })
   );
   return {project, today, lessons, decisions, marks, sessions, cited, stack};
@@ -323,7 +323,7 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
 const liveLinks = async (api, id) => {
   const page = await api('GET', `/sections/${id}/backlinks?limit=100`);
   return (page?.items ?? [])
-    .map(item => item.from_record?.file_path)
+    .map(item => item.fromRecord?.filePath)
     .filter(path => typeof path === 'string' && !`/${path}`.includes('/archive/'));
 };
 
@@ -363,7 +363,7 @@ export const apply = async ({api, plan, holder, now = new Date(), decisions = fa
   }
   for (const {path, to} of moves) {
     try {
-      await api('POST', `/vault/move`, {from: path, to});
+      await api('POST', `/notes/move`, {from: path, to});
       report.moved.push({from: path, to});
     } catch (error) {
       report.failed.push({from: path, to, error: error.message});
@@ -379,11 +379,11 @@ const filesIn = async (api, folder) => {
   for (let offset = 0; ;) {
     const page = await api(
       'GET',
-      `/sections?file_prefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&exclude=body`
+      `/sections?filePrefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&fields=-body`
     );
     if (!page?.items?.length) return paths;
     for (const row of page.items) {
-      if (!row.file_path.slice(prefix.length).includes('/')) paths.push(row.file_path);
+      if (!row.filePath.slice(prefix.length).includes('/')) paths.push(row.filePath);
     }
     offset += page.items.length;
     if (offset >= page.total) return paths;
@@ -401,16 +401,16 @@ export const archiveStack = async ({api, text, project, day, view}) => {
   const folder = await filesIn(api, `${base}/stack`);
   const single = folder.length
     ? []
-    : (await text(`/vault/${base}/stack.md`))
+    : (await text(`/notes/${base}/stack.md`))
       ? [`${base}/stack.md`]
       : [];
   const moved = [];
   for (const from of [...folder, ...single]) {
     const to = `${into}/${from.slice(from.lastIndexOf('/') + 1)}`;
-    await api('POST', `/vault/move`, {from, to});
+    await api('POST', `/notes/move`, {from, to});
     moved.push({from, to});
   }
-  await api('PUT', `/vault/${base}/stack.md`, {
+  await api('PUT', `/notes/${base}/stack.md`, {
     frontmatter: {title: view.title, type: 'project', agent: {summary: view.summary}},
     body: view.body
   });
@@ -440,10 +440,10 @@ const localDay = date =>
 export const retireAll = async ({api, text, holder, today, now = () => new Date()}) => {
   let token;
   try {
-    ({claim_token: token} = await api('POST', '/leases/claim', {
+    ({claimToken: token} = await api('POST', '/leases/claim', {
       resource: SWEEP_LEASE,
       holder,
-      ttl_seconds: SWEEP_LEASE_S
+      ttlSeconds: SWEEP_LEASE_S
     }));
   } catch (error) {
     if (/^409 /.test(error.message)) {
@@ -452,7 +452,7 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
     throw error;
   }
   try {
-    const {files} = await api('GET', `/vault/projects/`);
+    const {files} = await api('GET', `/notes/projects/`);
     const names = files.filter(file => file.endsWith('/')).map(file => file.slice(0, -1));
     const rows = [];
     let next = 0;
@@ -486,7 +486,7 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
     await Promise.all(Array.from({length: POOL}, worker));
     return rows.sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : 0));
   } finally {
-    await api('POST', '/leases/release', {resource: SWEEP_LEASE, holder, claim_token: token}).catch(
+    await api('POST', '/leases/release', {resource: SWEEP_LEASE, holder, claimToken: token}).catch(
       () => null
     );
   }

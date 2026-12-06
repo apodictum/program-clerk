@@ -19,8 +19,8 @@ three steps in order.
 
 Before adding to a note, read what it already holds, so nothing is written twice, and read no more
 than that write needs: a long-lived project's notes pass a tool result's limit. Call `resume_bundle`
-for the project with `logs: 0`: it gives each note's summary, its size (`body_bytes`), and whether
-it is split into pieces (`composed`). Then, before each write:
+for the project with `logs: 0`: it gives each note's summary, its size (`bodyBytes`), and whether it
+is split into pieces (`composed`). Then, before each write:
 
 - A note that is not split: read it whole with `read_file`.
 - A split note: list its folder, `projects/<project>/<note>/`, with `list_folder`, and read the
@@ -36,7 +36,7 @@ Then put each thing worth keeping where the next session reads it:
   `projects/<project>/feedback.md`, which only a person writes: call `propose_rule` with the rule's
   `## ` heading and its body, the rule itself as the first paragraph, then why and how to apply it.
   To change a rule the note holds, read its section with `read_section` first and send its `hash` as
-  `base_hash`. The wrap's report says the rule waits for the person on the account's proposals page,
+  `baseHash`. The wrap's report says the rule waits for the person on the account's proposals page,
   `https://app.programclerk.dev/ui/proposals`, or, for a server `PROGRAM_CLERK_URL` names, the same
   path on the app its `GET /system/app` answers with; never on the API's own address, where a
   sign-in can't finish.

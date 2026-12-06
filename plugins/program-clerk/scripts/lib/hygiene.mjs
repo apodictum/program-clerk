@@ -152,7 +152,7 @@ export const linkIndex = (all, dataPaths = []) => {
   const paths = new Set();
   const byBase = new Map();
   for (const r of all) {
-    const path = norm(r.file_path);
+    const path = norm(r.filePath);
     paths.add(path);
     const base = baseOf(path);
     if (!byBase.has(base)) byBase.set(base, []);
@@ -167,7 +167,7 @@ export const linkIndex = (all, dataPaths = []) => {
   }
   const inbound = new Map();
   for (const r of all) {
-    const from = norm(r.file_path);
+    const from = norm(r.filePath);
     for (const target of new Set(linkTargets(r.body))) {
       const found = target.includes('/')
         ? paths.has(target)
@@ -182,7 +182,7 @@ export const linkIndex = (all, dataPaths = []) => {
       target.includes('/')
         ? paths.has(target) || data.has(target.replace(/\/+$/, ''))
         : byBase.has(target),
-    inboundOf: r => inbound.get(norm(r.file_path)) ?? 0
+    inboundOf: r => inbound.get(norm(r.filePath)) ?? 0
   };
 };
 
@@ -237,7 +237,7 @@ export const frontmatterFindings = active => {
   for (const r of active) {
     // The baseline, kept by its own command.
     if (r.type === 'state') continue;
-    const base = baseOf(r.file_path);
+    const base = baseOf(r.filePath);
     const missing = REQUIRED_FM.filter(
       key => !(key === 'type' && TYPE_EXEMPT.has(base)) && (r[key] ?? '') === ''
     );
@@ -249,7 +249,7 @@ export const frontmatterFindings = active => {
     if (r.updated && !updated) problems.push(`unparseable updated '${r.updated}'`);
     if (created && updated && created.getTime() > updated.getTime())
       problems.push(`created > updated (${r.created} > ${r.updated})`);
-    if (problems.length) found.push({path: r.file_path, detail: problems.join('; ')});
+    if (problems.length) found.push({path: r.filePath, detail: problems.join('; ')});
   }
   return found;
 };
@@ -258,11 +258,11 @@ export const bodyFindings = active => {
   const found = [];
   for (const r of active) {
     if (r.type === 'state') continue;
-    if (r.type === 'project' && RUNNING_FILES.has(baseOf(r.file_path))) continue;
+    if (r.type === 'project' && RUNNING_FILES.has(baseOf(r.filePath))) continue;
     // A body never written reads back as the text `null`.
     const body = String(r.body ?? '').trim();
     if (body === '' || body === 'null') {
-      found.push({path: r.file_path, detail: 'empty body (no content written)'});
+      found.push({path: r.filePath, detail: 'empty body (no content written)'});
       continue;
     }
     for (const line of body.split(/\r?\n/)) {
@@ -270,7 +270,7 @@ export const bodyFindings = active => {
       const marks = glueMarks(line);
       if (marks < COLLAPSE_MIN_MARKS) continue;
       found.push({
-        path: r.file_path,
+        path: r.filePath,
         detail: `collapsed line: ${line.length} chars, ${marks} glued block boundaries (newlines lost on save)`
       });
       break;
@@ -283,7 +283,7 @@ export const wikilinkFindings = (active, {resolves}) =>
   active.flatMap(r => {
     const broken = [...new Set(linkTargets(r.body))].filter(target => !resolves(target));
     return broken.length
-      ? [{path: r.file_path, detail: broken.map(target => `[[${target}]]`).join(', ')}]
+      ? [{path: r.filePath, detail: broken.map(target => `[[${target}]]`).join(', ')}]
       : [];
   });
 
@@ -295,16 +295,16 @@ export const densityFindings = async (active, {inboundOf}, linkCountOf = async (
     const bodyOut = new Set(linkTargets(r.body)).size;
     if (r.type === 'permanent') {
       if (bodyOut >= TOPIC_MIN_LINKS) continue;
-      const total = (await linkCountOf(r.file_path)) ?? bodyOut;
+      const total = (await linkCountOf(r.filePath)) ?? bodyOut;
       if (total < TOPIC_MIN_LINKS)
         found.push({
-          path: r.file_path,
+          path: r.filePath,
           detail: `topic: ${total} outbound wikilink${total === 1 ? '' : 's'} (< ${TOPIC_MIN_LINKS})`
         });
     } else if (r.type === 'project') {
       if (bodyOut > 0 || inboundOf(r) > 0) continue;
-      if (((await linkCountOf(r.file_path)) ?? 0) === 0)
-        found.push({path: r.file_path, detail: 'project: isolated (0 outbound, 0 inbound)'});
+      if (((await linkCountOf(r.filePath)) ?? 0) === 0)
+        found.push({path: r.filePath, detail: 'project: isolated (0 outbound, 0 inbound)'});
     }
   }
   return found;
@@ -322,7 +322,7 @@ export const currencyFindings = (active, {inboundOf}, now = new Date()) => {
     // A query stays while a note links to it.
     if (r.type === 'query' && inboundOf(r) > 0) continue;
     found.push({
-      path: r.file_path,
+      path: r.filePath,
       detail: `${r.type}: updated ${r.updated} (${age}d > ${limit}d) — ${ACTIONS[r.type]}`
     });
   }
@@ -334,7 +334,7 @@ export const duplicateFindings = (all, active) => {
   const found = [];
   const folders = new Set();
   for (const r of all) {
-    const parts = r.file_path.split('/');
+    const parts = r.filePath.split('/');
     if (parts[0] === 'projects' && parts.length > 2) folders.add(parts[1]);
   }
   // Case and separators set aside, so two spellings of one name meet while siblings sharing a
@@ -355,7 +355,7 @@ export const duplicateFindings = (all, active) => {
   for (const r of active) {
     // A dated title is a series in time, never a pair to merge.
     if (!r.title || TITLE_DUP_SKIP.has(r.type) || /\d{4}-\d{2}-\d{2}/.test(r.title)) continue;
-    const dir = r.file_path.split('/').slice(0, -1).join('/') || '.';
+    const dir = r.filePath.split('/').slice(0, -1).join('/') || '.';
     if (!byDir.has(dir)) byDir.set(dir, []);
     byDir.get(dir).push(r);
   }
@@ -385,14 +385,14 @@ const SPECIAL_RE = /\/_(?:about|lead)\.md$/;
 export const queueFindings = async (active, notesOf) => {
   const found = [];
   for (const r of active) {
-    if (QUEUE_NOTE_RE.test(r.file_path)) {
+    if (QUEUE_NOTE_RE.test(r.filePath)) {
       found.push({
-        path: r.file_path,
+        path: r.filePath,
         detail: 'a real queue.md: the queue commands and the session brief do not read it'
       });
       continue;
     }
-    const folder = ABOUT_RE.exec(r.file_path)?.[1];
+    const folder = ABOUT_RE.exec(r.filePath)?.[1];
     if (!folder) continue;
     for (const n of await notesOf(folder)) {
       if (SPECIAL_RE.test(n.path)) continue;
@@ -449,7 +449,7 @@ export const run = async (
     JSON.parse(await api(`/sections?limit=${PAGE}&offset=${offset}`))
   );
   // An archived note links on as history, so it resolves, and has no findings of its own.
-  const active = all.filter(r => !ARCHIVE_RE.test(r.file_path));
+  const active = all.filter(r => !ARCHIVE_RE.test(r.filePath));
   const want = name => opts.categories.includes(name);
 
   let dataPaths = [];
@@ -473,7 +473,7 @@ export const run = async (
     }
     ++fetches;
     try {
-      return new Set(linkTargets(await api(`/vault/${pathOf(path)}`))).size;
+      return new Set(linkTargets(await api(`/notes/${pathOf(path)}`))).size;
     } catch {
       return null;
     }

@@ -7,7 +7,7 @@
 export const PAGE_CHARS = 24000;
 
 const toWhat = item => {
-  if (item.read === 'delta') return `${item.delta?.added_chunks?.length ?? 0} added chunks`;
+  if (item.read === 'delta') return `${item.delta?.addedChunks?.length ?? 0} added chunks`;
   if (item.read === 'folder-delta') return `${item.changed_pieces?.length ?? 0} changed pieces`;
   if (item.read === 'outline') return `${item.outline?.headings?.length ?? 0} headings`;
   return `${item.body?.length ?? 0} characters of body`;
@@ -18,7 +18,7 @@ export const renderIndex = worksheet =>
   (worksheet.items ?? [])
     .map(
       (item, i) =>
-        `${i + 1}. ${item.file_path} · read: ${item.read}${item.reason ? ` · reason: ${item.reason}` : ''} · ${toWhat(item)}`
+        `${i + 1}. ${item.filePath} · read: ${item.read}${item.reason ? ` · reason: ${item.reason}` : ''} · ${toWhat(item)}`
     )
     .join('\n');
 
@@ -27,7 +27,7 @@ const section = (heading, text) => `--- ${heading} ---\n${text}`;
 /** One item as text, nothing cut: what a judgment of its enrichment needs, in reading order. */
 export const renderItem = (item, n, total) => {
   const out = [
-    `item ${n} of ${total}: ${item.file_path}`,
+    `item ${n} of ${total}: ${item.filePath}`,
     `title: ${item.title ?? ''}`,
     `type: ${item.type ?? ''} · read: ${item.read}${item.reason ? ` · reason: ${item.reason}` : ''}`,
     `existing_tags: ${JSON.stringify(item.existing_tags ?? [])}`
@@ -43,7 +43,7 @@ export const renderItem = (item, n, total) => {
     out.push(section('related_candidates', JSON.stringify(item.related_candidates)));
 
   if (item.read === 'delta') {
-    const {added_chunks: chunks = [], ...counts} = item.delta ?? {};
+    const {addedChunks: chunks = [], ...counts} = item.delta ?? {};
     out.push(section('delta', JSON.stringify(counts)));
     chunks.forEach((chunk, i) =>
       out.push(
@@ -55,13 +55,13 @@ export const renderItem = (item, n, total) => {
     pieces.forEach((piece, i) =>
       out.push(
         section(
-          `changed piece ${i + 1} of ${pieces.length}: ${piece.file_path} (${piece.updated})`,
+          `changed piece ${i + 1} of ${pieces.length}: ${piece.filePath} (${piece.updated})`,
           piece.body ?? ''
         )
       )
     );
   } else if (item.read === 'outline') {
-    const {body_bytes: bytes, headings = []} = item.outline ?? {};
+    const {bodyBytes: bytes, headings = []} = item.outline ?? {};
     out.push(section(`outline of ${bytes} bytes`, headings.join('\n')));
   } else {
     out.push(section(`body, ${item.body?.length ?? 0} characters`, item.body ?? ''));

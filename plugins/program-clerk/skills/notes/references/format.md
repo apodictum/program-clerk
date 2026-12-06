@@ -35,8 +35,8 @@ Every note has `title`, `type`, `status`, `created`, and `updated`; the server s
 
 Tags come from the account's taxonomy. Before a write that carries `tags`, check the names with
 `tag_nearest({tags: [...]})`, or `tag_nearest({text: <the summary>})` when you have none yet, and
-take an existing tag whose description covers the note. Write with `strict_tags: true`: a name
-outside the taxonomy is then a 409 `unknown_tags` carrying the nearest tags, and nothing is written.
+take an existing tag whose description covers the note. Write with `strictTags: true`: a name
+outside the taxonomy is then a 409 `unknownTags` carrying the nearest tags, and nothing is written.
 Mint a tag with `tag_create`, with a description of what a note carrying it is about, only when no
 existing tag fits.
 
@@ -46,8 +46,8 @@ Declare what the note relates to, and how, in its frontmatter's `edges:` map, ea
 a wikilink would name it: `edges: {"topics/auth-flow": "derived-from"}`. The types are `supersedes`,
 `revises`, `derived-from`, `basis-for`, `cites`, `applies-to`, `contradicts`, and `related-to`;
 `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/edges.md` § Judgment: seven types and one alias says
-when each applies. Write with `strict_edges: true`, so a target that names no note refuses the
-write. List a note related with no stronger claim in `related:`.
+when each applies. Write with `strictEdges: true`, so a target that names no note refuses the write.
+List a note related with no stronger claim in `related:`.
 
 ## Trackers
 

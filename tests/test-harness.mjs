@@ -209,7 +209,7 @@ test('an Antigravity session takes a 20-minute lease from its workspace, and non
       AGY
     );
     const [claim] = posts('/leases/claim');
-    t.deepEqual([claim?.json.holder, claim?.json.ttl_seconds], [me, 1200], 'a short lease');
+    t.deepEqual([claim?.json.holder, claim?.json.ttlSeconds], [me, 1200], 'a short lease');
     t.matchString(
       claim.agent,
       /^program-clerk-plugin\/\d+\.\d+\.\d+ \(antigravity\)$/,
@@ -225,7 +225,7 @@ test('an Antigravity session takes a 20-minute lease from its workspace, and non
     rmSync(lease, {force: true});
     r = await runHook('after-tool.mjs', {conversationId: CONVERSATION, cwd: repo}, env, AGY);
     const [renew] = posts('/leases/renew');
-    t.deepEqual([r.stdout, renew?.json.ttl_seconds], ['', 1200], 'a renewal keeps it short');
+    t.deepEqual([r.stdout, renew?.json.ttlSeconds], ['', 1200], 'a renewal keeps it short');
   } finally {
     await server.close();
     removeAll(home);
@@ -249,7 +249,7 @@ test('the gate refuses on Antigravity in a deny answer with exit 0, and prints n
     const answer = JSON.parse(r.stdout || '{}');
     t.deepEqual([r.code, r.stderr, answer.decision], [0, '', 'deny']);
     t.matchString(answer.reason ?? '', /^Edit blocked: \S+ is held by \S+\/bbbb2222\./);
-    t.matchString(answer.reason ?? '', /takeover_after: 3600, ttl_seconds: 1200\}\)/);
+    t.matchString(answer.reason ?? '', /takeoverAfter: 3600, ttlSeconds: 1200\}\)/);
 
     r = await runHook('lease-gate.mjs', edit(held, 'read_file', 'a.md'), env, AGY);
     t.deepEqual([r.code, r.stdout, r.stderr], [0, '', ''], 'a tool that does not edit passes');
@@ -257,7 +257,7 @@ test('the gate refuses on Antigravity in a deny answer with exit 0, and prints n
     r = await runHook('lease-gate.mjs', edit(free, 'edit_file', 'b.md'), env, AGY);
     t.deepEqual([r.code, r.stdout, r.stderr], [0, '', ''], 'an edit of its own checkout passes');
     t.equal(
-      server.requests.filter(q => q.path === '/leases/claim').at(-1)?.json.ttl_seconds,
+      server.requests.filter(q => q.path === '/leases/claim').at(-1)?.json.ttlSeconds,
       1200,
       'having claimed it short'
     );

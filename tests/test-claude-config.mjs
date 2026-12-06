@@ -75,11 +75,11 @@ const routes = w => ({
           total: 1,
           enriched: 1,
           unenriched: 0,
-          unenriched_records: [],
+          unenrichedRecords: [],
           folders: [
             {
-              record_id: 'ra',
-              file_path: ABOUT,
+              recordId: 'ra',
+              filePath: ABOUT,
               folder: FOLDER,
               hash: 'folder-hash',
               pieces: 2,
@@ -92,27 +92,27 @@ const routes = w => ({
     }
   },
   'GET /tags': {body: {items: []}},
-  'GET /sections': {body: {items: [{record_id: 'ra', file_path: ABOUT}], total: 1}},
+  'GET /sections': {body: {items: [{recordId: 'ra', filePath: ABOUT}], total: 1}},
   'GET /sections/ra': {
-    body: {record_id: 'ra', file_path: ABOUT, type: 'meta', title: 'About', body_hash: 'h-ra'}
+    body: {recordId: 'ra', filePath: ABOUT, type: 'meta', title: 'About', bodyHash: 'h-ra'}
   },
   'GET /sections/ra/fm': {body: {frontmatter: {agent: AGENT}}},
-  [`GET /vault/${FOLDER}`]: {
+  [`GET /notes/${FOLDER}`]: {
     body: '---\ntype: project\n---\n# Lessons\n\nOne lesson.\n',
     headers: {'x-program-clerk-composed': 'true', etag: 'W/"folder"'}
   },
-  [`GET /vault/${ABOUT}`]: {
+  [`GET /notes/${ABOUT}`]: {
     body: '---\ntype: meta\n---\nAbout the lessons.\n',
     headers: {etag: '"a1"'}
   },
-  [`PUT /vault/${ABOUT}`]: ({json}) => {
+  [`PUT /notes/${ABOUT}`]: ({json}) => {
     w.put = json;
     return {body: {ok: true}};
   },
   'POST /leases/claim': ({json}) => ({
     body: {
-      claim_token: 'token-1',
-      expires_at: '2026-11-29T23:00:00.000Z',
+      claimToken: 'token-1',
+      expiresAt: '2026-11-29T23:00:00.000Z',
       claimed: json.resources,
       held: []
     }
@@ -141,7 +141,7 @@ test("sweep/enrich.mjs takes vault-reorg's two command lines", {timeout: 20_000}
     if (prepared.code !== 0) return;
     const worksheet = JSON.parse(readFileSync(ws, 'utf8'));
     t.deepEqual(
-      worksheet.items.map(item => [item.file_path, item.current_agent]),
+      worksheet.items.map(item => [item.filePath, item.current_agent]),
       [[ABOUT, AGENT]],
       'the worksheet holds the folder with its summary'
     );

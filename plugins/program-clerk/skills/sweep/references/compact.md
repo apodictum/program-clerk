@@ -11,18 +11,18 @@ doesn't descend into `archive/`.
 
 In a sweep, this pass is run by the agent that runs the sweep, never by a pass's agent. A sweep's
 plan lists the candidate folders in its entry's `candidates`: run the steps below once for each,
-with its `folder_path` as the folder. `/sweep compact` runs this pass alone.
+with its `folderPath` as the folder. `/sweep compact` runs this pass alone.
 
 ## Candidates
 
-The server's compaction scan files a `compaction_candidate` suggestion for each folder whose cold
-pieces, those past their type's hot window, pass a count threshold. Its payload names `folder_path`,
-`piece_count`, `total_bytes`, `oldest_created`, and `newest_created`. `run_scans` refreshes the
+The server's compaction scan files a `compactionCandidate` suggestion for each folder whose cold
+pieces, those past their type's hot window, pass a count threshold. Its payload names `folderPath`,
+`pieceCount`, `totalBytes`, `oldestCreated`, and `newestCreated`. `run_scans` refreshes the
 candidates; it runs the other three maintenance scans as well. Since the scan counts only cold
 pieces, a folder of 93 notes with 30 cold ones falls below the threshold after one pass of 20.
 
 To decline a candidate, when the folder's count is meant to be high, find its id with
-`list_suggestions` (`kind: ["compaction_candidate"]`, `status: ["pending"]`) and reject it with
+`list_suggestions` (`kind: ["compactionCandidate"]`, `status: ["pending"]`) and reject it with
 `reject_suggestion`.
 
 A completed compaction resolves its suggestion at once: `execute` runs the compaction scan again
@@ -132,7 +132,7 @@ that hands it to another agent must carry three things:
 
 ## When to run this pass
 
-- A `compaction_candidate` is pending: a folder passed the scan's threshold.
+- A `compactionCandidate` is pending: a folder passed the scan's threshold.
 - The `/pickup` digest spends its reading on old logs.
 - The person asks to summarize and archive a folder.
 

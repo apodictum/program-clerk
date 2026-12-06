@@ -105,8 +105,8 @@ export const contextOf = stdout => {
 };
 
 // The lease rules the hooks meet, as the server keeps them: a claim by the holder with its token
-// renews, a takeover_after lease yields only after that long unrenewed, a side lease yields to rank,
-// and a claim or renewal with no ttl_seconds takes the default.
+// renews, a takeoverAfter lease yields only after that long unrenewed, a side lease yields to rank,
+// and a claim or renewal with no ttlSeconds takes the default.
 const expiryOf = (at, ttl) => new Date(at + (ttl ?? 3 * 3600 + 60) * 1000).toISOString();
 
 const leaseRoutes = (leases, now) => ({
@@ -124,13 +124,13 @@ const leaseRoutes = (leases, now) => ({
       const lease = {
         resource: json.resource,
         holder: json.holder,
-        holder_kind: json.kind ?? 'agent',
+        holderKind: json.kind ?? 'agent',
         rank: json.rank ?? null,
-        takeover_after: json.takeover_after ?? null,
+        takeoverAfter: json.takeoverAfter ?? null,
         priority: null,
-        claimed_at: new Date(now()).toISOString(),
-        renewed_at: new Date(now()).toISOString(),
-        expires_at: expiryOf(now(), json.ttl_seconds),
+        claimedAt: new Date(now()).toISOString(),
+        renewedAt: new Date(now()).toISOString(),
+        expiresAt: expiryOf(now(), json.ttlSeconds),
         token: randomUUID()
       };
       leases.set(json.resource, lease);
@@ -139,43 +139,43 @@ const leaseRoutes = (leases, now) => ({
     };
     if (!current) {
       const {lease, token} = fresh();
-      return {body: {status: 'claimed', lease, claim_token: token}};
+      return {body: {status: 'claimed', lease, claimToken: token}};
     }
     const {token, ...shown} = current;
     if (current.holder === json.holder) {
-      if (json.claim_token !== token)
-        return {status: 409, body: {code: 'claim_token_mismatch', details: {current: shown}}};
-      current.renewed_at = new Date(now()).toISOString();
-      current.expires_at = expiryOf(now(), json.ttl_seconds);
-      const {renewed_at, expires_at} = current;
+      if (json.claimToken !== token)
+        return {status: 409, body: {code: 'claimTokenMismatch', details: {current: shown}}};
+      current.renewedAt = new Date(now()).toISOString();
+      current.expiresAt = expiryOf(now(), json.ttlSeconds);
+      const {renewedAt, expiresAt} = current;
       return {
-        body: {status: 'renewed', lease: {...shown, renewed_at, expires_at}, claim_token: token}
+        body: {status: 'renewed', lease: {...shown, renewedAt, expiresAt}, claimToken: token}
       };
     }
-    const idle = now() - Date.parse(current.renewed_at);
+    const idle = now() - Date.parse(current.renewedAt);
     const yields =
-      current.holder_kind !== 'human' &&
-      (current.takeover_after != null
-        ? idle > current.takeover_after * 1000 && (json.rank ?? 0) >= (current.rank ?? 0)
+      current.holderKind !== 'human' &&
+      (current.takeoverAfter != null
+        ? idle > current.takeoverAfter * 1000 && (json.rank ?? 0) >= (current.rank ?? 0)
         : (json.rank ?? 0) > (current.rank ?? 0));
-    if (!yields) return {status: 409, body: {code: 'claimed_by_other', details: {current: shown}}};
+    if (!yields) return {status: 409, body: {code: 'claimedByOther', details: {current: shown}}};
     const {lease, token: next} = fresh();
-    return {body: {status: 'preempted', lease, claim_token: next, prior: shown}};
+    return {body: {status: 'preempted', lease, claimToken: next, prior: shown}};
   },
   'POST /leases/renew': ({json}) => {
     const current = leases.get(json.resource);
-    if (!current) return {status: 404, body: {code: 'lease_not_found'}};
-    if (current.holder !== json.holder || current.token !== json.claim_token)
-      return {status: 409, body: {code: 'claim_token_mismatch'}};
-    current.renewed_at = new Date(now()).toISOString();
-    current.expires_at = expiryOf(now(), json.ttl_seconds);
+    if (!current) return {status: 404, body: {code: 'leaseNotFound'}};
+    if (current.holder !== json.holder || current.token !== json.claimToken)
+      return {status: 409, body: {code: 'claimTokenMismatch'}};
+    current.renewedAt = new Date(now()).toISOString();
+    current.expiresAt = expiryOf(now(), json.ttlSeconds);
     return {body: {status: 'ok'}};
   },
   'POST /leases/release': ({json}) => {
     const current = leases.get(json.resource);
-    if (!current) return {status: 404, body: {code: 'lease_not_found'}};
-    if (current.holder !== json.holder || current.token !== json.claim_token)
-      return {status: 409, body: {code: 'not_holder'}};
+    if (!current) return {status: 404, body: {code: 'leaseNotFound'}};
+    if (current.holder !== json.holder || current.token !== json.claimToken)
+      return {status: 409, body: {code: 'notHolder'}};
     leases.delete(json.resource);
     return {body: {status: 'released'}};
   }
@@ -251,7 +251,7 @@ export const fakeServer = async (routes = {}) => {
     const answer =
       typeof route === 'function' ? await route({req, url, body, json}) : (route ?? null);
     const status = answer ? (answer.status ?? 200) : 404;
-    const out = answer ? (answer.body ?? {}) : {code: 'route_not_found'};
+    const out = answer ? (answer.body ?? {}) : {code: 'routeNotFound'};
     res.writeHead(status, {'content-type': 'application/json', ...(answer?.headers ?? {})});
     res.end(typeof out === 'string' ? out : JSON.stringify(out));
   });

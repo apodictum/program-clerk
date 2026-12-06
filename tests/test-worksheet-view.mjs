@@ -12,11 +12,11 @@ import {
 const tail = 'Step 26 shipped. Next: the last step.';
 const chunk = (index, text) => ({index, text});
 const delta = {
-  file_path: 'projects/p/plans/plan.md',
+  filePath: 'projects/p/plans/plan.md',
   title: 'A plan',
   type: 'plan',
   read: 'delta',
-  reason: 'possibly_stale',
+  reason: 'possiblyStale',
   existing_tags: ['plan'],
   current_agent: {
     summary: 'A plan through step 21.',
@@ -27,12 +27,12 @@ const delta = {
   body_wikilinks: ['[[a]]'],
   related_candidates: [],
   delta: {
-    body_bytes: 9000,
+    bodyBytes: 9000,
     chunks: {total: 9, added: 2, removed: 0},
-    added_bytes: 1400,
-    removed_bytes: 0,
-    changed_fraction: 0.15,
-    added_chunks: [chunk(7, 'x'.repeat(600) + ' Step 25.'), chunk(8, 'y'.repeat(700) + ' ' + tail)]
+    addedBytes: 1400,
+    removedBytes: 0,
+    changedFraction: 0.15,
+    addedChunks: [chunk(7, 'x'.repeat(600) + ' Step 25.'), chunk(8, 'y'.repeat(700) + ' ' + tail)]
   }
 };
 
@@ -42,26 +42,22 @@ test('renderItem: a delta item shows every added chunk whole, its tail included'
   t.ok(text.includes('x'.repeat(600) + ' Step 25.'));
   t.ok(text.includes('--- added chunk 2 of 2 (index 8) ---'));
   t.ok(text.includes('--- current summary ---\nA plan through step 21.'));
-  t.ok(text.includes('reason: possibly_stale'));
+  t.ok(text.includes('reason: possiblyStale'));
   t.notOk(text.includes('derived_from_hash'), 'the hash is no judgment input');
   t.ok(text.endsWith('--- end of item 1 ---'));
 });
 
 test('renderItem: full, folder-delta, and outline reads', t => {
   const body = 'line 1\n'.repeat(50) + tail;
-  t.ok(renderItem({file_path: 'a.md', read: 'full', body}, 2, 3).includes(body));
+  t.ok(renderItem({filePath: 'a.md', read: 'full', body}, 2, 3).includes(body));
   const pieces = [
-    {file_path: 'f/one.md', updated: '2026-10-28', body: 'one'},
-    {file_path: 'f/two.md', updated: '2026-10-29', body: tail}
+    {filePath: 'f/one.md', updated: '2026-10-28', body: 'one'},
+    {filePath: 'f/two.md', updated: '2026-10-29', body: tail}
   ];
-  const folder = renderItem(
-    {file_path: 'f.md', read: 'folder-delta', changed_pieces: pieces},
-    1,
-    1
-  );
+  const folder = renderItem({filePath: 'f.md', read: 'folder-delta', changed_pieces: pieces}, 1, 1);
   t.ok(folder.includes(`--- changed piece 2 of 2: f/two.md (2026-10-29) ---\n${tail}`));
   const outline = renderItem(
-    {file_path: 'o.md', read: 'outline', outline: {body_bytes: 99, headings: ['# A', '## B']}},
+    {filePath: 'o.md', read: 'outline', outline: {bodyBytes: 99, headings: ['# A', '## B']}},
     1,
     1
   );
@@ -69,9 +65,9 @@ test('renderItem: full, folder-delta, and outline reads', t => {
 });
 
 test('renderIndex: a line an item, numbered as show --item takes them', t => {
-  const index = renderIndex({items: [delta, {file_path: 'b.md', read: 'full', body: 'abc'}]});
+  const index = renderIndex({items: [delta, {filePath: 'b.md', read: 'full', body: 'abc'}]});
   t.deepEqual(index.split(/\r?\n/), [
-    '1. projects/p/plans/plan.md · read: delta · reason: possibly_stale · 2 added chunks',
+    '1. projects/p/plans/plan.md · read: delta · reason: possiblyStale · 2 added chunks',
     '2. b.md · read: full · 3 characters of body'
   ]);
 });

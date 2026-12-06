@@ -99,7 +99,7 @@ code.
   Code's command to the plain form alone.
 - **A session's lease lives as long as its harness says.** Claude Code releases it at session end,
   so a claim takes the server's default; Antigravity has no session-end event, so its claims and
-  renewals send `ttl_seconds: 1200`, renewed every 5 minutes. A renewal without `ttl_seconds` resets
+  renewals send `ttlSeconds: 1200`, renewed every 5 minutes. A renewal without `ttlSeconds` resets
   the lease to the default.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`), read
   only where a line needs the link; any other answer leaves the page named with no link, never an

@@ -106,9 +106,9 @@ test('attach: a server that holds other bytes, a refusal, and a patch past the c
     await t.rejects(s.handoff(['attach', 'h1', '--file', file]), /the server holds sha256/);
     s.server.routes['PUT /handoffs/h1/artifact'] = {
       status: 400,
-      body: {code: 'secret_detected', error: 'looks like a secret', details: {found: [{line: 1}]}}
+      body: {code: 'secretDetected', error: 'looks like a secret', details: {found: [{line: 1}]}}
     };
-    await t.rejects(s.handoff(['attach', 'h1', '--file', file]), /secret_detected.*found/);
+    await t.rejects(s.handoff(['attach', 'h1', '--file', file]), /secretDetected.*found/);
     writeFileSync(file, Buffer.alloc(10 * 1024 * 1024 + 1, 'a'));
     await t.rejects(s.handoff(['attach', 'h1', '--file', file]), /past the server's/);
   } finally {

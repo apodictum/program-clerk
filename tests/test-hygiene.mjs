@@ -19,8 +19,8 @@ const NOW = new Date('2026-11-17T12:00:00Z');
 const daysAgo = days => new Date(NOW.getTime() - days * DAY_MS).toISOString().slice(0, 10);
 
 const note = (path, fields = {}) => ({
-  record_id: `r-${path}`,
-  file_path: path,
+  recordId: `r-${path}`,
+  filePath: path,
   title: path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, ''),
   type: 'permanent',
   status: 'active',
@@ -150,8 +150,8 @@ test('density: a topic needs two links, `related:` counted from its text; a proj
     note('projects/p/linked.md', {type: 'project'})
   ];
   const routes = {
-    'GET /vault/topics/related.md': {body: '---\nrelated:\n  - "[[b]]"\n---\nSee [[a]].\n'},
-    'GET /vault/topics/thin.md': {body: '---\ntitle: Thin\n---\nAlone.\n'}
+    'GET /notes/topics/related.md': {body: '---\nrelated:\n  - "[[b]]"\n---\nSee [[a]].\n'},
+    'GET /notes/topics/thin.md': {body: '---\ntitle: Thin\n---\nAlone.\n'}
   };
   const fetched = await quiet(notes, 'density', {routes});
   t.equal(fetched.code, 1);
@@ -160,8 +160,8 @@ test('density: a topic needs two links, `related:` counted from its text; a proj
     'density\tprojects/p/alone.md\tproject: isolated (0 outbound, 0 inbound)'
   ]);
   t.deepEqual(
-    fetched.requests.filter(r => r.path.startsWith('/vault/')).map(r => r.path),
-    ['/vault/topics/related.md', '/vault/topics/thin.md', '/vault/projects/p/alone.md'],
+    fetched.requests.filter(r => r.path.startsWith('/notes/')).map(r => r.path),
+    ['/notes/topics/related.md', '/notes/topics/thin.md', '/notes/projects/p/alone.md'],
     'a sparse note alone is read whole'
   );
 
@@ -171,7 +171,7 @@ test('density: a topic needs two links, `related:` counted from its text; a proj
     'density\ttopics/thin.md\ttopic: 0 outbound wikilinks (< 2)',
     'density\tprojects/p/alone.md\tproject: isolated (0 outbound, 0 inbound)'
   ]);
-  t.notOk(bodies.requests.some(r => r.path.startsWith('/vault/')));
+  t.notOk(bodies.requests.some(r => r.path.startsWith('/notes/')));
 });
 
 test('currency: each type past its retention, a query kept while a note links to it', async t => {

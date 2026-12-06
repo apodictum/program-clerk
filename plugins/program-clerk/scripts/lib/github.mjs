@@ -2,6 +2,7 @@
 // Every GitHub call is a read; github.com only.
 
 import {execFile} from 'node:child_process';
+import {storedRecord} from './stored-names.mjs';
 
 const TEXT = 'text/plain; charset=utf-8';
 
@@ -213,7 +214,7 @@ const parseObject = text => {
 
 /** A project's stored snapshot of its forge, or null when there is none; any other failure throws. */
 export const readBaseline = async (api, project, kind = 'github') =>
-  parseObject(await readText(api, baselinePath(project, kind)));
+  storedRecord(parseObject(await readText(api, baselinePath(project, kind))));
 
 const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
@@ -285,7 +286,7 @@ export const keepOpen = (items, baseline) => {
 export const keepClosed = (items, baseline, now) => {
   const keepAfter = new Date(now - 90 * DAY_MS).toISOString();
   for (const [n, old] of Object.entries(baseline?.items ?? {}))
-    if (!items[n] && old.state !== 'open' && old.updated_at >= keepAfter) items[n] = old;
+    if (!items[n] && old.state !== 'open' && old.updatedAt >= keepAfter) items[n] = old;
 };
 
 // A commit's workflows read as one: each workflow's newest run counts, and one that did not succeed
@@ -297,13 +298,13 @@ const runOfCommit = runs => {
   return each.find(r => r.conclusion !== 'success') ?? each[0];
 };
 
-const ciOf = (run, pull_request) => ({
+const ciOf = (run, pullRequest) => ({
   name: run.name,
   status: run.status,
   conclusion: run.conclusion,
-  updated_at: run.updated_at,
-  html_url: run.html_url,
-  ...(pull_request ? {pull_request} : {})
+  updatedAt: run.updated_at,
+  htmlUrl: run.html_url,
+  ...(pullRequest ? {pullRequest} : {})
 });
 
 const readRepo = async ({
@@ -337,7 +338,7 @@ const readRepo = async ({
     }
   };
   const collectedAt = new Date(now).toISOString();
-  const since = baseline?.collected_at ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
 
   const repoMeta = await api(R);
   if (repoMeta.private && !tracked)
@@ -346,9 +347,9 @@ const readRepo = async ({
     stars: repoMeta.stargazers_count,
     forks: repoMeta.forks_count,
     watchers: repoMeta.subscribers_count,
-    open_issues: repoMeta.open_issues_count,
-    has_discussions: Boolean(repoMeta.has_discussions),
-    default_branch: repoMeta.default_branch
+    openIssues: repoMeta.open_issues_count,
+    hasDiscussions: Boolean(repoMeta.has_discussions),
+    defaultBranch: repoMeta.default_branch
   };
   // A fork's and a watcher's name come from lists read whole, which a busy repository can't afford
   // in `/pickup`'s time. The fleet sweep shares this baseline and names who forked or watched, so a
@@ -364,13 +365,13 @@ const readRepo = async ({
     ? []
     : await guard('advisories', () => api(`${R}/security-advisories`, {paginate: true}), []))
     advisories[a.ghsa_id] = {
-      cve_id: a.cve_id ?? null,
+      cveId: a.cve_id ?? null,
       state: a.state,
       severity: a.severity ?? null,
       summary: a.summary,
-      published_at: a.published_at ?? null,
-      updated_at: a.updated_at ?? null,
-      html_url: a.html_url
+      publishedAt: a.published_at ?? null,
+      updatedAt: a.updated_at ?? null,
+      htmlUrl: a.html_url
     };
 
   // A full collection reads every open item, since a reaction never bumps updated_at; a lean one with
@@ -400,40 +401,40 @@ const readRepo = async ({
   for (const it of scanOrder) {
     const isPr = Boolean(it.pull_request);
     const record = {
-      is_pr: isPr,
+      isPr: isPr,
       title: it.title,
       excerpt: excerptOf(it.body),
       state: isPr && it.pull_request?.merged_at ? 'merged' : it.state,
       author: it.user?.login ?? null,
       bot: isBot(it.user?.login, it.user?.type),
       association: it.author_association ?? null,
-      created_at: it.created_at,
-      updated_at: it.updated_at,
+      createdAt: it.created_at,
+      updatedAt: it.updated_at,
       comments: it.comments ?? 0,
       // Unread in a lean collection is unknown, never zero: `diff` then compares the issue's comments.
-      review_comments: lean && isPr ? null : 0,
+      reviewComments: lean && isPr ? null : 0,
       reactions: it.reactions?.total_count ?? 0,
-      comment_reactions: null,
-      last_comment: null,
+      commentReactions: null,
+      lastComment: null,
       labels: (it.labels ?? []).map(l => l.name),
       assignees: (it.assignees ?? []).map(a => a.login).filter(Boolean),
       // null when this run could not tell.
-      owner_commented: null,
-      html_url: it.html_url
+      ownerCommented: null,
+      htmlUrl: it.html_url
     };
     if (isPr) record.draft = Boolean(it.draft);
     const old = baseline?.items?.[it.number];
     // A lean collection, `/pickup`'s, reads an item's comments only when it moved, and a first one
     // reads none, since it reports no movement: what was read of an unmoved item still holds.
-    const unmoved = lean && (!baseline || old?.updated_at === it.updated_at);
+    const unmoved = lean && (!baseline || old?.updatedAt === it.updated_at);
     if (record.comments === 0 && !isPr) {
-      record.comment_reactions = 0;
-      record.owner_commented = false;
+      record.commentReactions = 0;
+      record.ownerCommented = false;
     } else if (unmoved) {
-      record.review_comments = old?.review_comments ?? (isPr ? null : 0);
-      record.comment_reactions = old?.comment_reactions ?? null;
-      record.last_comment = old?.last_comment ?? null;
-      record.owner_commented = old?.owner_commented ?? null;
+      record.reviewComments = old?.reviewComments ?? (isPr ? null : 0);
+      record.commentReactions = old?.commentReactions ?? null;
+      record.lastComment = old?.lastComment ?? null;
+      record.ownerCommented = old?.ownerCommented ?? null;
     } else if (scanned < scanCap) {
       ++scanned;
       const comments = await guard(
@@ -449,13 +450,13 @@ const readRepo = async ({
           )
         : [];
       if (comments && reviews) {
-        record.review_comments = reviews.length;
-        record.comment_reactions = [...comments, ...reviews].reduce(
+        record.reviewComments = reviews.length;
+        record.commentReactions = [...comments, ...reviews].reduce(
           (s, c) => s + (c.reactions?.total_count ?? 0),
           0
         );
-        record.last_comment = latestComment([...comments, ...reviews]);
-        record.owner_commented = [...comments, ...reviews].some(c => c.user?.login === ghUser);
+        record.lastComment = latestComment([...comments, ...reviews]);
+        record.ownerCommented = [...comments, ...reviews].some(c => c.user?.login === ghUser);
       }
     }
     items[it.number] = record;
@@ -464,7 +465,7 @@ const readRepo = async ({
   keepClosed(items, baseline, now);
 
   const discussions = {};
-  if (meta.has_discussions)
+  if (meta.hasDiscussions)
     await guard(
       'discussions',
       async () => {
@@ -482,19 +483,19 @@ const readRepo = async ({
               bot: isBot(d.author?.login, d.author?.__typename),
               association: d.authorAssociation ?? null,
               category: d.category?.name ?? null,
-              created_at: d.createdAt,
-              updated_at: d.updatedAt,
+              createdAt: d.createdAt,
+              updatedAt: d.updatedAt,
               comments: d.comments.totalCount,
               reactions: d.reactions.totalCount,
-              comment_reactions: d.comments.nodes.reduce((s, c) => s + c.reactions.totalCount, 0),
-              last_comment: latestComment(d.comments.nodes),
+              commentReactions: d.comments.nodes.reduce((s, c) => s + c.reactions.totalCount, 0),
+              lastComment: latestComment(d.comments.nodes),
               // viewer* is the login gh runs as.
-              owner_commented: d.comments.nodes.some(c => c.viewerDidAuthor)
+              ownerCommented: d.comments.nodes.some(c => c.viewerDidAuthor)
                 ? true
                 : d.comments.totalCount > d.comments.nodes.length
                   ? null
                   : false,
-              owner_reacted: (d.reactionGroups ?? []).some(g => g.viewerHasReacted),
+              ownerReacted: (d.reactionGroups ?? []).some(g => g.viewerHasReacted),
               url: d.url
             };
           if (!conn.pageInfo.hasNextPage) break;
@@ -511,8 +512,8 @@ const readRepo = async ({
       async () =>
         (await api(`${R}/forks?sort=newest`, {paginate: true})).map(f => ({
           login: f.owner?.login ?? null,
-          full_name: f.full_name,
-          created_at: f.created_at
+          fullName: f.full_name,
+          createdAt: f.created_at
         })),
       forks ?? []
     );
@@ -544,18 +545,18 @@ const readRepo = async ({
   const releases = {};
   for (const r of await guard('releases', () => api(`${R}/releases?per_page=30`), []))
     releases[r.id] = {
-      tag_name: r.tag_name,
+      tagName: r.tag_name,
       name: r.name,
       draft: Boolean(r.draft),
       prerelease: Boolean(r.prerelease),
-      published_at: r.published_at ?? null,
-      html_url: r.html_url
+      publishedAt: r.published_at ?? null,
+      htmlUrl: r.html_url
     };
 
   const alertSet = async (route, severity) => {
     try {
       const {list, complete} = await cursor(`${route}&per_page=100`);
-      const set = {open: list.length, by_severity: countBy(list, severity)};
+      const set = {open: list.length, bySeverity: countBy(list, severity)};
       if (!complete) set.truncated = true;
       return set;
     } catch (err) {
@@ -567,13 +568,13 @@ const readRepo = async ({
       `${R}/dependabot/alerts?state=open`,
       a => a.security_advisory?.severity
     ),
-    code_scanning: await alertSet(`${R}/code-scanning/alerts?state=open`, a => a.rule?.severity)
+    codeScanning: await alertSet(`${R}/code-scanning/alerts?state=open`, a => a.rule?.severity)
   };
 
   // The newest run on a default branch is often Dependabot's updater (`event: "dynamic"`), and a
   // fork's pull request from a branch of the same name lists there too. A repository that tests
   // pull requests alone has no run of its own, so a pull request merged since stands in.
-  const branch = encodeURIComponent(meta.default_branch);
+  const branch = encodeURIComponent(meta.defaultBranch);
   const ci = await guard(
     'ci',
     async () => {
@@ -591,7 +592,7 @@ const readRepo = async ({
           (await api(`${R}/actions/runs?event=pull_request&head_sha=${p.head.sha}&per_page=20`))
             .workflow_runs ?? [];
         if (prRuns.length > 0)
-          return ciOf(runOfCommit(prRuns), {number: p.number, merged_at: p.merged_at});
+          return ciOf(runOfCommit(prRuns), {number: p.number, mergedAt: p.merged_at});
       }
       if (head) return ciOf(runOfCommit(runs.filter(r => r.head_sha === head.head_sha)));
       // Dependabot's and code scanning's workflows are `dynamic/`; a file of ours with no run is a miss.
@@ -599,7 +600,7 @@ const readRepo = async ({
         .filter(w => w.state === 'active' && w.path.startsWith('.github/workflows/'))
         .map(w => w.path);
       if (files.length > 0)
-        throw new Error(`no run found on ${meta.default_branch} for ${files.join(', ')}`);
+        throw new Error(`no run found on ${meta.defaultBranch} for ${files.join(', ')}`);
       return null;
     },
     null
@@ -607,15 +608,13 @@ const readRepo = async ({
 
   const snapshot = {
     repo,
-    html_url: repoMeta.html_url,
-    gh_user: ghUser,
-    collected_at: collectedAt,
+    htmlUrl: repoMeta.html_url,
+    ghUser: ghUser,
+    collectedAt: collectedAt,
     window: {
       since,
-      first_run: !baseline,
-      open_read_at: readOpen
-        ? collectedAt
-        : (baseline.window?.open_read_at ?? baseline.collected_at)
+      firstRun: !baseline,
+      openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
     },
     meta,
     advisories,
@@ -634,20 +633,20 @@ const readRepo = async ({
     ...(host === GITHUB_HOST ? {} : {host}),
     project,
     ...(server ? {absent: ['advisories']} : {}),
-    first_run: !baseline,
-    ...(baseline !== stored ? {replaced_baseline: stored.repo} : {}),
-    collected_at: collectedAt,
+    firstRun: !baseline,
+    ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
+    collectedAt: collectedAt,
     events,
     summary: {
       events: events.length,
-      by_kind: countBy(events, e => e.kind),
-      open_items: Object.values(items).filter(i => i.state === 'open').length,
-      advisories_without_cve: Object.values(advisories).filter(
-        a => a.state === 'published' && !a.cve_id
+      byKind: countBy(events, e => e.kind),
+      openItems: Object.values(items).filter(i => i.state === 'open').length,
+      advisoriesWithoutCve: Object.values(advisories).filter(
+        a => a.state === 'published' && !a.cveId
       ).length,
       stars: meta.stars,
       forks: meta.forks,
-      comment_scan: scanned >= scanCap ? 'capped' : 'full'
+      commentScan: scanned >= scanCap ? 'capped' : 'full'
     },
     errors,
     snapshot
@@ -657,7 +656,7 @@ const readRepo = async ({
 /**
  * Reads one repository through `gh` and diffs it against `baseline`, the stored snapshot or null.
  * A private repository is read only when `tracked` (a project declares it). Resolves to the entry a
- * digest's `repos` holds: {repo, project, first_run, collected_at, events, summary, errors,
+ * digest's `repos` holds: {repo, project, firstRun, collectedAt, events, summary, errors,
  * snapshot}; {…, skipped: true, reason: 'private'}; or {repo, project, error, events: [], summary}
  * when the repository could not be read.
  */
@@ -685,13 +684,13 @@ export const diff = (b, s, repo) => {
 
   for (const [id, a] of Object.entries(s.advisories)) {
     const o = b.advisories?.[id];
-    const ref = {id, summary: a.summary, severity: a.severity, html_url: a.html_url};
-    if (!o) push('advisory.new', {...ref, state: a.state, cve_id: a.cve_id});
+    const ref = {id, summary: a.summary, severity: a.severity, htmlUrl: a.htmlUrl};
+    if (!o) push('advisory.new', {...ref, state: a.state, cveId: a.cveId});
     else {
-      if (!o.cve_id && a.cve_id) push('advisory.cve_assigned', {...ref, cve_id: a.cve_id});
+      if (!o.cveId && a.cveId) push('advisory.cveAssigned', {...ref, cveId: a.cveId});
       if (o.state !== a.state) push('advisory.state', {...ref, from: o.state, to: a.state});
-      else if (o.updated_at !== a.updated_at && o.cve_id === a.cve_id)
-        push('advisory.updated', {...ref, updated_at: a.updated_at});
+      else if (o.updatedAt !== a.updatedAt && o.cveId === a.cveId)
+        push('advisory.updated', {...ref, updatedAt: a.updatedAt});
     }
   }
 
@@ -706,18 +705,18 @@ export const diff = (b, s, repo) => {
         title: it.title,
         author: it.author,
         bot: Boolean(it.bot),
-        url: it.html_url ?? it.url
+        url: it.htmlUrl ?? it.url
       };
       const state = key.state(it),
         prevState = o ? key.state(o) : null;
       // A review count one side did not read is unknown, so only the issue's comments compare.
-      const reviewsKnown = !o || (isCount(it.review_comments) && isCount(o.review_comments));
-      const comments = (it.comments ?? 0) + (reviewsKnown ? (it.review_comments ?? 0) : 0),
-        prevComments = o ? (o.comments ?? 0) + (reviewsKnown ? o.review_comments : 0) : 0;
-      const reactions = (it.reactions ?? 0) + (it.comment_reactions ?? 0),
-        prevReactions = o ? (o.reactions ?? 0) + (o.comment_reactions ?? 0) : 0;
+      const reviewsKnown = !o || (isCount(it.reviewComments) && isCount(o.reviewComments));
+      const comments = (it.comments ?? 0) + (reviewsKnown ? (it.reviewComments ?? 0) : 0),
+        prevComments = o ? (o.comments ?? 0) + (reviewsKnown ? o.reviewComments : 0) : 0;
+      const reactions = (it.reactions ?? 0) + (it.commentReactions ?? 0),
+        prevReactions = o ? (o.reactions ?? 0) + (o.commentReactions ?? 0) : 0;
       if (!o) {
-        if (it.created_at >= b.collected_at)
+        if (it.createdAt >= b.collectedAt)
           push(`${type}.new`, {
             ...ref,
             state,
@@ -734,7 +733,7 @@ export const diff = (b, s, repo) => {
             reactions,
             excerpt: it.excerpt ?? null,
             note: 'not in baseline',
-            last_comment: it.last_comment ?? null
+            lastComment: it.lastComment ?? null
           });
         continue;
       }
@@ -748,13 +747,13 @@ export const diff = (b, s, repo) => {
           ...ref,
           delta: comments - prevComments,
           total: comments,
-          last_comment: it.last_comment ?? null
+          lastComment: it.lastComment ?? null
         });
         moved = true;
       }
       if (
-        it.comment_reactions !== null &&
-        o.comment_reactions !== null &&
+        it.commentReactions !== null &&
+        o.commentReactions !== null &&
         reactions !== prevReactions
       ) {
         push(`${type}.reactions`, {...ref, delta: reactions - prevReactions, total: reactions});
@@ -767,14 +766,14 @@ export const diff = (b, s, repo) => {
         });
         moved = true;
       }
-      if (!moved && it.updated_at !== o.updated_at)
-        push(`${type}.updated`, {...ref, updated_at: it.updated_at});
+      if (!moved && it.updatedAt !== o.updatedAt)
+        push(`${type}.updated`, {...ref, updatedAt: it.updatedAt});
     }
   };
   itemEvents(
     'item',
     Object.fromEntries(
-      Object.entries(s.items).map(([n, it]) => [n, {...it, kind: it.is_pr ? 'pr' : 'issue'}])
+      Object.entries(s.items).map(([n, it]) => [n, {...it, kind: it.isPr ? 'pr' : 'issue'}])
     ),
     b.items,
     {state: it => it.state}
@@ -782,7 +781,7 @@ export const diff = (b, s, repo) => {
   for (const e of events)
     if (e.kind.startsWith('item.')) {
       const it = s.items[e.sigil ? `${e.sigil}${e.number}` : e.number];
-      e.kind = `${it?.is_pr ? 'pr' : 'issue'}.${e.kind.slice(5)}`;
+      e.kind = `${it?.isPr ? 'pr' : 'issue'}.${e.kind.slice(5)}`;
     }
   itemEvents('discussion', s.discussions, b.discussions, {
     state: d => (d.closed ? 'closed' : 'open')
@@ -792,9 +791,9 @@ export const diff = (b, s, repo) => {
   const prevForkLogins = new Set((b.forks ?? []).map(f => f.login));
   for (const f of s.forks ?? [])
     if (!prevForkLogins.has(f.login))
-      push('fork.new', {login: f.login, full_name: f.full_name, created_at: f.created_at});
+      push('fork.new', {login: f.login, fullName: f.fullName, createdAt: f.createdAt});
   for (const f of b.forks ?? [])
-    if (!forkLogins.has(f.login)) push('fork.removed', {login: f.login, full_name: f.full_name});
+    if (!forkLogins.has(f.login)) push('fork.removed', {login: f.login, fullName: f.fullName});
   if (s.meta.forks !== b.meta?.forks && !(s.forks && b.forks))
     push('forks.count', {from: b.meta?.forks ?? null, to: s.meta.forks});
 
@@ -823,50 +822,50 @@ export const diff = (b, s, repo) => {
     // GitHub numbers a release; GitLab names it by its tag.
     const ref = {
       id: /^\d+$/.test(id) ? Number(id) : id,
-      tag: r.tag_name,
+      tag: r.tagName,
       name: r.name,
-      url: r.html_url
+      url: r.htmlUrl
     };
     if (!o) push('release.new', {...ref, draft: r.draft, prerelease: r.prerelease});
-    else if (o.draft && !r.draft) push('release.published', {...ref, published_at: r.published_at});
+    else if (o.draft && !r.draft) push('release.published', {...ref, publishedAt: r.publishedAt});
   }
 
-  for (const kind of ['dependabot', 'code_scanning']) {
+  for (const kind of ['dependabot', 'codeScanning']) {
     const now = s.alerts?.[kind],
       prev = b.alerts?.[kind];
     if (now?.open !== undefined && prev?.open !== undefined && now.open !== prev.open)
-      push(`alerts.${kind}`, {from: prev.open, to: now.open, by_severity: now.by_severity});
+      push(`alerts.${kind}`, {from: prev.open, to: now.open, bySeverity: now.bySeverity});
   }
   if (s.ci && b.ci && s.ci.conclusion !== b.ci.conclusion)
     push('ci.conclusion', {
       from: b.ci.conclusion,
       to: s.ci.conclusion,
       name: s.ci.name,
-      url: s.ci.html_url
+      url: s.ci.htmlUrl
     });
   return events;
 };
 
 /**
- * A digest over collected entries, skipped ones left out by the caller: {collected_at, mode,
- * gh_user, repos, totals}, the shape renderBrief, runRecord, and appendRuns take.
+ * A digest over collected entries, skipped ones left out by the caller: {collectedAt, mode,
+ * ghUser, repos, totals}, the shape renderBrief, runRecord, and appendRuns take.
  */
 export const digestOf = (
   repos,
   {mode, ghUser, collectedAt = new Date().toISOString(), packagesOnly = false, packageErrors = []}
 ) => ({
-  collected_at: collectedAt,
+  collectedAt: collectedAt,
   mode,
-  gh_user: ghUser,
-  ...(packagesOnly ? {packages_only: true} : {}),
+  ghUser: ghUser,
+  ...(packagesOnly ? {packagesOnly: true} : {}),
   repos,
-  ...(packageErrors.length ? {package_errors: packageErrors} : {}),
+  ...(packageErrors.length ? {packageErrors: packageErrors} : {}),
   totals: {
     repos: repos.filter(r => r.github !== false).length,
     events: repos.reduce((n, r) => n + r.events.length, 0),
-    first_run: repos.filter(r => r.first_run).length,
+    firstRun: repos.filter(r => r.firstRun).length,
     errors: repos.filter(r => r.error).length,
-    partial_errors: repos.reduce((n, r) => n + (r.errors?.length ?? 0), 0) + packageErrors.length,
+    partialErrors: repos.reduce((n, r) => n + (r.errors?.length ?? 0), 0) + packageErrors.length,
     packages: repos.reduce(
       (n, r) => n + (r.packages?.packages.filter(p => p.published).length ?? 0),
       0
@@ -902,19 +901,19 @@ export const eventLine = e => {
   const who = e.author ? ` by ${e.author}${e.bot ? ' (bot)' : ''}` : '';
   switch (true) {
     case e.kind.startsWith('advisory.'):
-      return `${e.kind} ${e.id}${e.cve_id ? ` ${e.cve_id}` : ''}${e.from ? ` ${e.from} → ${e.to}` : ''} — ${e.summary}`;
+      return `${e.kind} ${e.id}${e.cveId ? ` ${e.cveId}` : ''}${e.from ? ` ${e.from} → ${e.to}` : ''} — ${e.summary}`;
     case /^(issue|pr|discussion)\./.test(e.kind): {
       const detail = e.kind.endsWith('.state')
         ? `${e.from} → ${e.to}`
         : e.kind.endsWith('.comments')
-          ? `+${e.delta} comment${e.delta === 1 ? '' : 's'}${e.last_comment ? `, last ${e.last_comment.author}${e.last_comment.excerpt ? `: "${e.last_comment.excerpt}"` : ''}` : ''}`
+          ? `+${e.delta} comment${e.delta === 1 ? '' : 's'}${e.lastComment ? `, last ${e.lastComment.author}${e.lastComment.excerpt ? `: "${e.lastComment.excerpt}"` : ''}` : ''}`
           : e.kind.endsWith('.reactions')
             ? `${e.delta > 0 ? '+' : ''}${e.delta} reaction${Math.abs(e.delta) === 1 ? '' : 's'}`
             : (e.note ?? '');
       return `${e.kind} ${itemRef(e)}${who} — ${e.title}${detail ? ` (${detail})` : ''}${e.excerpt ? ` — ${e.excerpt}` : ''}`;
     }
     case e.kind === 'fork.new' || e.kind === 'fork.removed':
-      return `${e.kind} ${e.login} (${e.full_name})`;
+      return `${e.kind} ${e.login} (${e.fullName})`;
     case /^(star|watcher)\.(new|removed)$/.test(e.kind):
       return `${e.kind} ${e.login}`;
     case /count$/.test(e.kind):
@@ -937,10 +936,10 @@ export const eventLine = e => {
  * no repository enters only when it moved.
  */
 export const runRecord = digest => ({
-  collected_at: digest.collected_at,
+  collectedAt: digest.collectedAt,
   mode: digest.mode,
-  ...(digest.packages_only ? {packages_only: true} : {}),
-  gh_user: digest.gh_user ?? null,
+  ...(digest.packagesOnly ? {packagesOnly: true} : {}),
+  ghUser: digest.ghUser ?? null,
   totals: digest.totals,
   repos: digest.repos
     .filter(r => r.github !== false || r.events.length)
@@ -959,7 +958,7 @@ export const runRecord = digest => ({
             project: r.project,
             ...(r.forge ? {forge: r.forge} : {}),
             ...(r.github === false ? {github: false} : {}),
-            first_run: Boolean(r.first_run),
+            firstRun: Boolean(r.firstRun),
             since: r.since ?? r.snapshot?.window?.since ?? null,
             events: r.events,
             summary: r.summary,
@@ -975,14 +974,14 @@ export const runRecord = digest => ({
  */
 export const appendRuns = async (api, digest, {always = false, fields = {}} = {}) => {
   const worthStoring =
-    always || (digest.mode === 'fleet' && !digest.packages_only) || digest.totals?.events > 0;
+    always || (digest.mode === 'fleet' && !digest.packagesOnly) || digest.totals?.events > 0;
   if (!worthStoring) return [];
   const {repos, ...run} = {...runRecord(digest), ...fields};
   const written = [];
   for (const project of new Set(repos.map(r => r.project))) {
     const path = runsPath(
       project,
-      digest.collected_at,
+      digest.collectedAt,
       repos.find(r => r.project === project).forge
     );
     const line = `${JSON.stringify({...run, repos: repos.filter(r => r.project === project)})}\n`;
@@ -1014,7 +1013,7 @@ const briefWeight = (e, ghUser) => {
   if (isItemKind(k)) {
     if (k.endsWith('.new')) return e.bot ? 'counter' : 1;
     if (k.endsWith('.comments'))
-      return e.last_comment?.author && e.last_comment.author === ghUser && e.delta === 1 ? null : 2;
+      return e.lastComment?.author && e.lastComment.author === ghUser && e.delta === 1 ? null : 2;
     if (k.endsWith('.state')) return 3;
     if (k.endsWith('.updated')) return e.note ? 2 : null;
     return 'counter';
@@ -1029,8 +1028,8 @@ const quoteExcerpt = (text, n) => (text ? `: "${clip(text, n)}"` : '');
 const briefPhrase = e => {
   const k = e.kind;
   if (k === 'advisory.new')
-    return `advisory ${e.id} (${e.state}${e.severity ? `, ${e.severity}` : ''}${e.cve_id ? `, ${e.cve_id}` : ''}) "${e.summary}"`;
-  if (k === 'advisory.cve_assigned') return `advisory ${e.id} got ${e.cve_id}`;
+    return `advisory ${e.id} (${e.state}${e.severity ? `, ${e.severity}` : ''}${e.cveId ? `, ${e.cveId}` : ''}) "${e.summary}"`;
+  if (k === 'advisory.cveAssigned') return `advisory ${e.id} got ${e.cveId}`;
   if (k === 'advisory.state') return `advisory ${e.id} ${e.from} → ${e.to}`;
   if (k === 'advisory.updated') return `advisory ${e.id} updated`;
   if (k === 'release.new')
@@ -1043,13 +1042,13 @@ const briefPhrase = e => {
   if (k.endsWith('.new'))
     return `new ${itemWord(e)} ${itemRef(e)} by ${e.author} "${e.title}"${e.excerpt ? ` — ${clip(e.excerpt, 80)}` : ''}`;
   if (k.endsWith('.comments')) {
-    const lc = e.last_comment;
+    const lc = e.lastComment;
     return `${itemWord(e)} ${itemRef(e)} "${clip(e.title, 50)}" +${plural(e.delta, 'comment')}${lc ? ` by ${lc.author}${quoteExcerpt(lc.excerpt, 80)}` : ''}`;
   }
   if (k.endsWith('.state'))
     return `${itemWord(e)} ${itemRef(e)} "${clip(e.title, 50)}" ${e.from} → ${e.to}`;
   if (k.endsWith('.updated'))
-    return `${itemWord(e)} ${itemRef(e)} "${clip(e.title, 50)}" active, not in the baseline (${plural(e.comments ?? 0, 'comment')}${e.last_comment ? `, last by ${e.last_comment.author}${quoteExcerpt(e.last_comment.excerpt, 80)}` : ''})`;
+    return `${itemWord(e)} ${itemRef(e)} "${clip(e.title, 50)}" active, not in the baseline (${plural(e.comments ?? 0, 'comment')}${e.lastComment ? `, last by ${e.lastComment.author}${quoteExcerpt(e.lastComment.excerpt, 80)}` : ''})`;
   return eventLine(e);
 };
 
@@ -1088,7 +1087,9 @@ const briefCounters = (repos, ghUser) => {
       else if (isItemKind(k) && k.endsWith('.new') && e.bot)
         bots.push(`${itemWord(e)} ${name}${itemRef(e)} by ${e.author}`);
       else if (k.startsWith('alerts.') && e.to < e.from)
-        alertsDown.push(`${name} ${k.slice(7).replace('_', ' ')} ${e.from} → ${e.to}`);
+        alertsDown.push(
+          `${name} ${k.slice(7).replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)} ${e.from} → ${e.to}`
+        );
     }
   }
   const total = m => [...m.values()].reduce((a, b) => a + b, 0);
@@ -1128,9 +1129,9 @@ export const renderBrief = (digest, {header = true, footer = null, counters = nu
   if (digest.skipped)
     return `skipped: ${digest.reason}${digest.remote ? ` (${digest.remote})` : ''}`;
   if (digest.error) return `${digest.error}: ${digest.message} — ${digest.hint}`;
-  const ghUser = digest.gh_user ?? null;
+  const ghUser = digest.ghUser ?? null;
   const fleet = digest.mode === 'fleet';
-  const live = digest.repos.filter(r => !r.error && !r.first_run && !r.skipped);
+  const live = digest.repos.filter(r => !r.error && !r.firstRun && !r.skipped);
   const moved = [];
   let active = 0;
   for (const r of live) {
@@ -1152,7 +1153,7 @@ export const renderBrief = (digest, {header = true, footer = null, counters = nu
   const since = digest.since ?? digest.stored?.since ?? sinces[0] ?? null;
   const stamp = since ? short(since) : 'the baseline';
   const stored = digest.stored
-    ? ` (${plural(digest.stored.runs, 'stored run')}, newest ${short(digest.collected_at)})`
+    ? ` (${plural(digest.stored.runs, 'stored run')}, newest ${short(digest.collectedAt)})`
     : '';
   const numbers = {
     repos: digest.totals?.repos ?? digest.repos.length,
@@ -1176,12 +1177,12 @@ export const renderBrief = (digest, {header = true, footer = null, counters = nu
   for (const m of moved) lines.push(`- ${m.name}: ${m.phrases.join('; ')}`);
   const parts = [...briefCounters(live, ghUser), ...(counters ? counters(live) : [])];
   if (parts.length) lines.push(`- counters: ${parts.join('; ')}`);
-  const firstRuns = digest.repos.filter(r => r.first_run);
+  const firstRuns = digest.repos.filter(r => r.firstRun);
   if (firstRuns.length)
     lines.push(
       fleet || digest.repos.length > 1
         ? `- first run: ${plural(firstRuns.length, 'repository', 'repositories')} (baseline recorded)`
-        : `- first run — baseline recorded (${plural(firstRuns[0].summary.open_items, 'open item')}, ${plural(firstRuns[0].summary.stars, 'star')}, ${plural(firstRuns[0].summary.forks, 'fork')}${firstRuns[0].summary.advisories_without_cve ? `, ${firstRuns[0].summary.advisories_without_cve} published advisories without a CVE` : ''})`
+        : `- first run — baseline recorded (${plural(firstRuns[0].summary.openItems, 'open item')}, ${plural(firstRuns[0].summary.stars, 'star')}, ${plural(firstRuns[0].summary.forks, 'fork')}${firstRuns[0].summary.advisoriesWithoutCve ? `, ${firstRuns[0].summary.advisoriesWithoutCve} published advisories without a CVE` : ''})`
     );
   const errors = digest.repos.filter(r => r.error);
   if (errors.length)
@@ -1189,7 +1190,7 @@ export const renderBrief = (digest, {header = true, footer = null, counters = nu
       `- errors: ${errors.map(r => `${shortRepo(r.repo, ghUser)}: ${r.error.message}`).join('; ')}`
     );
   const partial =
-    live.reduce((n, r) => n + (r.errors?.length ?? 0), 0) + (digest.package_errors?.length ?? 0);
+    live.reduce((n, r) => n + (r.errors?.length ?? 0), 0) + (digest.packageErrors?.length ?? 0);
   if (partial) lines.push(`- partial errors: ${partial} (details in the collected JSON)`);
   if (footer) lines.push(...footer(numbers));
   else {

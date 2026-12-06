@@ -135,7 +135,7 @@ const groupsOf = selected => {
   if (new Set(selected.map(monthOf)).size > most) keyOf = quarterOf;
   if (new Set(selected.map(keyOf)).size > most) keyOf = yearOf;
   const groups = {};
-  for (const piece of selected) (groups[keyOf(piece)] ??= []).push(piece.file_path);
+  for (const piece of selected) (groups[keyOf(piece)] ??= []).push(piece.filePath);
   return groups;
 };
 
@@ -185,7 +185,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
   const releaseWork = async claim => {
     try {
-      await api('POST', '/leases/release', {holder: claim.holder, claim_token: claim.claim_token});
+      await api('POST', '/leases/release', {holder: claim.holder, claimToken: claim.claimToken});
       return 'released';
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -201,15 +201,15 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const answer = await api('POST', '/leases/claim', {
       holder,
       resources: paths.map(path => NOTE + path),
-      ttl_seconds: CLAIM_TTL_S
+      ttlSeconds: CLAIM_TTL_S
     });
-    const claim = answer.claim_token
-      ? {holder, claim_token: answer.claim_token, expires_at: answer.expires_at}
+    const claim = answer.claimToken
+      ? {holder, claimToken: answer.claimToken, expiresAt: answer.expiresAt}
       : null;
     if (answer.held.length) {
       if (claim) await releaseWork(claim);
       const held = answer.held.map(
-        h => `${h.resource.slice(NOTE.length)} (${h.holder}, until ${h.expires_at ?? 'released'})`
+        h => `${h.resource.slice(NOTE.length)} (${h.holder}, until ${h.expiresAt ?? 'released'})`
       );
       throw refused(
         `another pass holds ${answer.held.length} selected piece(s) — nothing claimed:\n  ${held.join('\n  ')}`
@@ -220,11 +220,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
   /** Fills each piece's body; resolves to the links from outside the selection that will break. */
   const gather = async selected => {
-    const selectedIds = new Set(selected.map(p => p.record_id));
+    const selectedIds = new Set(selected.map(p => p.recordId));
     const candidates = [];
     await pool(
       selected.map(piece => async () => {
-        const doc = await api('GET', `/vault/${piece.file_path}`);
+        const doc = await api('GET', `/notes/${piece.filePath}`);
         const start =
           typeof doc === 'string' && doc.startsWith('---\n') ? doc.indexOf('\n---\n', 4) + 5 : 0;
         piece.body = String(doc).slice(start);
@@ -232,16 +232,16 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
           for (let offset = 0; ;) {
             const back = await api(
               'GET',
-              `/sections/${piece.record_id}/backlinks?limit=100&offset=${offset}`
+              `/sections/${piece.recordId}/backlinks?limit=100&offset=${offset}`
             );
             const items = back.items ?? [];
             for (const row of items)
-              if (row.from_record && !selectedIds.has(row.from_record.record_id))
+              if (row.fromRecord && !selectedIds.has(row.fromRecord.recordId))
                 candidates.push({
-                  archived: piece.file_path,
-                  from: row.from_record.file_path,
-                  title: row.from_record.title,
-                  edge_type: row.edge?.type
+                  archived: piece.filePath,
+                  from: row.fromRecord.filePath,
+                  title: row.fromRecord.title,
+                  edgeType: row.edge?.type
                 });
             offset += items.length;
             if (items.length === 0 || offset >= (back.total ?? offset)) break;
@@ -255,7 +255,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     await pool(
       [...new Set(candidates.map(b => b.from))].map(from => async () => {
         try {
-          linkerText.set(from, String(await api('GET', `/vault/${from}`)));
+          linkerText.set(from, String(await api('GET', `/notes/${from}`)));
         } catch {
           linkerText.set(from, null);
         }
@@ -270,19 +270,19 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     for (let offset = 0; ;) {
       const page = await api(
         'GET',
-        `/sections?file_prefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&exclude=body&sort=created`
+        `/sections?filePrefix=${encodeURIComponent(prefix)}&limit=100&offset=${offset}&fields=-body&sort=created`
       );
       if (!page.items.length) break;
       for (const record of page.items) {
         // A subfolder's piece, the archive's among them, and an earlier summary are compacted
         // already; a state note is the project's baseline, kept current by its own command.
-        const relative = record.file_path.slice(prefix.length);
+        const relative = record.filePath.slice(prefix.length);
         if (relative.includes('/') || relative.startsWith('_summary-')) continue;
         if (record.status === 'archived' || record.status === 'superseded') continue;
         if (record.type === 'state') continue;
         pieces.push({
-          record_id: record.record_id,
-          file_path: record.file_path,
+          recordId: record.recordId,
+          filePath: record.filePath,
           title: record.title,
           type: record.type,
           created: record.created
@@ -303,7 +303,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const summaryPath = summaryPathFor(opts.folder, env);
     mkdirSync(dirname(summaryPath), {recursive: true, mode: 0o700});
 
-    const claim = await claimSelection(selected.map(p => p.file_path));
+    const claim = await claimSelection(selected.map(p => p.filePath));
     let backlinks;
     try {
       backlinks = await gather(selected);
@@ -348,8 +348,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const range = sheet.summary_path.match(/_summary-(.+)\.md$/)[1].replace('-to-', ' to ');
 
     const moves = sheet.selected.map(piece => ({
-      from: piece.file_path,
-      to: `${sheet.folder}/archive/${String(piece.created).slice(0, 4)}/${piece.file_path.split('/').pop()}`
+      from: piece.filePath,
+      to: `${sheet.folder}/archive/${String(piece.created).slice(0, 4)}/${piece.filePath.split('/').pop()}`
     }));
     if (opts.dryRun) {
       out(
@@ -358,7 +358,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       return 0;
     }
 
-    await api('PUT', `/vault/${sheet.summary_path}`, {
+    await api('PUT', `/notes/${sheet.summary_path}`, {
       frontmatter: {
         title: `${folderTag} — summary ${range}`,
         tags: ['summary', folderTag, 'archived-history'],
@@ -380,9 +380,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     };
     for (const move of moves) {
       try {
-        await api('POST', `/vault/move`, {
+        await api('POST', `/notes/move`, {
           ...move,
-          ...(sheet.claim && {claim_token: sheet.claim.claim_token})
+          ...(sheet.claim && {claimToken: sheet.claim.claimToken})
         });
         report.archived.push(`${move.from} → ${move.to}`);
       } catch (error) {
@@ -396,7 +396,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       }
     }
     if (sheet.claim) report.claim = await releaseWork(sheet.claim);
-    // Nothing else runs the scan again, so the folder's compaction_candidate would stay pending.
+    // Nothing else runs the scan again, so the folder's compactionCandidate would stay pending.
     try {
       const {qualifying, autoResolved} = await api(
         'POST',

@@ -14,11 +14,11 @@ import {fakeServer, removeAll, scratch} from './helpers.mjs';
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 
 const note = (id, path, body, extra = {}) => ({
-  record_id: id,
-  file_path: path,
+  recordId: id,
+  filePath: path,
   type: 'note',
   title: id.toUpperCase(),
-  body_hash: `hash-${id}`,
+  bodyHash: `hash-${id}`,
   body,
   ...extra
 });
@@ -35,15 +35,15 @@ const NOTES = [
 
 // The lint lists r1 at the path it had before a move.
 const UNENRICHED = [
-  {record_id: 'r1', file_path: 'projects/a/old-one.md', type: 'note'},
-  {record_id: 'r2', file_path: 'projects/a/two.md', type: 'plan'},
-  {record_id: 'r3', file_path: 'projects/b/held.md', type: 'note'},
-  {record_id: 'r4', file_path: 'projects/b/empty.md', type: 'note'}
+  {recordId: 'r1', filePath: 'projects/a/old-one.md', type: 'note'},
+  {recordId: 'r2', filePath: 'projects/a/two.md', type: 'plan'},
+  {recordId: 'r3', filePath: 'projects/b/held.md', type: 'note'},
+  {recordId: 'r4', filePath: 'projects/b/empty.md', type: 'note'}
 ];
 
 const FOLDER = {
-  record_id: 'ra',
-  file_path: 'projects/p/log/_about.md',
+  recordId: 'ra',
+  filePath: 'projects/p/log/_about.md',
   folder: 'projects/p/log.md',
   hash: 'folder-hash',
   pieces: 2,
@@ -55,9 +55,9 @@ const LOG_BODY = '# Log\n\n' + 'Entry one, at some length.\n'.repeat(4);
 
 // _about.md and a nested piece are not the folder's own entries.
 const PIECES = [
-  {file_path: 'projects/p/log/_about.md', title: 'About', updated: '2026-11-02', body: 'About.'},
-  {file_path: 'projects/p/log/b.md', title: 'B', updated: '2026-11-02', body: 'Entry b.'},
-  {file_path: 'projects/p/log/old/c.md', title: 'C', updated: '2026-11-03', body: 'Nested.'}
+  {filePath: 'projects/p/log/_about.md', title: 'About', updated: '2026-11-02', body: 'About.'},
+  {filePath: 'projects/p/log/b.md', title: 'B', updated: '2026-11-02', body: 'Entry b.'},
+  {filePath: 'projects/p/log/old/c.md', title: 'C', updated: '2026-11-03', body: 'Nested.'}
 ];
 
 const routesOf = w => {
@@ -69,7 +69,7 @@ const routesOf = w => {
             total: 10,
             enriched: 4,
             unenriched: 6,
-            unenriched_records: w.unenriched,
+            unenrichedRecords: w.unenriched,
             folders: [w.folder]
           }
         }
@@ -85,18 +85,18 @@ const routesOf = w => {
     // Two rows a page, so a folder's pieces take more than one.
     'GET /sections': ({url}) => {
       const p = url.searchParams;
-      if (p.has('file_path')) {
-        const found = [...w.notes.values()].filter(n => n.file_path === p.get('file_path'));
-        const items = found.map(({record_id, file_path}) => ({record_id, file_path}));
+      if (p.has('filePath')) {
+        const found = [...w.notes.values()].filter(n => n.filePath === p.get('filePath'));
+        const items = found.map(({recordId, filePath}) => ({recordId, filePath}));
         return {body: {items, total: items.length}};
       }
       const all = PIECES.filter(
-        x => x.file_path.startsWith(p.get('file_prefix')) && x.updated >= p.get('updated_since')
+        x => x.filePath.startsWith(p.get('filePrefix')) && x.updated >= p.get('updatedSince')
       );
       const offset = Number(p.get('offset'));
       return {body: {items: all.slice(offset, offset + 2), total: all.length}};
     },
-    'GET /vault/projects/p/log.md': {
+    'GET /notes/projects/p/log.md': {
       body: '---\ntype: log\n---\n' + LOG_BODY,
       headers: {'x-program-clerk-composed': 'true', etag: 'W/"log"'}
     },
@@ -109,8 +109,8 @@ const routesOf = w => {
         .map(resource => ({resource, holder: 'someone-else'}));
       return {
         body: {
-          claim_token: claimed.length ? 'token-1' : null,
-          expires_at: '2026-11-17T12:30:00.000Z',
+          claimToken: claimed.length ? 'token-1' : null,
+          expiresAt: '2026-11-17T12:30:00.000Z',
           claimed,
           held
         }
@@ -118,11 +118,11 @@ const routesOf = w => {
     },
     'POST /leases/release': ({json}) => {
       w.releases.push(json);
-      if (json.claim_token === 'token-x') {
-        return {status: 409, body: {code: 'not_holder', error: 'held by another'}};
+      if (json.claimToken === 'token-x') {
+        return {status: 409, body: {code: 'notHolder', error: 'held by another'}};
       }
-      if (json.claim_token !== 'token-1' || w.released) {
-        return {status: 404, body: {code: 'lease_not_found', error: 'no such claim'}};
+      if (json.claimToken !== 'token-1' || w.released) {
+        return {status: 404, body: {code: 'leaseNotFound', error: 'no such claim'}};
       }
       w.released = true;
       return {body: {released: 1}};
@@ -142,10 +142,10 @@ const routesOf = w => {
 const setUp = async (more = []) => {
   const dir = scratch();
   const w = {
-    notes: new Map([...NOTES, ...more].map(n => [n.record_id, n])),
+    notes: new Map([...NOTES, ...more].map(n => [n.recordId, n])),
     unenriched: [
       ...UNENRICHED,
-      ...more.map(({record_id, file_path, type}) => ({record_id, file_path, type}))
+      ...more.map(({recordId, filePath, type}) => ({recordId, filePath, type}))
     ],
     fm: new Map(),
     similar: new Map(),
@@ -192,10 +192,10 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
   const {w, env, enrich, lines, calls, file, done} = await setUp();
   w.fm.set('r1', {tags: ['alpha'], related: ['[[projects/c/known]]']});
   w.similar.set('r1', [
-    {file_path: 'projects/c/known.md', title: 'Known', distance: 0.1},
-    {file_path: 'projects/a/two.md', title: 'Two', distance: 0.1},
-    {file_path: 'projects/c/near.md', title: 'Near', distance: 0.2},
-    {file_path: 'projects/c/far.md', title: 'Far', distance: 0.5}
+    {filePath: 'projects/c/known.md', title: 'Known', distance: 0.1},
+    {filePath: 'projects/a/two.md', title: 'Two', distance: 0.1},
+    {filePath: 'projects/c/near.md', title: 'Near', distance: 0.2},
+    {filePath: 'projects/c/far.md', title: 'Far', distance: 0.5}
   ]);
   try {
     t.equal(await enrich(['prepare', '--holder=h1']), 0);
@@ -218,19 +218,19 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
         'POST /leases/claim',
         'GET /tags?limit=100&offset=0',
         'GET /tags?limit=100&offset=2',
-        'GET /sections/r1/fm?exclude=body',
-        'GET /sections/r2/fm?exclude=body',
-        'GET /sections/r4/fm?exclude=body',
-        'GET /sections/ra/fm?exclude=body',
+        'GET /sections/r1/fm?fields=-body',
+        'GET /sections/r2/fm?fields=-body',
+        'GET /sections/r4/fm?fields=-body',
+        'GET /sections/ra/fm?fields=-body',
         'GET /sections/r1/similar?k=15',
         'GET /sections/r2/similar?k=15',
-        'GET /vault/projects/p/log.md'
+        'GET /notes/projects/p/log.md'
       ].sort(),
       'no context for the held note, no similar notes for the empty one or the folder'
     );
     t.equal(w.claims.length, 1);
     t.equal(w.claims[0].holder, 'h1');
-    t.equal(w.claims[0].ttl_seconds, 1800);
+    t.equal(w.claims[0].ttlSeconds, 1800);
     t.deepEqual(
       [...w.claims[0].resources].sort(),
       [
@@ -247,7 +247,7 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
     t.match(ws, {
       mode: 'missing',
       coverage: {total: 10, enriched: 4, unenriched: 6, worklist_truncated: true},
-      claim: {holder: 'h1', claim_token: 'token-1', expires_at: '2026-11-17T12:30:00.000Z'},
+      claim: {holder: 'h1', claimToken: 'token-1', expiresAt: '2026-11-17T12:30:00.000Z'},
       held: [{resource: 'projects/b/held.md', holder: 'someone-else'}],
       unclaimed: ['projects/b/held.md'],
       taxonomy: ['alpha', 'beta'],
@@ -260,29 +260,29 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       'projects/p/log/_about.md'
     ]);
     t.deepEqual(ws.items[0], {
-      record_id: 'r1',
-      file_path: 'projects/a/one.md',
+      recordId: 'r1',
+      filePath: 'projects/a/one.md',
       path_moved: {from: 'projects/a/old-one.md', to: 'projects/a/one.md'},
       type: 'note',
       title: 'R1',
-      body_hash: 'hash-r1',
+      bodyHash: 'hash-r1',
       existing_tags: ['alpha'],
       existing_related: ['[[projects/c/known]]'],
       body_wikilinks: ['[[projects/a/two]]'],
-      related_candidates: [{file_path: 'projects/c/near.md', title: 'Near', distance: 0.2}],
+      related_candidates: [{filePath: 'projects/c/near.md', title: 'Near', distance: 0.2}],
       read: 'full',
       body: ONE_BODY
     });
     t.deepEqual(ws.items[1].body_wikilinks, ['[[projects/a/one]]'], 'an alias is dropped');
     t.deepEqual(ws.items[2], {
-      record_id: 'ra',
-      file_path: 'projects/p/log/_about.md',
+      recordId: 'ra',
+      filePath: 'projects/p/log/_about.md',
       folder: 'projects/p/log.md',
       folder_hash: 'folder-hash',
       pieces: 2,
       type: 'meta',
       title: 'RA',
-      body_hash: 'hash-ra',
+      bodyHash: 'hash-ra',
       existing_tags: [],
       existing_related: [],
       body_wikilinks: [],
@@ -298,14 +298,14 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       `worksheet: ${limited} — 2 item(s) (missing), 6 unenriched total; claimed as h2`
     ]);
     t.deepEqual(
-      json(limited).items.map(item => item.file_path),
+      json(limited).items.map(item => item.filePath),
       ['projects/a/one.md', 'projects/a/two.md']
     );
 
     lines.length = 0;
     t.equal(await enrich(['prepare', '--type=meta', '--holder=h3', `--out=${limited}`]), 0);
     t.deepEqual(
-      json(limited).items.map(item => item.file_path),
+      json(limited).items.map(item => item.filePath),
       ['projects/p/log/_about.md'],
       'a folder is a meta note'
     );
@@ -337,7 +337,7 @@ test('prepare backfill with --records: only the paths, ids, and folders listed',
     ]);
     const ws = json(out);
     t.deepEqual(
-      ws.items.map(item => item.file_path),
+      ws.items.map(item => item.filePath),
       ['projects/a/two.md', 'projects/p/log/_about.md']
     );
     t.deepEqual(ws.needs_a_body, ['projects/b/empty.md']);
@@ -351,7 +351,7 @@ test('prepare --records with no --limit takes the whole list, at most 200', asyn
     note(`m${i}`, `projects/m/n${String(i).padStart(2, '0')}.md`, `Note ${i}.\n`)
   );
   const {w, server, enrich, file, done} = await setUp(many);
-  const records = file('chunk.txt', many.map(n => n.file_path).join('\n') + '\n');
+  const records = file('chunk.txt', many.map(n => n.filePath).join('\n') + '\n');
   const out = file('ws.json', '');
   try {
     t.equal(await enrich(['prepare', `--records=${records}`, '--holder=h1', `--out=${out}`]), 0);
@@ -390,9 +390,9 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
   w.stale = [
     {
       id: 's1',
-      payload: {record_id: 'r1', file_path: 'projects/a/one.md', reason: 'possibly_stale'}
+      payload: {recordId: 'r1', filePath: 'projects/a/one.md', reason: 'possiblyStale'}
     },
-    {id: 's2', payload: {record_id: 'r2', file_path: 'projects/a/two.md'}}
+    {id: 's2', payload: {recordId: 'r2', filePath: 'projects/a/two.md'}}
   ];
   Object.assign(w.folder, {summary: true, stale: true});
   const oneAgent = {summary: 'One, summarized.', related_proposed: ['[[projects/c/near]]']};
@@ -400,15 +400,15 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
   w.fm.set('r2', {agent: {summary: 'Two, summarized.'}});
   w.fm.set('ra', {agent: {summary: 'The log.', derived_at: '2026-11-01T10:00:00Z'}});
   const delta = {
-    body_bytes: 900,
+    bodyBytes: 900,
     chunks: {total: 5, added: 1, removed: 0},
-    added_bytes: 180,
-    removed_bytes: 0,
-    changed_fraction: 0.2,
-    added_chunks: [{index: 4, text: 'The newest entry.'}]
+    addedBytes: 180,
+    removedBytes: 0,
+    changedFraction: 0.2,
+    addedChunks: [{index: 4, text: 'The newest entry.'}]
   };
   w.deltas.set('r1', {baseline: 'b1', ...delta});
-  w.deltas.set('r2', {baseline: 'b2', ...delta, changed_fraction: 0.6});
+  w.deltas.set('r2', {baseline: 'b2', ...delta, changedFraction: 0.6});
   const out = file('ws.json', '');
   try {
     t.equal(await enrich(['prepare', '--stale', '--holder=h1', `--out=${out}`]), 0);
@@ -417,13 +417,13 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
     ]);
     const seen = calls();
     for (const call of [
-      'GET /suggestions?kind=agent_enrichment_stale&status=pending&limit=100&offset=0',
-      'GET /suggestions?kind=agent_enrichment_stale&status=pending&limit=100&offset=2',
+      'GET /suggestions?kind=agentEnrichmentStale&status=pending&limit=100&offset=0',
+      'GET /suggestions?kind=agentEnrichmentStale&status=pending&limit=100&offset=2',
       'GET /sections/r1/enrichment-delta',
       'GET /sections/r2/enrichment-delta',
       'GET /sections/r2/similar?k=15',
-      'GET /sections?file_prefix=projects%2Fp%2Flog%2F&updated_since=2026-11-01&sort=file_path_asc&limit=100&offset=0',
-      'GET /sections?file_prefix=projects%2Fp%2Flog%2F&updated_since=2026-11-01&sort=file_path_asc&limit=100&offset=2'
+      'GET /sections?filePrefix=projects%2Fp%2Flog%2F&updatedSince=2026-11-01&sort=filePath&order=asc&limit=100&offset=0',
+      'GET /sections?filePrefix=projects%2Fp%2Flog%2F&updatedSince=2026-11-01&sort=filePath&order=asc&limit=100&offset=2'
     ]) {
       t.ok(seen.includes(call), call);
     }
@@ -433,7 +433,7 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
     t.equal(ws.mode, 'stale');
     t.deepEqual(ws.reads, {delta: 2, full: 1, full_threshold: 0.4});
     t.deepEqual(
-      w.claims.map(c => [c.holder, [...c.resources].sort(), c.ttl_seconds]),
+      w.claims.map(c => [c.holder, [...c.resources].sort(), c.ttlSeconds]),
       [
         [
           'h1',
@@ -442,13 +442,13 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
         ]
       ]
     );
-    t.equal(ws.claim.claim_token, 'token-1');
+    t.equal(ws.claim.claimToken, 'token-1');
     const [one, two, log] = ws.items;
     t.match(one, {
-      file_path: 'projects/a/one.md',
+      filePath: 'projects/a/one.md',
       current_agent: oneAgent,
       suggestion_id: 's1',
-      reason: 'possibly_stale',
+      reason: 'possiblyStale',
       read: 'delta',
       delta
     });
@@ -456,11 +456,11 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
     t.match(two, {suggestion_id: 's2', read: 'full', body: NOTES[1].body});
     t.notOk('reason' in two);
     t.match(log, {
-      file_path: 'projects/p/log/_about.md',
+      filePath: 'projects/p/log/_about.md',
       current_agent: {summary: 'The log.'},
       read: 'folder-delta',
       changed_pieces: [
-        {file_path: 'projects/p/log/b.md', title: 'B', updated: '2026-11-02', body: 'Entry b.'}
+        {filePath: 'projects/p/log/b.md', title: 'B', updated: '2026-11-02', body: 'Entry b.'}
       ]
     });
     t.equal(log.changed_pieces.length, 1, 'neither _about.md nor a nested piece');
@@ -472,14 +472,14 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
 test('prepare --stale: a folder whose _about.md has a stale suggestion of its own is one item, listed or not', async t => {
   const {w, enrich, file, done} = await setUp();
   // An oversized summary on a folder's _about.md files a stale suggestion for the same note.
-  w.stale = [{id: 's9', payload: {record_id: 'ra', file_path: 'projects/p/log/_about.md'}}];
+  w.stale = [{id: 's9', payload: {recordId: 'ra', filePath: 'projects/p/log/_about.md'}}];
   Object.assign(w.folder, {summary: true, stale: true});
   w.fm.set('ra', {agent: {summary: 'The log.', derived_at: '2026-11-01T10:00:00Z'}});
   const out = file('ws.json', '');
   try {
     t.equal(await enrich(['prepare', '--stale', '--holder=h1', `--out=${out}`]), 0);
     t.deepEqual(
-      json(out).items.map(item => item.file_path),
+      json(out).items.map(item => item.filePath),
       ['projects/p/log/_about.md'],
       'with no list'
     );
@@ -489,7 +489,7 @@ test('prepare --stale: a folder whose _about.md has a stale suggestion of its ow
       0
     );
     t.deepEqual(
-      json(out).items.map(item => item.file_path),
+      json(out).items.map(item => item.filePath),
       ['projects/p/log/_about.md'],
       'and with both its paths listed'
     );
@@ -519,7 +519,7 @@ test('prepare --refresh --outline: the listed notes as given, each by its headin
       `worksheet: ${out} — 3 item(s) (refresh), 6 unenriched total; claimed as h1`
     ]);
     t.ok(
-      calls().includes('GET /sections?file_path=projects%2Fa%2Fone.md&fields=record_id,file_path'),
+      calls().includes('GET /sections?filePath=projects%2Fa%2Fone.md&fields=recordId,filePath'),
       'a path is looked up; an id and a folder are not'
     );
     t.equal(calls().filter(c => c.startsWith('GET /sections?')).length, 1);
@@ -535,19 +535,19 @@ test('prepare --refresh --outline: the listed notes as given, each by its headin
       ]
     );
     t.deepEqual(
-      ws.items.map(item => [item.file_path, item.read, item.outline]),
+      ws.items.map(item => [item.filePath, item.read, item.outline]),
       [
         [
           'projects/a/one.md',
           'outline',
-          {body_bytes: Buffer.byteLength(ONE_BODY), headings: ['# One', '## Part']}
+          {bodyBytes: Buffer.byteLength(ONE_BODY), headings: ['# One', '## Part']}
         ],
         [
           'projects/a/two.md',
           'outline',
-          {body_bytes: Buffer.byteLength(NOTES[1].body), headings: []}
+          {bodyBytes: Buffer.byteLength(NOTES[1].body), headings: []}
         ],
-        ['projects/p/log/_about.md', 'outline', {body_bytes: LOG_BODY.length, headings: ['# Log']}]
+        ['projects/p/log/_about.md', 'outline', {bodyBytes: LOG_BODY.length, headings: ['# Log']}]
       ]
     );
     t.deepEqual(ws.items[0].current_agent, {summary: 'One, summarized at length.'});
@@ -566,8 +566,8 @@ test('prepare --refresh --outline: the listed notes as given, each by its headin
 
 test('show: an index, then an item a page at a time, with no key and no call', async t => {
   const {server, enrich, lines, file, done} = await setUp();
-  const long = {file_path: 'a.md', read: 'full', body: 'line of text\n'.repeat(2500)};
-  const ws = file('ws.json', {items: [long, {file_path: 'b.md', read: 'full', body: 'short'}]});
+  const long = {filePath: 'a.md', read: 'full', body: 'line of text\n'.repeat(2500)};
+  const ws = file('ws.json', {items: [long, {filePath: 'b.md', read: 'full', body: 'short'}]});
   const noKey = {PROGRAM_CLERK_KEY: '', PROGRAM_CLERK_URL: ''};
   try {
     t.equal(await enrich(['show', `--worksheet=${ws}`], noKey), 0);
@@ -601,29 +601,29 @@ test('show: an index, then an item a page at a time, with no key and no call', a
 
 const WORKSHEET = {
   mode: 'stale',
-  claim: {holder: 'h1', claim_token: 'token-1', expires_at: '2026-11-17T12:30:00.000Z'},
+  claim: {holder: 'h1', claimToken: 'token-1', expiresAt: '2026-11-17T12:30:00.000Z'},
   items: [
     // The worksheet still has r1 at the path it left.
     {
-      record_id: 'r1',
-      file_path: 'projects/a/old-one.md',
-      body_hash: 'hash-r1',
+      recordId: 'r1',
+      filePath: 'projects/a/old-one.md',
+      bodyHash: 'hash-r1',
       body_wikilinks: ['[[projects/a/two]]']
     },
     {
-      record_id: 'r2',
-      file_path: 'projects/a/two.md',
-      body_hash: 'hash-r2',
+      recordId: 'r2',
+      filePath: 'projects/a/two.md',
+      bodyHash: 'hash-r2',
       body_wikilinks: [],
       current_agent: {summary: 'Two, still.'}
     },
-    {record_id: 'r5', file_path: 'projects/c/view.md', body_hash: 'hash-r5', body_wikilinks: []},
+    {recordId: 'r5', filePath: 'projects/c/view.md', bodyHash: 'hash-r5', body_wikilinks: []},
     {
-      record_id: 'ra',
-      file_path: 'projects/p/log/_about.md',
+      recordId: 'ra',
+      filePath: 'projects/p/log/_about.md',
       folder: 'projects/p/log.md',
       folder_hash: 'folder-hash',
-      body_hash: 'hash-ra',
+      bodyHash: 'hash-ra',
       body_wikilinks: [],
       current_agent: {
         summary: 'The log, as it was.',
@@ -631,7 +631,7 @@ const WORKSHEET = {
         complexity: 'log-entry'
       }
     },
-    {record_id: 'r4', file_path: 'projects/b/empty.md', body_hash: 'hash-r4', body_wikilinks: []}
+    {recordId: 'r4', filePath: 'projects/b/empty.md', bodyHash: 'hash-r4', body_wikilinks: []}
   ]
 };
 
@@ -661,24 +661,24 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
       puts.set(path, body);
       if (path === 'one' && etag === 1) {
         etag = 2;
-        return {status: 412, body: {code: 'precondition_failed', error: 'the note changed'}};
+        return {status: 412, body: {code: 'preconditionFailed', error: 'the note changed'}};
       }
       return {body: {ok: true}};
     };
-  server.routes['GET /vault/projects/a/one.md'] = () => ({
+  server.routes['GET /notes/projects/a/one.md'] = () => ({
     body: '---\ntitle: One\n---\nOne body.\n',
     headers: {etag: `"e${etag}"`}
   });
-  server.routes['PUT /vault/projects/a/one.md'] = put('one');
-  server.routes['GET /vault/projects/c/view.md'] = {
+  server.routes['PUT /notes/projects/a/one.md'] = put('one');
+  server.routes['GET /notes/projects/c/view.md'] = {
     body: 'A view.\n',
     headers: {'x-program-clerk-composed': 'true', etag: '"v1"'}
   };
-  server.routes['GET /vault/projects/p/log/_about.md'] = {
+  server.routes['GET /notes/projects/p/log/_about.md'] = {
     body: '---\ntype: meta\n---\nAbout the log.\n',
     headers: {etag: '"a1"'}
   };
-  server.routes['PUT /vault/projects/p/log/_about.md'] = put('about');
+  server.routes['PUT /notes/projects/p/log/_about.md'] = put('about');
   server.routes['POST /sections/r2/summary-checked'] = {body: {ok: true}};
   const ws = file('ws.json', WORKSHEET);
   const enrichments = file('enr.json', {enrichments: ENRICHMENTS});
@@ -693,9 +693,9 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
       needs_a_body: [],
       failures: [
         {
-          file_path: 'projects/c/view.md',
+          filePath: 'projects/c/view.md',
           status: 409,
-          code: 'composed_view',
+          code: 'composedView',
           message: 'projects/c/view.md is a composed folder view'
         }
       ],
@@ -730,12 +730,12 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
       seen.some(c => c.includes('old-one')),
       'nothing at the path the note left'
     );
-    t.notOk(seen.includes('PUT /vault/projects/c/view.md'));
+    t.notOk(seen.includes('PUT /notes/projects/c/view.md'));
     t.deepEqual(
       server.requests.filter(r => r.path.endsWith('/summary-checked')).map(r => r.json),
-      [{body_hash: 'hash-r2'}]
+      [{bodyHash: 'hash-r2'}]
     );
-    t.deepEqual(w.releases, [{holder: 'h1', claim_token: 'token-1'}]);
+    t.deepEqual(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
 
     const from = server.requests.length;
     lines.length = 0;
@@ -760,7 +760,7 @@ test('apply: a note gone since prepare is one failure, and the batch is still re
   const {w, server, enrich, lines, file, done} = await setUp();
   server.routes['GET /sections/r5'] = {
     status: 404,
-    body: {code: 'not_found', error: 'no such note'}
+    body: {code: 'notFound', error: 'no such note'}
   };
   const ws = file('ws.json', WORKSHEET);
   const only = Object.fromEntries(
@@ -774,10 +774,10 @@ test('apply: a note gone since prepare is one failure, and the batch is still re
     t.equal(await enrich(['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`]), 1);
     t.match(JSON.parse(lines.at(-1)), {
       written: [],
-      failures: [{file_path: 'projects/c/view.md', status: 404, code: 'not_found'}],
+      failures: [{filePath: 'projects/c/view.md', status: 404, code: 'notFound'}],
       claim: 'released'
     });
-    t.deepEqual(w.releases, [{holder: 'h1', claim_token: 'token-1'}]);
+    t.deepEqual(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
   } finally {
     await done();
   }
@@ -819,18 +819,18 @@ test('apply refuses a faulty enrichments file before any write: exit 3', async t
 
 test('release gives the batch back: released, lapsed, reported, or none', async t => {
   const {w, server, enrich, lines, file, done} = await setUp();
-  const ws = file('ws.json', {claim: {holder: 'h1', claim_token: 'token-1'}, items: []});
+  const ws = file('ws.json', {claim: {holder: 'h1', claimToken: 'token-1'}, items: []});
   try {
     t.equal(await enrich(['release', `--worksheet=${ws}`]), 0);
     t.deepEqual(JSON.parse(lines.at(-1)), {claim: 'released'});
-    t.deepEqual(w.releases, [{holder: 'h1', claim_token: 'token-1'}]);
+    t.deepEqual(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
     t.equal(await enrich(['release', `--worksheet=${ws}`]), 0);
     t.deepEqual(JSON.parse(lines.at(-1)), {claim: 'lapsed'});
 
-    const other = file('other.json', {claim: {holder: 'h1', claim_token: 'token-x'}, items: []});
+    const other = file('other.json', {claim: {holder: 'h1', claimToken: 'token-x'}, items: []});
     t.equal(await enrich(['release', `--worksheet=${other}`]), 0);
     t.deepEqual(JSON.parse(lines.at(-1)), {
-      claim: {status: 409, code: 'not_holder', message: 'held by another'}
+      claim: {status: 409, code: 'notHolder', message: 'held by another'}
     });
 
     const from = server.requests.length;

@@ -48,7 +48,7 @@ const withHome = async fn => {
 
 test('an answer that applied nothing is sent again, and the first answer clears the mark', async t => {
   const s = await serve([
-    [503, {code: 'tenant_unavailable'}],
+    [503, {code: 'tenantUnavailable'}],
     [200, {ok: true}]
   ]);
   await withHome(async env => {
@@ -80,7 +80,7 @@ test("an outage's deadline is shared: a call meeting another's mark waits only w
 });
 
 test("a suspended account's 503 ends the call at once with its line, never waited out", async t => {
-  const s = await serve([[503, {error: 'paused', code: 'tenant_suspended'}, {'retry-after': '5'}]]);
+  const s = await serve([[503, {error: 'paused', code: 'tenantSuspended'}, {'retry-after': '5'}]]);
   await withHome(async env => {
     const c = clock();
     const error = await request(s.conn, '/x', {env, ...c}).then(

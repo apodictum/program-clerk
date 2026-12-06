@@ -103,21 +103,21 @@ test('a first collection keeps issues and merge requests apart, with every call 
   t.equal(entry.forge, 'gitlab');
   t.equal(entry.host, undefined, "gitlab.com is the forge's own host");
   t.deepEqual(entry.absent, ['advisories', 'discussions', 'watchers', 'vulnerabilities']);
-  t.equal(entry.first_run, true);
+  t.equal(entry.firstRun, true);
   t.deepEqual(entry.events, []);
   const {items} = entry.snapshot;
   t.deepEqual(Object.keys(items).sort(), ['!5', '5'], 'issue #5 and merge request !5 both kept');
-  t.equal(items['5'].is_pr, false);
+  t.equal(items['5'].isPr, false);
   t.equal(items['5'].state, 'open');
-  t.equal(items['5'].last_comment, null, 'a first collection reads no notes');
-  t.equal(items['!5'].is_pr, true);
+  t.equal(items['5'].lastComment, null, 'a first collection reads no notes');
+  t.equal(items['!5'].isPr, true);
   t.equal(items['!5'].reactions, 1, "the list's upvotes and downvotes");
   t.deepEqual(entry.snapshot.ci, {
     name: 'pipeline',
     status: 'failed',
     conclusion: 'failure',
-    updated_at: '2026-12-04T00:00:00Z',
-    html_url: `${WEB}/-/pipelines/9`
+    updatedAt: '2026-12-04T00:00:00Z',
+    htmlUrl: `${WEB}/-/pipelines/9`
   });
   t.deepEqual(Object.keys(entry.snapshot.releases), ['1.4.0']);
   t.ok(
@@ -170,11 +170,11 @@ test('a second collection reports what moved, reads only moved items, and asks o
     "only a new thread's author is looked up"
   );
   t.equal(
-    entry.snapshot.items['!5'].last_comment.excerpt,
+    entry.snapshot.items['!5'].lastComment.excerpt,
     'Merged.',
     "a system note isn't a comment"
   );
-  t.equal(entry.snapshot.items['!5'].owner_commented, true);
+  t.equal(entry.snapshot.items['!5'].ownerCommented, true);
   t.notOk(
     calls.some(args => args.at(-1).includes('state=opened')),
     'with a baseline, the open lists are not read'
@@ -270,5 +270,5 @@ test('a fresh collection reads the open lists whole and drops a deleted thread',
     'the open lists are read'
   );
   t.equal(fresh.snapshot.items['9'], undefined, 'a thread the lists no longer have is dropped');
-  t.equal(fresh.snapshot.window.open_read_at, fresh.collected_at);
+  t.equal(fresh.snapshot.window.openReadAt, fresh.collectedAt);
 });

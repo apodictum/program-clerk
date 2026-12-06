@@ -38,9 +38,9 @@ Show the account's status, in a few lines. Every call reads:
 
 - `status`: the count of records, edges, and pending suggestions.
 - `list_folder` with an empty path for the top folders, then `list_folder` on each for its entries.
-- `list_pieces` with `sort: "updated"`, `limit: 10`, and `fields: "file_path,title,updated"`: the
+- `list_pieces` with `sort: "updated"`, `limit: 10`, and `fields: "filePath,title,updated"`: the
   notes changed last, newest first.
-- `lint`: its `ok`, its `total_issues`, and each check with a count.
+- `lint`: its `ok`, its `totalIssues`, and each check with a count.
 
 ## /pc query <question>
 
@@ -212,8 +212,8 @@ named, use the checkout's.
    in a session.
 
 4. **Write** with `patch_fm` on the queue's folder note. `list_pieces` with
-   `file_prefix: "projects/<project>/queue/_about.md"` gives its `record_id`. Add an entry with the
-   op `add`, the path `/trackers`, and the object as its value; `remove` with the same object drops
+   `filePrefix: "projects/<project>/queue/_about.md"` gives its `recordId`. Add an entry with the op
+   `add`, the path `/trackers`, and the object as its value; `remove` with the same object drops
    one. Never rewrite the note for it. A project with no list yet needs the queue's own entry,
    `{kind: 'vault', role: primary}`, added before the first other one:
 

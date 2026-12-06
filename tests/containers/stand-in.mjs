@@ -20,14 +20,14 @@ export const projectState = (name, logs = []) => ({
 
 // A month file's log line as the server lists it.
 const logEntry = line => ({
-  file_path: null,
-  data_path: line.body,
+  filePath: null,
+  dataPath: line.body,
   holder: line.holder,
   at: line.at,
   title: line.title,
   updated: line.at,
   summary: line.summary,
-  summary_stale: false
+  summaryStale: false
 });
 
 /**
@@ -55,12 +55,12 @@ export const wrapStandIn = project => {
       for (const line of body.split(/\r?\n/)) if (line) store.lines.push(JSON.parse(line));
       return {body: {}};
     },
-    [`PUT /vault/projects/${project}/state.md`]: ({json}) => {
+    [`PUT /notes/projects/${project}/state.md`]: ({json}) => {
       store.baseline = json;
       return {body: {}};
     },
     // The server answers the note's Markdown, of which the drift reads only the JSON block.
-    [`GET /vault/projects/${project}/state.md`]: () =>
+    [`GET /notes/projects/${project}/state.md`]: () =>
       store.baseline ? {body: store.baseline.body} : null
   };
   return {routes, store};

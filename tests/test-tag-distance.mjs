@@ -12,19 +12,19 @@ import {
 
 // A `con` window as `/tags` returns it: by usage, the rare singular or plural twin last.
 const CON_WINDOW = [
-  {tag: 'conventions', record_count: 90},
-  {tag: 'context', record_count: 60},
-  {tag: 'container', record_count: 50},
-  {tag: 'control', record_count: 40},
-  {tag: 'contract-testing', record_count: 30},
-  {tag: 'config-file', record_count: 20},
-  {tag: 'consistency', record_count: 15},
-  {tag: 'concurrency', record_count: 12},
-  {tag: 'configuration', record_count: 5},
-  {tag: 'contracts', record_count: 2},
-  {tag: 'css', record_count: 300},
-  {tag: 'cli', record_count: 250},
-  {tag: 'api', record_count: 400}
+  {tag: 'conventions', recordCount: 90},
+  {tag: 'context', recordCount: 60},
+  {tag: 'container', recordCount: 50},
+  {tag: 'control', recordCount: 40},
+  {tag: 'contract-testing', recordCount: 30},
+  {tag: 'config-file', recordCount: 20},
+  {tag: 'consistency', recordCount: 15},
+  {tag: 'concurrency', recordCount: 12},
+  {tag: 'configuration', recordCount: 5},
+  {tag: 'contracts', recordCount: 2},
+  {tag: 'css', recordCount: 300},
+  {tag: 'cli', recordCount: 250},
+  {tag: 'api', recordCount: 400}
 ];
 
 test('edit distance', t => {
@@ -52,9 +52,9 @@ test('config: the suffix family beats unrelated short tags', t => {
 
 test('ties break on usage, then on the tag name', t => {
   const ranked = nearestTags('abc', [
-    {tag: 'abd', record_count: 1},
-    {tag: 'abe', record_count: 9},
-    {tag: 'abf', record_count: 9}
+    {tag: 'abd', recordCount: 1},
+    {tag: 'abe', recordCount: 9},
+    {tag: 'abf', recordCount: 9}
   ]);
   t.deepEqual(
     ranked.map(r => r.tag),
@@ -65,16 +65,16 @@ test('ties break on usage, then on the tag name', t => {
 // The `ado` and `bui` windows for `adopt-vs-build`. `build-vs-buy` carries `build-vs-adopt` as an
 // alias, but `/tags` lists canonicals only, and a single 3-character window never fetched it.
 const ADOPT_WINDOWS = [
-  {tag: 'adoption', record_count: 1},
-  {tag: 'build', record_count: 7},
-  {tag: 'build-vs-buy', record_count: 6},
-  {tag: 'build-pipelines', record_count: 4},
-  {tag: 'build-archive', record_count: 1},
-  {tag: 'build-artifacts', record_count: 1},
-  {tag: 'build-hygiene', record_count: 1},
-  {tag: 'build-verification', record_count: 1},
-  {tag: 'builder', record_count: 1},
-  {tag: 'builtin', record_count: 1}
+  {tag: 'adoption', recordCount: 1},
+  {tag: 'build', recordCount: 7},
+  {tag: 'build-vs-buy', recordCount: 6},
+  {tag: 'build-pipelines', recordCount: 4},
+  {tag: 'build-archive', recordCount: 1},
+  {tag: 'build-artifacts', recordCount: 1},
+  {tag: 'build-hygiene', recordCount: 1},
+  {tag: 'build-verification', recordCount: 1},
+  {tag: 'builder', recordCount: 1},
+  {tag: 'builtin', recordCount: 1}
 ];
 
 test('token distance is Jaccard on the token multisets', t => {
@@ -104,7 +104,7 @@ test('adopt-vs-build: the canonical sharing two words ranks first with no shared
 test('a word-order variant scores 0 and outranks the shared-word canonical', t => {
   const ranked = nearestTags('adopt-vs-build', [
     ...ADOPT_WINDOWS,
-    {tag: 'build-vs-adopt', record_count: 0}
+    {tag: 'build-vs-adopt', recordCount: 0}
   ]);
   t.equal(ranked[0].tag, 'build-vs-adopt');
   t.equal(ranked[0].token_distance, 0);

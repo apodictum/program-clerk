@@ -162,7 +162,7 @@ const wikilinks = body => [
 // A note's shape without its text, for restating a summary it has outgrown: the notes whose
 // summaries pass the lint's bound are the long rolling notes, megabytes of body.
 const outlineOf = body => ({
-  body_bytes: Buffer.byteLength(body, 'utf8'),
+  bodyBytes: Buffer.byteLength(body, 'utf8'),
   headings: body
     .split(/\r?\n/)
     .filter(line => /^#{1,2} /.test(line))
@@ -174,7 +174,7 @@ const NOTE = 'note:';
 
 /** The writes and confirmations an enrichments map asks for; the first fault refuses them all. */
 const jobsOf = (worksheet, enrichments) => {
-  const byPath = new Map(worksheet.items.map(item => [item.file_path, item]));
+  const byPath = new Map(worksheet.items.map(item => [item.filePath, item]));
   const unknown = Object.keys(enrichments).filter(key => !byPath.has(key));
   if (unknown.length) {
     throw refused(`enrichments reference paths not in the worksheet: ${unknown.join(', ')}`);
@@ -309,11 +309,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const {data} = await api('POST', '/leases/claim', {
       holder,
       resources: paths.map(path => NOTE + path),
-      ttl_seconds: ttl
+      ttlSeconds: ttl
     });
     return {
-      claim: data.claim_token
-        ? {holder, claim_token: data.claim_token, expires_at: data.expires_at}
+      claim: data.claimToken
+        ? {holder, claimToken: data.claimToken, expiresAt: data.expiresAt}
         : null,
       claimed: new Set(data.claimed.map(resource => resource.slice(NOTE.length))),
       held: data.held.map(h => ({...h, resource: h.resource.slice(NOTE.length)}))
@@ -323,7 +323,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   // A lapsed batch (404) is already free; anything else is reported, never thrown.
   const releaseWork = async claim => {
     try {
-      await api('POST', '/leases/release', {holder: claim.holder, claim_token: claim.claim_token});
+      await api('POST', '/leases/release', {holder: claim.holder, claimToken: claim.claimToken});
       return 'released';
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -336,7 +336,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   /** The pieces directly in a folder written on or after `since` (a date): its new entries. */
   const changedPieces = async (folder, since) =>
     (await piecesSince(async path => (await api('GET', path)).data, folder.folder, since)).map(
-      ({file_path, title, updated, body}) => ({file_path, title, updated, body})
+      ({filePath, title, updated, body}) => ({filePath, title, updated, body})
     );
 
   /**
@@ -344,7 +344,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
    * the pieces written since it when they are at most the threshold of the note.
    */
   const folderItem = async (folder, record, frontmatter, candidate) => {
-    const {body} = splitDoc((await api('GET', `/vault/${folder.folder}`)).data);
+    const {body} = splitDoc((await api('GET', `/notes/${folder.folder}`)).data);
     const agent = frontmatter.agent ?? null;
     let pieces = null;
     if (opts.stale && agent?.summary && typeof agent.derived_at === 'string') {
@@ -356,14 +356,14 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       if (bytes > opts.fullThreshold * Buffer.byteLength(body, 'utf8')) pieces = null;
     }
     return {
-      record_id: candidate.record_id,
-      file_path: record.file_path,
+      recordId: candidate.recordId,
+      filePath: record.filePath,
       folder: folder.folder,
       folder_hash: folder.hash,
       pieces: folder.pieces,
       type: record.type,
       title: record.title,
-      body_hash: record.body_hash,
+      bodyHash: record.bodyHash,
       existing_tags: frontmatter.tags ?? [],
       existing_related: frontmatter.related ?? [],
       ...(opts.stale || opts.refresh ? {current_agent: agent} : {}),
@@ -383,12 +383,12 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     if (!coverage) throw new Error('the server reports no coverage.enrichment, so no worklist');
 
     const listed = r =>
-      wanted.has(r.file_path) || wanted.has(r.record_id) || (r.folder && wanted.has(r.folder));
-    const folders = new Map((coverage.folders ?? []).map(f => [f.record_id, f]));
+      wanted.has(r.filePath) || wanted.has(r.recordId) || (r.folder && wanted.has(r.folder));
+    const folders = new Map((coverage.folders ?? []).map(f => [f.recordId, f]));
     const folderCandidates = keep =>
       [...folders.values()]
         .filter(f => keep(f) && (!wanted || listed(f)))
-        .map(f => ({record_id: f.record_id, file_path: f.file_path}));
+        .map(f => ({recordId: f.recordId, filePath: f.filePath}));
 
     let candidates;
     if (opts.refresh) {
@@ -396,20 +396,20 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       const missing = [];
       for (const entry of wanted) {
         if (!entry.endsWith('.md')) {
-          candidates.push({record_id: entry});
+          candidates.push({recordId: entry});
           continue;
         }
         const folder = [...folders.values()].find(f => f.folder === entry);
         if (folder) {
-          candidates.push({record_id: folder.record_id, file_path: folder.file_path});
+          candidates.push({recordId: folder.recordId, filePath: folder.filePath});
           continue;
         }
         const {data} = await api(
           'GET',
-          `/sections?file_path=${encodeURIComponent(entry)}&fields=record_id,file_path`
+          `/sections?filePath=${encodeURIComponent(entry)}&fields=recordId,filePath`
         );
         const row = data.items?.[0];
-        if (row) candidates.push({record_id: row.record_id, file_path: row.file_path});
+        if (row) candidates.push({recordId: row.recordId, filePath: row.filePath});
         else missing.push(entry);
       }
       if (missing.length) throw new Error(`no note at: ${missing.join(', ')}`);
@@ -419,13 +419,13 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       while (candidates.length < limit) {
         const {data: page} = await api(
           'GET',
-          `/suggestions?kind=agent_enrichment_stale&status=pending&limit=100&offset=${offset}`
+          `/suggestions?kind=agentEnrichmentStale&status=pending&limit=100&offset=${offset}`
         );
         if (!page.items.length) break;
         for (const item of page.items) {
           const candidate = {
-            record_id: item.payload.record_id,
-            file_path: item.payload.file_path,
+            recordId: item.payload.recordId,
+            filePath: item.payload.filePath,
             suggestion_id: item.id,
             ...(item.payload.reason ? {reason: item.payload.reason} : {})
           };
@@ -433,13 +433,13 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         }
         offset += page.items.length;
       }
-      const taken = new Set(candidates.map(candidate => candidate.record_id));
-      candidates.push(...folderCandidates(f => f.stale && !taken.has(f.record_id)));
+      const taken = new Set(candidates.map(candidate => candidate.recordId));
+      candidates.push(...folderCandidates(f => f.stale && !taken.has(f.recordId)));
     } else if (wanted) {
-      candidates = (coverage.unenriched_records ?? []).filter(listed);
+      candidates = (coverage.unenrichedRecords ?? []).filter(listed);
       candidates.push(...folderCandidates(f => !f.summary));
     } else {
-      candidates = coverage.unenriched_records ?? [];
+      candidates = coverage.unenrichedRecords ?? [];
       if (opts.type) candidates = candidates.filter(r => r.type === opts.type);
       if (!opts.type || opts.type === 'meta') candidates.push(...folderCandidates(f => !f.summary));
     }
@@ -449,12 +449,12 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const records = new Map();
     await pool(
       candidates.map(candidate => async () => {
-        const {data} = await api('GET', `/sections/${candidate.record_id}`);
-        records.set(candidate.record_id, data);
+        const {data} = await api('GET', `/sections/${candidate.recordId}`);
+        records.set(candidate.recordId, data);
       })
     );
     const holder = opts.holder ?? `enrich-${hostname()}-${randomBytes(3).toString('hex')}`;
-    const work = await claimWork(holder, [...new Set([...records.values()].map(r => r.file_path))]);
+    const work = await claimWork(holder, [...new Set([...records.values()].map(r => r.filePath))]);
     const unclaimed = [];
 
     const taxonomy = [];
@@ -469,27 +469,27 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const items = [];
     await pool(
       candidates.map(candidate => async () => {
-        const record = records.get(candidate.record_id);
-        if (!work.claimed.has(record.file_path)) {
-          unclaimed.push(record.file_path);
+        const record = records.get(candidate.recordId);
+        if (!work.claimed.has(record.filePath)) {
+          unclaimed.push(record.filePath);
           return;
         }
-        const {data: fm} = await api('GET', `/sections/${candidate.record_id}/fm?exclude=body`);
-        const folder = folders.get(candidate.record_id);
+        const {data: fm} = await api('GET', `/sections/${candidate.recordId}/fm?fields=-body`);
+        const folder = folders.get(candidate.recordId);
         if (folder) {
           items.push(await folderItem(folder, record, fm.frontmatter, candidate));
           return;
         }
         if (emptyBody(record.body ?? '')) {
-          needsBody.push(record.file_path);
+          needsBody.push(record.filePath);
           return;
         }
         const links = wikilinks(record.body);
         let delta = null;
         if (opts.stale && fm.frontmatter.agent?.summary) {
           try {
-            const {data} = await api('GET', `/sections/${candidate.record_id}/enrichment-delta`);
-            if (data.baseline && data.changed_fraction <= opts.fullThreshold) delta = data;
+            const {data} = await api('GET', `/sections/${candidate.recordId}/enrichment-delta`);
+            if (data.baseline && data.changedFraction <= opts.fullThreshold) delta = data;
           } catch {
             // no delta: the whole body is read
           }
@@ -498,7 +498,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         let similar = [];
         if (!delta) {
           try {
-            const {data} = await api('GET', `/sections/${candidate.record_id}/similar?k=15`);
+            const {data} = await api('GET', `/sections/${candidate.recordId}/similar?k=15`);
             const rows = Array.isArray(data) ? data : (data.items ?? []);
             const known = new Set([
               ...(fm.frontmatter.related ?? []).map(r => r.replace(/^\[\[|\]\]$/g, '')),
@@ -506,21 +506,21 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
             ]);
             similar = rows
               .filter(row => (row.distance ?? 1) <= 0.3)
-              .filter(row => !known.has((row.file_path ?? '').replace(/\.md$/, '')))
-              .map(row => ({file_path: row.file_path, title: row.title, distance: row.distance}));
+              .filter(row => !known.has((row.filePath ?? '').replace(/\.md$/, '')))
+              .map(row => ({filePath: row.filePath, title: row.title, distance: row.distance}));
           } catch {
             // no candidates: the item goes without them
           }
         }
         items.push({
-          record_id: candidate.record_id,
-          file_path: record.file_path,
-          ...(candidate.file_path && candidate.file_path !== record.file_path
-            ? {path_moved: {from: candidate.file_path, to: record.file_path}}
+          recordId: candidate.recordId,
+          filePath: record.filePath,
+          ...(candidate.filePath && candidate.filePath !== record.filePath
+            ? {path_moved: {from: candidate.filePath, to: record.filePath}}
             : {}),
           type: record.type,
           title: record.title,
-          body_hash: record.body_hash,
+          bodyHash: record.bodyHash,
           existing_tags: fm.frontmatter.tags ?? [],
           existing_related: fm.frontmatter.related ?? [],
           ...(opts.stale || opts.refresh
@@ -536,12 +536,12 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
             ? {
                 read: 'delta',
                 delta: {
-                  body_bytes: delta.body_bytes,
+                  bodyBytes: delta.bodyBytes,
                   chunks: delta.chunks,
-                  added_bytes: delta.added_bytes,
-                  removed_bytes: delta.removed_bytes,
-                  changed_fraction: delta.changed_fraction,
-                  added_chunks: delta.added_chunks
+                  addedBytes: delta.addedBytes,
+                  removedBytes: delta.removedBytes,
+                  changedFraction: delta.changedFraction,
+                  addedChunks: delta.addedChunks
                 }
               }
             : opts.outline
@@ -550,7 +550,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         });
       })
     );
-    items.sort((a, b) => a.file_path.localeCompare(b.file_path));
+    items.sort((a, b) => a.filePath.localeCompare(b.filePath));
     const deltas = items.filter(item => item.read !== 'full').length;
 
     const worksheet = {
@@ -560,7 +560,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         total: coverage.total,
         enriched: coverage.enriched,
         unenriched: coverage.unenriched,
-        worklist_truncated: (coverage.unenriched_records?.length ?? 0) < coverage.unenriched
+        worklist_truncated: (coverage.unenrichedRecords?.length ?? 0) < coverage.unenriched
       },
       ...(opts.stale
         ? {reads: {delta: deltas, full: items.length - deltas, full_threshold: opts.fullThreshold}}
@@ -571,7 +571,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       taxonomy,
       needs_a_body: needsBody,
       items,
-      enrichments_template: Object.fromEntries(items.map(item => [item.file_path, null]))
+      enrichments_template: Object.fromEntries(items.map(item => [item.filePath, null]))
     };
     // Sub-agents share the session's folder, so the default file is named by the holder.
     let file = opts.out;
@@ -606,8 +606,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         JSON.stringify(
           {
             dry_run: true,
-            would_write: jobs.filter(j => !j.confirm).map(j => j.item.file_path),
-            would_confirm: jobs.filter(j => j.confirm).map(j => j.item.file_path),
+            would_write: jobs.filter(j => !j.confirm).map(j => j.item.filePath),
+            would_confirm: jobs.filter(j => j.confirm).map(j => j.item.filePath),
             skipped: report.skipped
           },
           null,
@@ -619,7 +619,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
     const failure = (path, error) =>
       report.failures.push({
-        file_path: path,
+        filePath: path,
         status: error.status,
         code: error.code,
         message: error.message
@@ -627,13 +627,13 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
     const confirmOne = async item => {
       try {
-        await api('POST', `/sections/${item.record_id}/summary-checked`, {
-          body_hash: item.body_hash
+        await api('POST', `/sections/${item.recordId}/summary-checked`, {
+          bodyHash: item.bodyHash
         });
-        report.confirmed.push(item.file_path);
+        report.confirmed.push(item.filePath);
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
-        failure(item.file_path, error);
+        failure(item.filePath, error);
       }
     };
 
@@ -642,20 +642,20 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       // A note gone since `prepare` is one failure, never the end of the run.
       let record;
       try {
-        ({data: record} = await api('GET', `/sections/${item.record_id}`));
+        ({data: record} = await api('GET', `/sections/${item.recordId}`));
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
-        failure(item.file_path, error);
+        failure(item.filePath, error);
         return;
       }
       const put = async () => {
-        const doc = await api('GET', `/vault/${record.file_path}`);
+        const doc = await api('GET', `/notes/${record.filePath}`);
         if (doc.composed || doc.etag?.startsWith('W/')) {
-          throw new ApiError(409, 'composed_view', `${record.file_path} is a composed folder view`);
+          throw new ApiError(409, 'composedView', `${record.filePath} is a composed folder view`);
         }
         const {body} = splitDoc(doc.data);
         if (emptyBody(body)) {
-          report.needs_a_body.push(record.file_path);
+          report.needs_a_body.push(record.filePath);
           return false;
         }
         const agent = {
@@ -671,7 +671,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         };
         await api(
           'PUT',
-          `/vault/${record.file_path}`,
+          `/notes/${record.filePath}`,
           {frontmatter: {agent}, body},
           {'If-Match': doc.etag}
         );
@@ -679,20 +679,20 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       };
       const done = report[confirmed ? 'confirmed' : 'written'];
       try {
-        if (await put()) done.push(record.file_path);
+        if (await put()) done.push(record.filePath);
       } catch (error) {
         let last = error;
         // Another write landed between the read and the write: read again, write once more.
         if (error instanceof ApiError && error.status === 412) {
           try {
-            if (await put()) done.push(record.file_path);
+            if (await put()) done.push(record.filePath);
             return;
           } catch (retryError) {
             last = retryError;
           }
         }
         if (!(last instanceof ApiError)) throw last;
-        failure(item.file_path, last);
+        failure(item.filePath, last);
       }
     };
 

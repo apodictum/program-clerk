@@ -46,7 +46,7 @@ Name a note's file in kebab-case, and start a dated note's name with its date:
   that keeps the note's summary true. Each changes only what it names, and none can lose the rest of
   the note.
 - **A new note, or one rewritten whole:** `write_file`. For a note that exists, read it first with
-  `read_file` and `include_etag`, and pass the etag as `expected_etag`, so a newer edit isn't
+  `read_file` and `includeEtag`, and pass the etag as `expectedEtag`, so a newer edit isn't
   overwritten.
 - **A note replaced by a successor:** `supersede`, which archives the old note with its links and
   history. Never delete a note to write another in its place.
@@ -68,5 +68,5 @@ each live arc. Arc and question numbers continue from the old plan.
 
 ## Reading before you repeat a summary
 
-A summary can lag its note: `resume_bundle` marks one `summary_stale` when the body changed after
-the summary was written. Before you tell the person what such a note says, read the note itself.
+A summary can lag its note: `resume_bundle` marks one `summaryStale` when the body changed after the
+summary was written. Before you tell the person what such a note says, read the note itself.

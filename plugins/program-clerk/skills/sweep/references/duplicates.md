@@ -105,9 +105,9 @@ confidence, and after the person confirms it. Then:
 0. **Lease both notes,** so an ingest or a compaction running beside you cannot extend or move
    either one mid-merge. Call `lease_claim` once, with
    `resources: ["note:<path A>", "note:<path B>"]`, your holder (`<host>/<session>`), and
-   `ttl_seconds: 1800`, since a batch with no TTL holds for four hours. Keep the `claim_token`. When
+   `ttlSeconds: 1800`, since a batch with no TTL holds for four hours. Keep the `claimToken`. When
    the answer's `held` names either note, another pass is working on it: release what you got with
-   `lease_release` (your holder and the `claim_token`), leave the suggestion pending, and move on. A
+   `lease_release` (your holder and the `claimToken`), leave the suggestion pending, and move on. A
    lease another holder left behind is the person's to end, on the account's agents page, never
    yours.
 1. **Choose the canonical note:** the more recent `updated:`, more inbound links (`backlinks` with
@@ -122,11 +122,11 @@ confidence, and after the person confirms it. Then:
    note with `replace` and `agent: {}`, one call for each link, since a link's new path leaves the
    note's summary true.
 4. **Archive the redundant note,** which keeps its record id, embeddings, and history: `move` it to
-   `<dir>/archive/<YYYY>/<name>.md` with the lease's `claim_token`, then set its `status` to
+   `<dir>/archive/<YYYY>/<name>.md` with the lease's `claimToken`, then set its `status` to
    `superseded` with `patch_fm`. Delete a note with `delete_file` only when it is junk with no
    history.
 5. **Accept the suggestion** with `accept_suggestion` and its id.
-6. **Release the lease** with `lease_release`, your holder, and the `claim_token`.
+6. **Release the lease** with `lease_release`, your holder, and the `claimToken`.
 
 ## Sub-agent prompt
 

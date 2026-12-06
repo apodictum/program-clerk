@@ -17,7 +17,7 @@ const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 /** A server that answers every call as a suspended account's does, and counts them. */
 const suspendedServer = async () => {
   let calls = 0;
-  const body = JSON.stringify({error: TEXT, code: 'tenant_suspended', details: {reason: 'x'}});
+  const body = JSON.stringify({error: TEXT, code: 'tenantSuspended', details: {reason: 'x'}});
   const server = http.createServer((req, res) => {
     ++calls;
     req.resume();
@@ -69,7 +69,7 @@ test("every script that calls request says a suspended account's text as one lin
     ['sweep/sweep.mjs', ['begin'], 1, 2],
     ['sweep/enrich.mjs', ['prepare', '--holder=h1'], 1, 1],
     ['sweep/compact.mjs', ['plan', 'projects/proj/logs/', '--holder=h1'], 1, 1],
-    ['sweep/triage.mjs', ['prepare', 'new_tag'], 1, 1]
+    ['sweep/triage.mjs', ['prepare', 'newTag'], 1, 1]
   ];
   try {
     for (const [name, args, code, calls] of runs) {
@@ -77,7 +77,7 @@ test("every script that calls request says a suspended account's text as one lin
       const before = server.calls();
       const r = await runScript(name, args, {cwd: top, env});
       t.deepEqual([r.code, r.stderr], [code, `${LINE}\n`], what);
-      t.notOk(r.stdout.includes('tenant_suspended'), `${what}: no raw answer`);
+      t.notOk(r.stdout.includes('tenantSuspended'), `${what}: no raw answer`);
       t.equal(server.calls() - before, calls, `${what}: no call after the answer`);
     }
   } finally {

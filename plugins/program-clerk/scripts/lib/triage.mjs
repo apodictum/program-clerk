@@ -10,7 +10,7 @@ import {jsonOf, request} from './http.mjs';
 import {reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
 
-export const KINDS = ['new_tag', 'tag_suggestion', 'edge_type', 'duplicate'];
+export const KINDS = ['newTag', 'tagSuggestion', 'edgeType', 'duplicate'];
 const EDGE_TYPES = [
   'supersedes',
   'revises',
@@ -97,10 +97,10 @@ const pool = async (jobs, width = 6) => {
 
 const brief = (context, id) => {
   const record = context?.records?.[id];
-  if (!record) return {record_id: id, record_missing: true};
+  if (!record) return {recordId: id, record_missing: true};
   return {
-    record_id: id,
-    file_path: record.file_path,
+    recordId: id,
+    filePath: record.filePath,
     title: record.title,
     type: record.type,
     status: record.status,
@@ -112,8 +112,8 @@ const brief = (context, id) => {
 // A payload's path is the one at filing time; a write to it after a move would bring the old note
 // back, so every write takes the current path.
 const moved = (payloadPath, briefRecord) =>
-  briefRecord.file_path && payloadPath !== briefRecord.file_path
-    ? {from: payloadPath, to: briefRecord.file_path}
+  briefRecord.filePath && payloadPath !== briefRecord.filePath
+    ? {from: payloadPath, to: briefRecord.filePath}
     : undefined;
 
 const stripWikilink = s => s.replace(/^\[\[/, '').replace(/\]\]$/, '');
@@ -132,8 +132,8 @@ const priorOf = (classifications, toPath) => {
   return basenameHits.length === 1 ? basenameHits[0] : undefined;
 };
 
-// A tag_suggestion's companion is the new_tag row for the same tag, whose status the pass's rule
-// keys on. An accepted one is in the taxonomy, which `in_taxonomy` shows already; the list route
+// A tagSuggestion's companion is the newTag row for the same tag, whose status the pass's rule
+// keys on. An accepted one is in the taxonomy, which `inTaxonomy` shows already; the list route
 // has no tag filter, so the join is here.
 const COMPANION_STATUSES = ['rejected', 'pending'];
 const COMPANION_PAGE_CAP = 40;
@@ -177,7 +177,7 @@ export const run = async (
 
   const bodyHead = async path => {
     try {
-      const text = await api('GET', `/vault/${path}`);
+      const text = await api('GET', `/notes/${path}`);
       const start =
         typeof text === 'string' && text.startsWith('---\n') ? text.indexOf('\n---\n', 4) + 5 : 0;
       const head = String(text).slice(start).trimStart();
@@ -202,7 +202,7 @@ export const run = async (
         }
         const response = await api(
           'GET',
-          `/suggestions?kind=new_tag&status=${status}&limit=100&offset=${offset}`
+          `/suggestions?kind=newTag&status=${status}&limit=100&offset=${offset}`
         );
         const batch = response.items ?? [];
         if (!batch.length) break;
@@ -213,10 +213,10 @@ export const run = async (
           rows.get(tag).push({
             status: row.status,
             suggestion_id: row.id,
-            record_id: row.payload?.record_id ?? null,
-            file_path: row.payload?.file_path ?? null,
-            resolved_by: row.resolved_by ?? null,
-            resolved_at: row.resolved_at ?? null
+            recordId: row.payload?.recordId ?? null,
+            filePath: row.payload?.filePath ?? null,
+            resolvedBy: row.resolvedBy ?? null,
+            resolvedAt: row.resolvedAt ?? null
           });
         }
         // by what came back, never the limit asked: the server caps a page
@@ -230,7 +230,7 @@ export const run = async (
   const prepare = async () => {
     if (opts.scan !== null) {
       if (kind !== 'duplicate') throw new TypeError('--scan only applies to duplicate');
-      const scan = await api('POST', `/maintenance/find-duplicates?max_distance=${opts.scan}`);
+      const scan = await api('POST', `/maintenance/find-duplicates?maxDistance=${opts.scan}`);
       warn(`scan: ${JSON.stringify(scan)}`);
     }
 
@@ -245,12 +245,12 @@ export const run = async (
         kind,
         holder,
         limit: opts.limit,
-        ...(opts.ttl ? {ttl_seconds: opts.ttl} : {})
+        ...(opts.ttl ? {ttlSeconds: opts.ttl} : {})
       });
       items = response.items;
       claimed = response.claimed > 0;
-      claimToken = response.claim_token ?? null;
-      totalPending = response.remaining_pending + response.claimed;
+      claimToken = response.claimToken ?? null;
+      totalPending = response.remainingPending + response.claimed;
     } else {
       const response = await api(
         'GET',
@@ -269,24 +269,24 @@ export const run = async (
       generated_at: new Date().toISOString(),
       claimed,
       holder: claimed ? holder : null,
-      claim_token: claimed ? claimToken : null,
+      claimToken: claimed ? claimToken : null,
       total_pending: totalPending,
       items: [],
       decisions_template: {}
     };
 
-    if (kind === 'new_tag') {
+    if (kind === 'newTag') {
       const groups = new Map();
       for (const item of items) {
         const tag = item.payload.tag;
         if (!groups.has(tag)) {
           groups.set(tag, {tag, taxonomy: item.context?.tag ?? null, records: []});
         }
-        const record = brief(item.context, item.payload.record_id);
+        const record = brief(item.context, item.payload.recordId);
         groups.get(tag).records.push({
           suggestion_id: item.id,
           ...record,
-          ...(record.file_path ? {path_moved: moved(item.payload.file_path, record)} : {})
+          ...(record.filePath ? {path_moved: moved(item.payload.filePath, record)} : {})
         });
       }
       const prefixNeighbors = async group => {
@@ -337,18 +337,18 @@ export const run = async (
       );
       worksheet.items = [...groups.values()];
       for (const group of worksheet.items) worksheet.decisions_template[group.tag] = null;
-    } else if (kind === 'tag_suggestion') {
+    } else if (kind === 'tagSuggestion') {
       worksheet.items = items.map(item => {
-        const record = brief(item.context, item.payload.record_id);
+        const record = brief(item.context, item.payload.recordId);
         return {
           id: item.id,
           tag: item.payload.tag,
-          in_taxonomy: item.context?.tag?.in_taxonomy ?? null,
+          inTaxonomy: item.context?.tag?.inTaxonomy ?? null,
           canonical: item.context?.tag?.canonical,
           tag_description: item.context?.tag?.description,
           record: {
             ...record,
-            ...(record.file_path ? {path_moved: moved(item.payload.file_path, record)} : {})
+            ...(record.filePath ? {path_moved: moved(item.payload.filePath, record)} : {})
           }
         };
       });
@@ -367,30 +367,30 @@ export const run = async (
       }
       if (truncated) worksheet.companion_scan_truncated = true;
       for (const item of worksheet.items) worksheet.decisions_template[item.id] = null;
-    } else if (kind === 'edge_type') {
+    } else if (kind === 'edgeType') {
       worksheet.items = items.map(item => {
-        const from = brief(item.context, item.payload.from_record);
-        const to = brief(item.context, item.payload.to_record);
+        const from = brief(item.context, item.payload.fromRecord);
+        const to = brief(item.context, item.payload.toRecord);
         return {
           id: item.id,
           snippet: item.payload.context,
           from: {
             ...from,
-            ...(from.file_path ? {path_moved: moved(item.payload.from_path, from)} : {})
+            ...(from.filePath ? {path_moved: moved(item.payload.fromPath, from)} : {})
           },
-          to: {...to, ...(to.file_path ? {path_moved: moved(item.payload.to_path, to)} : {})},
-          to_path: item.payload.to_path
+          to: {...to, ...(to.filePath ? {path_moved: moved(item.payload.toPath, to)} : {})},
+          toPath: item.payload.toPath
         };
       });
       // The source note's own `agent.edge_classifications` is the strongest prior a pass has.
       const sources = [
-        ...new Set(worksheet.items.filter(i => !i.from.record_missing).map(i => i.from.record_id))
+        ...new Set(worksheet.items.filter(i => !i.from.record_missing).map(i => i.from.recordId))
       ];
       const fmMaps = new Map();
       await pool(
         sources.map(id => async () => {
           try {
-            const response = await api('GET', `/sections/${id}/fm?exclude=body`);
+            const response = await api('GET', `/sections/${id}/fm?fields=-body`);
             fmMaps.set(id, response.frontmatter?.agent?.edge_classifications ?? {});
           } catch {
             fmMaps.set(id, {});
@@ -398,33 +398,33 @@ export const run = async (
         })
       );
       for (const item of worksheet.items) {
-        const prior = priorOf(fmMaps.get(item.from.record_id) ?? {}, item.to_path);
+        const prior = priorOf(fmMaps.get(item.from.recordId) ?? {}, item.toPath);
         if (prior !== undefined) item.prior = prior;
         worksheet.decisions_template[item.id] = null;
       }
     } else {
       worksheet.items = await pool(
         items.map(item => async () => {
-          const a = brief(item.context, item.payload.a_record);
-          const b = brief(item.context, item.payload.b_record);
+          const a = brief(item.context, item.payload.aRecord);
+          const b = brief(item.context, item.payload.bRecord);
           return {
             id: item.id,
             distance: item.payload.distance,
             a: {
               ...a,
-              ...(a.file_path
+              ...(a.filePath
                 ? {
-                    path_moved: moved(item.payload.a_path, a),
-                    body_head: await bodyHead(a.file_path)
+                    path_moved: moved(item.payload.aPath, a),
+                    body_head: await bodyHead(a.filePath)
                   }
                 : {})
             },
             b: {
               ...b,
-              ...(b.file_path
+              ...(b.filePath
                 ? {
-                    path_moved: moved(item.payload.b_path, b),
-                    body_head: await bodyHead(b.file_path)
+                    path_moved: moved(item.payload.bPath, b),
+                    body_head: await bodyHead(b.filePath)
                   }
                 : {})
             }
@@ -461,7 +461,7 @@ export const run = async (
     const label = worksheet.holder ?? opts.label ?? `triage-${today()}`;
 
     const keys =
-      kind === 'new_tag'
+      kind === 'newTag'
         ? new Map(worksheet.items.map(item => [item.tag, item]))
         : new Map(worksheet.items.map(item => [item.id, item]));
     const unknown = Object.keys(decisions).filter(key => !keys.has(key));
@@ -478,7 +478,7 @@ export const run = async (
       fmPatches: [],
       report: {
         kind,
-        resolved_by: label,
+        resolvedBy: label,
         accepted: 0,
         rejected: 0,
         skipped: 0,
@@ -499,12 +499,12 @@ export const run = async (
       ++plan.report.skipped;
       if (worksheet.claimed) {
         plan.reopen.push(
-          ...(kind === 'new_tag' ? item.records.map(r => r.suggestion_id) : [item.id])
+          ...(kind === 'newTag' ? item.records.map(r => r.suggestion_id) : [item.id])
         );
       }
     };
 
-    if (kind === 'new_tag') {
+    if (kind === 'newTag') {
       for (const [tag, item] of keys) {
         const decision = decisions[tag];
         if (isSkip(decision)) {
@@ -526,7 +526,7 @@ export const run = async (
         } else if (action === 'reject') plan.tagOps.push({kind: 'reject', tag, item});
         else throw refused(`unknown action "${action}" for tag "${tag}"`);
       }
-    } else if (kind === 'tag_suggestion') {
+    } else if (kind === 'tagSuggestion') {
       const blocked = [];
       for (const [id, item] of keys) {
         const decision = decisions[id];
@@ -535,17 +535,17 @@ export const run = async (
           continue;
         }
         if (decision === 'accept') {
-          if (item.in_taxonomy === false && !item.canonical) blocked.push(`${id} (${item.tag})`);
+          if (item.inTaxonomy === false && !item.canonical) blocked.push(`${id} (${item.tag})`);
           plan.batch.push({id, decision: 'accept'});
         } else if (decision === 'reject') plan.batch.push({id, decision: 'reject'});
         else throw refused(`unknown decision "${decision}" for ${id}`);
       }
       if (blocked.length) {
         throw refused(
-          `accepting tags not in the taxonomy — add via the new_tag flow first, or defer:\n  ${blocked.join('\n  ')}`
+          `accepting tags not in the taxonomy — add via the newTag flow first, or defer:\n  ${blocked.join('\n  ')}`
         );
       }
-    } else if (kind === 'edge_type') {
+    } else if (kind === 'edgeType') {
       for (const [id, item] of keys) {
         const decision = decisions[id];
         if (isSkip(decision)) {
@@ -555,7 +555,7 @@ export const run = async (
         if (decision === 'reject' || decision === 'cites') {
           plan.batch.push({id, decision: 'reject'});
         } else if (EDGE_TYPES.includes(decision)) {
-          plan.batch.push({id, decision: 'accept', edge_type: decision});
+          plan.batch.push({id, decision: 'accept', edgeType: decision});
         } else {
           throw refused(
             `unknown edge decision "${decision}" for ${id} (valid: ${EDGE_TYPES.join(', ')}, reject, cites, skip)`
@@ -572,8 +572,8 @@ export const run = async (
         if (decision === 'merge-candidate') {
           plan.report.merge_candidates.push({
             id,
-            a: item.a.file_path,
-            b: item.b.file_path,
+            a: item.a.filePath,
+            b: item.b.filePath,
             distance: item.distance
           });
           skipItem(item);
@@ -584,25 +584,25 @@ export const run = async (
             throw refused(`related decision for ${id}: a record no longer exists`);
           }
           plan.fmPatches.push({
-            record: item.a.record_id,
-            value: `[[${pathKey(item.b.file_path)}]]`,
+            record: item.a.recordId,
+            value: `[[${pathKey(item.b.filePath)}]]`,
             id
           });
           plan.fmPatches.push({
-            record: item.b.record_id,
-            value: `[[${pathKey(item.a.file_path)}]]`,
+            record: item.b.recordId,
+            value: `[[${pathKey(item.a.filePath)}]]`,
             id
           });
           plan.batch.push({id, decision: 'accept'});
-          const pair = {a: item.a.file_path, b: item.b.file_path};
+          const pair = {a: item.a.filePath, b: item.b.filePath};
           relatedOf.set(id, pair);
           plan.report.related_added.push(pair);
         } else if (decision?.action === 'contradiction') {
           plan.batch.push({id, decision: 'reject'});
           plan.report.contradictions.push({
             id,
-            a: item.a.file_path,
-            b: item.b.file_path,
+            a: item.a.filePath,
+            b: item.b.filePath,
             note: decision.note ?? ''
           });
         } else throw refused(`unknown decision ${JSON.stringify(decision)} for ${id}`);
@@ -657,11 +657,11 @@ export const run = async (
             if (record.record_missing) continue;
             const response = await api(
               'DELETE',
-              `/sections/${record.record_id}/tags/${encodeURIComponent(op.tag)}`
+              `/sections/${record.recordId}/tags/${encodeURIComponent(op.tag)}`
             );
             plan.report.tags_stripped.push({
               tag: op.tag,
-              record: record.file_path,
+              record: record.filePath,
               remaining: response.tags
             });
           }
@@ -698,8 +698,8 @@ export const run = async (
       const items = plan.batch.slice(i, i + 100);
       try {
         const response = await api('POST', '/suggestions/resolve-batch', {
-          resolved_by: label,
-          ...(worksheet.claim_token ? {claim_token: worksheet.claim_token} : {}),
+          resolvedBy: label,
+          ...(worksheet.claimToken ? {claimToken: worksheet.claimToken} : {}),
           items
         });
         plan.report.accepted += response.accepted;
@@ -713,17 +713,17 @@ export const run = async (
       }
     }
 
-    // A lapsed claim reads as pending, so its release answers already_pending: released all the same.
+    // A lapsed claim reads as pending, so its release answers alreadyPending: released all the same.
     for (const id of plan.reopen) {
       try {
         await api(
           'POST',
           `/suggestions/${id}/reopen`,
-          worksheet.claim_token ? {claim_token: worksheet.claim_token} : undefined
+          worksheet.claimToken ? {claimToken: worksheet.claimToken} : undefined
         );
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
-        if (error.code !== 'already_pending') {
+        if (error.code !== 'alreadyPending') {
           failure(`reopen:${id}`, error);
           continue;
         }
@@ -731,7 +731,7 @@ export const run = async (
       plan.report.reopened.push(id);
     }
 
-    plan.report.resolved_at = new Date().toISOString();
+    plan.report.resolvedAt = new Date().toISOString();
     if (worksheet.holder) {
       plan.report.report_file = reportPathFor(worksheet.holder, env);
       writeJson(plan.report.report_file, plan.report);
@@ -751,13 +751,13 @@ export const run = async (
     } catch {
       throw new TypeError(`release: no readable worksheet at ${path}`);
     }
-    if (!worksheet.claim_token) throw new TypeError(`release: ${path} records no claim token`);
+    if (!worksheet.claimToken) throw new TypeError(`release: ${path} records no claim token`);
     const response = await api('GET', `/suggestions?kind=${kind}&status=claimed&limit=100`);
-    const mine = response.items.filter(item => item.claimed_by === worksheet.holder);
+    const mine = response.items.filter(item => item.claimedBy === worksheet.holder);
     let released = 0;
     for (const item of mine) {
       try {
-        await api('POST', `/suggestions/${item.id}/reopen`, {claim_token: worksheet.claim_token});
+        await api('POST', `/suggestions/${item.id}/reopen`, {claimToken: worksheet.claimToken});
         ++released;
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;

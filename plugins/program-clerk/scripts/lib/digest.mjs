@@ -60,7 +60,7 @@ const day = iso => (iso ?? '').slice(0, 10);
 // A merge request's key carries its sign, `!5`.
 const threadWord = (key, item) => {
   if (String(key).startsWith('!')) return 'MR';
-  return item.is_pr ? 'PR' : 'issue';
+  return item.isPr ? 'PR' : 'issue';
 };
 
 /** Each open thread of a forge's snapshot as one line of its meta, never its text. */
@@ -68,19 +68,19 @@ export const threadLines = snapshot => {
   const items = Object.entries(snapshot.items ?? {})
     .filter(([, item]) => item.state === 'open')
     .map(([number, item]) => ({
-      at: item.updated_at,
-      line: `${threadWord(number, item)} ${keyRef(number)} "${item.title}", by ${item.author}${item.bot ? ' (bot)' : ''}, ${item.comments ?? 0} comments, updated ${day(item.updated_at)}`
+      at: item.updatedAt,
+      line: `${threadWord(number, item)} ${keyRef(number)} "${item.title}", by ${item.author}${item.bot ? ' (bot)' : ''}, ${item.comments ?? 0} comments, updated ${day(item.updatedAt)}`
     }));
   const discussions = Object.entries(snapshot.discussions ?? {})
     .filter(([, thread]) => !thread.closed)
     .map(([number, thread]) => ({
-      at: thread.updated_at,
-      line: `discussion #${number} "${thread.title}", by ${thread.author}, ${thread.category}, updated ${day(thread.updated_at)}`
+      at: thread.updatedAt,
+      line: `discussion #${number} "${thread.title}", by ${thread.author}, ${thread.category}, updated ${day(thread.updatedAt)}`
     }));
   const advisories = Object.entries(snapshot.advisories ?? {})
-    .filter(([, advisory]) => !advisory.cve_id)
+    .filter(([, advisory]) => !advisory.cveId)
     .map(([id, advisory]) => ({
-      at: advisory.updated_at ?? '',
+      at: advisory.updatedAt ?? '',
       line: `advisory ${id} "${advisory.summary}", ${advisory.severity}, ${advisory.state}, no CVE`
     }));
   return [...items, ...discussions, ...advisories]
@@ -106,7 +106,7 @@ export const newestOf = sessions => sessions.reduce((a, b) => (b.ended > a.ended
 const finishedLines = ({project: p, logBody, lastMessage}) => {
   const log = p.logs[0];
   const lines = log === undefined ? ['No session log yet.'] : [log.title, log.summary];
-  if (log?.data_path) lines.push(`The log: ${log.data_path}, a data file (data_read).`);
+  if (log?.dataPath) lines.push(`The log: ${log.dataPath}, a data file (data_read).`);
   const later = laterThanLog(p);
   if (later.length > 0) {
     lines.push(
@@ -222,7 +222,7 @@ export const owedOf = (bundle, items = [], draws = null) => {
   for (const h of p.handoffs.open) {
     owed.push({
       kind: 'handoff',
-      why: `a ${h.kind} from ${h.from}, open since ${h.created}: ${h.body_first_line.slice(0, FIRST_LINE_MAX)}`
+      why: `a ${h.kind} from ${h.from}, open since ${h.created}: ${h.bodyFirstLine.slice(0, FIRST_LINE_MAX)}`
     });
   }
   for (const h of p.handoffs.returned) {
@@ -261,11 +261,11 @@ const openLines = ({project: p, owed, logBody, drift, pastBound}) => {
     if (!logged.has(item)) lines.push(`- ${item}`);
   }
   for (const notice of p.notices) {
-    lines.push(`- ${notice.by.title ?? notice.by.file_path} ${notice.type} ${notice.file}`);
+    lines.push(`- ${notice.by.title ?? notice.by.filePath} ${notice.type} ${notice.file}`);
   }
   for (const note of pastBound) {
     lines.push(
-      `- Past its size bound: ${note.file_path}, ${bytes(note.bytes)} of ${bytes(note.bound)} bytes; ${note.remedy}`
+      `- Past its size bound: ${note.filePath}, ${bytes(note.bytes)} of ${bytes(note.bound)} bytes; ${note.remedy}`
     );
   }
   if (drift.problem !== undefined) lines.push(`Drift not checked: ${lastLine(drift.problem)}`);
@@ -319,9 +319,9 @@ const trackerLines = ({primary, trackers = []}) => {
 const OPEN_READ_DAYS = 30;
 
 const openReadLine = snapshot => {
-  const at = snapshot?.window?.open_read_at;
-  if (!at || !snapshot.collected_at) return null;
-  if (Date.parse(snapshot.collected_at) - Date.parse(at) < OPEN_READ_DAYS * 864e5) return null;
+  const at = snapshot?.window?.openReadAt;
+  if (!at || !snapshot.collectedAt) return null;
+  if (Date.parse(snapshot.collectedAt) - Date.parse(at) < OPEN_READ_DAYS * 864e5) return null;
   return `Open threads were last read whole on ${day(at)}: run \`/pc collect\` to read them again and drop any deleted or moved since.`;
 };
 
@@ -342,7 +342,7 @@ const externalLines = ({project: p, github}) => {
     ? `${forge.serverName} ${github.host}/${github.repo}`
     : `${forge.name} ${github.repo}`;
   lines.push(
-    `${where}${ciClause(github)}${github.stored ? `, as stored ${day(snapshot.collected_at)}` : ''}.`
+    `${where}${ciClause(github)}${github.stored ? `, as stored ${day(snapshot.collectedAt)}` : ''}.`
   );
   const absent = forge.absentLine(github.absent);
   if (absent !== null) lines.push(absent);
@@ -545,7 +545,7 @@ const SOURCE_OF = {
   'pr.new': (e, kind) => `${kind} ${e.repo}${itemRef(e)}`,
   'discussion.new': (e, kind) => `${kind} ${e.repo} discussion#${e.number}`,
   'advisory.new': advisorySource,
-  'advisory.cve_assigned': advisorySource
+  'advisory.cveAssigned': advisorySource
 };
 
 // A `**` run from a thread's title would close the bold early, and a newline would end the item.
@@ -575,8 +575,8 @@ export const threadsToFile = (events, items, section, kind = 'github') => {
     const source = sourceOf(e, kind);
     if (mirrored.has(source)) continue;
     const isThread = e.number !== undefined;
-    const name = isThread ? itemRef(e) : [e.id, e.cve_id].filter(Boolean).join(' ');
-    const url = e.url ?? e.html_url;
+    const name = isThread ? itemRef(e) : [e.id, e.cveId].filter(Boolean).join(' ');
+    const url = e.url ?? e.htmlUrl;
     threads.push({
       source,
       title: itemTitle(`${forgeOf(kind).name}: ${e.repo} ${name} ${e.title ?? e.summary ?? ''}`),

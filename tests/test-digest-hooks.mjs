@@ -55,7 +55,7 @@ test("/pickup names the notes lint finds past their size bound, and goes on when
     samples: [
       {
         id: 'r1',
-        file_path: 'projects/p/plans/big.md',
+        filePath: 'projects/p/plans/big.md',
         role: 'record',
         bytes: 29990,
         bound: 20480,
@@ -64,7 +64,7 @@ test("/pickup names the notes lint finds past their size bound, and goes on when
     ]
   };
   const lint = {
-    'GET /system/lint': {body: {ok: true, total_issues: 0, checks: {size_bound: sizeBound}}}
+    'GET /system/lint': {body: {ok: true, totalIssues: 0, checks: {sizeBound: sizeBound}}}
   };
   const contextOf = async (home, server, repo) => {
     const r = await runHook(
@@ -161,7 +161,7 @@ test('/pickup lists a version marked wrong in a draw, and says nothing of a serv
   );
   for (const [status, routes] of [
     [404, {}],
-    [501, {'GET /draws': {status: 501, body: {code: 'not_supported'}}}]
+    [501, {'GET /draws': {status: 501, body: {code: 'notSupported'}}}]
   ]) {
     await withRepo(async ({home, server, repo}) => {
       const r = await runHook('digest.mjs', payload(repo), hookEnv(home, server.base));
@@ -210,7 +210,7 @@ test('/pickup says how many proposed rules wait and where, and says nothing of a
 
   for (const [status, routes] of [
     [404, {}],
-    [501, {'GET /proposals': {status: 501, body: {code: 'not_supported'}}}]
+    [501, {'GET /proposals': {status: 501, body: {code: 'notSupported'}}}]
   ]) {
     const {context} = await digestWith(routes);
     t.notOk(context.includes('proposed rule'), `a ${status}: no line, and no problem`);
@@ -249,7 +249,7 @@ test("/pickup ends with the account's deletion an admin asked for, and says noth
         body: {
           notices: [
             {id: 'deletion-2026-12-27T14:00:00.000Z', text: deletion, minutes: null},
-            {id: 'op', text: 'An upgrade', starts_at: '2026-12-01T10:00:00Z', minutes: 30}
+            {id: 'op', text: 'An upgrade', startsAt: '2026-12-01T10:00:00Z', minutes: 30}
           ]
         }
       }

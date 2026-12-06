@@ -32,12 +32,12 @@ const keyWith = secret => {
 const FIRST = keyWith('23456789ABCDEFGHJKLMNPQR');
 
 const RENEWED = {
-  body: {id: 'AbCdEfGh', name: 'laptop', expires_at: '2027-01-05T00:00:00Z', renews_until: null}
+  body: {id: 'AbCdEfGh', name: 'laptop', expiresAt: '2027-01-05T00:00:00Z', renews_until: null}
 };
 
 const setup = async (routes = {}) => {
   const home = scratch();
-  const server = await fakeServer({'GET /keys/me': {body: {key_id: 'AbCdEfGh'}}, ...routes});
+  const server = await fakeServer({'GET /keys/me': {body: {keyId: 'AbCdEfGh'}}, ...routes});
   const env = {
     XDG_STATE_HOME: join(home, 'state'),
     XDG_CACHE_HOME: join(home, 'cache'),
@@ -179,7 +179,7 @@ test('a refusal is said once at the next start, and a defect or a dead key drops
   try {
     refusal = {
       status: 409,
-      body: {code: 'other_machine', error: 'This key belongs to another computer.'}
+      body: {code: 'otherMachine', error: 'This key belongs to another computer.'}
     };
     t.equal(await s.renew(), 'refused');
     t.equal(
@@ -192,7 +192,7 @@ test('a refusal is said once at the next start, and a defect or a dead key drops
     refusal = {
       status: 403,
       body: {
-        code: 'terms_not_accepted',
+        code: 'termsNotAccepted',
         error:
           'The key renews once its person accepts the current terms at https://example.test/terms.'
       }
@@ -201,12 +201,12 @@ test('a refusal is said once at the next start, and a defect or a dead key drops
     t.ok(saidLine(s.env).endsWith('at https://example.test/terms.'), 'the terms name their page');
     t.equal(s.pendingNow().length, 1);
 
-    refusal = {status: 400, body: {code: 'bad_next', error: "The next key is not this key's."}};
+    refusal = {status: 400, body: {code: 'badNext', error: "The next key is not this key's."}};
     t.equal(await s.renew(), 'refused');
     t.ok(saidLine(s.env).includes('a defect'), 'our defect says so');
     t.deepEqual(s.pendingNow(), [], 'a refused next secret is made again');
 
-    refusal = {status: 404, body: {code: 'not_found', error: 'no such key'}};
+    refusal = {status: 404, body: {code: 'notFound', error: 'no such key'}};
     t.equal(await s.renew(), 'refused');
     t.deepEqual(s.pendingNow(), [], 'a dead key leaves nothing to send');
     t.equal(saidLine(s.env), null, "the brief's refused key says the rest");

@@ -371,7 +371,7 @@ export const baselineNote = (project, snapshot) => ({
 // The stored baseline, or null when there is none; any other answer stops the write, since what it
 // would replace is unknown.
 const storedBaseline = async (api, project) => {
-  const answer = await api(`/vault/projects/${project}/state.md`);
+  const answer = await api(`/notes/projects/${project}/state.md`);
   if (answer?.status === 404) return null;
   if (answer?.status !== 200) {
     throw new Error(`the baseline could not be read: ${answer?.status ?? 'no answer'}`);
@@ -395,7 +395,7 @@ export const refreshBaseline = async ({api, top, project, now, versionsOf}) => {
     if (kept !== null) snapshot.publishable.npm = kept;
     warning = unreadLine(current.npmFailure, baseline, name);
   }
-  const answer = await api(`/vault/projects/${project}/state.md`, {
+  const answer = await api(`/notes/projects/${project}/state.md`, {
     method: 'PUT',
     body: baselineNote(project, snapshot)
   });

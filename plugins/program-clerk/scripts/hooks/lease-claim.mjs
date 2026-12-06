@@ -82,7 +82,7 @@ const main = async () => {
   });
   if (!answer) return;
   if (answer.status === 200) {
-    saveToken(me, resource, jsonOf(answer.text)?.claim_token);
+    saveToken(me, resource, jsonOf(answer.text)?.claimToken);
     const now = Math.floor(Date.now() / 1000);
     saveHolder(resource, {at: now, holder: me, kind: 'agent'});
     saveStamp(resource, now);

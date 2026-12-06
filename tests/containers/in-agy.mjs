@@ -37,7 +37,7 @@ const gate = async (label, base, cwd) => {
 
 const requestsOf = api =>
   api.requests
-    .map(r => `${r.method} ${r.path}${r.json?.ttl_seconds ? ` (ttl ${r.json.ttl_seconds})` : ''}`)
+    .map(r => `${r.method} ${r.path}${r.json?.ttlSeconds ? ` (ttl ${r.json.ttlSeconds})` : ''}`)
     .join(', ');
 
 const KEY_ID = 'AbCdEfGh';
@@ -59,14 +59,14 @@ const renewal = async cwd => {
   let sentAfter = null;
   const api = await fakeServer({
     'GET /system/resume-brief': BRIEF,
-    'GET /keys/me': () => (gone ? {body: {key_id: KEY_ID}} : {status: 503, body: {}}),
+    'GET /keys/me': () => (gone ? {body: {keyId: KEY_ID}} : {status: 503, body: {}}),
     'POST /keys/renew': () => {
       sentAfter = gone;
       return {
         body: {
           id: KEY_ID,
           name: 'container',
-          expires_at: '2027-01-05T00:00:00Z',
+          expiresAt: '2027-01-05T00:00:00Z',
           renews_until: null
         }
       };
@@ -120,7 +120,7 @@ try {
   const seeded = await fetch(`${held.base}/leases/claim`, {
     method: 'POST',
     headers: {'content-type': 'application/json'},
-    body: JSON.stringify({resource, holder: OTHER, rank: 10, takeover_after: 3600})
+    body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
   });
   console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
   await gate('another holder has the lease', held.base, cwd);

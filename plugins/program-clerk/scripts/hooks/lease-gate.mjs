@@ -71,7 +71,7 @@ patch, and rings the holder.
 If this checkout is your session's working directory, a session claim preempts an agent's side
 lease, so try
 
-  lease_claim({resource: "${resource}", holder: "${me}", rank: 10, takeover_after: 3600${LEASE_TTL ? `, ttl_seconds: ${LEASE_TTL}` : ''}})
+  lease_claim({resource: "${resource}", holder: "${me}", rank: 10, takeoverAfter: 3600${LEASE_TTL ? `, ttlSeconds: ${LEASE_TTL}` : ''}})
 
 If that answers 409, the holder is another session working here and you are subordinate: read
 freely, and send edits through the worktree and handoff above. Taking the lease is a person's act.

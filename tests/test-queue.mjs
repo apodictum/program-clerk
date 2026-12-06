@@ -49,8 +49,8 @@ const fakeApi = (notes, {queue = true} = {}) => {
       return {status: 200, text: JSON.stringify({items: items.slice(body.offset)})};
     }
     if (method === 'POST' && path === '/resolve') {
-      const file_path = queue ? 'projects/p/queue/_about.md' : null;
-      return {status: 200, text: JSON.stringify({items: [{file_path}]})};
+      const filePath = queue ? 'projects/p/queue/_about.md' : null;
+      return {status: 200, text: JSON.stringify({items: [{filePath}]})};
     }
     if (method === 'PUT') {
       writes.push({path, body});
@@ -241,7 +241,7 @@ test('filing: a new item gets the next sequence and a slug, the same source repl
     body: 'issue.new #7'
   });
   t.deepEqual(made, {path: 'projects/p/queue/github-o-r-7-fix.md', replaced: false});
-  t.equal(writes[0].path, '/vault/projects/p/queue/github-o-r-7-fix.md');
+  t.equal(writes[0].path, '/notes/projects/p/queue/github-o-r-7-fix.md');
   t.match(writes[0].body.frontmatter, {
     title: 'GitHub: o/r #7 Fix.',
     type: 'queue-item',
@@ -276,9 +276,9 @@ test('filing starts a queue where there is none, and refuses what is not an item
   t.deepEqual(
     writes.map(w => w.path),
     [
-      '/vault/projects/p/queue/_about.md',
-      '/vault/projects/p/queue-archive/_about.md',
-      '/vault/projects/p/queue/first.md'
+      '/notes/projects/p/queue/_about.md',
+      '/notes/projects/p/queue-archive/_about.md',
+      '/notes/projects/p/queue/first.md'
     ]
   );
   await t.rejects(fileItem(api, 'p', {title: 'x', body: 'b', section: 'later'}), RangeError);
@@ -300,12 +300,12 @@ const queueApi = () => {
         ]
       }
     },
-    {...note('a', {title: 'A.', section: 'backlog', sequence_key: 1}), record_id: 'ra'},
-    {...note('b', {title: 'B.', section: 'active', sequence_key: 2, priority: 1}), record_id: 'rb'},
+    {...note('a', {title: 'A.', section: 'backlog', sequence_key: 1}), recordId: 'ra'},
+    {...note('b', {title: 'B.', section: 'active', sequence_key: 2, priority: 1}), recordId: 'rb'},
     {
       path: 'projects/q/queue/c.md',
       title: 'c',
-      record_id: 'rc',
+      recordId: 'rc',
       frontmatter: {title: 'C.', section: 'inbox', sequence_key: 1}
     },
     {
@@ -317,12 +317,12 @@ const queueApi = () => {
   const calls = [];
   const api = async (path, {method = 'GET', body} = {}) => {
     calls.push({method, path, body});
-    if (method === 'GET' && path === '/vault/projects/') {
+    if (method === 'GET' && path === '/notes/projects/') {
       return {status: 200, text: JSON.stringify({files: ['_about.md', 'p/', 'q/', 'r/']})};
     }
     if (method === 'POST' && path === '/resolve') {
       const items = body.wikilinks.map(w => ({
-        file_path:
+        filePath:
           w === 'projects/r/queue.md'
             ? 'projects/r/queue.md'
             : w.replace('queue.md', 'queue/_about.md')
@@ -397,7 +397,7 @@ test('moving sets the section and the priority; archiving trails, closes, and mo
   const writes = calls.filter(c => c.method !== 'GET' && c.path !== '/notes/query');
   t.deepEqual(writes[0], {
     method: 'POST',
-    path: '/vault/edit',
+    path: '/notes/edit',
     body: {path: 'projects/p/queue/a.md', op: 'append', text: `**Shipped** ${day}. abc1234.\n`}
   });
   t.deepEqual(writes[1].body.ops, [
@@ -409,7 +409,7 @@ test('moving sets the section and the priority; archiving trails, closes, and mo
   ]);
   t.deepEqual(writes[2], {
     method: 'POST',
-    path: '/vault/move',
+    path: '/notes/move',
     body: {from: 'projects/p/queue/a.md', to: 'projects/p/queue-archive/a.md'}
   });
   await t.rejects(archiveItem(api, 'p', 'A.', {reason: 'done'}), RangeError);
@@ -438,7 +438,7 @@ test('the script: each command through the API with the key, its output, and no 
         items:
           json.folder === 'projects/p/queue' && !json.match
             ? [
-                {...note('a', {title: 'A.', section: 'backlog', sequence_key: 1}), record_id: 'ra'},
+                {...note('a', {title: 'A.', section: 'backlog', sequence_key: 1}), recordId: 'ra'},
                 {
                   path: 'projects/p/queue/_about.md',
                   title: 'about',
@@ -448,8 +448,8 @@ test('the script: each command through the API with the key, its output, and no 
             : []
       }
     }),
-    'POST /resolve': {body: {items: [{file_path: 'projects/p/queue/_about.md'}]}},
-    'PUT /vault/projects/p/queue/new-one.md': {body: {}},
+    'POST /resolve': {body: {items: [{filePath: 'projects/p/queue/_about.md'}]}},
+    'PUT /notes/projects/p/queue/new-one.md': {body: {}},
     'PATCH /sections/ra/fm': {body: {}}
   });
   const env = {

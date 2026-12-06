@@ -5,7 +5,7 @@ three levels above this file's folder, before you run a command or open a path t
 
 The server reads each wikilink in a note's body. A link with a cue ("derived from [[X]]") becomes a
 typed edge at once (`derived-from`); the rest become `cites`. This pass triages each default that
-waits in the `edge_type` queue: pick a more specific type, or confirm that `cites` is right.
+waits in the `edgeType` queue: pick a more specific type, or confirm that `cites` is right.
 
 The decision lands in the source note's frontmatter `edges:` map, since the Markdown stays the
 source of truth. The server writes it during the batch resolve, keyed by the note's record id, so a
@@ -20,7 +20,7 @@ The harness lists and claims the batch, builds each item's context, fetches the 
 1. **Prepare.** Claim a batch and write its worksheet:
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" prepare edge_type --claim --holder=<holder> --limit=<limit>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" prepare edgeType --claim --holder=<holder> --limit=<limit>
    ```
 
    A sweep's agent takes the holder and the limit from its prompt. Run alone, leave out `--holder`,
@@ -34,7 +34,7 @@ The harness lists and claims the batch, builds each item's context, fetches the 
 3. **Resolve:**
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve edge_type --worksheet=<worksheet> --decisions=<file>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve edgeType --worksheet=<worksheet> --decisions=<file>
    ```
 
    Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
@@ -68,7 +68,7 @@ whose pending set is only your skips stops at once, without another dispatch.
 own: a non-zero exit cancels the calls made beside it.
 
 A pass that stops before `resolve` gives its batch back with
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" release edge_type --holder=<holder>`, or
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" release edgeType --holder=<holder>`, or
 `--worksheet=<worksheet>` in place of `--holder`. It reopens what the claim still holds.
 
 ## Judgment: seven types and one alias
@@ -100,9 +100,9 @@ A sweep dispatches this pass to a `program-clerk:sweep` agent:
 
 ```text
 subagent_type: program-clerk:sweep
-description: Triage <limit> edge_type suggestions
+description: Triage <limit> edgeType suggestions
 prompt: |
-  Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/edges.md. Run its steps: prepare edge_type
+  Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/edges.md. Run its steps: prepare edgeType
   with --claim --holder=<holder> --limit=<limit>, judge every worksheet item by its type table,
   write the decisions file in <scratch>, and resolve. Keep the worksheet where the script puts it:
   the script names it by the holder, so agents beside you never collide. Remove no file or
@@ -115,7 +115,7 @@ prompt: |
 ## When to run this pass
 
 - Default `cites` links have piled up that deserve a more specific type: the session's `[pc]` lines
-  count pending suggestions, or a sweep shows `edge_type` items pending.
+  count pending suggestions, or a sweep shows `edgeType` items pending.
 
 To add an edge, add a wikilink to the body. To remove one, delete the wikilink, or its entry in the
 frontmatter `edges:`. Other suggestion kinds have their own passes: `tags` and `duplicates`.

@@ -39,7 +39,7 @@ const held = await fakeServer({'GET /system/resume-brief': BRIEF});
 const seeded = await fetch(`${held.base}/leases/claim`, {
   method: 'POST',
   headers: {'content-type': 'application/json'},
-  body: JSON.stringify({resource, holder: OTHER, rank: 10, takeover_after: 3600})
+  body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
 });
 console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
 result = await session(gateArgs(), {
