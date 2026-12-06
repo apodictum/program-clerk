@@ -23,6 +23,9 @@ const CLAUDE_CODE = {
   renewsKey: true,
   // `backgroundHooks`: a hook can run without holding up the session's start.
   backgroundHooks: true,
+  // `startWaitsForTool`: a start hook's output never reaches the model, so it waits for the next
+  // tool's result.
+  startWaitsForTool: false,
   editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {

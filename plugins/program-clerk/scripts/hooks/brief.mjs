@@ -3,14 +3,7 @@
 // a suspended account each print one line, the failures a session must hear of, since every hook
 // goes quiet with them.
 
-import {
-  HOOK_BUDGET_MS,
-  SESSION_ID,
-  baseOf,
-  connectionOf,
-  readPayload,
-  tell
-} from '../lib/common.mjs';
+import {HOOK_BUDGET_MS, SESSION_ID, baseOf, connectionOf, readPayload} from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {appOf, call, jsonOf, suspendedLine} from '../lib/http.mjs';
 import {identityOf, topOf} from '../lib/checkout.mjs';
@@ -24,6 +17,7 @@ import {
   refusedKeyLine,
   withQueue
 } from '../lib/brief.mjs';
+import {tellStart} from '../lib/lease.mjs';
 import {newNotices} from '../lib/notices.mjs';
 import {findProject, keepPerson, keptProject, loadFor} from '../lib/project.mjs';
 import {renewsUntilOf, saidLine} from '../lib/renew.mjs';
@@ -31,15 +25,14 @@ import {renewsUntilOf, saidLine} from '../lib/renew.mjs';
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
 const main = async () => {
+  const payload = readPayload();
   const conn = connectionOf();
   if (!conn) {
     const harness = harnessOf();
-    if (!harness) return;
     const app = await appOf({base: baseOf(), key: ''}, {deadline});
-    tell('SessionStart', `${noKeyLine(app, harness.toolsReadKeyFile)}\n`);
+    tellStart(payload.session_id, `${noKeyLine(app, harness.toolsReadKeyFile)}\n`);
     return;
   }
-  const payload = readPayload();
   let who = null;
   try {
     const top = topOf(payload.cwd, deadline);
@@ -127,7 +120,7 @@ const main = async () => {
   if (!lines.length) return;
   // A title can quote a stranger, and hook output reads as the user's words.
   if (stop === null) lines.push(TRAILER);
-  tell('SessionStart', lines.join('\n') + '\n');
+  tellStart(payload.session_id, lines.join('\n') + '\n');
 };
 
 await main().catch(() => {});

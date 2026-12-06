@@ -1,14 +1,7 @@
 // SessionStart: claim the session's checkout for its life, and say where the session stands. Fails
 // open: a session never waits on Program Clerk, and only a line it prints tells it its standing.
 
-import {
-  HOOK_BUDGET_MS,
-  SESSION_ID,
-  connectionOf,
-  holderOf,
-  readPayload,
-  tell
-} from '../lib/common.mjs';
+import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, holderOf, readPayload} from '../lib/common.mjs';
 import {appOf, call, jsonOf} from '../lib/http.mjs';
 import {keysOf, remoteOf, topOf} from '../lib/checkout.mjs';
 import {
@@ -26,6 +19,7 @@ import {
   saveSession,
   saveStamp,
   saveToken,
+  tellStart,
   tokenOf,
   unreadLine
 } from '../lib/lease.mjs';
@@ -50,7 +44,7 @@ const main = async () => {
     top = topOf(payload.cwd, deadline);
     if (top) remote = remoteOf(top, deadline);
   } catch (error) {
-    tell('SessionStart', `${unreadLine(error)}\n`);
+    tellStart(sessionId, `${unreadLine(error)}\n`);
     return;
   }
   if (!top) return;
@@ -96,7 +90,7 @@ const main = async () => {
   // Only another holder's line links a page, the Agents page.
   const app = answer.status === 409 ? await appOf(conn, {deadline}) : null;
   const line = claimLine(answer, {resource, role, me, app});
-  if (line) tell('SessionStart', `${line} ${modeClause(mode, resource)}\n`);
+  if (line) tellStart(sessionId, `${line} ${modeClause(mode, resource)}\n`);
 };
 
 await main().catch(() => {});

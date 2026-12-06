@@ -1,4 +1,12 @@
-import {mkdirSync, readdirSync, rmSync, rmdirSync, utimesSync, writeFileSync} from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  rmdirSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {
   SESSION_FILES_KEPT_MS,
@@ -10,7 +18,8 @@ import {
   pruneOlder,
   readText,
   sessionKeysDirOf,
-  stateDir
+  stateDir,
+  tell
 } from './common.mjs';
 import {pendingEndDir} from './end-line.mjs';
 import {harnessOf} from './harness.mjs';
@@ -215,9 +224,33 @@ export const forgetLease = (resource, env = process.env) => {
 export const notesFile = (sessionId, agentId, env = process.env) =>
   join(leaseCache(env), `pending-${hashOf(`${sessionId}\t${agentId ?? ''}`)}`);
 
+// Appended, since a session's start hooks run at once.
 export const addNote = (sessionId, agentId, text, env = process.env) => {
   const file = notesFile(sessionId, agentId, env);
-  return writeSafely(file, readText(file) + text + '\n');
+  try {
+    mkdirSync(dirname(file), {recursive: true, mode: 0o700});
+    appendFileSync(file, text + '\n', {mode: 0o600});
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The notes waiting for this session's or sub-agent's next tool result, taken; '' for none. */
+export const takeNotes = (sessionId, agentId, env = process.env) => {
+  const file = notesFile(sessionId, agentId, env);
+  const text = readText(file).trim();
+  if (text) rmSync(file, {force: true});
+  return text;
+};
+
+/**
+ * A line for the session's start, printed where the harness reads a start hook's output, and kept
+ * for the first tool's result where it doesn't.
+ */
+export const tellStart = (sessionId, text, harness = harnessOf()) => {
+  if (harness?.startWaitsForTool) addNote(sessionId, undefined, text.trimEnd());
+  else tell('SessionStart', text, undefined, harness);
 };
 
 export const refusedStamp = (holder, resource, env = process.env) =>

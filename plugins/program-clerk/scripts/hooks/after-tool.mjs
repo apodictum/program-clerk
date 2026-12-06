@@ -2,7 +2,6 @@
 // pass on the service's notices. Never blocks. The common call costs a few file reads: the renewal
 // is due once in 15 minutes, the notices once a minute.
 
-import {rmSync} from 'node:fs';
 import {
   HOOK_BUDGET_MS,
   SESSION_ID,
@@ -10,7 +9,6 @@ import {
   holderOf,
   pageAt,
   readPayload,
-  readText,
   secondsNow,
   tell
 } from '../lib/common.mjs';
@@ -20,26 +18,22 @@ import {
   RENEW_EVERY,
   claimOwn,
   lookup,
-  notesFile,
   readHolder,
   readSession,
   readStamp,
   renewIfDue,
   saveSession,
   saveStamp,
-  sessionMode
+  sessionMode,
+  takeNotes
 } from '../lib/lease.mjs';
 import {newNotices} from '../lib/notices.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
 const leaseNews = async (conn, payload, sessionId) => {
-  const notes = notesFile(sessionId, payload.agent_id);
-  const waiting = readText(notes).trim();
-  if (waiting) {
-    rmSync(notes, {force: true});
-    return waiting;
-  }
+  const waiting = takeNotes(sessionId, payload.agent_id);
+  if (waiting) return waiting;
   // A sub-agent shares its parent's holder and never claims under a prefix of its own.
   if (payload.agent_id) return '';
   let session = readSession(sessionId);
