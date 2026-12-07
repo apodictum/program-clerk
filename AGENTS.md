@@ -10,7 +10,9 @@ session runs (`plugins/program-clerk/hooks/claude.json`, which the manifest name
 which Claude Code ignores. Grok Build's `grok` loads the plugin wherever Claude Code installed it,
 and runs its hooks as they are. OpenCode loads `plugins/program-clerk/opencode.mjs`, which the
 repository's `package.json` exports as `"."` and `"./server"`, from a Git spec of the repository.
-The server is a separate, private product; nothing here is server code.
+Goose installs the repository whole as an Open Plugins plugin: `.goose-plugin/plugin.json` at the
+root names the plugin's skills, and `hooks/hooks.json` at the root runs its hooks. The server is a
+separate, private product; nothing here is server code.
 
 ## Critical rules
 
@@ -181,9 +183,17 @@ The server is a separate, private product; nothing here is server code.
   after `PAIRING_WAIT_MS`. The person's typing runs `/pc pair`, and the agent never does.
 - **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, Antigravity's
   `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, or `OPENCODE_SESSION_ID`,
-  which OpenCode 2 sets and `opencode.mjs` sets on OpenCode 1, so a script and the hooks compute one
-  holder. A holder names a session by `sessionTagOf`, its id's first eight characters after the
-  `ses_` that opens OpenCode's ids, whose time-ordered heads differ only after it.
+  which OpenCode 2 sets and `opencode.mjs` sets on OpenCode 1, or Goose's `AGENT_SESSION_ID`, so a
+  script and the hooks compute one holder. A holder names a session by `sessionTagOf`, its id's
+  first eight characters after the `ses_` that opens OpenCode's ids, whose time-ordered heads differ
+  only after it; a Goose id (`20261207_3`, the day and a counter) is taken whole.
+- **Goose runs `hooks/hooks.json` at the repository's root,** each command
+  `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=goose` through
+  `sh -c`, with an explicit `timeout`; its manifest's version is held equal to the others. No hook's
+  output reaches Goose's model: the `goose` adapter answers a start as `{"banner": …}`, which the
+  person sees, and prints nothing for any other event, since a `PreToolUse` hook's stdout is its
+  decision. A client-opened `SessionStart` names no folder, so the lease comes with the first tool
+  call. A refusal is Claude Code's, and `SessionEnd` releases the lease.
 - **claude-config reads six of the plugin's files from the installed copy.** Its scripts import
   `scripts/lib/queue.mjs`, `common.mjs`, `http.mjs`, `queue-cli.mjs`, and `github.mjs`, and run
   `scripts/sweep/enrich.mjs`; `tests/test-claude-config.mjs` pins the exports and command lines they
@@ -198,7 +208,8 @@ The server is a separate, private product; nothing here is server code.
 
 ## Layout
 
-- `.claude-plugin/marketplace.json`: the marketplace.
+- `.claude-plugin/marketplace.json`: the marketplace. `.goose-plugin/plugin.json` and
+  `hooks/hooks.json`: Goose's manifest and hooks for the repository as its plugin.
 - `plugins/program-clerk/`: the plugin. `skills/` holds one folder per skill; `scripts/hooks/` holds
   one file per hook; `opencode.mjs` is OpenCode's entry, its logic in `scripts/lib/opencode.mjs`;
   `scripts/digest.mjs` is `/pickup`'s script, `scripts/wrap.mjs` `/wrap`'s writes (the data model's
@@ -315,5 +326,14 @@ The server is a separate, private product; nothing here is server code.
   glue's record. Both sessions use one stand-in, since OpenCode 2's shared service keeps the first
   session's address. The OpenRouter key is read from `OPENROUTER_API_KEY` in `~/.env`, written into
   OpenCode's configuration in the container, kept out of the sessions' environment, and masked in
-  what it prints. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git
-  sees it, untracked files included; `tests/containers/lib.sh` holds what they share.
+  what it prints. `tests/containers/goose.sh [<commit>]`: in `pc-test-base`, the newest Goose
+  release that carries the CLI for the host, fetched on the host into
+  `~/.cache/program-clerk/goose/` (resumed when stopped, one release kept) and mounted read-only,
+  the plugin installed with `goose plugin install` from a Git clone of the commit, a recording
+  plugin beside it whose hooks keep each payload and print a banner, and two headless `goose run`
+  sessions on the stand-in with DeepSeek's flash model on OpenRouter: the first writes and edits a
+  file, prints `AGENT_SESSION_ID`, and quotes its `[pc]` lines and skills; the second tries the edit
+  while another holder has the lease. It prints each session's output, the requests, and each
+  event's first payload; the key goes into Goose's secrets file, never a session's environment. Each
+  run takes a commit (HEAD by default), or `--tree` for the working tree as git sees it, untracked
+  files included; `tests/containers/lib.sh` holds what they share.

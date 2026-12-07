@@ -91,6 +91,39 @@ Five things differ there:
 - A sub-agent's session counts as its parent's, so its edits pass the gate when the parent holds the
   lease.
 
+### In Goose
+
+Goose installs the plugin from this repository and keeps it current. You need Goose 1.32 or later,
+for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
+
+1. Add the plugin, in a terminal:
+
+   ```bash
+   goose plugin install --auto-update https://github.com/apodictum/program-clerk.git
+   ```
+
+2. Give the machine its key. A machine where Claude Code or OpenCode already has it needs nothing
+   more. Otherwise, run the pairing in a terminal of your own:
+
+   ```bash
+   node ~/.agents/plugins/program-clerk/plugins/program-clerk/scripts/key.mjs pair
+   ```
+
+3. Add the account's MCP server once: run `goose configure`, choose **Add Extension**, then **Remote
+   Extension (Streamable HTTP)**, name it `program-clerk`, and give it
+   `https://api.programclerk.dev/mcp`. Goose signs in to your account in the browser the first time
+   it calls the server.
+4. Start a session. Its `[pc]` lines show on your screen before the first prompt.
+
+Three things differ there:
+
+- The `[pc]` lines reach you and never Goose's model, so start each session with `/pickup`, or ask
+  Goose to load the `program-clerk:pickup` skill, which tells the model where the project stands.
+- The skills are named `program-clerk:pickup`, `program-clerk:wrap`, and so on. `/sweep` needs
+  Claude Code's sub-agents.
+- When Goose names no folder as the session starts, the lease is claimed at the session's first tool
+  call, and the start shows the account's lines alone.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

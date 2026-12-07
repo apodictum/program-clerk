@@ -5,7 +5,7 @@
 // port adds an adapter here and no hook changes. `lease` is how long a session's lease lives and how
 // often the hooks renew it: a harness with no session-end event takes a short one.
 
-import {isAbsolute, resolve} from 'node:path';
+import {isAbsolute, posix, resolve} from 'node:path';
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -133,11 +133,47 @@ const OPENCODE = {
   deny: message => ({stdout: message, stderr: '', exitCode: 2})
 };
 
+const unixOf = path => path.replace(/\\/g, '/');
+
+// Goose runs the hooks file at the repository's root, each command with `sh -c`, its payload of its
+// own shape: `event`, `session_id`, and on tool events and prompts `working_dir`, `tool_name`, and
+// `tool_input`. No hook's output reaches its model; a SessionStart hook's `{"banner": …}` reaches
+// the person, and a PreToolUse refusal is Claude Code's. Its MCP tools sign in with OAuth, and a hook
+// holds up its event, so the key's renewal starts a process of its own.
+const GOOSE = {
+  name: 'goose',
+  toolsReadKeyFile: false,
+  renewsKey: true,
+  backgroundHooks: false,
+  startWaitsForTool: false,
+  editTools: ['write', 'edit'],
+  lease: {renewEvery: 900, end: 'released at session end'},
+  payload: raw => {
+    const cwd = unixOf(textOf(raw.working_dir));
+    const tool = textOf(raw.tool_name);
+    const path = unixOf(textOf(raw.tool_input?.path));
+    let target = '';
+    if (path && isAbsolute(path)) target = path;
+    else if (path && cwd) target = posix.join(cwd, path);
+    return {
+      session_id: textOf(raw.session_id),
+      cwd,
+      tool_name: tool,
+      editTargets: target && GOOSE.editTools.includes(tool) ? [target] : []
+    };
+  },
+  // A PreToolUse hook's stdout is its decision, so no other event prints there.
+  context: (event, text) =>
+    event === 'SessionStart' ? JSON.stringify({banner: text.trimEnd()}) : '',
+  deny: message => ({stdout: '', stderr: message, exitCode: 2})
+};
+
 const ADAPTERS = {
   [CLAUDE_CODE.name]: CLAUDE_CODE,
   [ANTIGRAVITY.name]: ANTIGRAVITY,
   [GROK.name]: GROK,
-  [OPENCODE.name]: OPENCODE
+  [OPENCODE.name]: OPENCODE,
+  [GOOSE.name]: GOOSE
 };
 
 /**
