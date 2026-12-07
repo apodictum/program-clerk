@@ -1,7 +1,7 @@
 // OpenCode's port: the adapter, the entry's parsers, the glue for OpenCode 1 (`server`) and 2
 // (`setup`) against a runner that records each hook, and the real hooks run through the glue.
 
-import {join, resolve} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
@@ -13,11 +13,12 @@ import {
   patchTargets,
   runNode,
   skillOf,
-  skillsIn
+  skillsIn,
+  unixOf
 } from '../plugins/program-clerk/scripts/lib/opencode.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, scratch} from './helpers.mjs';
 
-const ROOT = fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url));
+const ROOT = unixOf(fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url)));
 const S1 = 'ses_aaaa1111beef';
 const S2 = 'ses_bbbb2222beef';
 const CHILD = 'ses_cccc3333beef';
@@ -92,7 +93,7 @@ test("a skill's frontmatter, the plugin's skills, and its MCP address", t => {
     ['handoff', 'ingest', 'notes', 'pc', 'pickup', 'queue', 'sweep', 'wrap']
   );
   const pickup = skills.find(s => s.id === 'pickup');
-  t.equal(pickup.path, join(ROOT, 'skills', 'pickup', 'SKILL.md'));
+  t.equal(pickup.path, `${ROOT}skills/pickup/SKILL.md`);
   t.matchString(pickup.description, /^Brings the agent up to speed/);
   t.notOk(pickup.content.startsWith('---'), 'the body without its frontmatter');
   t.equal(mcpUrlOf(ROOT), 'https://api.programclerk.dev/mcp');
@@ -109,13 +110,14 @@ test("an apply_patch call's targets come from its file headers", t => {
     '*** Delete File: gone.md',
     '*** End Patch'
   ].join('\r\n');
-  t.deepEqual(patchTargets(patch, '/w'), [
-    resolve('/w', 'new.md'),
-    '/abs/old.md',
-    resolve('/w', 'moved.md'),
-    resolve('/w', 'gone.md')
-  ]);
+  t.deepEqual(patchTargets(patch, '/w'), ['/w/new.md', '/abs/old.md', '/w/moved.md', '/w/gone.md']);
   t.deepEqual(patchTargets(undefined, '/w'), []);
+  t.deepEqual(
+    patchTargets('*** Add File: sub\\new.md', 'C:/w'),
+    ['C:/w/sub/new.md'],
+    'a Windows-style path in Unix form, joined'
+  );
+  t.equal(unixOf('C:\\w\\a.md'), 'C:/w/a.md');
 });
 
 test('OpenCode 1: the configuration gains the skills, the commands, and the MCP server', async t => {
@@ -123,7 +125,7 @@ test('OpenCode 1: the configuration gains the skills, the commands, and the MCP 
   const hooks = await createPlugin({run}).server({directory: '/w'});
   const cfg = {command: {wrap: {template: 'mine'}}, mcp: {other: {type: 'local'}}};
   await hooks.config(cfg);
-  t.deepEqual(cfg.skills.paths, [join(ROOT, 'skills')]);
+  t.deepEqual(cfg.skills.paths, [`${ROOT}skills`]);
   t.deepEqual(Object.keys(cfg.command).sort(), [
     'handoff',
     'ingest',
@@ -181,7 +183,7 @@ test('OpenCode 1: a session starts, its lines reach the model, and its edits pas
     session_id: S1,
     cwd: '/w',
     tool_name: 'write',
-    editTargets: [resolve('/w', 'ok.md')]
+    editTargets: ['/w/ok.md']
   });
   let error = null;
   try {
@@ -289,7 +291,7 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
   const r = recorder({
     'lease-claim': {code: 0, stdout: '[pc] lease: claimed\n'},
     'lease-gate': payload =>
-      payload.editTargets.includes(resolve('/loc', 'held.md'))
+      payload.editTargets.includes('/loc/held.md')
         ? {code: 2, stdout: 'Edit blocked: held.\n'}
         : {code: 0, stdout: ''},
     'after-tool': {code: 0, stdout: '[pc] news\n'}
@@ -317,14 +319,14 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
 
   const allowed = {sessionID: S1, action: 'edit', resources: ['ok.md'], effect: 'allow'};
   await f.hooks['permission.evaluate'](allowed);
-  t.deepEqual(r.named('lease-gate')[0].payload.editTargets, [resolve('/loc', 'ok.md')]);
+  t.deepEqual(r.named('lease-gate')[0].payload.editTargets, ['/loc/ok.md']);
   t.equal(allowed.effect, 'allow');
   const refused = {sessionID: CHILD, action: 'edit', resources: ['held.md'], effect: 'allow'};
   await f.hooks['permission.evaluate'](refused);
   t.deepEqual([refused.effect, refused.message], ['deny', 'Edit blocked: held.']);
   const childGate = r.named('lease-gate')[1].payload;
   t.deepEqual([childGate.session_id, childGate.agent_id], [S1, CHILD]);
-  t.equal(childGate.cwd, join('/loc', 'sub'), "a child's folder takes its subpath");
+  t.equal(childGate.cwd, '/loc/sub', "a child's folder takes its subpath");
   await f.hooks['permission.evaluate']({sessionID: S1, action: 'shell', resources: ['ls']});
   t.equal(r.named('lease-gate').length, 2, 'only the edit action is gated');
 

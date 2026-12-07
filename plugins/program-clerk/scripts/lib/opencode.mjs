@@ -6,10 +6,17 @@
 
 import {spawn} from 'node:child_process';
 import {readFileSync, readdirSync} from 'node:fs';
-import {isAbsolute, join, resolve} from 'node:path';
+import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+/** A path in Unix form, its backslashes made slashes: the glue joins and compares paths so alone. */
+export const unixOf = path => path.replace(/\\/g, '/');
+
+// `path` in the Unix-form folder `cwd`. The platform's test says whether it is absolute, since only
+// Windows' sees a drive letter.
+const within = (cwd, path) => (isAbsolute(path) ? unixOf(path) : posix.join(cwd, unixOf(path)));
+
+const ROOT = unixOf(fileURLToPath(new URL('../../', import.meta.url)));
 
 const HARNESS = '--harness=opencode';
 const HOOK_TIMEOUT_MS = 5000;
@@ -84,7 +91,7 @@ export const skillOf = text => {
 
 /** The plugin's skills, in OpenCode 2's shape. */
 export const skillsIn = root => {
-  const dir = join(root, 'skills');
+  const dir = posix.join(root, 'skills');
   let names;
   try {
     names = readdirSync(dir);
@@ -93,7 +100,7 @@ export const skillsIn = root => {
   }
   const skills = [];
   for (const folder of names.sort()) {
-    const path = join(dir, folder, 'SKILL.md');
+    const path = posix.join(dir, folder, 'SKILL.md');
     let text;
     try {
       text = readFileSync(path, 'utf8');
@@ -109,8 +116,9 @@ export const skillsIn = root => {
 /** The MCP server's address, as the plugin's `.mcp.json` names it; '' when it names none. */
 export const mcpUrlOf = root => {
   try {
-    const url = JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')).mcpServers?.[MCP_NAME]
-      ?.url;
+    const url = JSON.parse(readFileSync(posix.join(root, '.mcp.json'), 'utf8')).mcpServers?.[
+      MCP_NAME
+    ]?.url;
     return typeof url === 'string' ? url : '';
   } catch {
     return '';
@@ -123,7 +131,7 @@ export const patchTargets = (patch, cwd) => {
   for (const line of String(patch ?? '').split(/\r?\n/)) {
     const header = /^\*\*\* (?:Add File|Update File|Delete File|Move to):(.*)$/.exec(line);
     const path = header?.[1].trim();
-    if (path) targets.push(isAbsolute(path) ? path : resolve(cwd, path));
+    if (path) targets.push(within(cwd, path));
   }
   return targets;
 };
@@ -142,7 +150,7 @@ const remember = (map, key, value) => {
 // Adds what OpenCode 1 reads from its configuration: the skills' folder, the commands, and the MCP
 // server, each only where the person's own configuration has none of that name.
 const configure = (cfg, {root, skills, url}) => {
-  cfg.skills = {...cfg.skills, paths: [...(cfg.skills?.paths ?? []), join(root, 'skills')]};
+  cfg.skills = {...cfg.skills, paths: [...(cfg.skills?.paths ?? []), posix.join(root, 'skills')]};
   const commands = {};
   for (const skill of skills.filter(s => COMMANDS.includes(s.name)))
     commands[skill.name] = {
@@ -167,7 +175,7 @@ const withText = (result, text) => {
 /** The plugin OpenCode loads: `runNode` and the plugin's folder are given for the tests. */
 export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {}) => {
   const hook = (name, payload, opts = {}) =>
-    run(join(root, 'scripts', 'hooks', `${name}.mjs`), payload, {env, ...opts});
+    run(posix.join(root, 'scripts', 'hooks', `${name}.mjs`), payload, {env, ...opts});
   const skills = skillsIn(root);
   const url = mcpUrlOf(root);
 
@@ -229,7 +237,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   };
 
   const server = async input => {
-    const home = typeof input?.directory === 'string' ? input.directory : '';
+    const home = typeof input?.directory === 'string' ? unixOf(input.directory) : '';
     const parents = new Map();
     const placeOf = id => {
       const root = parents.get(id) ?? id;
@@ -244,7 +252,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
         if (typeof info?.id !== 'string') return;
         if (event.type === 'session.created') {
           if (info.parentID) remember(parents, info.id, placeOf(info.parentID).root);
-          else start(info.id, typeof info.directory === 'string' ? info.directory : home);
+          else start(info.id, typeof info.directory === 'string' ? unixOf(info.directory) : home);
         } else if (event.type === 'session.deleted' && !info.parentID) end(info.id);
       },
       'experimental.chat.system.transform': async (i, o) => {
@@ -261,7 +269,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
             ? patchTargets(args.patchText, place.cwd)
             : [args.filePath]
                 .filter(path => typeof path === 'string' && path)
-                .map(path => resolve(place.cwd, path));
+                .map(path => within(place.cwd, path));
         const refusal = await gate(i.sessionID, place, i.tool, targets);
         if (refusal) throw new Error(refusal);
       },
@@ -280,7 +288,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   const setup = async ctx => {
     if (!ctx?.tool?.hook || !ctx.event || !ctx.session?.hook || !ctx.permission?.hook)
       return undefined;
-    const home = ctx.location?.directory ?? '';
+    const home = unixOf(ctx.location?.directory ?? '');
     const places = new Map();
     const published = new Set();
     const placeOf = async id => {
@@ -294,7 +302,8 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
       }
       const dir = info?.location?.directory;
       let cwd = home;
-      if (typeof dir === 'string') cwd = info.subpath ? join(dir, info.subpath) : dir;
+      if (typeof dir === 'string')
+        cwd = info.subpath ? posix.join(unixOf(dir), unixOf(info.subpath)) : unixOf(dir);
       const root = info?.parentID ? (await placeOf(info.parentID)).root : id;
       return remember(places, id, {root, cwd});
     };
@@ -323,9 +332,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
       await ctx.permission.hook('evaluate', async event => {
         if (event.action !== 'edit') return;
         const place = await ensure(event.sessionID);
-        const targets = event.resources.map(r =>
-          isAbsolute(r) ? r : resolve(home || place.cwd, r)
-        );
+        const targets = event.resources.map(r => within(home || place.cwd, r));
         const refusal = await gate(event.sessionID, place, 'edit', targets);
         if (refusal) {
           event.effect = 'deny';

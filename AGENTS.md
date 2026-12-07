@@ -42,9 +42,11 @@ The server is a separate, private product; nothing here is server code.
   `session_id` with its own as `agent_id`. The edit gate is OpenCode 1's `tool.execute.before` (a
   throw refuses) and OpenCode 2's permission hook on action `edit` (whose resources are relative to
   `ctx.location.directory`); the start lines go to OpenCode 1's system transform and OpenCode 2's
-  session instructions. Its per-session state keeps `SESSIONS_KEPT` sessions. OpenCode 1 takes a
-  package's entry from `"./server"` or `main` only, and ignores a Git spec with a `::path:`
-  subfolder, so the entry stays named by the root `package.json`.
+  session instructions. It keeps every path in Unix form (`unixOf`), joined with `path.posix`, and
+  asks the platform's `isAbsolute`, which alone sees a drive letter. Its per-session state keeps
+  `SESSIONS_KEPT` sessions. OpenCode 1 takes a package's entry from `"./server"` or `main` only, and
+  ignores a Git spec with a `::path:` subfolder, so the entry stays named by the root
+  `package.json`.
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, with the command that saves the key in a terminal of
