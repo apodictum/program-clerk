@@ -2,7 +2,10 @@
 
 import {NAMING_FILE} from './checkout.mjs';
 import {KEY_SCRIPT, PAIR_STEPS, pageAt} from './common.mjs';
+import {harnessOf} from './harness.mjs';
 import {isUndecided, labelOf, questionOf} from './project.mjs';
+
+const CLAUDE_CODE = harnessOf([], {});
 
 // The stored baseline keeps its items and advisories keyed by number.
 const valuesOf = items =>
@@ -31,8 +34,8 @@ const ROUTES = {
   file: {
     fresh: app =>
       `pair this machine with a new key from the account's Keys page${pageAt(app, '/ui/keys')}: ${PAIR_STEPS}`,
-    takes: () =>
-      'Running sessions take it by themselves, the MCP tools once the old key stops working',
+    takes: (_, harness) =>
+      `Running sessions take it by themselves${harness.toolsReadKeyFile ? ', the MCP tools once the old key stops working' : ''}`,
     then: 'start a new session'
   }
 };
@@ -43,16 +46,34 @@ const newKeyOf = (app, source) => ROUTES[source].fresh(app);
 /** What to do once the key fails: a new one where it came from, then a new session. */
 export const renewalOf = (app, source) => `${newKeyOf(app, source)}, then ${ROUTES[source].then}`;
 
-// `tools` says the MCP tools read the same key file, as Claude Code's do; Antigravity's have their own.
-export const noKeyLine = (app, tools) =>
-  tools
-    ? `[pc] Program Clerk has no key, so this session runs without its tools, a lease, the edit gate, or the project's brief. Tell the person: type \`/pc pair\` to pair this machine with a key from the account's Keys page${pageAt(app, '/ui/keys')}, then start a new session.`
-    : `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools sign in to the account apart from the hooks, once the person starts it: in Antigravity's CLI, \`/mcp\`, then Authenticate on program-clerk. Tell the person: to turn the hooks on, run \`node "${KEY_SCRIPT}" pair\` in a terminal of their own, which pairs this machine with a key from the account's Keys page${pageAt(app, '/ui/keys')}, and start a new conversation.`;
+// The step that pairs this machine, in the harness's way, for a person `own` names.
+const pairStep = (harness, own) =>
+  harness.pairsByPrompt
+    ? 'type `/pc pair`'
+    : `run \`node "${KEY_SCRIPT}" pair\` in a terminal of ${own}`;
+
+// Said to the model, which tells the person, or to the person where only they see the start.
+const toPerson = (harness, text) =>
+  harness.startReachesModel ? `Tell the person: ${text}` : text[0].toUpperCase() + text.slice(1);
+
+/** The start's line with no key, in the harness's own steps for pairing and for its MCP tools. */
+export const noKeyLine = (app, harness) => {
+  const own = harness.startReachesModel ? 'their own' : 'your own';
+  const keys = `the account's Keys page${pageAt(app, '/ui/keys')}`;
+  const pair = harness.pairsByPrompt
+    ? `${pairStep(harness, own)} to pair this machine with a key from ${keys}`
+    : `${pairStep(harness, own)}, which pairs this machine with a key from ${keys}`;
+  if (harness.toolsReadKeyFile)
+    return `[pc] Program Clerk has no key, so this session runs without its tools, a lease, the edit gate, or the project's brief. ${toPerson(harness, pair)}, then start a new ${harness.conversation}.`;
+  const who = harness.startReachesModel ? 'the person starts' : 'you start';
+  return `[pc] Program Clerk's hooks found no key, so this session runs without a lease, the edit gate, or the project's brief; the MCP tools sign in to the account apart from the hooks, once ${who} it: ${harness.toolsSignIn}. ${toPerson(harness, `to turn the hooks on, ${pair}`)}, and start a new ${harness.conversation}.`;
+};
 
 export const refusedKeyLine = (app, source) =>
   `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(app, source)}`;
 
-const TOOLS_WITHOUT_KEY = `[pc] The hooks and scripts send PROGRAM_CLERK_KEY's key, and the MCP tools read the key file, which holds none, so the tools ask for Claude Code's own sign-in. To give them a key, type \`/pc pair\`, which saves this machine's own key in the key file.`;
+const toolsWithoutKeyLine = harness =>
+  `[pc] The hooks and scripts send PROGRAM_CLERK_KEY's key, and the MCP tools read the key file, which holds none, so the tools ${harness.toolsWithoutKey}. To give them a key, ${pairStep(harness, 'your own')}, which saves this machine's own key in the key file.`;
 
 const statusLine = (brief, app) => {
   const stalls = brief.stalls;
@@ -86,7 +107,7 @@ const statusLine = (brief, app) => {
 // A key that renews itself expires early only at its approval's end, which its renewal answered.
 const APPROVAL_SLACK_MS = 60_000;
 
-const keyLine = (key, app, now, source, renewsUntil) => {
+const keyLine = (key, app, now, source, renewsUntil, harness) => {
   if (!key?.expiresAt) return null;
   const left = Date.parse(key.expiresAt) - now;
   if (!(left <= 7 * 86400000)) return null;
@@ -100,7 +121,7 @@ const keyLine = (key, app, now, source, renewsUntil) => {
     return `[pc] key ${key.name} expires ${when} (${day}), when its 90-day approval ends: tick it on the account's Keys page${pageAt(app, '/ui/keys')} and select Keep, and it renews itself for 90 more days.`;
   }
   // Making a key recalls none, so the old one serves what runs until its expiry.
-  return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app, source)}. ${ROUTES[source].takes(day)}; recall the old key once none uses it, or let it expire.`;
+  return `[pc] key ${key.name} expires ${when} (${day}). Renewing stops nothing, since the old key works until then: ${newKeyOf(app, source)}. ${ROUTES[source].takes(day, harness)}; recall the old key once none uses it, or let it expire.`;
 };
 
 const handoffLines = (brief, now) => {
@@ -200,16 +221,16 @@ export const needsQueue = brief =>
   (brief.project.queue?.active ?? []).length === 0 &&
   (brief.project.queue?.backlog ?? 0) === 0;
 
-// `tools` says the harness's MCP tools read the key file, so a key from the variable leaves them none;
-// `renewsUntil` is the key's approval end, as its last renewal here answered it.
+// `harness` is the session's adapter, whose MCP tools may read the key file, which a key from the
+// variable leaves empty; `renewsUntil` is the key's approval end, as its last renewal here answered it.
 export const briefLines = (
   brief,
-  {app, source, tools = false, now = Date.now(), project = null, renewsUntil = null}
+  {app, source, harness = CLAUDE_CODE, now = Date.now(), project = null, renewsUntil = null}
 ) =>
   [
     statusLine(brief, app),
-    keyLine(brief.key, app, now, source, renewsUntil),
-    tools && source === 'variable' ? TOOLS_WITHOUT_KEY : null,
+    keyLine(brief.key, app, now, source, renewsUntil, harness),
+    harness.toolsReadKeyFile && source === 'variable' ? toolsWithoutKeyLine(harness) : null,
     ...handoffLines(brief, now),
     projectLine(brief.project, brief.latestLog, project),
     project && isUndecided(project) ? `[pc] ${questionOf(project)}` : null,

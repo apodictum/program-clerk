@@ -29,9 +29,8 @@ const main = async () => {
   const payload = readPayload();
   const conn = connectionOf();
   if (!conn) {
-    const harness = harnessOf();
     const app = await appOf({base: baseOf(), key: ''}, {deadline});
-    tellStart(payload.session_id, `${noKeyLine(app, harness.toolsReadKeyFile)}\n`);
+    tellStart(payload.session_id, `${noKeyLine(app, harnessOf())}\n`);
     return;
   }
   let who = null;
@@ -99,7 +98,7 @@ const main = async () => {
         ...briefLines(brief, {
           app: await app,
           source: conn.source,
-          tools: harnessOf()?.toolsReadKeyFile === true,
+          harness: harnessOf(),
           project,
           renewsUntil: conn.source === 'file' ? renewsUntilOf(conn.key) : null
         })

@@ -29,7 +29,7 @@ const recorder = (answers = {}) => {
   const calls = [];
   const run = async (script, payload, opts) => {
     const name = /([a-z-]+)\.mjs$/.exec(script)[1];
-    calls.push({name, payload, background: Boolean(opts.background)});
+    calls.push({name, payload, background: Boolean(opts.background), harness: opts.harness});
     const answer = answers[name];
     return typeof answer === 'function' ? answer(payload) : (answer ?? {code: 0, stdout: ''});
   };
@@ -66,6 +66,14 @@ test("OpenCode's adapter: the payload as the entry sends it, text answers, exit 
     [false, true, false],
     'OAuth tools, a renewing key file, start lines at the start'
   );
+  const opencode1 = harnessOf(['--harness=opencode-1']);
+  t.equal(opencode1.name, 'opencode', 'one name in the User-Agent for both versions');
+  t.deepEqual(
+    [opencode1.toolsReadKeyFile, opencode1.toolsWithoutKey, opencode1.toolsSignIn],
+    [true, 'have no key', ''],
+    "OpenCode 1's tools read the key file through the bridge"
+  );
+  t.equal(opencode1.payload(raw).editTargets.length, 1, "otherwise OpenCode 2's adapter");
 });
 
 test("a script learns OpenCode's session from OPENCODE_SESSION_ID", t => {
@@ -144,7 +152,7 @@ test('OpenCode 1: the configuration gains the skills, the commands, and the MCP 
       command: [
         'node',
         `${ROOT}scripts/mcp-bridge.mjs`,
-        '--harness=opencode',
+        '--harness=opencode-1',
         'https://api.programclerk.dev/mcp'
       ]
     },
@@ -186,6 +194,10 @@ test('OpenCode 1: a session starts, its lines reach the model, and its edits pas
     'the start hooks, two in the background; a child session starts nothing'
   );
   t.deepEqual(r.calls[0].payload, {session_id: S1, cwd: '/w'});
+  t.ok(
+    r.calls.every(call => call.harness === '--harness=opencode-1'),
+    "each with OpenCode 1's adapter"
+  );
 
   const out = {system: ['base']};
   await hooks['experimental.chat.system.transform']({sessionID: S1}, out);
@@ -328,6 +340,7 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
 
   await f.hooks['session.prompt']({sessionID: S1, prompt: {text: 'hi'}});
   t.deepEqual(r.calls[0].payload, {session_id: S1, cwd: '/loc'});
+  t.equal(r.calls[0].harness, '--harness=opencode', "OpenCode 2's adapter");
   t.deepEqual(f.entries, [{sessionID: S1, key: 'program-clerk', value: '[pc] lease: claimed'}]);
   await f.hooks['session.prompt']({sessionID: S1, prompt: {text: 'again'}});
   t.equal(f.entries.length, 1, 'the lines go once');

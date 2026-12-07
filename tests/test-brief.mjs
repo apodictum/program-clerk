@@ -7,12 +7,18 @@ import {
   baselinesOf,
   githubLine,
   needsQueue,
+  noKeyLine,
   renewalOf,
   withQueue
 } from '../plugins/program-clerk/scripts/lib/brief.mjs';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
-import {PAIR_STEPS, personKeyFileOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {
+  KEY_SCRIPT,
+  PAIR_STEPS,
+  personKeyFileOf
+} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {appOf, suspendedLine} from '../plugins/program-clerk/scripts/lib/http.mjs';
 import {claimLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {checksumOf} from '../plugins/program-clerk/scripts/lib/renew.mjs';
@@ -317,22 +323,99 @@ test('the key lines name the route the key came by, and the variable takes a new
   t.ok(renewalOf(APP, 'file').endsWith(`${PAIR_STEPS}, then start a new session`));
 });
 
+// Each harness's adapter, as its hooks file or its environment names it.
+const HARNESS = {
+  claude: harnessOf([], {}),
+  grok: harnessOf([], {GROK_HOOK_EVENT: 'session_start'}),
+  antigravity: harnessOf(['--harness=antigravity'], {}),
+  opencode1: harnessOf(['--harness=opencode-1'], {}),
+  opencode2: harnessOf(['--harness=opencode'], {}),
+  goose: harnessOf(['--harness=goose'], {})
+};
+const TERMINAL = `run \`node "${KEY_SCRIPT}" pair\` in a terminal`;
+
+test("the no-key line names each harness's own steps, for pairing and for its tools", t => {
+  const line = name => noKeyLine(APP, HARNESS[name]);
+  for (const name of Object.keys(HARNESS)) {
+    t.matchString(line(name), /^\[pc\] Program Clerk/, `${name}: a [pc] line`);
+    t.ok(line(name).includes('https://app.pc.example/ui/keys'), `${name}: the Keys page`);
+    if (name !== 'antigravity')
+      t.notOk(line(name).includes("Antigravity's"), `${name}: no Antigravity steps`);
+    if (name !== 'claude')
+      t.notOk(line(name).includes('/pc pair'), `${name}: no /pc pair, which only Claude Code runs`);
+  }
+  t.ok(line('claude').includes('Tell the person: type `/pc pair`'), "Claude Code's prompt");
+  for (const name of ['claude', 'grok', 'opencode1'])
+    t.ok(
+      line(name).includes('runs without its tools, a lease'),
+      `${name}: its tools read the file`
+    );
+  for (const name of ['grok', 'antigravity', 'opencode1', 'opencode2', 'goose'])
+    t.ok(line(name).includes(TERMINAL), `${name}: pairing in a terminal`);
+  t.ok(line('antigravity').includes('`/mcp`, then Authenticate on program-clerk'));
+  t.ok(line('antigravity').includes('start a new conversation'), "Antigravity's word");
+  t.ok(line('opencode2').includes('`opencode mcp auth program-clerk`'), "OpenCode 2's sign-in");
+  t.ok(line('goose').includes('`goose configure`'), "Goose's extension");
+  t.notOk(line('goose').includes('Tell the person'), 'Goose shows the line to the person');
+  t.ok(line('goose').includes('of your own'), 'so it speaks to them');
+});
+
+test('a key expiring in the file: the MCP tools take the new one only where they read the file', t => {
+  const line = name =>
+    briefLines(plain({key: {name: 'laptop', expiresAt: ahead(73)}}), {
+      app: APP,
+      now: NOW,
+      source: 'file',
+      harness: HARNESS[name]
+    })[1];
+  for (const name of ['claude', 'grok', 'opencode1'])
+    t.ok(line(name).includes(', the MCP tools once the old key stops working'), name);
+  for (const name of ['antigravity', 'opencode2', 'goose']) {
+    t.ok(line(name).includes('Running sessions take it by themselves; '), name);
+    t.notOk(line(name).includes('MCP tools'), `${name}: its tools sign in apart`);
+  }
+});
+
 test('a key from the variable leaves tools that read the key file with none, said at every start', t => {
-  const out = briefLines(plain({}), {app: APP, now: NOW, source: 'variable', tools: true});
+  const out = briefLines(plain({}), {
+    app: APP,
+    now: NOW,
+    source: 'variable',
+    harness: HARNESS.claude
+  });
   t.equal(out.length, 2);
   t.matchString(
     out[1],
     /^\[pc\] The hooks and scripts send PROGRAM_CLERK_KEY's key, and the MCP tools read the key file, which holds none, /
   );
+  t.ok(out[1].includes("so the tools ask for Claude Code's own sign-in"));
   t.ok(out[1].includes('To give them a key, type `/pc pair`'), 'what to do');
-  for (const [source, tools] of [
-    ['file', true],
-    ['variable', false]
+  const opencode1 = briefLines(plain({}), {
+    app: APP,
+    now: NOW,
+    source: 'variable',
+    harness: HARNESS.opencode1
+  })[1];
+  t.ok(opencode1.includes('so the tools have no key'), "OpenCode 1's bridge sends none");
+  t.ok(opencode1.includes(`To give them a key, ${TERMINAL}`), 'in a terminal');
+  const grok = briefLines(plain({}), {
+    app: APP,
+    now: NOW,
+    source: 'variable',
+    harness: HARNESS.grok
+  })[1];
+  t.ok(grok.includes("so the tools ask for grok's own sign-in"), "grok's own");
+  t.ok(grok.includes(`To give them a key, ${TERMINAL}`), 'in a terminal');
+  for (const [source, harness] of [
+    ['file', 'claude'],
+    ['variable', 'antigravity'],
+    ['variable', 'opencode2'],
+    ['variable', 'goose']
   ]) {
     t.deepEqual(
-      briefLines(plain({}), {app: APP, now: NOW, source, tools}),
+      briefLines(plain({}), {app: APP, now: NOW, source, harness: HARNESS[harness]}),
       ['[pc] lint ok'],
-      `${source}, tools ${tools}: no line`
+      `${source}, ${harness}: no line`
     );
   }
 });

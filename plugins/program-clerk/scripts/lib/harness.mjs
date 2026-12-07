@@ -16,9 +16,16 @@ const flagOf = (argv, name) => {
 const textOf = value => (typeof value === 'string' ? value : '');
 
 // `toolsReadKeyFile`: the MCP tools read the person's key file, through Claude Code's headersHelper.
+// `toolsWithoutKey` says what they do when it holds none; `toolsSignIn`, for tools that read no key
+// file, how the person signs them in. `pairsByPrompt`: the person can type `/pc pair` in a session.
+// `conversation`: the harness's word for a session.
 const CLAUDE_CODE = {
   name: 'claude-code',
   toolsReadKeyFile: true,
+  toolsWithoutKey: "ask for Claude Code's own sign-in",
+  toolsSignIn: '',
+  pairsByPrompt: true,
+  conversation: 'session',
   // `renewsKey`: no tool holds its own copy of the key, so renewing the key file cuts none off.
   renewsKey: true,
   // `backgroundHooks`: a hook can run without holding up the session's start.
@@ -70,6 +77,10 @@ const ANTIGRAVITY = {
   // Its MCP tools sign in to the account with OAuth, once the person starts it, and read no key file;
   // so they hold no key, and the hooks' key file renews. It has no background hook.
   toolsReadKeyFile: false,
+  toolsWithoutKey: '',
+  toolsSignIn: "in Antigravity's CLI, `/mcp`, then Authenticate on program-clerk",
+  pairsByPrompt: false,
+  conversation: 'conversation',
   renewsKey: true,
   backgroundHooks: false,
   startReachesModel: true,
@@ -95,10 +106,13 @@ const ANTIGRAVITY = {
 
 // Grok Build's grok runs the hooks Claude Code installed, with Claude Code's payload fields beside its
 // own, and names the event in `GROK_HOOK_EVENT`. Of a hook's answers, only a tool result's
-// `additionalContext` reaches its model. Whether it runs a hook in the background is unread.
+// `additionalContext` reaches its model. Whether it runs a hook in the background, and the plugin's
+// headersHelper, is unread. Its `/pc pair` can't show the pairing's address.
 const GROK = {
   ...CLAUDE_CODE,
   name: 'grok',
+  toolsWithoutKey: "ask for grok's own sign-in",
+  pairsByPrompt: false,
   backgroundHooks: false,
   startWaitsForTool: true,
   editTools: ['write', 'search_replace']
@@ -108,11 +122,15 @@ const GROK = {
 // own on OpenCode's events, with a payload in Claude Code's shape that names the edit's targets, and
 // reads the answers as text: the context on stdout, a refusal as exit 2 with its message. A child
 // session (a sub-agent's) comes as its root's `session_id` with its own as `agent_id`. OpenCode has
-// no session end. OpenCode 2's MCP tools sign in with OAuth, which `toolsReadKeyFile` describes;
-// OpenCode 1's read the key file through the plugin's bridge.
+// no session end. OpenCode 2's MCP tools sign in with OAuth; OpenCode 1's read the key file through
+// the plugin's bridge, so the glue names OpenCode 1's adapter with `--harness=opencode-1`.
 const OPENCODE = {
   name: 'opencode',
   toolsReadKeyFile: false,
+  toolsWithoutKey: '',
+  toolsSignIn: 'run `opencode mcp auth program-clerk` in a terminal',
+  pairsByPrompt: false,
+  conversation: 'session',
   renewsKey: true,
   backgroundHooks: true,
   startWaitsForTool: false,
@@ -139,6 +157,13 @@ const OPENCODE = {
   deny: message => ({stdout: message, stderr: '', exitCode: 2})
 };
 
+const OPENCODE_1 = {
+  ...OPENCODE,
+  toolsReadKeyFile: true,
+  toolsWithoutKey: 'have no key',
+  toolsSignIn: ''
+};
+
 const unixOf = path => path.replace(/\\/g, '/');
 
 // Goose runs the hooks file at the repository's root, each command with `sh -c`, its payload of its
@@ -149,6 +174,11 @@ const unixOf = path => path.replace(/\\/g, '/');
 const GOOSE = {
   name: 'goose',
   toolsReadKeyFile: false,
+  toolsWithoutKey: '',
+  toolsSignIn:
+    "add the account's MCP server with `goose configure`, as the README's Goose section says, and Goose signs in in the browser at its first call",
+  pairsByPrompt: false,
+  conversation: 'session',
   renewsKey: true,
   backgroundHooks: false,
   startWaitsForTool: false,
@@ -175,11 +205,13 @@ const GOOSE = {
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 
+// By the name the hooks file gives; OpenCode 1 and 2 share one name, which the User-Agent carries.
 const ADAPTERS = {
   [CLAUDE_CODE.name]: CLAUDE_CODE,
   [ANTIGRAVITY.name]: ANTIGRAVITY,
   [GROK.name]: GROK,
   [OPENCODE.name]: OPENCODE,
+  'opencode-1': OPENCODE_1,
   [GOOSE.name]: GOOSE
 };
 

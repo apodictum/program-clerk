@@ -18,7 +18,9 @@ const within = (cwd, path) => (isAbsolute(path) ? unixOf(path) : posix.join(cwd,
 
 const ROOT = unixOf(fileURLToPath(new URL('../../', import.meta.url)));
 
-const HARNESS = '--harness=opencode';
+// OpenCode 1's adapter differs from OpenCode 2's in its MCP tools, which read the key file.
+const OPENCODE_1 = '--harness=opencode-1';
+const OPENCODE_2 = '--harness=opencode';
 const HOOK_TIMEOUT_MS = 5000;
 const START_HOOKS = ['lease-claim', 'brief', 'rules', 'session-mark'];
 const EDIT_TOOLS = new Set(['edit', 'write', 'apply_patch']);
@@ -37,12 +39,18 @@ const COMMANDS = ['pickup', 'wrap', 'pc', 'queue', 'handoff', 'ingest'];
 export const runNode = (
   script,
   payload,
-  {env = process.env, timeoutMs = HOOK_TIMEOUT_MS, background = false, command = 'node'} = {}
+  {
+    env = process.env,
+    timeoutMs = HOOK_TIMEOUT_MS,
+    background = false,
+    command = 'node',
+    harness = OPENCODE_2
+  } = {}
 ) =>
   new Promise(done => {
     let child;
     try {
-      child = spawn(command, [script, HARNESS], {
+      child = spawn(command, [script, harness], {
         env,
         stdio: ['pipe', background ? 'ignore' : 'pipe', 'ignore'],
         detached: background,
@@ -164,7 +172,7 @@ const configure = (cfg, {root, skills, url}) => {
     cfg.mcp = {
       [MCP_NAME]: {
         type: 'local',
-        command: ['node', posix.join(root, 'scripts', 'mcp-bridge.mjs'), HARNESS, url]
+        command: ['node', posix.join(root, 'scripts', 'mcp-bridge.mjs'), OPENCODE_1, url]
       },
       ...cfg.mcp
     };
@@ -199,8 +207,10 @@ const tracerOf = env => {
 /** The plugin OpenCode loads: `runNode` and the plugin's folder are given for the tests. */
 export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {}) => {
   const trace = tracerOf(env);
+  // The version whose entry OpenCode ran names the hooks' adapter.
+  let harness = OPENCODE_2;
   const hook = (name, payload, opts = {}) =>
-    run(posix.join(root, 'scripts', 'hooks', `${name}.mjs`), payload, {env, ...opts});
+    run(posix.join(root, 'scripts', 'hooks', `${name}.mjs`), payload, {env, harness, ...opts});
   const skills = skillsIn(root);
   const url = mcpUrlOf(root);
 
@@ -264,6 +274,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   };
 
   const server = async input => {
+    harness = OPENCODE_1;
     const home = typeof input?.directory === 'string' ? unixOf(input.directory) : '';
     trace('server', {home, url: env.PROGRAM_CLERK_URL ?? ''});
     const parents = new Map();
@@ -316,6 +327,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   const setup = async ctx => {
     if (!ctx?.tool?.hook || !ctx.event || !ctx.session?.hook || !ctx.permission?.hook)
       return undefined;
+    harness = OPENCODE_2;
     const home = unixOf(ctx.location?.directory ?? '');
     const places = new Map();
     const published = new Set();
