@@ -1,0 +1,447 @@
+// OpenCode's port: the adapter, the entry's parsers, the glue for OpenCode 1 (`server`) and 2
+// (`setup`) against a runner that records each hook, and the real hooks run through the glue.
+
+import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import test from 'tape-six';
+import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {
+  SESSIONS_KEPT,
+  createPlugin,
+  mcpUrlOf,
+  patchTargets,
+  runNode,
+  skillOf,
+  skillsIn
+} from '../plugins/program-clerk/scripts/lib/opencode.mjs';
+import {fakeServer, hookEnv, host, makeRepo, removeAll, scratch} from './helpers.mjs';
+
+const ROOT = fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url));
+const S1 = 'ses_aaaa1111beef';
+const S2 = 'ses_bbbb2222beef';
+const CHILD = 'ses_cccc3333beef';
+
+/** A runner that records each hook it is asked for and answers from `answers[name]`. */
+const recorder = (answers = {}) => {
+  const calls = [];
+  const run = async (script, payload, opts) => {
+    const name = /([a-z-]+)\.mjs$/.exec(script)[1];
+    calls.push({name, payload, background: Boolean(opts.background)});
+    const answer = answers[name];
+    return typeof answer === 'function' ? answer(payload) : (answer ?? {code: 0, stdout: ''});
+  };
+  return {calls, run, named: name => calls.filter(call => call.name === name)};
+};
+
+test("OpenCode's adapter: the payload as the entry sends it, text answers, exit 2 to refuse", t => {
+  const opencode = harnessOf(['--harness=opencode']);
+  t.equal(opencode.name, 'opencode');
+  const raw = {
+    session_id: S1,
+    agent_id: CHILD,
+    cwd: '/w',
+    tool_name: 'write',
+    editTargets: ['/w/a.md', 'relative.md', 7]
+  };
+  t.deepEqual(
+    opencode.payload(raw),
+    {session_id: S1, agent_id: CHILD, cwd: '/w', tool_name: 'write', editTargets: ['/w/a.md']},
+    'only absolute targets pass'
+  );
+  t.deepEqual(
+    opencode.payload({}),
+    {session_id: '', cwd: '', tool_name: '', editTargets: []},
+    'no agent_id for a root session'
+  );
+  t.equal(opencode.context('SessionStart', '[pc] a line\n'), '[pc] a line\n');
+  t.equal(opencode.context('PostToolUse', 'news'), 'news');
+  t.deepEqual(opencode.deny('blocked'), {stdout: 'blocked', stderr: '', exitCode: 2});
+  t.deepEqual(opencode.editTools, ['edit', 'write', 'apply_patch']);
+  t.deepEqual([opencode.lease.ttlSeconds, opencode.lease.renewEvery], [1200, 300]);
+  t.deepEqual(
+    [opencode.toolsReadKeyFile, opencode.renewsKey, opencode.startWaitsForTool],
+    [false, true, false],
+    'OAuth tools, a renewing key file, start lines at the start'
+  );
+});
+
+test("a script learns OpenCode's session from OPENCODE_SESSION_ID", t => {
+  t.equal(sessionOf({OPENCODE_SESSION_ID: S1}), S1);
+  t.equal(sessionOf({CLAUDE_CODE_SESSION_ID: 'c', OPENCODE_SESSION_ID: S1}), 'c');
+  t.equal(sessionOf({}), '');
+});
+
+test("two OpenCode sessions started a second apart are two holders, past the ids' `ses_`", t => {
+  // Two ids OpenCode 2.4.5 gave sessions started about 2.5 seconds apart, 2026-12-06.
+  const [one, two] = ['ses_db1a3468bffe39thTyox9R6mL0', 'ses_db1a33cc9ffedMczVcTUZC14kx'];
+  t.deepEqual([sessionTagOf(one), sessionTagOf(two)], ['db1a3468', 'db1a33cc']);
+  t.notEqual(holderOf(one), holderOf(two));
+  t.equal(sessionTagOf('0c1d2e3f-4a5b-6c7d'), '0c1d2e3f', 'other ids keep their first eight');
+});
+
+test("a skill's frontmatter, the plugin's skills, and its MCP address", t => {
+  const skill = skillOf(
+    '---\nname: pick\ndescription:\n  One line,\n  and two.\nother: x\n---\nBody.\n'
+  );
+  t.deepEqual(skill, {name: 'pick', description: 'One line, and two.', body: 'Body.\n'});
+  t.deepEqual(skillOf('No frontmatter.'), {name: '', description: '', body: 'No frontmatter.'});
+  const skills = skillsIn(ROOT);
+  t.deepEqual(
+    skills.map(s => s.id),
+    ['handoff', 'ingest', 'notes', 'pc', 'pickup', 'queue', 'sweep', 'wrap']
+  );
+  const pickup = skills.find(s => s.id === 'pickup');
+  t.equal(pickup.path, join(ROOT, 'skills', 'pickup', 'SKILL.md'));
+  t.matchString(pickup.description, /^Brings the agent up to speed/);
+  t.notOk(pickup.content.startsWith('---'), 'the body without its frontmatter');
+  t.equal(mcpUrlOf(ROOT), 'https://api.programclerk.dev/mcp');
+  t.equal(mcpUrlOf(join(ROOT, 'nowhere')), '');
+});
+
+test("an apply_patch call's targets come from its file headers", t => {
+  const patch = [
+    '*** Begin Patch',
+    '*** Add File: new.md',
+    '+hi',
+    '*** Update File: /abs/old.md',
+    '*** Move to: moved.md',
+    '*** Delete File: gone.md',
+    '*** End Patch'
+  ].join('\r\n');
+  t.deepEqual(patchTargets(patch, '/w'), [
+    resolve('/w', 'new.md'),
+    '/abs/old.md',
+    resolve('/w', 'moved.md'),
+    resolve('/w', 'gone.md')
+  ]);
+  t.deepEqual(patchTargets(undefined, '/w'), []);
+});
+
+test('OpenCode 1: the configuration gains the skills, the commands, and the MCP server', async t => {
+  const {run} = recorder();
+  const hooks = await createPlugin({run}).server({directory: '/w'});
+  const cfg = {command: {wrap: {template: 'mine'}}, mcp: {other: {type: 'local'}}};
+  await hooks.config(cfg);
+  t.deepEqual(cfg.skills.paths, [join(ROOT, 'skills')]);
+  t.deepEqual(Object.keys(cfg.command).sort(), [
+    'handoff',
+    'ingest',
+    'pc',
+    'pickup',
+    'queue',
+    'wrap'
+  ]);
+  t.deepEqual(cfg.command.wrap, {template: 'mine'}, "the person's own command wins");
+  t.matchString(cfg.command.pickup.template, /`pickup` skill .*\n\n\$ARGUMENTS$/);
+  t.deepEqual(cfg.mcp['program-clerk'], {type: 'remote', url: 'https://api.programclerk.dev/mcp'});
+  t.deepEqual(cfg.mcp.other, {type: 'local'});
+});
+
+test('OpenCode 1: a session starts, its lines reach the model, and its edits pass the gate', async t => {
+  const r = recorder({
+    'lease-claim': {code: 0, stdout: '[pc] lease: claimed\n'},
+    brief: {code: 0, stdout: '[pc] brief\n'},
+    'lease-gate': payload =>
+      payload.editTargets.some(target => target.endsWith('held.md'))
+        ? {code: 2, stdout: 'Edit blocked: held.\n'}
+        : {code: 0, stdout: ''},
+    'after-tool': {code: 0, stdout: '[pc] news\n'}
+  });
+  const hooks = await createPlugin({run: r.run}).server({directory: '/home'});
+  await hooks.event({
+    event: {type: 'session.created', properties: {info: {id: S1, directory: '/w'}}}
+  });
+  await hooks.event({
+    event: {type: 'session.created', properties: {info: {id: CHILD, parentID: S1, directory: '/w'}}}
+  });
+  t.deepEqual(
+    r.calls.map(call => [call.name, call.background]),
+    [
+      ['lease-claim', false],
+      ['brief', false],
+      ['rules', false],
+      ['session-mark', false],
+      ['key-renew', true],
+      ['digest-prepare', true]
+    ],
+    'the start hooks, two in the background; a child session starts nothing'
+  );
+  t.deepEqual(r.calls[0].payload, {session_id: S1, cwd: '/w'});
+
+  const out = {system: ['base']};
+  await hooks['experimental.chat.system.transform']({sessionID: S1}, out);
+  t.deepEqual(out.system, ['base', '[pc] lease: claimed\n[pc] brief']);
+  const child = {system: []};
+  await hooks['experimental.chat.system.transform']({sessionID: CHILD}, child);
+  t.deepEqual(child.system, [], "a child session's model gets no start lines");
+
+  await hooks['tool.execute.before']({tool: 'write', sessionID: S1}, {args: {filePath: 'ok.md'}});
+  t.deepEqual(r.named('lease-gate')[0].payload, {
+    session_id: S1,
+    cwd: '/w',
+    tool_name: 'write',
+    editTargets: [resolve('/w', 'ok.md')]
+  });
+  let error = null;
+  try {
+    await hooks['tool.execute.before'](
+      {tool: 'edit', sessionID: CHILD},
+      {args: {filePath: '/w/held.md'}}
+    );
+  } catch (e) {
+    error = e;
+  }
+  t.equal(error?.message, 'Edit blocked: held.', 'a refusal throws its message');
+  t.deepEqual(
+    [r.named('lease-gate')[1].payload.session_id, r.named('lease-gate')[1].payload.agent_id],
+    [S1, CHILD],
+    "a child session's edit is its root's, with its own id as the agent's"
+  );
+  await hooks['tool.execute.before']({tool: 'read', sessionID: S1}, {args: {filePath: '/w/a'}});
+  await hooks['tool.execute.before']({tool: 'apply_patch', sessionID: S1}, {args: {patchText: ''}});
+  t.equal(r.named('lease-gate').length, 2, 'no gate for a read, or for a patch that names no file');
+
+  const result = {title: 't', output: 'done', metadata: {}};
+  await hooks['tool.execute.after']({tool: 'read', sessionID: S1}, result);
+  t.equal(result.output, 'done\n\n[pc] news');
+
+  const shell = {env: {}};
+  await hooks['shell.env']({cwd: '/w', sessionID: CHILD}, shell);
+  t.equal(shell.env.OPENCODE_SESSION_ID, S1, "a child session's shell names its root");
+
+  await hooks.dispose();
+  t.deepEqual(
+    r.named('lease-release').map(call => [call.payload, call.background]),
+    [[{session_id: S1, cwd: '/w'}, true]],
+    'unloading releases each root session'
+  );
+});
+
+test('OpenCode 1: a resumed session starts at its first model call; a missing node is said', async t => {
+  const r = recorder({brief: {failed: 'spawn node ENOENT'}});
+  const hooks = await createPlugin({run: r.run}).server({directory: '/w'});
+  const out = {system: []};
+  await hooks['experimental.chat.system.transform']({sessionID: S2}, out);
+  t.deepEqual(r.calls[0].payload, {session_id: S2, cwd: '/w'}, "the plugin's folder");
+  t.matchString(
+    out.system[0],
+    /^\[pc\] Program Clerk's plugin could not run node \(spawn node ENOENT\)/
+  );
+});
+
+test('OpenCode 1 calls setup too, with no tool or event domain: nothing registers', async t => {
+  const registered = [];
+  const reduced = {
+    options: {},
+    skill: {transform: async () => registered.push('skill')},
+    command: {transform: async () => registered.push('command')}
+  };
+  t.equal(await createPlugin({run: recorder().run}).setup(reduced), undefined);
+  t.deepEqual(registered, []);
+});
+
+/** OpenCode 2's context, with the hooks and transforms the plugin registers kept by name. */
+const fakeContext = ({sessions = {}} = {}) => {
+  const hooks = {};
+  const editors = {};
+  const entries = [];
+  const prompts = [];
+  const on = domain => async (name, callback) => {
+    hooks[`${domain}.${name}`] = callback;
+    return {dispose: async () => {}};
+  };
+  const transform = domain => async callback => {
+    const items = new Map();
+    const editor = {
+      list: () => [...items.values()],
+      get: id => items.get(id),
+      add: item => items.set(item.id ?? item.name, item),
+      set: (name, config) => items.set(name, config)
+    };
+    if (domain === 'mcp') items.set('mine', {type: 'local', command: ['x']});
+    callback(editor);
+    editors[domain] = items;
+    return {dispose: async () => {}};
+  };
+  const ctx = {
+    location: {directory: '/loc'},
+    event: {subscribe: () => []},
+    tool: {hook: on('tool')},
+    permission: {hook: on('permission')},
+    session: {
+      hook: on('session'),
+      get: async ({sessionID}) => {
+        if (sessions[sessionID]) return sessions[sessionID];
+        throw new Error('not found');
+      },
+      prompt: async input => prompts.push(input),
+      instructions: {entry: {put: async entry => entries.push(entry)}}
+    },
+    skill: {transform: transform('skill')},
+    command: {transform: transform('command')},
+    mcp: {transform: transform('mcp')}
+  };
+  return {ctx, hooks, editors, entries, prompts};
+};
+
+test('OpenCode 2: the start lines, the edit gate, a tool result, skills, commands, and MCP', async t => {
+  const r = recorder({
+    'lease-claim': {code: 0, stdout: '[pc] lease: claimed\n'},
+    'lease-gate': payload =>
+      payload.editTargets.includes(resolve('/loc', 'held.md'))
+        ? {code: 2, stdout: 'Edit blocked: held.\n'}
+        : {code: 0, stdout: ''},
+    'after-tool': {code: 0, stdout: '[pc] news\n'}
+  });
+  const f = fakeContext({
+    sessions: {
+      [S1]: {id: S1, location: {directory: '/loc'}},
+      [CHILD]: {id: CHILD, parentID: S1, location: {directory: '/loc'}, subpath: 'sub'}
+    }
+  });
+  const cleanup = await createPlugin({run: r.run}).setup(f.ctx);
+  t.deepEqual(Object.keys(f.hooks).sort(), [
+    'permission.evaluate',
+    'session.prompt',
+    'tool.execute.after',
+    'tool.execute.before'
+  ]);
+
+  await f.hooks['session.prompt']({sessionID: S1, prompt: {text: 'hi'}});
+  t.deepEqual(r.calls[0].payload, {session_id: S1, cwd: '/loc'});
+  t.deepEqual(f.entries, [{sessionID: S1, key: 'program-clerk', value: '[pc] lease: claimed'}]);
+  await f.hooks['session.prompt']({sessionID: S1, prompt: {text: 'again'}});
+  t.equal(f.entries.length, 1, 'the lines go once');
+  t.equal(r.named('lease-claim').length, 1, 'and the start runs once');
+
+  const allowed = {sessionID: S1, action: 'edit', resources: ['ok.md'], effect: 'allow'};
+  await f.hooks['permission.evaluate'](allowed);
+  t.deepEqual(r.named('lease-gate')[0].payload.editTargets, [resolve('/loc', 'ok.md')]);
+  t.equal(allowed.effect, 'allow');
+  const refused = {sessionID: CHILD, action: 'edit', resources: ['held.md'], effect: 'allow'};
+  await f.hooks['permission.evaluate'](refused);
+  t.deepEqual([refused.effect, refused.message], ['deny', 'Edit blocked: held.']);
+  t.deepEqual(
+    [r.named('lease-gate')[1].payload.session_id, r.named('lease-gate')[1].payload.agent_id],
+    [S1, CHILD]
+  );
+  await f.hooks['permission.evaluate']({sessionID: S1, action: 'shell', resources: ['ls']});
+  t.equal(r.named('lease-gate').length, 2, 'only the edit action is gated');
+
+  const text = {sessionID: S1, tool: 'read', status: 'completed', result: {content: 'body'}};
+  await f.hooks['tool.execute.after'](text);
+  t.equal(text.result.content, 'body\n\n[pc] news');
+  const parts = {sessionID: S1, tool: 'read', status: 'completed', result: {content: []}};
+  await f.hooks['tool.execute.after'](parts);
+  t.deepEqual(parts.result.content, [{type: 'text', text: '[pc] news'}]);
+  const failed = {sessionID: S1, tool: 'read', status: 'error', error: {}};
+  await f.hooks['tool.execute.after'](failed);
+  t.equal(r.named('after-tool').length, 2, 'a failed call runs no after-tool');
+
+  t.deepEqual(
+    [...f.editors.skill.keys()],
+    ['handoff', 'ingest', 'notes', 'pc', 'pickup', 'queue', 'sweep', 'wrap']
+  );
+  t.deepEqual(
+    [...f.editors.command.keys()],
+    ['handoff', 'ingest', 'pc', 'pickup', 'queue', 'wrap']
+  );
+  await f.editors.command
+    .get('pickup')
+    .execute({sessionID: S1, prompt: {text: 'now'}, delivery: 'steer'});
+  t.deepEqual(f.prompts[0].sessionID, S1);
+  t.matchString(f.prompts[0].text, /`pickup` skill .*\n\nnow$/);
+  t.deepEqual(f.editors.mcp.get('program-clerk'), {
+    type: 'remote',
+    url: 'https://api.programclerk.dev/mcp'
+  });
+
+  cleanup();
+  t.deepEqual(
+    r.named('lease-release').map(call => call.payload),
+    [{session_id: S1, cwd: '/loc'}]
+  );
+});
+
+test("the glue's session state stays within its bound", async t => {
+  const r = recorder();
+  const hooks = await createPlugin({run: r.run}).server({directory: '/w'});
+  for (let i = 0; i <= SESSIONS_KEPT; ++i)
+    await hooks['experimental.chat.system.transform']({sessionID: `ses_${i}`}, {system: []});
+  await hooks.dispose();
+  t.equal(r.named('lease-release').length, SESSIONS_KEPT, 'the oldest session was dropped');
+});
+
+const settingsRoute = {
+  'POST /notes/query': ({json}) =>
+    json?.folder === 'program-clerk'
+      ? {body: {folder: 'program-clerk', items: [], total: 0}}
+      : {body: {items: []}}
+};
+
+// The real hooks, each in a `node` process as OpenCode would start it.
+const realRun = (script, payload, opts) =>
+  runNode(script, payload, {...opts, command: process.execPath});
+
+test('the real hooks through the glue: OpenCode 1 refuses an edit in a checkout another session holds', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const key = `repo:github.com/example/repo@${host}:${repo}`;
+  const server = await fakeServer(settingsRoute);
+  try {
+    const env = hookEnv(home, server.base);
+    const hooks = await createPlugin({env, run: realRun}).server({directory: repo});
+    const out = {system: []};
+    await hooks['experimental.chat.system.transform']({sessionID: S1}, out);
+    t.equal(server.holderOf(key), `${host}/aaaa1111`, 'the first session claims its checkout');
+    t.matchString(out.system[0] ?? '', /\[pc\] lease: .*claimed \(cwd\)/);
+    const claim = server.requests.find(q => q.path === '/leases/claim');
+    t.equal(claim?.json.ttlSeconds, 1200, "OpenCode's short lease");
+    t.matchString(claim?.agent ?? '', /^program-clerk-plugin\/\d+\.\d+\.\d+ \(opencode\)$/);
+
+    await hooks['experimental.chat.system.transform']({sessionID: S2}, {system: []});
+    let error = null;
+    try {
+      await hooks['tool.execute.before'](
+        {tool: 'write', sessionID: S2},
+        {args: {filePath: join(repo, 'a.md')}}
+      );
+    } catch (e) {
+      error = e;
+    }
+    t.matchString(error?.message ?? '', /^Edit blocked: .* is held by .*\/aaaa1111\./);
+    await hooks['tool.execute.before'](
+      {tool: 'write', sessionID: S1},
+      {args: {filePath: join(repo, 'a.md')}}
+    );
+    t.pass("the holder's own edit goes through");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('the real hooks through the glue: OpenCode 2 denies the edit by its permission hook', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer(settingsRoute);
+  try {
+    const env = hookEnv(home, server.base);
+    const f = fakeContext();
+    f.ctx.location = {directory: repo};
+    await createPlugin({env, run: realRun}).setup(f.ctx);
+    await f.hooks['session.prompt']({sessionID: S1, prompt: {text: 'hi'}});
+    await f.hooks['session.prompt']({sessionID: S2, prompt: {text: 'hi'}});
+    const event = {sessionID: S2, action: 'edit', resources: ['a.md'], effect: 'allow'};
+    await f.hooks['permission.evaluate'](event);
+    t.equal(event.effect, 'deny');
+    t.matchString(event.message ?? '', /^Edit blocked: /);
+    const own = {sessionID: S1, action: 'edit', resources: ['a.md'], effect: 'allow'};
+    await f.hooks['permission.evaluate'](own);
+    t.equal(own.effect, 'allow');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});

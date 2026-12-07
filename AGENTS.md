@@ -8,8 +8,9 @@ session runs (`plugins/program-clerk/hooks/claude.json`, which the manifest name
 (`plugins/program-clerk/skills/`). The same folder is Antigravity's plugin: its manifest
 `.antigravity-plugin/plugin.json`, and `hooks.json` and `mcp_config.json` at the plugin's root,
 which Claude Code ignores. Grok Build's `grok` loads the plugin wherever Claude Code installed it,
-and runs its hooks as they are. The server is a separate, private product; nothing here is server
-code.
+and runs its hooks as they are. OpenCode loads `plugins/program-clerk/opencode.mjs`, which the
+repository's `package.json` exports as `"."` and `"./server"`, from a Git spec of the repository.
+The server is a separate, private product; nothing here is server code.
 
 ## Critical rules
 
@@ -32,6 +33,18 @@ code.
   `additionalContext` reaches grok's model, so the start hooks say their lines through `tellStart`
   (`lib/lease.mjs`), which keeps them as the session's notes there, and `after-tool.mjs` hands them
   over, with no key too.
+- **OpenCode runs no hooks file: `opencode.mjs` runs the hooks on its events.** One default export
+  and nothing else, since OpenCode 1 loads every function a module exports as a plugin: `server()`
+  for OpenCode 1's hooks object, and `setup()` for OpenCode 2's domains, which does nothing where
+  `ctx.tool` or `ctx.event` is missing, since OpenCode 1 calls it too. Its logic is
+  `lib/opencode.mjs`, which runs each hook as `node <hook> --harness=opencode` with a payload in
+  Claude Code's shape, `editTargets` included, and a child session's edits under its root's
+  `session_id` with its own as `agent_id`. The edit gate is OpenCode 1's `tool.execute.before` (a
+  throw refuses) and OpenCode 2's permission hook on action `edit` (whose resources are relative to
+  `ctx.location.directory`); the start lines go to OpenCode 1's system transform and OpenCode 2's
+  session instructions. Its per-session state keeps `SESSIONS_KEPT` sessions. OpenCode 1 takes a
+  package's entry from `"./server"` or `main` only, and ignores a Git spec with a `::path:`
+  subfolder, so the entry stays named by the root `package.json`.
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, with the command that saves the key in a terminal of
@@ -161,9 +174,11 @@ code.
   browser's hand-over. Its output goes to the hook alone, for its port, so Claude Code waits on none
   of it. It ends at the hand-over, within a second of its pairing being replaced or finished, or
   after `PAIRING_WAIT_MS`. The person's typing runs `/pc pair`, and the agent never does.
-- **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, or Antigravity's
-  `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, so a script and the hooks
-  compute one holder.
+- **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, Antigravity's
+  `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, or `OPENCODE_SESSION_ID`,
+  which OpenCode 2 sets and `opencode.mjs` sets on OpenCode 1, so a script and the hooks compute one
+  holder. A holder names a session by `sessionTagOf`, its id's first eight characters after the
+  `ses_` that opens OpenCode's ids, whose time-ordered heads differ only after it.
 - **claude-config reads six of the plugin's files from the installed copy.** Its scripts import
   `scripts/lib/queue.mjs`, `common.mjs`, `http.mjs`, `queue-cli.mjs`, and `github.mjs`, and run
   `scripts/sweep/enrich.mjs`; `tests/test-claude-config.mjs` pins the exports and command lines they
@@ -180,8 +195,9 @@ code.
 
 - `.claude-plugin/marketplace.json`: the marketplace.
 - `plugins/program-clerk/`: the plugin. `skills/` holds one folder per skill; `scripts/hooks/` holds
-  one file per hook; `scripts/digest.mjs` is `/pickup`'s script, `scripts/wrap.mjs` `/wrap`'s writes
-  (the data model's marks, the log, its line, the baseline; the model itself in
+  one file per hook; `opencode.mjs` is OpenCode's entry, its logic in `scripts/lib/opencode.mjs`;
+  `scripts/digest.mjs` is `/pickup`'s script, `scripts/wrap.mjs` `/wrap`'s writes (the data model's
+  marks, the log, its line, the baseline; the model itself in
   `skills/wrap/references/data-model.md`), `scripts/queue.mjs` the `queue` skill's commands,
   `scripts/handoff.mjs` the `handoff` skill's (who a session is to a checkout, and a handoff's patch
   moved to and from the server, in `lib/handoff-cli.mjs`), `scripts/key.mjs` the person's own key
@@ -193,41 +209,42 @@ code.
   checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/` holds what they share:
   `common.mjs` (settings, paths, the holder id, and a hook's payload and answers), `harness.mjs`
   (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by default,
-  Antigravity's, and grok's, chosen by `GROK_HOOK_EVENT` in a hook's environment where the hooks
-  file names none: the payload in the shape the hooks read, the tools that edit, the lease's life,
-  and the context and refusal in the harness's form), `http.mjs` (a hook's `call` and a script's
-  `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired
-  through the Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of
-  its state that tells the session record whether a session changed it), `end-line.mjs` (the session
-  record's end line, kept on the machine until the server has it), `lease.mjs` (the mode, tokens,
-  claims, releases, and the lines), `project.mjs` (the checkout's project: found, kept, and
-  recorded), `brief.mjs` (the session-start lines), `notices.mjs`, `transcript.mjs`, and
-  `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its text), `style.mjs`,
-  `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and
-  the baseline's write), `github.mjs` (a repository collected from GitHub, and the digest's, runs',
-  and baseline's shapes every forge shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a
-  project collected from GitLab through `glab`, in GitHub's snapshot shape, a merge request keyed
-  `!<n>` beside an issue's `<n>`), `forgejo.mjs` (a repository collected from Forgejo with `fetch`
-  and the person's saved token, or from Gitea 28 and later through `gt`, in the same shape, the two
-  flavors sharing one collector and its paged reader), `forges/` (one module a forge behind one
-  interface, `repoOf`, `signedInAt`, `signIn`, `collect`, and the digest's words for it: GitHub's,
-  for github.com, GitHub Enterprise Cloud on `*.ghe.com`, and Enterprise Server, GitLab's, for
-  gitlab.com and a self-managed instance, Forgejo's, for Codeberg and a self-hosted instance, and
-  Gitea's, for gitea.com and a self-hosted instance; `remote.mjs` reads a remote's host and whole
-  path, and `index.mjs`'s `placeRemote` finds the forge by the address, else by a tracker's `host`,
-  else by the person's saved Forgejo token or `gh`, `glab`, or `gt` login, every CLI call naming its
-  host), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
-  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
-  `triage.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs` with
-  `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces written
-  since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's working
-  folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A script under
-  `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it,
-  with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s
-  agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts
-  the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP
-  tools the reports pass and the note splits and trims call. An agent's `tools` are named one by
-  one, never by a wildcard: every schema is read again at each of its calls.
+  Antigravity's, OpenCode's, which `opencode.mjs` names, and grok's, chosen by `GROK_HOOK_EVENT` in
+  a hook's environment where the hooks file names none: the payload in the shape the hooks read, the
+  tools that edit, the lease's life, and the context and refusal in the harness's form), `http.mjs`
+  (a hook's `call` and a script's `request`, with their retries), `renew.mjs` (the key's renewal),
+  `pair.mjs` (a machine paired through the Keys page), `checkout.mjs` (a checkout's top, remote,
+  keys, identity, and the mark of its state that tells the session record whether a session changed
+  it), `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
+  `lease.mjs` (the mode, tokens, claims, releases, and the lines), `project.mjs` (the checkout's
+  project: found, kept, and recorded), `brief.mjs` (the session-start lines), `notices.mjs`,
+  `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its
+  text), `style.mjs`, `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout
+  against its baseline, and the baseline's write), `github.mjs` (a repository collected from GitHub,
+  and the digest's, runs', and baseline's shapes every forge shares, a baseline at
+  `data/<kind>.json`), `gitlab.mjs` (a project collected from GitLab through `glab`, in GitHub's
+  snapshot shape, a merge request keyed `!<n>` beside an issue's `<n>`), `forgejo.mjs` (a repository
+  collected from Forgejo with `fetch` and the person's saved token, or from Gitea 28 and later
+  through `gt`, in the same shape, the two flavors sharing one collector and its paged reader),
+  `forges/` (one module a forge behind one interface, `repoOf`, `signedInAt`, `signIn`, `collect`,
+  and the digest's words for it: GitHub's, for github.com, GitHub Enterprise Cloud on `*.ghe.com`,
+  and Enterprise Server, GitLab's, for gitlab.com and a self-managed instance, Forgejo's, for
+  Codeberg and a self-hosted instance, and Gitea's, for gitea.com and a self-hosted instance;
+  `remote.mjs` reads a remote's host and whole path, and `index.mjs`'s `placeRemote` finds the forge
+  by the address, else by a tracker's `host`, else by the person's saved Forgejo token or `gh`,
+  `glab`, or `gt` login, every CLI call naming its host), and the scripts' logic: `wrap.mjs`,
+  `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its mechanical
+  steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` (the review passes' harness),
+  `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries' harness),
+  `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a folder's
+  compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the tokens a sweep
+  cost, from Claude Code's transcripts). A script under `scripts/` or `scripts/sweep/` is a thin
+  entry that imports its logic from `lib/` and calls it, with no `import.meta.main` guard, which
+  Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents: `sweep-lead.md`, which runs the
+  skill in a context of its own (`context: fork`) and starts the others, `sweep.md` for the passes a
+  script drives, and `sweep-tools.md`, with the few MCP tools the reports pass and the note splits
+  and trims call. An agent's `tools` are named one by one, never by a wildcard: every schema is read
+  again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run
@@ -282,5 +299,14 @@ code.
   prints the reply, the file, the requests the plugin's hooks made, and each hook's payload, and
   deletes its session. It runs as the Grok sign-in in the Docker volume `pc-test-grok-home`,
   `grok`'s home, where each run installs the latest `grok`; the image `pc-test-grok` only makes that
-  folder. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git sees
-  it, untracked files included; `tests/containers/lib.sh` holds what they share.
+  folder. `tests/containers/opencode.sh [<commit>]`: in `pc-test-base`, once for OpenCode 1 and once
+  for OpenCode 2, the latest release of that version from GitHub, the plugin added from a Git spec
+  of the commit as a person adds it from GitHub, and two headless sessions on the stand-in with a
+  model on OpenRouter (`MODEL`, DeepSeek's flash by default): the first creates a file and edits it,
+  then quotes every `[pc]` line it was given and names the Program Clerk skills it can load; the
+  second tries the edit while another holder has the lease. It prints each session's output, the
+  file, the requests the plugin's hooks made, and `opencode mcp list`. The OpenRouter key is read
+  from `OPENROUTER_API_KEY` in `~/.env`, written into OpenCode's configuration in the container,
+  kept out of the sessions' environment, and masked in what it prints. Each run takes a commit (HEAD
+  by default), or `--tree` for the working tree as git sees it, untracked files included;
+  `tests/containers/lib.sh` holds what they share.

@@ -51,6 +51,43 @@ so it needs no install of its own. Four things differ there:
   `node "<the plugin's folder>/scripts/key.mjs" pair` in a terminal of your own.
 - The queue skill is `/program-clerk:queue`, since `grok` has a `/queue` of its own.
 
+### In OpenCode
+
+OpenCode installs the plugin from this repository, and updates it from its `main` branch: at each
+start in OpenCode 1, and in OpenCode 2 at the start after a change, while that session runs. You
+need Node.js 22 or later and git on your `PATH`, as in Claude Code.
+
+1. Add the plugin:
+   - In OpenCode 2, run `opencode plugin add 'github:apodictum/program-clerk#main'` in a terminal.
+   - In OpenCode 1, add it to `~/.config/opencode/opencode.json`:
+
+     ```json
+     {
+       "plugin": ["github:apodictum/program-clerk#main"]
+     }
+     ```
+
+2. Give the machine its key. A machine where Claude Code already has it needs nothing more: both
+   read the same key file. Otherwise, run the pairing in a terminal of your own, with the plugin's
+   folder in OpenCode's cache:
+
+   ```bash
+   node "$(find ~/.cache/opencode -path '*plugins/program-clerk/scripts/key.mjs' | head -n 1)" pair
+   ```
+
+3. Start a session. Its `[pc]` lines go to the model, not to your screen: ask the agent what they
+   say.
+
+Four things differ there:
+
+- OpenCode has no session end, so a session's lease lapses within 20 minutes of quiet, where Claude
+  Code releases it when the session ends.
+- `/pickup`, `/wrap`, `/pc`, `/queue`, `/handoff`, and `/ingest` are commands that load the skill of
+  the same name. `/sweep` needs Claude Code's sub-agents.
+- `/pc pair` isn't there: pair from a terminal, as in step 2.
+- A sub-agent's session counts as its parent's, so its edits pass the gate when the parent holds the
+  lease.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

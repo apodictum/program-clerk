@@ -49,7 +49,7 @@ export const argsOf = (argv, flags = []) => {
 
 /** The session a script the agent runs is in, as its harness names it to the agent's shell; '' for none. */
 export const sessionOf = (env = process.env) =>
-  env.CLAUDE_CODE_SESSION_ID || env.ANTIGRAVITY_CONVERSATION_ID || '';
+  env.CLAUDE_CODE_SESSION_ID || env.ANTIGRAVITY_CONVERSATION_ID || env.OPENCODE_SESSION_ID || '';
 
 // Where an earlier version kept a session's key, from the key option it retired; pruned by age.
 export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys');
@@ -101,7 +101,13 @@ export const NO_KEY = `no key: pair this machine with a key from the account's K
 // `hostname -s`: the house hooks that stay in Bash compare holders by this name.
 export const shortHost = () => hostname().split('.')[0];
 
-export const holderOf = sessionId => `${shortHost()}/${sessionId.slice(0, 8)}`;
+/**
+ * A session's short name in holders and file names: its id's first eight characters, after the
+ * `ses_` that opens OpenCode's ids, whose time-ordered heads differ only after it.
+ */
+export const sessionTagOf = sessionId => sessionId.replace(/^ses_/, '').slice(0, 8);
+
+export const holderOf = sessionId => `${shortHost()}/${sessionTagOf(sessionId)}`;
 
 export const projectsDirOf = (env = process.env) =>
   join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');

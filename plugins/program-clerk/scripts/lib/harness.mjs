@@ -5,7 +5,7 @@
 // port adds an adapter here and no hook changes. `lease` is how long a session's lease lives and how
 // often the hooks renew it: a harness with no session-end event takes a short one.
 
-import {isAbsolute, join, resolve} from 'node:path';
+import {isAbsolute, resolve} from 'node:path';
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -100,10 +100,44 @@ const GROK = {
   editTools: ['write', 'search_replace']
 };
 
+// OpenCode runs no hooks file: the plugin's entry, `opencode.mjs`, runs each hook in a process of its
+// own on OpenCode's events, with a payload in Claude Code's shape that names the edit's targets, and
+// reads the answers as text: the context on stdout, a refusal as exit 2 with its message. A child
+// session (a sub-agent's) comes as its root's `session_id` with its own as `agent_id`. OpenCode has
+// no session end, and its MCP tools sign in with OAuth.
+const OPENCODE = {
+  name: 'opencode',
+  toolsReadKeyFile: false,
+  renewsKey: true,
+  backgroundHooks: true,
+  startWaitsForTool: false,
+  // `edit` is also OpenCode 2's permission action for every tool that writes a file.
+  editTools: ['edit', 'write', 'apply_patch'],
+  lease: {
+    ttlSeconds: 1200,
+    renewEvery: 300,
+    end: 'lapses within 20 minutes once the session goes quiet'
+  },
+  payload: raw => {
+    const agent = textOf(raw.agent_id);
+    const targets = Array.isArray(raw.editTargets) ? raw.editTargets : [];
+    return {
+      session_id: textOf(raw.session_id),
+      ...(agent ? {agent_id: agent} : {}),
+      cwd: textOf(raw.cwd),
+      tool_name: textOf(raw.tool_name),
+      editTargets: targets.filter(target => typeof target === 'string' && isAbsolute(target))
+    };
+  },
+  context: (_, text) => text,
+  deny: message => ({stdout: message, stderr: '', exitCode: 2})
+};
+
 const ADAPTERS = {
   [CLAUDE_CODE.name]: CLAUDE_CODE,
   [ANTIGRAVITY.name]: ANTIGRAVITY,
-  [GROK.name]: GROK
+  [GROK.name]: GROK,
+  [OPENCODE.name]: OPENCODE
 };
 
 /**

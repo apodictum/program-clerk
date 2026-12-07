@@ -6,7 +6,15 @@
 import {readFileSync, rmSync, rmdirSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {PROJECT, topOf} from './checkout.mjs';
-import {NO_KEY, SESSION_ID, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
+import {
+  NO_KEY,
+  SESSION_ID,
+  argsOf,
+  connectionOf,
+  holderOf,
+  sessionOf,
+  sessionTagOf
+} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
 import {personOf, projectAt, recordedOf} from './project.mjs';
@@ -118,7 +126,7 @@ export const run = async (
   const at = date.toISOString().slice(0, 19) + 'Z';
   const day = localDay(date);
   const sessions = `projects/${project}/data/sessions`;
-  const bodyPath = `${sessions}/logs/${day}-${session.slice(0, 8)}-${slugOf(opts.slug ?? title)}.markdown`;
+  const bodyPath = `${sessions}/logs/${day}-${sessionTagOf(session)}-${slugOf(opts.slug ?? title)}.markdown`;
   const holder = holderOf(session);
   // Before the log: a run again after a later step failed repeats a mark, which says nothing new.
   const byProject = Map.groupBy(marks, mark => mark.note.split('/')[1]);

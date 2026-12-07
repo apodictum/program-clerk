@@ -8,6 +8,10 @@
     "type": "git",
     "url": "git+https://github.com/apodictum/program-clerk.git"
   },
+  "exports": {
+    ".": "./plugins/program-clerk/opencode.mjs",
+    "./server": "./plugins/program-clerk/opencode.mjs"
+  },
   "scripts": {
     "test": "tape6 --flags FO",
     "test:seq": "tape6-seq --flags FO",
