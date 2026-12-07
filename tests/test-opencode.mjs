@@ -322,10 +322,9 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
   const refused = {sessionID: CHILD, action: 'edit', resources: ['held.md'], effect: 'allow'};
   await f.hooks['permission.evaluate'](refused);
   t.deepEqual([refused.effect, refused.message], ['deny', 'Edit blocked: held.']);
-  t.deepEqual(
-    [r.named('lease-gate')[1].payload.session_id, r.named('lease-gate')[1].payload.agent_id],
-    [S1, CHILD]
-  );
+  const childGate = r.named('lease-gate')[1].payload;
+  t.deepEqual([childGate.session_id, childGate.agent_id], [S1, CHILD]);
+  t.equal(childGate.cwd, join('/loc', 'sub'), "a child's folder takes its subpath");
   await f.hooks['permission.evaluate']({sessionID: S1, action: 'shell', resources: ['ls']});
   t.equal(r.named('lease-gate').length, 2, 'only the edit action is gated');
 

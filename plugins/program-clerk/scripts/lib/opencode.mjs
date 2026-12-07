@@ -293,7 +293,8 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
         // the location's folder, as for a session OpenCode cannot find
       }
       const dir = info?.location?.directory;
-      const cwd = typeof dir === 'string' ? join(dir, info.subpath ?? '') : home;
+      let cwd = home;
+      if (typeof dir === 'string') cwd = info.subpath ? join(dir, info.subpath) : dir;
       const root = info?.parentID ? (await placeOf(info.parentID)).root : id;
       return remember(places, id, {root, cwd});
     };
