@@ -63,22 +63,23 @@ separate, private product; nothing here is server code.
   except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`): `/pc pair`
   where the person can type it (Claude Code), else `node "<plugin>/scripts/key.mjs" pair`
   (`KEY_SCRIPT`) in a terminal of their own; and where the MCP tools read the key file (Claude Code,
-  grok, OpenCode 1) that they have no key either, else how they sign in apart (`toolsSignIn`). The
-  one block is the edit gate's refusal of a lease another holder has: exit 2 on Claude Code, and on
-  Antigravity, which ignores a non-zero exit, a `deny` answer with exit 0; there the gate prints
-  nothing to allow, since it reads `{}` as a refusal. A hook's calls stop by `HOOK_BUDGET_MS`, under
-  its 5 s timeout, with four exceptions: `digest-prepare.mjs` runs in the background at a fresh
-  start, and `digest.mjs` runs on the prompt `/pickup`, each with a 60 s timeout, since a collection
-  from a forge takes seconds: it stops at `COLLECT_CAP_MS`, and a busy repository past it is read
-  once with `/pc collect`, the digest script's `--wait`, which the agent runs with no cap;
-  `key-renew.mjs` runs in the background at every start with a 30 s timeout, since a renewal cut
-  after the account system took it leaves the key file on the replaced secret, and on Antigravity,
-  which has no background hook, under 5 s, starting the same renewal in a process of its own; and
-  `pair.mjs` runs on the prompt `/pc pair` with a 60 s timeout, since a pairing's claim waits up to
-  30 s. Every other prompt leaves `digest.mjs` and `pair.mjs` before their modules load. Claude Code
-  cuts every SessionEnd hook at 1.5 seconds, whatever its `timeout`, and prints the cut as a
-  failure, so an end hook's calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver
-  on the machine before it calls (`pending-release/`, `pending-end/`), for a session start to send.
+  OpenCode 1) that they have no key either, else how they sign in apart (`toolsSignIn`: `grok` runs
+  no `headersHelper`, so its tools sign in with its own OAuth). The one block is the edit gate's
+  refusal of a lease another holder has: exit 2 on Claude Code, and on Antigravity, which ignores a
+  non-zero exit, a `deny` answer with exit 0; there the gate prints nothing to allow, since it reads
+  `{}` as a refusal. A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with four
+  exceptions: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on
+  the prompt `/pickup`, each with a 60 s timeout, since a collection from a forge takes seconds: it
+  stops at `COLLECT_CAP_MS`, and a busy repository past it is read once with `/pc collect`, the
+  digest script's `--wait`, which the agent runs with no cap; `key-renew.mjs` runs in the background
+  at every start with a 30 s timeout, since a renewal cut after the account system took it leaves
+  the key file on the replaced secret, and on Antigravity, which has no background hook, under 5 s,
+  starting the same renewal in a process of its own; and `pair.mjs` runs on the prompt `/pc pair`
+  with a 60 s timeout, since a pairing's claim waits up to 30 s. Every other prompt leaves
+  `digest.mjs` and `pair.mjs` before their modules load. Claude Code cuts every SessionEnd hook at
+  1.5 seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's calls stop
+  by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
+  (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.

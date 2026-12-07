@@ -106,12 +106,15 @@ const ANTIGRAVITY = {
 
 // Grok Build's grok runs the hooks Claude Code installed, with Claude Code's payload fields beside its
 // own, and names the event in `GROK_HOOK_EVENT`. Of a hook's answers, only a tool result's
-// `additionalContext` reaches its model. Whether it runs a hook in the background, and the plugin's
-// headersHelper, is unread. Its `/pc pair` can't show the pairing's address.
+// `additionalContext` reaches its model. Whether it runs a hook in the background is unread. It runs
+// no headersHelper, so its MCP tools sign in with its own OAuth and hold no key, and its `/pc pair`
+// can't show the pairing's address.
 const GROK = {
   ...CLAUDE_CODE,
   name: 'grok',
-  toolsWithoutKey: "ask for grok's own sign-in",
+  toolsReadKeyFile: false,
+  toolsWithoutKey: '',
+  toolsSignIn: 'in `grok`, `/mcps`, then `i` on program-clerk',
   pairsByPrompt: false,
   backgroundHooks: false,
   startWaitsForTool: true,

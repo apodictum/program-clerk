@@ -345,13 +345,15 @@ test("the no-key line names each harness's own steps, for pairing and for its to
       t.notOk(line(name).includes('/pc pair'), `${name}: no /pc pair, which only Claude Code runs`);
   }
   t.ok(line('claude').includes('Tell the person: type `/pc pair`'), "Claude Code's prompt");
-  for (const name of ['claude', 'grok', 'opencode1'])
+  for (const name of ['claude', 'opencode1'])
     t.ok(
       line(name).includes('runs without its tools, a lease'),
       `${name}: its tools read the file`
     );
   for (const name of ['grok', 'antigravity', 'opencode1', 'opencode2', 'goose'])
     t.ok(line(name).includes(TERMINAL), `${name}: pairing in a terminal`);
+  // grok ran no headersHelper in its stage (grok 2.0.15, 2026-12-07): no key reached the endpoint.
+  t.ok(line('grok').includes('`/mcps`, then `i` on program-clerk'), "grok's own sign-in");
   t.ok(line('antigravity').includes('`/mcp`, then Authenticate on program-clerk'));
   t.ok(line('antigravity').includes('start a new conversation'), "Antigravity's word");
   t.ok(line('opencode2').includes('`opencode mcp auth program-clerk`'), "OpenCode 2's sign-in");
@@ -368,9 +370,9 @@ test('a key expiring in the file: the MCP tools take the new one only where they
       source: 'file',
       harness: HARNESS[name]
     })[1];
-  for (const name of ['claude', 'grok', 'opencode1'])
+  for (const name of ['claude', 'opencode1'])
     t.ok(line(name).includes(', the MCP tools once the old key stops working'), name);
-  for (const name of ['antigravity', 'opencode2', 'goose']) {
+  for (const name of ['grok', 'antigravity', 'opencode2', 'goose']) {
     t.ok(line(name).includes('Running sessions take it by themselves; '), name);
     t.notOk(line(name).includes('MCP tools'), `${name}: its tools sign in apart`);
   }
@@ -398,16 +400,9 @@ test('a key from the variable leaves tools that read the key file with none, sai
   })[1];
   t.ok(opencode1.includes('so the tools have no key'), "OpenCode 1's bridge sends none");
   t.ok(opencode1.includes(`To give them a key, ${TERMINAL}`), 'in a terminal');
-  const grok = briefLines(plain({}), {
-    app: APP,
-    now: NOW,
-    source: 'variable',
-    harness: HARNESS.grok
-  })[1];
-  t.ok(grok.includes("so the tools ask for grok's own sign-in"), "grok's own");
-  t.ok(grok.includes(`To give them a key, ${TERMINAL}`), 'in a terminal');
   for (const [source, harness] of [
     ['file', 'claude'],
+    ['variable', 'grok'],
     ['variable', 'antigravity'],
     ['variable', 'opencode2'],
     ['variable', 'goose']

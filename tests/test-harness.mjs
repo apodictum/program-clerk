@@ -287,6 +287,11 @@ test("grok's variable names its adapter: Claude Code's payload and answers, grok
   t.equal(harnessOf([], {})?.name, 'claude-code');
   const grok = harnessOf([], {GROK_HOOK_EVENT: 'PreToolUse'});
   t.deepEqual(grok.editTools, ['write', 'search_replace']);
+  t.deepEqual(
+    [grok.toolsReadKeyFile, grok.renewsKey],
+    [false, true],
+    'its MCP tools sign in with its own OAuth, so the key file renews'
+  );
   const write = grokTool('/w', 'write', {file_path: '/w/a.md', content: 'hi\n'});
   t.deepEqual(grok.payload(write).editTargets, ['/w/a.md']);
   const change = grokTool('/w', 'search_replace', {
@@ -357,7 +362,11 @@ test("on grok, the session's start lines wait for its first tool's result, with 
     r = await runHook('brief.mjs', start, grokEnv(keyless, 'SessionStart'));
     t.deepEqual([r.code, r.stdout], [0, '']);
     r = await runHook('after-tool.mjs', tool, grokEnv(keyless, 'PostToolUse'));
-    t.matchString(context(r), /^\[pc\] Program Clerk has no key, /, 'the no-key line too');
+    t.matchString(
+      context(r),
+      /^\[pc\] Program Clerk's hooks found no key, .*`\/mcps`, then `i` on program-clerk/,
+      "the no-key line too, in grok's own steps"
+    );
   } finally {
     await server.close();
     removeAll(home);
