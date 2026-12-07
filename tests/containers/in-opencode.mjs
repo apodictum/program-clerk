@@ -39,11 +39,23 @@ const masked = text =>
     .join('[key]')
     .replace(/sk-or-[A-Za-z0-9-]+/g, '[key]');
 
+const STALL_CAP = [
+  '-fsSL',
+  '--connect-timeout',
+  '20',
+  '--speed-limit',
+  '1024',
+  '--speed-time',
+  '30',
+  '--retry',
+  '3'
+];
+
 // The newest release of the major version, among the latest hundred.
 const latestTag = async () => {
   const answer = await fetch(
     'https://api.github.com/repos/anomalyco/opencode/releases?per_page=100',
-    {headers: {accept: 'application/vnd.github+json'}}
+    {headers: {accept: 'application/vnd.github+json'}, signal: AbortSignal.timeout(30_000)}
   );
   if (!answer.ok) throw new Error(`GitHub's releases: HTTP ${answer.status}`);
   const pattern = new RegExp(`^v${MAJOR}\\.\\d+\\.\\d+$`);
@@ -58,7 +70,10 @@ const installOpenCode = async () => {
   const dir = join(HOME, `opencode-${MAJOR}`);
   mkdirSync(dir, {recursive: true});
   const url = `https://github.com/anomalyco/opencode/releases/download/${tag}/opencode-linux-${arch}.tar.gz`;
-  run('bash', ['-c', `curl -fsSL "${url}" | tar xz -C "${dir}"`]);
+  const archive = join(dir, 'opencode.tar.gz');
+  // A stall ends after 30 seconds under 1 KB/s, and curl tries again thrice, waiting longer each time.
+  run('curl', [...STALL_CAP, '-o', archive, url]);
+  run('tar', ['xzf', archive, '-C', dir]);
   const binary = join(dir, 'opencode');
   console.log(`opencode ${tag}:`, run(binary, ['--version']));
   return binary;

@@ -85,9 +85,15 @@ const showDumps = () => {
 };
 
 installPlugin(process.env.REF);
-execFileSync('bash', ['-c', 'curl -fsSL https://x.ai/cli/unified/install.sh | bash'], {
-  stdio: ['ignore', 'ignore', 'inherit']
-});
+// The installer downloads grok itself, out of reach of curl's stall flags, so the step is capped whole.
+execFileSync(
+  'bash',
+  [
+    '-c',
+    'curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 3 https://x.ai/cli/unified/install.sh | bash'
+  ],
+  {stdio: ['ignore', 'ignore', 'inherit'], timeout: 900_000}
+);
 console.log('grok:', run(GROK, ['--version']));
 recordHooks();
 const cwd = makeSandbox('pc-test-sandbox');
