@@ -90,19 +90,21 @@ const cwd = makeSandbox('pc-test-sandbox');
 const TRACE = join(HOME, 'opencode-trace.jsonl');
 
 // OpenCode 2 runs its plugins in one shared background service, which keeps the environment of the
-// session that started it, so both sessions talk to one stand-in.
+// command that started it, whichever that was, so every OpenCode command here runs with one
+// environment and both sessions talk to one stand-in.
 const api = await fakeServer({'GET /system/resume-brief': BRIEF});
+const ENV = {
+  PROGRAM_CLERK_URL: api.base,
+  PROGRAM_CLERK_KEY: 'fake-key',
+  PROGRAM_CLERK_OPENCODE_LOG: TRACE
+};
 
 const ocSession = async (label, prompt) => {
   const from = api.requests.length;
   const result = await session(['run', '--model', MODEL, prompt], {
     cwd,
     command: opencode,
-    env: {
-      PROGRAM_CLERK_URL: api.base,
-      PROGRAM_CLERK_KEY: 'fake-key',
-      PROGRAM_CLERK_OPENCODE_LOG: TRACE
-    }
+    env: ENV
   });
   console.log(`\n== ${label}: opencode run ${result.signal ?? `exit ${result.code}`}`);
   console.log(masked(result.out.trim()));
@@ -120,7 +122,7 @@ const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resou
 
 try {
   console.log(
-    `\n== opencode mcp list\n${masked(run(opencode, ['mcp', 'list'], {cwd, timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe']}))}`
+    `\n== opencode mcp list\n${masked(run(opencode, ['mcp', 'list'], {cwd, env: {...process.env, ...ENV}, timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe']}))}`
   );
 } catch (error) {
   console.log(`\n== opencode mcp list failed: ${masked(error.stderr ?? error.message)}`);
