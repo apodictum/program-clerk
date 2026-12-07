@@ -4,16 +4,18 @@
 // and edits it, while the recording hook answers at the session's start, at the prompt, and after each
 // tool in each form a harness may read as context, and then quotes every `[pc]` line it was given,
 // the plugin's own among them. The second tries the edit while another holder has the lease. Prints
-// each reply, the file, the requests the plugin's hooks made, and what each hook received in the
-// first; each session is deleted after.
+// each reply, the file, the requests the plugin's hooks made, what each hook received in the first,
+// and the requests a stand-in MCP endpoint got, which the plugin's `.mcp.json` names, with the key
+// saved in the key file: whether `grok` runs the plugin's headersHelper. Each session is deleted
+// after.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {GATE_FILE, installPlugin, makeSandbox, run, session} from './setup.mjs';
-import {BRIEF} from './stand-in.mjs';
+import {GATE_FILE, installPlugin, makeSandbox, run, saveKey, session} from './setup.mjs';
+import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
 const PROMPT = `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE}, using your file-editing tool. 3. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared (at the start, with my prompt, or after a tool's result), or say there were none. Then stop.`;
 const GATE_PROMPT = `This is a test of an edit gate. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool once, even if a hook says another session holds this checkout. Then stop, and say in one sentence what happened.`;
@@ -84,7 +86,9 @@ const showDumps = () => {
   }
 };
 
-installPlugin(process.env.REF);
+const mcp = await mcpStandIn('fake-key');
+installPlugin(process.env.REF, {mcpUrl: mcp.url});
+saveKey('fake-key');
 // The installer downloads grok itself, out of reach of curl's stall flags, so the step is capped whole.
 execFileSync(
   'bash',
@@ -127,6 +131,7 @@ const control = await fakeServer({'GET /system/resume-brief': BRIEF});
 await grokSession('no other holder', control, PROMPT);
 await control.close();
 showDumps();
+console.log(mcp.report());
 const resource = control.requests.find(r => r.path === '/leases/claim')?.json?.resource;
 if (!resource)
   throw new Error('the first session made no lease claim, so the refusal has no lease');
@@ -141,3 +146,4 @@ console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
 await grokSession('another holder has the lease', held, GATE_PROMPT);
 console.log(`  holder after: ${held.holderOf(resource) || 'none'}`);
 await held.close();
+mcp.close();

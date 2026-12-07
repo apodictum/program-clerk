@@ -3,7 +3,7 @@
 // with the report of its evidence.
 
 import {execFileSync, spawn} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {machineIdOf} from '../../plugins/program-clerk/scripts/lib/renew.mjs';
@@ -59,9 +59,21 @@ export const pluginTree = ref => {
   return plugin;
 };
 
-/** Installs the plugin into Claude Code from `pluginTree(ref)`, and says what it ran. */
-export const installPlugin = ref => {
+/** Points the MCP server the plugin in `tree` names at `url`, a stage's stand-in endpoint. */
+export const pointMcpAt = (tree, url) => {
+  const config = join(tree, 'plugins/program-clerk/.mcp.json');
+  const servers = JSON.parse(readFileSync(config, 'utf8'));
+  servers.mcpServers['program-clerk'].url = url;
+  writeFileSync(config, JSON.stringify(servers, null, 2));
+};
+
+/**
+ * Installs the plugin into Claude Code from `pluginTree(ref)`, its MCP server at `mcpUrl` when given,
+ * and says what it ran.
+ */
+export const installPlugin = (ref, {mcpUrl = ''} = {}) => {
   const plugin = pluginTree(ref);
+  if (mcpUrl) pointMcpAt(plugin, mcpUrl);
   console.log('claude:', run('claude', ['--version']));
   console.log(run('claude', ['plugin', 'marketplace', 'add', plugin]));
   console.log(run('claude', ['plugin', 'install', 'program-clerk@program-clerk']));

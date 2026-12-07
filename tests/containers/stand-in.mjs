@@ -1,5 +1,8 @@
 // The stand-in API's answers for one project, kept in memory: the resume state as the server shapes
-// it, and what `/wrap` writes, read back by the next `/pickup` as the server would answer.
+// it, and what `/wrap` writes, read back by the next `/pickup` as the server would answer; and a
+// stand-in for the account's MCP endpoint.
+
+import http from 'node:http';
 
 /** The brief of an account with nothing to report: the server always sends its lint. */
 export const BRIEF = {body: {lint: {ok: true}}};
@@ -21,6 +24,61 @@ export const answerAsMcp = (res, message, resultOf) => {
   res.write(': keepalive\n\n');
   const answer = {result: resultOf(message), jsonrpc: '2.0', id: message.id};
   res.end(`event: message\ndata: ${JSON.stringify(answer)}\n\n`);
+};
+
+const MCP_RESULTS = {
+  initialize: message => ({
+    protocolVersion: message.params?.protocolVersion,
+    capabilities: {tools: {listChanged: false}},
+    serverInfo: {name: 'program-clerk', version: '0'}
+  }),
+  'tools/list': () => ({
+    tools: [
+      {
+        name: 'whoami',
+        description: 'Says which key the call came with.',
+        inputSchema: {type: 'object', properties: {}}
+      }
+    ]
+  })
+};
+const mcpResultOf = message =>
+  MCP_RESULTS[message.method]?.(message) ?? {
+    content: [{type: 'text', text: 'the call came with the key'}]
+  };
+
+/**
+ * The account's MCP endpoint with one tool, on a port of its own: `seen` keeps each request's method,
+ * whether it carried `key`, and its User-Agent, and a request without the key is refused, as the
+ * endpoint refuses it.
+ */
+export const mcpStandIn = async key => {
+  const seen = [];
+  const server = http.createServer(async (req, res) => {
+    let text = '';
+    for await (const chunk of req) text += chunk;
+    const has = req.headers.authorization === `Bearer ${key}` ? 'the key' : 'no key';
+    const message = JSON.parse(text || 'null');
+    seen.push(
+      `${req.method} ${message?.method ?? 'a response'} with ${has}, ${req.headers['user-agent']}`
+    );
+    if (req.method === 'POST' && has === 'the key') answerAsMcp(res, message, mcpResultOf);
+    else
+      res
+        .writeHead(401, {'content-type': 'application/json'})
+        .end(JSON.stringify({error: 'missing or invalid bearer token', code: 'unauthorized'}));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}/mcp`,
+    seen,
+    report: () =>
+      `\n== the stand-in MCP endpoint saw\n${seen.map(line => `  ${line}`).join('\n') || '  nothing'}`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    }
+  };
 };
 
 /** A project's resume state as the server shapes it, `logs` its newest first. */

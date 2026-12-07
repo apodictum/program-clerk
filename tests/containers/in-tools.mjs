@@ -6,10 +6,8 @@
 // each with the key it came with, and the session's evidence.
 
 import http from 'node:http';
-import {readFileSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {makeSandbox, pluginTree, report, run, saveKey, session} from './setup.mjs';
+import {installPlugin, makeSandbox, report, saveKey, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 
 const A = 'pck_firstkey00000000';
@@ -80,14 +78,7 @@ const mcp = http.createServer(async (req, res) => {
 });
 await new Promise(resolve => mcp.listen(0, '127.0.0.1', resolve));
 
-const tree = pluginTree(process.env.REF);
-const config = join(tree, 'plugins/program-clerk/.mcp.json');
-const servers = JSON.parse(readFileSync(config, 'utf8'));
-servers.mcpServers['program-clerk'].url = `http://127.0.0.1:${mcp.address().port}/mcp`;
-writeFileSync(config, JSON.stringify(servers, null, 2));
-console.log('claude:', run('claude', ['--version']));
-console.log(run('claude', ['plugin', 'marketplace', 'add', tree]));
-console.log(run('claude', ['plugin', 'install', 'program-clerk@program-clerk']));
+installPlugin(process.env.REF, {mcpUrl: `http://127.0.0.1:${mcp.address().port}/mcp`});
 saveKey(A);
 
 const api = await fakeServer({'GET /system/resume-brief': BRIEF});

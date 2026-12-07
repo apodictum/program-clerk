@@ -325,11 +325,13 @@ separate, private product; nothing here is server code.
   stand-in, the plugin installed by Claude Code, which `grok` loads, and a recording hook in Claude
   Code's user settings (`dump-hook.mjs`), which answers in each form a harness may read as context;
   the session creates a file and edits it, then quotes every `[pc]` line it was given, and the stage
-  prints the reply, the file, the requests the plugin's hooks made, and each hook's payload, and
-  deletes its session. It runs as the Grok sign-in in the Docker volume `pc-test-grok-home`,
-  `grok`'s home, where each run installs the latest `grok`; the image `pc-test-grok` only makes that
-  folder. `tests/containers/opencode.sh [<commit>]`: in `pc-test-base`, once for OpenCode 1 and once
-  for OpenCode 2, the latest release of that version, fetched on the host into
+  prints the reply, the file, the requests the plugin's hooks made, each hook's payload, and the
+  requests a stand-in MCP endpoint got, which the plugin's `.mcp.json` names, with the key saved in
+  the key file, which show whether `grok` runs the plugin's `headersHelper`, and deletes its
+  session. It runs as the Grok sign-in in the Docker volume `pc-test-grok-home`, `grok`'s home,
+  where each run installs the latest `grok`; the image `pc-test-grok` only makes that folder.
+  `tests/containers/opencode.sh [<commit>]`: in `pc-test-base`, once for OpenCode 1 and once for
+  OpenCode 2, the latest release of that version, fetched on the host into
   `~/.cache/program-clerk/opencode/` (one release a version) and mounted read-only, the plugin added
   from a Git spec of the commit as a person adds it from GitHub, and two headless sessions on the
   stand-in with a model on OpenRouter (`MODEL`, DeepSeek's flash by default): the first creates a
