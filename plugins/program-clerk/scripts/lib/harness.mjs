@@ -108,7 +108,8 @@ const GROK = {
 // own on OpenCode's events, with a payload in Claude Code's shape that names the edit's targets, and
 // reads the answers as text: the context on stdout, a refusal as exit 2 with its message. A child
 // session (a sub-agent's) comes as its root's `session_id` with its own as `agent_id`. OpenCode has
-// no session end, and its MCP tools sign in with OAuth.
+// no session end. OpenCode 2's MCP tools sign in with OAuth, which `toolsReadKeyFile` describes;
+// OpenCode 1's read the key file through the plugin's bridge.
 const OPENCODE = {
   name: 'opencode',
   toolsReadKeyFile: false,

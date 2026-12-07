@@ -75,6 +75,9 @@ need Node.js 22 or later and git on your `PATH`, as in Claude Code.
    node "$(find ~/.cache/opencode -path '*plugins/program-clerk/scripts/key.mjs' | head -n 1)" pair
    ```
 
+   In OpenCode 1, the account's MCP tools read the same file, through a small local server the
+   plugin starts, so they need no sign-in of their own.
+
 3. Start a session. Its `[pc]` lines go to the model, not to your screen: ask the agent what they
    say.
 
@@ -423,19 +426,19 @@ and shows nothing as you type.
 
 ### Renewal
 
-The plugin renews the key in the key file itself, in Claude Code and in Antigravity: at its first
-session start on a machine, then weekly, it replaces the key's secret, so the key never reaches its
-date while you work there. The first renewal ties the key to that machine, and a minute later the
-key's old text stops working everywhere it was copied, as [Several machines](#several-machines)
-describes. A key in `PROGRAM_CLERK_KEY` is never renewed. When a renewal is refused, the next
-session start says why. Every 90 days the account system asks you to approve your keys again with
-**Keep** on the Keys page, and mails you a week before; in that week, each session start says so
-too. Antigravity's MCP tools sign in to your account with a sign-in of their own, which you start
-once: in Antigravity's CLI, type `/mcp`, select **program-clerk**, and choose **Authenticate**; sign
-in on the page it opens or shows, and paste the code that page gives you back into Antigravity. They
-hold no key, so the renewal leaves them working. That sign-in works in the Antigravity App, its CLI,
-and its IDE from 2.6.0; an older IDE, and Antigravity's Remote Agents, can't make it, so update an
-older IDE to use the tools.
+The plugin renews the key in the key file itself, wherever it runs: at its first session start on a
+machine, then weekly, it replaces the key's secret, so the key never reaches its date while you work
+there. The first renewal ties the key to that machine, and a minute later the key's old text stops
+working everywhere it was copied, as [Several machines](#several-machines) describes. A key in
+`PROGRAM_CLERK_KEY` is never renewed. When a renewal is refused, the next session start says why.
+Every 90 days the account system asks you to approve your keys again with **Keep** on the Keys page,
+and mails you a week before; in that week, each session start says so too. Antigravity's MCP tools
+sign in to your account with a sign-in of their own, which you start once: in Antigravity's CLI,
+type `/mcp`, select **program-clerk**, and choose **Authenticate**; sign in on the page it opens or
+shows, and paste the code that page gives you back into Antigravity. They hold no key, so the
+renewal leaves them working. That sign-in works in the Antigravity App, its CLI, and its IDE from
+2.6.0; an older IDE, and Antigravity's Remote Agents, can't make it, so update an older IDE to use
+the tools.
 
 ### Replace a key
 

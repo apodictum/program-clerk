@@ -148,7 +148,9 @@ const remember = (map, key, value) => {
 };
 
 // Adds what OpenCode 1 reads from its configuration: the skills' folder, the commands, and the MCP
-// server, each only where the person's own configuration has none of that name.
+// server, each only where the person's own configuration has none of that name. OpenCode 1 registers
+// an OAuth client only dynamically, which the account system doesn't take, so its tools reach the
+// server through the bridge, which sends the key file's key.
 const configure = (cfg, {root, skills, url}) => {
   cfg.skills = {...cfg.skills, paths: [...(cfg.skills?.paths ?? []), posix.join(root, 'skills')]};
   const commands = {};
@@ -158,7 +160,14 @@ const configure = (cfg, {root, skills, url}) => {
       description: skill.description
     };
   cfg.command = {...commands, ...cfg.command};
-  if (url) cfg.mcp = {[MCP_NAME]: {type: 'remote', url}, ...cfg.mcp};
+  if (url)
+    cfg.mcp = {
+      [MCP_NAME]: {
+        type: 'local',
+        command: ['node', posix.join(root, 'scripts', 'mcp-bridge.mjs'), HARNESS, url]
+      },
+      ...cfg.mcp
+    };
 };
 
 // A completed tool's result with `text` after what the model reads of it.

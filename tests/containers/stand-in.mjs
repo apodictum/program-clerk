@@ -4,6 +4,25 @@
 /** The brief of an account with nothing to report: the server always sends its lint. */
 export const BRIEF = {body: {lint: {ok: true}}};
 
+/**
+ * Answers an MCP message as the account's endpoint does, which keeps no session: a 202 for a
+ * notification or a response, and a request's result, `resultOf(message)`, as an event stream after
+ * a keepalive comment.
+ */
+export const answerAsMcp = (res, message, resultOf) => {
+  if (typeof message?.method !== 'string' || message.id == null) {
+    res.writeHead(202, {'cache-control': 'no-store'}).end();
+    return;
+  }
+  res.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache, no-transform'
+  });
+  res.write(': keepalive\n\n');
+  const answer = {result: resultOf(message), jsonrpc: '2.0', id: message.id};
+  res.end(`event: message\ndata: ${JSON.stringify(answer)}\n\n`);
+};
+
 /** A project's resume state as the server shapes it, `logs` its newest first. */
 export const projectState = (name, logs = []) => ({
   project: {

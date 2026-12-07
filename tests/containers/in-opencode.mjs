@@ -3,18 +3,20 @@
 // adds it from GitHub, and two headless sessions on a stand-in API with a model on OpenRouter. The
 // first creates a file and edits it, then quotes every `[pc]` line it was given and names the Program
 // Clerk skills it can load; the second tries the edit while another holder has the lease. Prints each
-// session's whole output, the file, the requests the plugin's hooks made, OpenCode's MCP servers, and
+// session's whole output, the file, the requests the plugin's hooks made, OpenCode's MCP servers, the
+// requests a stand-in MCP endpoint got, which the plugin's `.mcp.json` names in the container, and
 // the glue's own record of each event with the process that ran it.
 // The OpenRouter key goes into OpenCode's configuration, never into a session's environment, and is
 // masked in everything printed.
 
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import http from 'node:http';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {GATE_FILE, makeSandbox, pluginTree, run, session} from './setup.mjs';
+import {GATE_FILE, makeSandbox, pluginTree, run, saveKey, session} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
-import {BRIEF, wrapStandIn} from './stand-in.mjs';
+import {BRIEF, answerAsMcp, wrapStandIn} from './stand-in.mjs';
 
 const MAJOR = process.env.OPENCODE_MAJOR;
 const MODEL = process.env.MODEL ?? '';
@@ -42,14 +44,56 @@ const masked = text =>
     .join('[key]')
     .replace(/sk-or-[A-Za-z0-9-]+/g, '[key]');
 
-// OpenCode adds a plugin from a Git spec, so the commit, or the working tree, becomes a branch.
+// A stand-in for the account's MCP endpoint, with one tool. It keeps each request's method, whether
+// it carried the key, and its User-Agent.
+const MCP_RESULTS = {
+  initialize: message => ({
+    protocolVersion: message.params?.protocolVersion,
+    capabilities: {tools: {listChanged: false}},
+    serverInfo: {name: 'program-clerk', version: '0'}
+  }),
+  'tools/list': () => ({
+    tools: [
+      {
+        name: 'whoami',
+        description: 'Says which key the call came with.',
+        inputSchema: {type: 'object', properties: {}}
+      }
+    ]
+  })
+};
+const mcpResultOf = message =>
+  MCP_RESULTS[message.method]?.(message) ?? {
+    content: [{type: 'text', text: 'the call came with the key'}]
+  };
+const mcpSeen = [];
+const mcp = http.createServer(async (req, res) => {
+  let text = '';
+  for await (const chunk of req) text += chunk;
+  const key = req.headers.authorization === 'Bearer fake-key' ? 'the key' : 'no key';
+  const message = JSON.parse(text || 'null');
+  mcpSeen.push(
+    `${req.method} ${message?.method ?? 'a response'} with ${key}, ${req.headers['user-agent']}`
+  );
+  if (req.method === 'POST' && key === 'the key') answerAsMcp(res, message, mcpResultOf);
+  else
+    res
+      .writeHead(401, {'content-type': 'application/json'})
+      .end(JSON.stringify({error: 'missing or invalid bearer token', code: 'unauthorized'}));
+});
+await new Promise(resolve => mcp.listen(0, '127.0.0.1', resolve));
+
+// OpenCode adds a plugin from a Git spec, so the commit, or the working tree, becomes a branch, its
+// `.mcp.json` naming the stand-in endpoint.
 const pluginSpec = () => {
   const plugin = pluginTree(process.env.REF);
-  if (!existsSync(join(plugin, '.git'))) {
-    run('git', ['init', '-q'], {cwd: plugin});
-    run('git', ['add', '-A'], {cwd: plugin});
-    run('git', [...WHO, 'commit', '-q', '-m', 'the working tree'], {cwd: plugin});
-  }
+  const config = join(plugin, 'plugins/program-clerk/.mcp.json');
+  const servers = JSON.parse(readFileSync(config, 'utf8'));
+  servers.mcpServers['program-clerk'].url = `http://127.0.0.1:${mcp.address().port}/mcp`;
+  writeFileSync(config, JSON.stringify(servers, null, 2));
+  if (!existsSync(join(plugin, '.git'))) run('git', ['init', '-q'], {cwd: plugin});
+  run('git', ['add', '-A'], {cwd: plugin});
+  run('git', [...WHO, 'commit', '-q', '-m', 'the stage'], {cwd: plugin});
   run('git', ['checkout', '-q', '-B', 'stage'], {cwd: plugin});
   return `git+file://${plugin}#stage`;
 };
@@ -85,6 +129,8 @@ const configure = spec => {
 const opencode = OPENCODE;
 console.log(`opencode ${MAJOR}:`, run(opencode, ['--version']));
 configure(pluginSpec());
+// OpenCode 1's MCP tools read the key file through the plugin's bridge.
+saveKey('fake-key');
 const cwd = makeSandbox('pc-test-sandbox');
 
 // The glue's own record of each event, with the process that ran it (PROGRAM_CLERK_OPENCODE_LOG).
@@ -133,6 +179,9 @@ const gateRun = async () => {
   } catch (error) {
     console.log(`\n== opencode mcp list failed: ${masked(error.stderr ?? error.message)}`);
   }
+  console.log(
+    `\n== the stand-in MCP endpoint saw\n${mcpSeen.map(line => `  ${line}`).join('\n') || '  nothing'}`
+  );
 
   if (!resource)
     throw new Error('the first session made no lease claim, so the refusal has no lease');
@@ -164,3 +213,5 @@ if (SKILLS)
   });
 else await gateRun();
 if (SKILLS) await api.close();
+mcp.closeAllConnections();
+mcp.close();

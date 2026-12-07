@@ -137,8 +137,23 @@ test('OpenCode 1: the configuration gains the skills, the commands, and the MCP 
   ]);
   t.deepEqual(cfg.command.wrap, {template: 'mine'}, "the person's own command wins");
   t.matchString(cfg.command.pickup.template, /`pickup` skill .*\n\n\$ARGUMENTS$/);
-  t.deepEqual(cfg.mcp['program-clerk'], {type: 'remote', url: 'https://api.programclerk.dev/mcp'});
+  t.deepEqual(
+    cfg.mcp['program-clerk'],
+    {
+      type: 'local',
+      command: [
+        'node',
+        `${ROOT}scripts/mcp-bridge.mjs`,
+        '--harness=opencode',
+        'https://api.programclerk.dev/mcp'
+      ]
+    },
+    'the bridge, which sends the key file to the address .mcp.json names'
+  );
   t.deepEqual(cfg.mcp.other, {type: 'local'});
+  const mine = {mcp: {'program-clerk': {type: 'remote', url: 'https://example.test/mcp'}}};
+  await hooks.config(mine);
+  t.equal(mine.mcp['program-clerk'].type, 'remote', "the person's own entry wins");
 });
 
 test('OpenCode 1: a session starts, its lines reach the model, and its edits pass the gate', async t => {
