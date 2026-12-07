@@ -305,14 +305,15 @@ The server is a separate, private product; nothing here is server code.
   deletes its session. It runs as the Grok sign-in in the Docker volume `pc-test-grok-home`,
   `grok`'s home, where each run installs the latest `grok`; the image `pc-test-grok` only makes that
   folder. `tests/containers/opencode.sh [<commit>]`: in `pc-test-base`, once for OpenCode 1 and once
-  for OpenCode 2, the latest release of that version from GitHub, the plugin added from a Git spec
-  of the commit as a person adds it from GitHub, and two headless sessions on the stand-in with a
-  model on OpenRouter (`MODEL`, DeepSeek's flash by default): the first creates a file and edits it,
-  then quotes every `[pc]` line it was given and names the Program Clerk skills it can load; the
-  second tries the edit while another holder has the lease. It prints each session's output, the
-  file, the requests the plugin's hooks made, `opencode mcp list`, and the glue's record. Both
-  sessions use one stand-in, since OpenCode 2's shared service keeps the first session's address.
-  The OpenRouter key is read from `OPENROUTER_API_KEY` in `~/.env`, written into OpenCode's
-  configuration in the container, kept out of the sessions' environment, and masked in what it
-  prints. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git sees
-  it, untracked files included; `tests/containers/lib.sh` holds what they share.
+  for OpenCode 2, the latest release of that version, fetched on the host into
+  `~/.cache/program-clerk/opencode/` (one release a version) and mounted read-only, the plugin added
+  from a Git spec of the commit as a person adds it from GitHub, and two headless sessions on the
+  stand-in with a model on OpenRouter (`MODEL`, DeepSeek's flash by default): the first creates a
+  file and edits it, then quotes every `[pc]` line it was given and names the Program Clerk skills
+  it can load; the second tries the edit while another holder has the lease. It prints each
+  session's output, the file, the requests the plugin's hooks made, `opencode mcp list`, and the
+  glue's record. Both sessions use one stand-in, since OpenCode 2's shared service keeps the first
+  session's address. The OpenRouter key is read from `OPENROUTER_API_KEY` in `~/.env`, written into
+  OpenCode's configuration in the container, kept out of the sessions' environment, and masked in
+  what it prints. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git
+  sees it, untracked files included; `tests/containers/lib.sh` holds what they share.

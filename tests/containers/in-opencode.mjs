@@ -1,5 +1,5 @@
-// Runs inside the base test image for opencode.sh: the latest OpenCode of one major version from its
-// GitHub release, the plugin added from a Git spec of a commit of the mounted checkout, as a person
+// Runs inside the base test image for opencode.sh: the OpenCode that opencode.sh fetched on the host
+// (OPENCODE_BIN, mounted read-only), the plugin added from a Git spec of a commit of the mounted checkout, as a person
 // adds it from GitHub, and two headless sessions on a stand-in API with a model on OpenRouter. The
 // first creates a file and edits it, then quotes every `[pc]` line it was given and names the Program
 // Clerk skills it can load; the second tries the edit while another holder has the lease. Prints each
@@ -17,12 +17,14 @@ import {BRIEF} from './stand-in.mjs';
 
 const MAJOR = process.env.OPENCODE_MAJOR;
 const MODEL = process.env.MODEL ?? '';
+const OPENCODE = process.env.OPENCODE_BIN ?? '';
 const KEY = process.env.OPENROUTER_API_KEY ?? '';
 delete process.env.OPENROUTER_API_KEY;
 const wrong = [
   ...(['1', '2'].includes(MAJOR) ? [] : ['OPENCODE_MAJOR, 1 or 2']),
   ...(KEY ? [] : ['OPENROUTER_API_KEY, the key the model runs on']),
-  ...(MODEL ? [] : ['MODEL, the model OpenCode names'])
+  ...(MODEL ? [] : ['MODEL, the model OpenCode names']),
+  ...(OPENCODE ? [] : ['OPENCODE_BIN, the OpenCode binary'])
 ];
 if (wrong.length) throw new TypeError(`missing or wrong settings: ${wrong.join('; ')}`);
 
@@ -38,46 +40,6 @@ const masked = text =>
     .split(KEY)
     .join('[key]')
     .replace(/sk-or-[A-Za-z0-9-]+/g, '[key]');
-
-const STALL_CAP = [
-  '-fsSL',
-  '--connect-timeout',
-  '20',
-  '--speed-limit',
-  '1024',
-  '--speed-time',
-  '30',
-  '--retry',
-  '3'
-];
-
-// The newest release of the major version, among the latest hundred.
-const latestTag = async () => {
-  const answer = await fetch(
-    'https://api.github.com/repos/anomalyco/opencode/releases?per_page=100',
-    {headers: {accept: 'application/vnd.github+json'}, signal: AbortSignal.timeout(30_000)}
-  );
-  if (!answer.ok) throw new Error(`GitHub's releases: HTTP ${answer.status}`);
-  const pattern = new RegExp(`^v${MAJOR}\\.\\d+\\.\\d+$`);
-  const tag = (await answer.json()).map(release => release.tag_name).find(t => pattern.test(t));
-  if (!tag) throw new Error(`no OpenCode ${MAJOR} release among the latest hundred`);
-  return tag;
-};
-
-const installOpenCode = async () => {
-  const tag = await latestTag();
-  const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
-  const dir = join(HOME, `opencode-${MAJOR}`);
-  mkdirSync(dir, {recursive: true});
-  const url = `https://github.com/anomalyco/opencode/releases/download/${tag}/opencode-linux-${arch}.tar.gz`;
-  const archive = join(dir, 'opencode.tar.gz');
-  // A stall ends after 30 seconds under 1 KB/s, and curl tries again thrice, waiting longer each time.
-  run('curl', [...STALL_CAP, '-o', archive, url]);
-  run('tar', ['xzf', archive, '-C', dir]);
-  const binary = join(dir, 'opencode');
-  console.log(`opencode ${tag}:`, run(binary, ['--version']));
-  return binary;
-};
 
 // OpenCode adds a plugin from a Git spec, so the commit, or the working tree, becomes a branch.
 const pluginSpec = () => {
@@ -119,7 +81,8 @@ const configure = spec => {
   );
 };
 
-const opencode = await installOpenCode();
+const opencode = OPENCODE;
+console.log(`opencode ${MAJOR}:`, run(opencode, ['--version']));
 configure(pluginSpec());
 const cwd = makeSandbox('pc-test-sandbox');
 
