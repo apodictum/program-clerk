@@ -131,13 +131,12 @@ const gateRun = async () => {
   await ocSession(`OpenCode ${MAJOR}, no other holder`, PROMPT);
   const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
 
-  try {
-    console.log(
-      `\n== opencode mcp list\n${masked(run(opencode, ['mcp', 'list'], {cwd, env: {...process.env, ...ENV}, timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe']}))}`
-    );
-  } catch (error) {
-    console.log(`\n== opencode mcp list failed: ${masked(error.stderr ?? error.message)}`);
-  }
+  // Run as a session is, never synchronously: the stand-ins answer in this process, so a synchronous
+  // run leaves the bridge's requests unanswered until it ends.
+  const listed = await session(['mcp', 'list'], {cwd, command: opencode, env: ENV});
+  console.log(
+    `\n== opencode mcp list: ${listed.signal ?? `exit ${listed.code}`}\n${masked(listed.out.trim())}`
+  );
   console.log(mcp.report());
 
   if (!resource)

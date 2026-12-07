@@ -48,9 +48,9 @@ const mcpResultOf = message =>
   };
 
 /**
- * The account's MCP endpoint with one tool, on a port of its own: `seen` keeps each request's method,
- * whether it carried `key`, and its User-Agent, and a request without the key is refused, as the
- * endpoint refuses it.
+ * The account's MCP endpoint with one tool, on a port of its own: `seen` keeps each request's verb,
+ * path, MCP method or body, whether it carried `key`, and its User-Agent, and a request without the
+ * key is refused, as the endpoint refuses it.
  */
 export const mcpStandIn = async key => {
   const seen = [];
@@ -58,10 +58,15 @@ export const mcpStandIn = async key => {
     let text = '';
     for await (const chunk of req) text += chunk;
     const has = req.headers.authorization === `Bearer ${key}` ? 'the key' : 'no key';
-    const message = JSON.parse(text || 'null');
-    seen.push(
-      `${req.method} ${message?.method ?? 'a response'} with ${has}, ${req.headers['user-agent']}`
-    );
+    let message = null;
+    try {
+      message = JSON.parse(text || 'null');
+    } catch {
+      // an OAuth form, say: kept as text
+    }
+    const what =
+      message?.method ?? (text ? `a body of no method: ${text.slice(0, 120)}` : 'no body');
+    seen.push(`${req.method} ${req.url} ${what} with ${has}, ${req.headers['user-agent']}`);
     if (req.method === 'POST' && has === 'the key') answerAsMcp(res, message, mcpResultOf);
     else
       res
