@@ -5,7 +5,7 @@
 // of time changes nothing, and a missing `node` is said once in a session's start lines.
 
 import {spawn} from 'node:child_process';
-import {readFileSync, readdirSync} from 'node:fs';
+import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
 import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -172,8 +172,24 @@ const withText = (result, text) => {
   return result?.output === undefined ? {...result, content: text} : result;
 };
 
+// An opt-in record of what the glue does, for a run that shows a harness's behavior: off unless
+// PROGRAM_CLERK_OPENCODE_LOG names a file, a line each event with the process that ran it.
+const tracerOf = env => {
+  const file = env.PROGRAM_CLERK_OPENCODE_LOG;
+  if (!file) return () => {};
+  return (what, detail = {}) => {
+    try {
+      const line = {at: new Date().toISOString(), pid: process.pid, what, ...detail};
+      appendFileSync(file, `${JSON.stringify(line)}\n`);
+    } catch {
+      // the record is a convenience
+    }
+  };
+};
+
 /** The plugin OpenCode loads: `runNode` and the plugin's folder are given for the tests. */
 export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {}) => {
+  const trace = tracerOf(env);
   const hook = (name, payload, opts = {}) =>
     run(posix.join(root, 'scripts', 'hooks', `${name}.mjs`), payload, {env, ...opts});
   const skills = skillsIn(root);
@@ -192,6 +208,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     const known = sessions.get(id);
     if (known) return known.lines;
     const payload = {session_id: id, cwd};
+    trace('start', {session: id, cwd});
     const lines = Promise.all(START_HOOKS.map(name => hook(name, payload))).then(results => {
       results.forEach(noteFailure);
       const text = results
@@ -227,6 +244,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     const answer = noteFailure(
       await hook('lease-gate', payloadOf(id, place, {tool_name: tool, editTargets: targets}))
     );
+    trace('gate', {session: place.root, agent: id, targets, code: answer.code ?? answer.failed});
     return answer.code === 2 ? answer.stdout.trim() : null;
   };
 
@@ -238,6 +256,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
 
   const server = async input => {
     const home = typeof input?.directory === 'string' ? unixOf(input.directory) : '';
+    trace('server', {home, url: env.PROGRAM_CLERK_URL ?? ''});
     const parents = new Map();
     const placeOf = id => {
       const root = parents.get(id) ?? id;
@@ -322,14 +341,37 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
       return place;
     };
 
-    try {
-      await ctx.session.hook('prompt', async event => {
+    trace('setup', {home, url: env.PROGRAM_CLERK_URL ?? ''});
+    // Each apart, so one this OpenCode refuses leaves the others on.
+    const register = async (name, add) => {
+      try {
+        await add();
+        trace('registered', {name});
+      } catch (error) {
+        trace('not registered', {name, error: String(error?.message ?? error)});
+      }
+    };
+    // A transform's editor runs at each reload, after `register` returned.
+    const editing = (name, edit) => editor => {
+      try {
+        edit(editor);
+      } catch (error) {
+        trace('not edited', {name, error: String(error?.message ?? error)});
+      }
+    };
+
+    await register('prompt', () =>
+      ctx.session.hook('prompt', async event => {
         await ensure(event.sessionID).catch(() => {});
-      });
-      await ctx.tool.hook('execute.before', async event => {
+      })
+    );
+    await register('execute.before', () =>
+      ctx.tool.hook('execute.before', async event => {
         await ensure(event.sessionID).catch(() => {});
-      });
-      await ctx.permission.hook('evaluate', async event => {
+      })
+    );
+    await register('evaluate', () =>
+      ctx.permission.hook('evaluate', async event => {
         if (event.action !== 'edit') return;
         const place = await ensure(event.sessionID);
         const targets = event.resources.map(r => within(home || place.cwd, r));
@@ -338,37 +380,49 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
           event.effect = 'deny';
           event.message = refusal;
         }
-      });
-      await ctx.tool.hook('execute.after', async event => {
+      })
+    );
+    await register('execute.after', () =>
+      ctx.tool.hook('execute.after', async event => {
         if (event.status !== 'completed') return;
         const text = await afterTool(event.sessionID, await ensure(event.sessionID), event.tool);
         if (text) event.result = withText(event.result, text);
-      });
-      await ctx.skill?.transform(editor => {
-        for (const skill of skills) if (!editor.get(skill.id)) editor.add(skill);
-      });
-      await ctx.command?.transform(editor => {
-        for (const skill of skills.filter(s => COMMANDS.includes(s.name)))
-          editor.add({
-            name: skill.name,
-            description: skill.description,
-            execute: async ({sessionID, prompt, delivery}) => {
-              await ctx.session.prompt({
-                ...prompt,
-                sessionID,
-                text: commandText(skill.name, prompt?.text),
-                delivery
-              });
-            }
-          });
-      });
-      if (url)
-        await ctx.mcp?.transform(editor => {
-          if (!editor.get(MCP_NAME)) editor.set(MCP_NAME, {type: 'remote', url});
-        });
-    } catch {
-      // a domain this OpenCode lacks: the rest stays off
-    }
+      })
+    );
+    await register('skills', () =>
+      ctx.skill.transform(
+        editing('skills', editor => {
+          for (const skill of skills) if (!editor.get(skill.id)) editor.add(skill);
+        })
+      )
+    );
+    await register('commands', () =>
+      ctx.command.transform(
+        editing('commands', editor => {
+          for (const skill of skills.filter(s => COMMANDS.includes(s.name)))
+            editor.add({
+              name: skill.name,
+              description: skill.description,
+              execute: async ({sessionID, prompt, delivery}) => {
+                await ctx.session.prompt({
+                  ...prompt,
+                  sessionID,
+                  text: commandText(skill.name, prompt?.text),
+                  delivery
+                });
+              }
+            });
+        })
+      )
+    );
+    if (url)
+      await register('mcp', () =>
+        ctx.mcp.transform(
+          editing('mcp', editor => {
+            if (!editor.get(MCP_NAME)) editor.set(MCP_NAME, {type: 'remote', url});
+          })
+        )
+      );
     return endAll;
   };
 

@@ -3,7 +3,8 @@
 // adds it from GitHub, and two headless sessions on a stand-in API with a model on OpenRouter. The
 // first creates a file and edits it, then quotes every `[pc]` line it was given and names the Program
 // Clerk skills it can load; the second tries the edit while another holder has the lease. Prints each
-// session's whole output, the file, the requests the plugin's hooks made, and OpenCode's MCP servers.
+// session's whole output, the file, the requests the plugin's hooks made, OpenCode's MCP servers, and
+// the glue's own record of each event with the process that ran it.
 // The OpenRouter key goes into OpenCode's configuration, never into a session's environment, and is
 // masked in everything printed.
 
@@ -107,11 +108,23 @@ const opencode = await installOpenCode();
 configure(pluginSpec());
 const cwd = makeSandbox('pc-test-sandbox');
 
-const ocSession = async (label, api, prompt) => {
+// The glue's own record of each event, with the process that ran it (PROGRAM_CLERK_OPENCODE_LOG).
+const TRACE = join(HOME, 'opencode-trace.jsonl');
+
+// OpenCode 2 runs its plugins in one shared background service, which keeps the environment of the
+// session that started it, so both sessions talk to one stand-in.
+const api = await fakeServer({'GET /system/resume-brief': BRIEF});
+
+const ocSession = async (label, prompt) => {
+  const from = api.requests.length;
   const result = await session(['run', '--model', MODEL, prompt], {
     cwd,
     command: opencode,
-    env: {PROGRAM_CLERK_URL: api.base, PROGRAM_CLERK_KEY: 'fake-key'}
+    env: {
+      PROGRAM_CLERK_URL: api.base,
+      PROGRAM_CLERK_KEY: 'fake-key',
+      PROGRAM_CLERK_OPENCODE_LOG: TRACE
+    }
   });
   console.log(`\n== ${label}: opencode run ${result.signal ?? `exit ${result.code}`}`);
   console.log(masked(result.out.trim()));
@@ -120,13 +133,12 @@ const ocSession = async (label, api, prompt) => {
     `  ${GATE_FILE}: ${existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : 'absent'}`
   );
   rmSync(file, {force: true});
-  console.log(`  requests: ${api.requests.map(r => `${r.method} ${r.path}`).join(', ') || 'none'}`);
+  const made = api.requests.slice(from).map(r => `${r.method} ${r.path}`);
+  console.log(`  requests: ${made.join(', ') || 'none'}`);
 };
 
-const control = await fakeServer({'GET /system/resume-brief': BRIEF});
-await ocSession(`OpenCode ${MAJOR}, no other holder`, control, PROMPT);
-await control.close();
-const resource = control.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+await ocSession(`OpenCode ${MAJOR}, no other holder`, PROMPT);
+const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
 
 try {
   console.log(
@@ -138,13 +150,16 @@ try {
 
 if (!resource)
   throw new Error('the first session made no lease claim, so the refusal has no lease');
-const held = await fakeServer({'GET /system/resume-brief': BRIEF});
-const seeded = await fetch(`${held.base}/leases/claim`, {
+api.leases.clear();
+const seeded = await fetch(`${api.base}/leases/claim`, {
   method: 'POST',
   headers: {'content-type': 'application/json'},
   body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
 });
 console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
-await ocSession(`OpenCode ${MAJOR}, another holder has the lease`, held, GATE_PROMPT);
-console.log(`  holder after: ${held.holderOf(resource) || 'none'}`);
-await held.close();
+await ocSession(`OpenCode ${MAJOR}, another holder has the lease`, GATE_PROMPT);
+console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+await api.close();
+console.log(
+  `\n== the glue's record\n${existsSync(TRACE) ? masked(readFileSync(TRACE, 'utf8').trim()) : 'none'}`
+);

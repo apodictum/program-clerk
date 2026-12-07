@@ -78,8 +78,11 @@ need Node.js 22 or later and git on your `PATH`, as in Claude Code.
 3. Start a session. Its `[pc]` lines go to the model, not to your screen: ask the agent what they
    say.
 
-Four things differ there:
+Five things differ there:
 
+- OpenCode 2 runs the plugin in its shared background service, so a setting in your environment,
+  such as `PROGRAM_CLERK_KEY`, reaches it only when that service starts: run
+  `opencode service restart` after you change one. A key saved in the key file needs no restart.
 - OpenCode has no session end, so a session's lease lapses within 20 minutes of quiet, where Claude
   Code releases it when the session ends.
 - `/pickup`, `/wrap`, `/pc`, `/queue`, `/handoff`, and `/ingest` are commands that load the skill of

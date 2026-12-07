@@ -1,6 +1,7 @@
 // OpenCode's port: the adapter, the entry's parsers, the glue for OpenCode 1 (`server`) and 2
 // (`setup`) against a runner that records each hook, and the real hooks run through the glue.
 
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -363,6 +364,37 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
     r.named('lease-release').map(call => call.payload),
     [{session_id: S1, cwd: '/loc'}]
   );
+});
+
+test('OpenCode 2: a registration it refuses leaves the others on, and the trace says which', async t => {
+  const home = scratch();
+  try {
+    const log = join(home, 'trace.jsonl');
+    const f = fakeContext();
+    f.ctx.skill.transform = async () => {
+      throw new Error('no skills here');
+    };
+    const env = {PROGRAM_CLERK_OPENCODE_LOG: log, PROGRAM_CLERK_URL: 'http://stand-in'};
+    await createPlugin({run: recorder().run, env}).setup(f.ctx);
+    t.deepEqual(Object.keys(f.editors).sort(), ['command', 'mcp'], 'the commands and MCP still');
+    const lines = readFileSync(log, 'utf8')
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map(line => JSON.parse(line));
+    t.deepEqual(
+      [lines[0].what, lines[0].pid, lines[0].url],
+      ['setup', process.pid, 'http://stand-in'],
+      'the process and the address it runs with'
+    );
+    t.ok(
+      lines.some(
+        l => l.what === 'not registered' && l.name === 'skills' && /no skills/.test(l.error)
+      )
+    );
+    t.ok(lines.some(l => l.what === 'registered' && l.name === 'mcp'));
+  } finally {
+    removeAll(home);
+  }
 });
 
 test("the glue's session state stays within its bound", async t => {

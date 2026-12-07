@@ -44,9 +44,12 @@ The server is a separate, private product; nothing here is server code.
   `ctx.location.directory`); the start lines go to OpenCode 1's system transform and OpenCode 2's
   session instructions. It keeps every path in Unix form (`unixOf`), joined with `path.posix`, and
   asks the platform's `isAbsolute`, which alone sees a drive letter. Its per-session state keeps
-  `SESSIONS_KEPT` sessions. OpenCode 1 takes a package's entry from `"./server"` or `main` only, and
-  ignores a Git spec with a `::path:` subfolder, so the entry stays named by the root
-  `package.json`.
+  `SESSIONS_KEPT` sessions. OpenCode 2 runs plugins in one shared background service a user, which
+  keeps the environment of the run that started it, so a hook there sees that environment. With
+  `PROGRAM_CLERK_OPENCODE_LOG` naming a file, the glue records each registration, start, and gate
+  there with its process id; it records nothing otherwise. OpenCode 1 takes a package's entry from
+  `"./server"` or `main` only, and ignores a Git spec with a `::path:` subfolder, so the entry stays
+  named by the root `package.json`.
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, with the command that saves the key in a terminal of
@@ -307,8 +310,9 @@ The server is a separate, private product; nothing here is server code.
   model on OpenRouter (`MODEL`, DeepSeek's flash by default): the first creates a file and edits it,
   then quotes every `[pc]` line it was given and names the Program Clerk skills it can load; the
   second tries the edit while another holder has the lease. It prints each session's output, the
-  file, the requests the plugin's hooks made, and `opencode mcp list`. The OpenRouter key is read
-  from `OPENROUTER_API_KEY` in `~/.env`, written into OpenCode's configuration in the container,
-  kept out of the sessions' environment, and masked in what it prints. Each run takes a commit (HEAD
-  by default), or `--tree` for the working tree as git sees it, untracked files included;
-  `tests/containers/lib.sh` holds what they share.
+  file, the requests the plugin's hooks made, `opencode mcp list`, and the glue's record. Both
+  sessions use one stand-in, since OpenCode 2's shared service keeps the first session's address.
+  The OpenRouter key is read from `OPENROUTER_API_KEY` in `~/.env`, written into OpenCode's
+  configuration in the container, kept out of the sessions' environment, and masked in what it
+  prints. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git sees
+  it, untracked files included; `tests/containers/lib.sh` holds what they share.
