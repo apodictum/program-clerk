@@ -9,6 +9,7 @@
 # nothing reaches the real one. Needs the image pc-test-base (tests/containers/build.sh).
 #
 #   tests/containers/goose.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
+#   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.
 #   MODEL=<provider>/<model> picks another OpenRouter model; deepseek-v4.1-flash by default.
 
 set -euo pipefail
@@ -58,7 +59,7 @@ done
 
 OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 --name "pc-test-goose-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
-  -e OPENROUTER_API_KEY -e MODEL="${MODEL:-deepseek/deepseek-v4.1-flash-1017}" \
+  -e OPENROUTER_API_KEY -e MODEL="${MODEL:-deepseek/deepseek-v4.1-flash-1017}" -e STAGE="${STAGE:-gate}" \
   -v "$dir:/goose:ro" -e GOOSE_BIN=/goose/goose \
   -v "$repo:/src:ro" -e REF="$ref" \
   pc-test-base node /src/tests/containers/in-goose.mjs

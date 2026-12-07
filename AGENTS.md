@@ -338,6 +338,11 @@ separate, private product; nothing here is server code.
   sessions on the stand-in with DeepSeek's flash model on OpenRouter: the first writes and edits a
   file, prints `AGENT_SESSION_ID`, and quotes its `[pc]` lines and skills; the second tries the edit
   while another holder has the lease. It prints each session's output, the requests, and each
-  event's first payload; the key goes into Goose's secrets file, never a session's environment. Each
-  run takes a commit (HEAD by default), or `--tree` for the working tree as git sees it, untracked
-  files included; `tests/containers/lib.sh` holds what they share.
+  event's first payload; the key goes into Goose's secrets file, never a session's environment.
+  `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
+  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
+  that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;
+  the pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
+  key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD by
+  default), or `--tree` for the working tree as git sees it, untracked files included;
+  `tests/containers/lib.sh` holds what they share.

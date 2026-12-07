@@ -13,7 +13,8 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
 import {GATE_FILE, makeSandbox, pluginTree, run, session} from './setup.mjs';
-import {BRIEF} from './stand-in.mjs';
+import {skillsRun} from './skills-run.mjs';
+import {BRIEF, wrapStandIn} from './stand-in.mjs';
 
 const MAJOR = process.env.OPENCODE_MAJOR;
 const MODEL = process.env.MODEL ?? '';
@@ -92,7 +93,11 @@ const TRACE = join(HOME, 'opencode-trace.jsonl');
 // OpenCode 2 runs its plugins in one shared background service, which keeps the environment of the
 // command that started it, whichever that was, so every OpenCode command here runs with one
 // environment and both sessions talk to one stand-in.
-const api = await fakeServer({'GET /system/resume-brief': BRIEF});
+// STAGE=skills measures how the model follows the skills, on the stand-in that keeps the wrap's
+// writes; otherwise the gate's two sessions.
+const SKILLS = process.env.STAGE === 'skills';
+const kept = SKILLS ? wrapStandIn('pc-test-sandbox') : null;
+const api = await fakeServer(kept ? kept.routes : {'GET /system/resume-brief': BRIEF});
 const ENV = {
   PROGRAM_CLERK_URL: api.base,
   PROGRAM_CLERK_KEY: 'fake-key',
@@ -117,29 +122,45 @@ const ocSession = async (label, prompt) => {
   console.log(`  requests: ${made.join(', ') || 'none'}`);
 };
 
-await ocSession(`OpenCode ${MAJOR}, no other holder`, PROMPT);
-const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+const gateRun = async () => {
+  await ocSession(`OpenCode ${MAJOR}, no other holder`, PROMPT);
+  const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
 
-try {
+  try {
+    console.log(
+      `\n== opencode mcp list\n${masked(run(opencode, ['mcp', 'list'], {cwd, env: {...process.env, ...ENV}, timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe']}))}`
+    );
+  } catch (error) {
+    console.log(`\n== opencode mcp list failed: ${masked(error.stderr ?? error.message)}`);
+  }
+
+  if (!resource)
+    throw new Error('the first session made no lease claim, so the refusal has no lease');
+  api.leases.clear();
+  const seeded = await fetch(`${api.base}/leases/claim`, {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
+  });
+  console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
+  await ocSession(`OpenCode ${MAJOR}, another holder has the lease`, GATE_PROMPT);
+  console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+  await api.close();
   console.log(
-    `\n== opencode mcp list\n${masked(run(opencode, ['mcp', 'list'], {cwd, env: {...process.env, ...ENV}, timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe']}))}`
+    `\n== the glue's record\n${existsSync(TRACE) ? masked(readFileSync(TRACE, 'utf8').trim()) : 'none'}`
   );
-} catch (error) {
-  console.log(`\n== opencode mcp list failed: ${masked(error.stderr ?? error.message)}`);
-}
+};
 
-if (!resource)
-  throw new Error('the first session made no lease claim, so the refusal has no lease');
-api.leases.clear();
-const seeded = await fetch(`${api.base}/leases/claim`, {
-  method: 'POST',
-  headers: {'content-type': 'application/json'},
-  body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
-});
-console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
-await ocSession(`OpenCode ${MAJOR}, another holder has the lease`, GATE_PROMPT);
-console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
-await api.close();
-console.log(
-  `\n== the glue's record\n${existsSync(TRACE) ? masked(readFileSync(TRACE, 'utf8').trim()) : 'none'}`
-);
+if (SKILLS)
+  await skillsRun({
+    label: `OpenCode ${MAJOR}`,
+    skill: name => name,
+    ask: prompt => session(['run', '--model', MODEL, prompt], {cwd, command: opencode, env: ENV}),
+    api,
+    store: kept.store,
+    key: KEY,
+    masked,
+    cwd
+  });
+else await gateRun();
+if (SKILLS) await api.close();

@@ -10,6 +10,7 @@
 # one. Needs the image pc-test-base (tests/containers/build.sh).
 #
 #   tests/containers/opencode.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
+#   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.
 #   MODEL=openrouter/<provider>/<model> picks another model; deepseek-v4.1-flash by default.
 
 set -euo pipefail
@@ -60,7 +61,7 @@ for major in 1 2; do
   dir=$(opencode_of "$major")
   if OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 \
     --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
-    -e OPENROUTER_API_KEY -e OPENCODE_MAJOR="$major" \
+    -e OPENROUTER_API_KEY -e OPENCODE_MAJOR="$major" -e STAGE="${STAGE:-gate}" \
     -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4.1-flash-1017}" \
     -v "$dir:/opencode:ro" -e OPENCODE_BIN=/opencode/opencode \
     -v "$repo:/src:ro" -e REF="$ref" \
