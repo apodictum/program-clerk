@@ -118,7 +118,8 @@ for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
 Three things differ there:
 
 - The `[pc]` lines reach you and never Goose's model, so start each session with `/pickup`, or ask
-  Goose to load the `program-clerk:pickup` skill, which tells the model where the project stands.
+  Goose to load the `program-clerk:pickup` skill, which tells the model where the project stands and
+  gives it the project's rules.
 - The skills are named `program-clerk:pickup`, `program-clerk:wrap`, and so on. `/sweep` needs
   Claude Code's sub-agents.
 - When Goose names no folder as the session starts, the lease is claimed at the session's first tool

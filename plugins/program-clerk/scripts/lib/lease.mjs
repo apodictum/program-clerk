@@ -1,5 +1,6 @@
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   rmSync,
@@ -62,6 +63,16 @@ export const saveSession = (sessionId, state, env = process.env) =>
 
 export const dropSession = (sessionId, env = process.env) =>
   rmSync(sessionFile(sessionId, env), {force: true});
+
+// Beside the session's record, and pruned with it: the session's model was given the project's rules
+// at its start, so `/pickup` need not give them again.
+const rulesMarkFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.rules`);
+
+export const markRulesGiven = (sessionId, env = process.env) =>
+  writeSafely(rulesMarkFile(sessionId, env), '');
+
+export const rulesGiven = (sessionId, env = process.env) =>
+  existsSync(rulesMarkFile(sessionId, env));
 
 const lastModeFile = (conn, env) => join(stateDir(env), `mode-${connectionTag(conn)}`);
 

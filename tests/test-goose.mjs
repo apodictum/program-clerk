@@ -1,12 +1,15 @@
 // Goose's port: its adapter, its session ids, the hooks file and manifest at the repository's root,
 // and the real hooks run with Goose's payloads, cut from its 1.62.0 source's `HookContext`.
 
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {markRulesGiven, rulesGiven} from '../plugins/program-clerk/scripts/lib/lease.mjs';
+import {projectState} from './containers/stand-in.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -68,6 +71,8 @@ test("Goose's sessions: AGENT_SESSION_ID names one to scripts, and a whole id na
 test("Goose's hooks file and manifest at the root run the plugin's hooks and name its skills", t => {
   const manifest = JSON.parse(readFileSync(join(ROOT, '.goose-plugin/plugin.json'), 'utf8'));
   t.equal(manifest.name, 'program-clerk');
+  // Goose 1.61.1 refuses a component path that does not start with './'.
+  t.ok(manifest.skills.startsWith('./'), 'a path Goose takes');
   t.ok(existsSync(join(ROOT, manifest.skills, 'pickup', 'SKILL.md')), 'the skills folder');
   const {hooks} = JSON.parse(readFileSync(join(ROOT, 'hooks/hooks.json'), 'utf8'));
   t.deepEqual(Object.keys(hooks).sort(), [
@@ -126,6 +131,64 @@ test("the real hooks with Goose's payloads: a start's banner, and a second sessi
 
     r = await runHook('lease-release.mjs', {event: 'SessionEnd', session_id: S1}, env, GOOSE);
     t.equal(server.holderOf(key), '', 'SessionEnd releases it');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test("the project's rules: a start whose lines reach the model marks them given; Goose's does not", async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer({
+    ...settingsRoute,
+    'GET /projects/find': {body: {found: true, name: 'repo', identity: 'github.com/example/repo'}},
+    'GET /projects/repo/rules': {body: {text: '[pc] the rules'}}
+  });
+  try {
+    const env = hookEnv(home, server.base);
+    let r = await runHook(
+      'rules.mjs',
+      {event: 'SessionStart', session_id: S1, working_dir: repo},
+      env,
+      GOOSE
+    );
+    t.equal(JSON.parse(r.stdout).banner, '[pc] the rules', "Goose's person sees them");
+    t.notOk(rulesGiven(S1, env), 'and no mark, since its model does not');
+    r = await runHook('rules.mjs', {session_id: S2, cwd: repo}, env, ['--harness=claude-code']);
+    t.equal(r.stdout, '[pc] the rules\n');
+    t.ok(rulesGiven(S2, env), "Claude Code's model has them");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test("/pickup gives the project's rules where the session's start gave its model none", async t => {
+  const home = scratch();
+  const cwd = join(home, 'p');
+  mkdirSync(cwd);
+  const server = await fakeServer({
+    'POST /system/resume-project': {body: projectState('p')},
+    'GET /projects/p/rules': {body: {text: '[pc] the rules\n- One rule.'}}
+  });
+  const section = "## The project's rules\n[pc] the rules\n- One rule.";
+  try {
+    // A session's variable of the harness that runs the tests would name another session.
+    const env = hookEnv(home, server.base, {AGENT_SESSION_ID: S1});
+    for (const name of [
+      'CLAUDE_CODE_SESSION_ID',
+      'ANTIGRAVITY_CONVERSATION_ID',
+      'OPENCODE_SESSION_ID'
+    ])
+      delete env[name];
+    let {digest} = await digestRun({cwd, env, outageMs: 0});
+    t.ok(digest.includes(section), 'no mark: the rules, under their own heading');
+    markRulesGiven(S1, env);
+    ({digest} = await digestRun({cwd, env, outageMs: 0}));
+    t.notOk(digest.includes("## The project's rules"), 'marked: the start gave them');
+    ({digest} = await digestRun({cwd, project: 'p', env, outageMs: 0}));
+    t.ok(digest.includes(section), "a project named here: the start gave another's");
   } finally {
     await server.close();
     removeAll(home);

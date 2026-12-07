@@ -8,5 +8,5 @@
   "homepage": "https://github.com/apodictum/program-clerk",
   "repository": "https://github.com/apodictum/program-clerk",
   "license": "Apache-2.0",
-  "skills": "plugins/program-clerk/skills"
+  "skills": "./plugins/program-clerk/skills"
 }

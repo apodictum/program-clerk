@@ -26,6 +26,9 @@ const CLAUDE_CODE = {
   // `startWaitsForTool`: a start hook's output never reaches the model, so it waits for the next
   // tool's result.
   startWaitsForTool: false,
+  // `startReachesModel`: the start's lines reach the model, the project's rules among them, so
+  // `/pickup` need not give them again.
+  startReachesModel: true,
   editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
@@ -69,6 +72,7 @@ const ANTIGRAVITY = {
   toolsReadKeyFile: false,
   renewsKey: true,
   backgroundHooks: false,
+  startReachesModel: true,
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(raw.workspacePaths?.[0]);
     const tool = textOf(raw.toolCall?.name);
@@ -111,6 +115,7 @@ const OPENCODE = {
   renewsKey: true,
   backgroundHooks: true,
   startWaitsForTool: false,
+  startReachesModel: true,
   // `edit` is also OpenCode 2's permission action for every tool that writes a file.
   editTools: ['edit', 'write', 'apply_patch'],
   lease: {
@@ -146,6 +151,7 @@ const GOOSE = {
   renewsKey: true,
   backgroundHooks: false,
   startWaitsForTool: false,
+  startReachesModel: false,
   editTools: ['write', 'edit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {

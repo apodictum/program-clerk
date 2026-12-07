@@ -12,10 +12,12 @@ import {refusedKeyLine} from './brief.mjs';
 import {projectNameOf, topOf} from './checkout.mjs';
 import {
   NO_KEY,
+  SESSION_ID,
   cacheDir,
   connectionOf,
   fileSafe,
   pruneOlder,
+  sessionOf,
   shortHost,
   transcriptsDirOf
 } from './common.mjs';
@@ -35,6 +37,7 @@ import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
+import {rulesGiven} from './lease.mjs';
 import {expectJson, fileItem, forgeRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
 import {gather, planOf} from './retire.mjs';
@@ -465,6 +468,19 @@ export const digestRun = async ({
     return expectJson(answer, `the resume state of ${project}`);
   });
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');
+  // The start gave the checkout's project its rules where its lines reached the model; a project
+  // named here, or a session with no mark, gets them in the digest.
+  const who = session ?? sessionOf(env);
+  const rulesPromise =
+    named === undefined && SESSION_ID.test(who) && rulesGiven(who, env)
+      ? Promise.resolve('')
+      : orElse(
+          api(`/projects/${project}/rules`).then(answer =>
+            answer?.status === 200 ? (jsonOf(answer.text)?.text ?? '') : ''
+          ),
+          '',
+          "The project's rules"
+        );
   const preparedPromise =
     session === undefined || named !== undefined
       ? Promise.resolve(null)
@@ -598,7 +614,8 @@ export const digestRun = async ({
     pastBound,
     proposals,
     undecided,
-    upkeep: upkeepLines(plan)
+    upkeep: upkeepLines(plan),
+    rules: await rulesPromise
   });
   return {digest, styled: styledOf(digest)};
 };

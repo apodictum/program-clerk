@@ -194,6 +194,10 @@ separate, private product; nothing here is server code.
   person sees, and prints nothing for any other event, since a `PreToolUse` hook's stdout is its
   decision. A client-opened `SessionStart` names no folder, so the lease comes with the first tool
   call. A refusal is Claude Code's, and `SessionEnd` releases the lease.
+- **`/pickup` gives the project's rules where the start's lines reached no model.** `rules.mjs`
+  leaves a mark beside the session's record (`markRulesGiven`, `lib/lease.mjs`) when its harness's
+  `startReachesModel` holds, every adapter but Goose's; the digest reads the rules into a section of
+  their own after its title for a session with no mark, and for a project `/pickup` names.
 - **claude-config reads six of the plugin's files from the installed copy.** Its scripts import
   `scripts/lib/queue.mjs`, `common.mjs`, `http.mjs`, `queue-cli.mjs`, and `github.mjs`, and run
   `scripts/sweep/enrich.mjs`; `tests/test-claude-config.mjs` pins the exports and command lines they
