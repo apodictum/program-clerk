@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {NO_KEY, connectionOf, fileSafe, readText, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
-import {sweepDir} from './sweep-files.mjs';
+import {reportPathFor, sweepDir} from './sweep-files.mjs';
 import {holdsRefusal, pageOf, renderIndex, renderItem, unshownFrom} from './worksheet-view.mjs';
 
 const COMMANDS = ['prepare', 'apply', 'release', 'show'];
@@ -585,6 +585,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
     const worksheet = {
       mode: opts.refresh ? 'refresh' : opts.stale ? 'stale' : 'missing',
+      holder,
       generatedAt: new Date().toISOString(),
       coverage: {
         total: coverage.total,
@@ -622,11 +623,13 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const raw = JSON.parse(readFileSync(opts.enrichments, 'utf8'));
     const enrichments = raw && typeof raw === 'object' && raw.enrichments ? raw.enrichments : raw;
     const jobs = jobsOf(worksheet, enrichments, opts.worksheet);
+    const judged = new Set(jobs.map(job => job.item.filePath));
+    const unjudged = worksheet.items.filter(item => !judged.has(item.filePath));
     const report = {
       mode: worksheet.mode,
       written: [],
       confirmed: [],
-      skipped: Object.values(enrichments).filter(e => e === null).length,
+      skipped: unjudged.length,
       needsABody: [],
       failures: []
     };
@@ -742,6 +745,23 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     report.written.sort();
     report.confirmed.sort();
     if (worksheet.claim) report.claim = await releaseWork(worksheet.claim);
+    // A sweep's driver reads it, and hands the notes left unjudged to no later pass.
+    if (worksheet.holder) {
+      mkdirSync(sweepDir(env), {recursive: true, mode: 0o700});
+      writeFileSync(
+        reportPathFor(worksheet.holder, env),
+        JSON.stringify(
+          {
+            kind: 'enrich',
+            holder: worksheet.holder,
+            resolvedAt: new Date().toISOString(),
+            skipped: unjudged.map(({recordId, filePath}) => ({recordId, filePath}))
+          },
+          null,
+          2
+        ) + '\n'
+      );
+    }
     out(JSON.stringify(report, null, 2));
     return report.failures.length ? 1 : 0;
   };

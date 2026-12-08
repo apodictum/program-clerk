@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {ApiError, USAGE, run} from '../plugins/program-clerk/scripts/lib/enrich.mjs';
-import {sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
+import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {renderItem} from '../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
@@ -246,6 +246,7 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
     const ws = json(path);
     t.match(ws, {
       mode: 'missing',
+      holder: 'h1',
       coverage: {total: 10, enriched: 4, unenriched: 6, worklistTruncated: true},
       claim: {holder: 'h1', claimToken: 'token-1', expiresAt: '2026-11-17T12:30:00.000Z'},
       held: [{resource: 'projects/b/held.md', holder: 'someone-else'}],
@@ -765,27 +766,41 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
 });
 
 test('apply: a note gone since prepare is one failure, and the batch is still released', async t => {
-  const {w, server, enrich, lines, file, done} = await setUp();
+  const {w, env, server, enrich, lines, file, done} = await setUp();
   server.routes['GET /sections/r5'] = {
     status: 404,
     body: {code: 'notFound', error: 'no such note'}
   };
-  const ws = file('ws.json', WORKSHEET);
+  const ws = file('ws.json', {...WORKSHEET, holder: 'h1'});
+  // Every note but the view skipped: null, or left out of the map.
   const only = Object.fromEntries(
-    Object.keys(ENRICHMENTS).map(path => [
-      path,
-      path === 'projects/c/view.md' ? ENRICHMENTS[path] : null
-    ])
+    Object.keys(ENRICHMENTS)
+      .filter(path => path !== 'projects/a/two.md')
+      .map(path => [path, path === 'projects/c/view.md' ? ENRICHMENTS[path] : null])
   );
   const enrichments = file('enr.json', {enrichments: only});
   try {
     t.equal(await enrich(['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`]), 1);
     t.match(JSON.parse(lines.at(-1)), {
       written: [],
+      skipped: 4,
       failures: [{filePath: 'projects/c/view.md', status: 404, code: 'notFound'}],
       claim: 'released'
     });
     t.deepEqual(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
+    const report = json(reportPathFor('h1', env));
+    t.match(report, {kind: 'enrich', holder: 'h1'});
+    t.ok(report.resolvedAt <= new Date().toISOString());
+    t.deepEqual(
+      report.skipped,
+      [
+        {recordId: 'r1', filePath: 'projects/a/old-one.md'},
+        {recordId: 'r2', filePath: 'projects/a/two.md'},
+        {recordId: 'ra', filePath: 'projects/p/log/_about.md'},
+        {recordId: 'r4', filePath: 'projects/b/empty.md'}
+      ],
+      'the notes left unjudged, a failed one not among them, so a sweep hands them out no more'
+    );
   } finally {
     await done();
   }

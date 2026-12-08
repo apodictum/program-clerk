@@ -15,8 +15,10 @@
 //
 // Stale enrichment is sharded, a few notes an agent: the stale suggestions filed before `begin`,
 // a note that goes stale mid-sweep waiting for the next sweep, and the folders whose summary the
-// lint marks stale, which no suggestion names, read when the plan is made. A kind whose whole pending set is what the last pass released
-// back (the triage harness's report names them) is floored at once, its items listed as skipped.
+// lint marks stale, which no suggestion names, read when the plan is made. A note an enrichment
+// agent left unjudged (the enrichment harness's report names it) goes to no later pass, and is
+// listed as skipped. A kind whose whole pending set is what the last pass released back (the triage
+// harness's report names them) is floored at once, its items listed as skipped.
 
 import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -240,6 +242,9 @@ export const run = async (
   const reopenedBy = (state, kind) =>
     new Set(reportsOf(state, kind).flatMap(report => report.reopened ?? []));
 
+  // The record ids of the notes an enrichment agent of `kind` left unjudged in this sweep.
+  const skippedIn = (state, kind) => new Set((state.skipped[kind] ?? []).map(n => n.recordId));
+
   // Paged by the items a page holds, never by the limit asked: the server caps a page.
   const pendingItems = async kind => {
     const items = [];
@@ -290,8 +295,10 @@ export const run = async (
     state.passes[kind] = (state.passes[kind] ?? 0) + 1;
     const entry = {kind, count, pass: PASS_FOR[kind], agents: []};
     if (kind === 'enrichBackfill') {
-      const worklist = lists.backfill;
-      if (count > 100 && worklist.length) {
+      const skipped = skippedIn(state, kind);
+      const worklist = lists.backfill.filter(r => !skipped.has(r.recordId));
+      // A list leaves the skipped notes out, where a limit would take them again.
+      if ((count > 100 || skipped.size > 0) && worklist.length) {
         const chunkSize = 50;
         const maxAgents = 4;
         const dir = dirname(state.file);
@@ -307,18 +314,29 @@ export const run = async (
             holder: holderFor(state, kind, n)
           });
         }
-      } else entry.agents.push({mode: 'backfill', limit: 100, holder: holderFor(state, kind, 0)});
+      } else if (skipped.size === 0) {
+        entry.agents.push({mode: 'backfill', limit: 100, holder: holderFor(state, kind, 0)});
+      }
     } else if (kind === 'enrichStale') {
+      const skipped = skippedIn(state, kind);
       const frozen = (await pendingItems('agentEnrichmentStale')).filter(
-        item => item.created <= state.started
+        item => item.created <= state.started && !skipped.has(item.payload.recordId)
       );
       const named = new Set(frozen.map(item => item.payload.recordId));
       shard(state, entry, {mode: 'stale'}, [
         ...frozen.map(item => item.payload.filePath),
-        ...lists.staleFolders.filter(f => !named.has(f.recordId)).map(f => f.folder)
+        ...lists.staleFolders
+          .filter(f => !named.has(f.recordId) && !skipped.has(f.recordId))
+          .map(f => f.folder)
       ]);
     } else if (kind === 'enrichOversized') {
-      shard(state, entry, {mode: 'refresh', outline: true}, lists.oversized);
+      const skipped = skippedIn(state, kind);
+      shard(
+        state,
+        entry,
+        {mode: 'refresh', outline: true},
+        lists.oversized.filter(id => !skipped.has(id))
+      );
     } else if (kind === 'compactionCandidate') {
       const pending = await api(
         'GET',
@@ -502,6 +520,13 @@ export const run = async (
   state.skipped ??= {};
   const floored = {};
   for (const kind of state.pending ?? []) {
+    if (PASS_FOR[kind] === 'enrich') {
+      const known = skippedIn(state, kind);
+      const fresh = reportsOf(state, kind)
+        .flatMap(report => report.skipped ?? [])
+        .filter(note => !known.has(note.recordId));
+      if (fresh.length > 0) state.skipped[kind] = [...(state.skipped[kind] ?? []), ...fresh];
+    }
     const before = state.trail.at(-1).before[kind];
     const last = state.lastCounts?.[kind] ?? before;
     if (counts[kind] > 0) {

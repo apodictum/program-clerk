@@ -61,7 +61,8 @@ makes the writes, and releases the lease. You write the enrichment.
 3. **Judge.** Write the enrichments map as JSON to a file in a folder of your own (in a sweep, the
    `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), starting from the
    worksheet's `enrichmentsTemplate`, keyed by each item's `filePath` as the worksheet gives it.
-   `null` skips a note.
+   `null` skips a note, as does a note the map leaves out. In a sweep, a note you skip goes to no
+   later pass, and the sweep's report lists it as skipped.
 
 4. **Apply:**
 
@@ -168,8 +169,8 @@ Judge a delta item as a revision of `currentAgent`:
 - Take `tags_suggested` and `edge_classifications` from the added text only. `bodyWikilinks` still
   lists every link in the whole body, so `apply` checks the keys as before.
 - Removed chunks come as a count, never as text. When `removedBytes` is large next to `addedBytes`,
-  or the added text contradicts the summary, answer `null` for the note and let a full read handle
-  it (`--full-threshold=0`).
+  or the added text contradicts the summary, answer `null` for the note: the sweep lists it as
+  skipped, for a full read with `--full-threshold=0`.
 
 A `stale` item with `reason: "oversized"`, read in full or as a delta, carries a summary past its
 bound. Restate it as an outline item says, and never answer `summaryHolds` for it.

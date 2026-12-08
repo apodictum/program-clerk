@@ -518,6 +518,70 @@ test('a pending set the last pass released back whole is floored at once, its it
   }
 });
 
+test('a note an enrichment agent skipped goes to no later pass, and the done report lists it', async t => {
+  const {env, world, sweep, done} = await setUp();
+  const stale = id => ({
+    id: `s${id}`,
+    payload: {recordId: `r${id}`, filePath: `s/${id}.md`},
+    created: '2000-01-01T00:00:00Z'
+  });
+  const note = id => ({recordId: `b${id}`, filePath: `n/${id}.md`});
+  const skips = (entry, skipped) => {
+    const report = reportPathFor(entry.agents[0].holder, env);
+    mkdirSync(dirname(report), {recursive: true});
+    writeFileSync(
+      report,
+      JSON.stringify({kind: 'enrich', resolvedAt: new Date().toISOString(), skipped})
+    );
+  };
+  try {
+    world.by = {agentEnrichmentStale: 3};
+    world.pending = {agentEnrichmentStale: [stale(0), stale(1), stale(2)]};
+    world.unenriched = 3;
+    world.backfill = [note(0), note(1), note(2)];
+    world.oversized = 2;
+    world.oversizedIds = ['r8', 'r9'];
+    let plan = await sweep(['begin']);
+    const byKind = Object.fromEntries(plan.dispatch.map(e => [e.kind, e]));
+    skips(byKind.enrichStale, [{recordId: 'r1', filePath: 's/1.md'}]);
+    skips(byKind.enrichBackfill, [{recordId: 'b1', filePath: 'n/1.md'}]);
+    skips(byKind.enrichOversized, [{recordId: 'r9', filePath: 'o/9.md'}]);
+
+    // The first of each written, the skipped one and a failed one left.
+    world.by = {agentEnrichmentStale: 2};
+    world.pending = {agentEnrichmentStale: [stale(1), stale(2)]};
+    world.unenriched = 2;
+    world.backfill = [note(1), note(2)];
+    world.oversized = 1;
+    world.oversizedIds = ['r9'];
+    plan = await sweep(['next']);
+    t.match(plan, {status: 'dispatch', stage: 1});
+    const again = Object.fromEntries(plan.dispatch.map(e => [e.kind, e]));
+    t.deepEqual(
+      Object.keys(again),
+      ['enrichBackfill', 'enrichStale'],
+      'oversized has nothing left'
+    );
+    t.equal(readFileSync(again.enrichStale.agents[0].recordsFile, 'utf8'), 's/2.md\n');
+    t.equal(
+      readFileSync(again.enrichBackfill.agents[0].recordsFile, 'utf8'),
+      'n/2.md\n',
+      'a backfill with a skip goes out as a list, the skipped note left out'
+    );
+
+    plan = await sweep(['next']);
+    t.equal(plan.status, 'done');
+    t.deepEqual(plan.skipped, {
+      enrichStale: [{recordId: 'r1', filePath: 's/1.md'}],
+      enrichBackfill: [{recordId: 'b1', filePath: 'n/1.md'}],
+      enrichOversized: [{recordId: 'r9', filePath: 'o/9.md'}]
+    });
+    t.deepEqual(plan.floors, {enrichBackfill: 2, enrichStale: 2, enrichOversized: 1});
+  } finally {
+    await done();
+  }
+});
+
 test('the done report says what the sweep cost, where the session keeps a transcript', async t => {
   const {env, world, sweep, done} = await setUp();
   try {
