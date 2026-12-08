@@ -14,9 +14,9 @@ import {reportPathFor, sweepDir} from './sweep-files.mjs';
 import {
   PAGE_CHARS,
   holdsRefusal,
-  pageOf,
   renderIndex,
   renderItem,
+  showWorksheet,
   unshownFrom
 } from './worksheet-view.mjs';
 
@@ -275,30 +275,21 @@ const jobsOf = (worksheet, enrichments, worksheetPath) => {
 const show = (opts, out) => {
   const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
   const items = worksheet.items ?? [];
-  if (opts.item === null) {
-    out(renderIndex(worksheet));
-    out(
-      `--- ${items.length} items; read each with show --worksheet=${opts.worksheet} --item=N ---`
-    );
-    return 0;
-  }
-  if (!Number.isInteger(opts.item) || opts.item < 1 || opts.item > items.length) {
-    throw new TypeError(`--item must be 1..${items.length}`);
-  }
-  if (!Number.isInteger(opts.from) || opts.from < 0) {
-    throw new TypeError('--from must be a whole number');
-  }
-  const item = items[opts.item - 1];
-  const text = renderItem(item, opts.item, items.length);
-  const {page, next, total} = pageOf(text, opts.from);
-  out(page);
-  appendFileSync(
-    shownFileOf(opts.worksheet),
-    [item.filePath, opts.from, opts.from + page.length].join('\t') + '\n'
+  const page = showWorksheet(
+    {
+      path: opts.worksheet,
+      items,
+      item: opts.item,
+      from: opts.from,
+      index: () => renderIndex(worksheet),
+      render: renderItem
+    },
+    out
   );
-  if (next !== null) {
-    out(
-      `--- continued: show --worksheet=${opts.worksheet} --item=${opts.item} --from=${next} (${next} of ${total} characters shown) ---`
+  if (page !== null) {
+    appendFileSync(
+      shownFileOf(opts.worksheet),
+      [items[opts.item - 1].filePath, opts.from, opts.from + page.length].join('\t') + '\n'
     );
   }
   return 0;

@@ -95,6 +95,30 @@ export const renderItem = (item, n, total) => {
   return out.join('\n');
 };
 
+/**
+ * A harness's `show`: with no `item`, the worksheet's index; with one, its page at `from` and the
+ * command for the next. Returns the page printed, null for the index.
+ */
+export const showWorksheet = ({path, items, item, from, index, render}, out) => {
+  if (item === null) {
+    out(index());
+    out(`--- ${items.length} items; read each with show --worksheet=${path} --item=N ---`);
+    return null;
+  }
+  if (!Number.isInteger(item) || item < 1 || item > items.length) {
+    throw new TypeError(`--item must be 1..${items.length}`);
+  }
+  if (!Number.isInteger(from) || from < 0) throw new TypeError('--from must be a whole number');
+  const {page, next, total} = pageOf(render(items[item - 1], item, items.length), from);
+  out(page);
+  if (next !== null) {
+    out(
+      `--- continued: show --worksheet=${path} --item=${item} --from=${next} (${next} of ${total} characters shown) ---`
+    );
+  }
+  return page;
+};
+
 /** The first character of a text `length` long that no `[from, end)` range covers, or null. */
 export const unshownFrom = (length, ranges) => {
   let reached = 0;
