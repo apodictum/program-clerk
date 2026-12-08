@@ -51,7 +51,6 @@ so it needs no install of its own. Five things differ there:
   `node "<the plugin's folder>/scripts/key.mjs" pair` in a terminal of your own.
 - The account's MCP tools don't read the key file there: `grok` signs them in with its own sign-in,
   in the browser. In a session, type `/mcps`, select **program-clerk**, and press `i`.
-- The queue skill is `/program-clerk:queue`, since `grok` has a `/queue` of its own.
 
 ### In OpenCode
 
@@ -90,8 +89,8 @@ Five things differ there:
   `opencode service restart` after you change one. A key saved in the key file needs no restart.
 - OpenCode has no session end, so a session's lease lapses within 20 minutes of quiet, where Claude
   Code releases it when the session ends.
-- `/pickup`, `/wrap`, `/pc`, `/queue`, `/handoff`, and `/ingest` are commands that load the skill of
-  the same name. `/sweep` needs Claude Code's sub-agents.
+- `/pickup`, `/wrap`, `/pc`, and `/ingest` are commands that load the skill of the same name.
+  `/sweep` needs Claude Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 - A sub-agent's session counts as its parent's, so its edits pass the gate when the parent holds the
   lease.
@@ -161,10 +160,11 @@ Three things differ there:
 - **The `notes` skill** tells the agent how to write a note no command writes, such as a topic, a
   design, or a plan: where it goes, its frontmatter, links, tags, and relations, which tool makes
   which write, and how each write keeps the note's summary true.
-- **On `/handoff`** (or `/program-clerk:handoff`), the agent sends work in a repository to the
-  session that holds its lease, or takes in the work others sent to its own: it files a handoff with
-  its patch and tells the holder, and it applies, checks, and resolves the handoffs that arrive.
-  With no other request, it lists the handoffs waiting in both directions.
+- **The `handoff` skill** sends work in a repository to the session that holds its lease, or takes
+  in the work others sent to its own: it files a handoff with its patch and tells the holder, and it
+  applies, checks, and resolves the handoffs that arrive.
+- These three skills have no command: the agent loads each when the work needs it, or when you ask
+  in your own words, such as "what's queued?" or "check the handoffs".
 - **On `/sweep`** (or `/program-clerk:sweep`), the agent runs the account's maintenance: it splits
   notes past their size bound, runs the server's one-shot cleanups, and drains the review queues
   with the plugin's own sub-agents. Its summary says what the sweep cost in tokens.
@@ -316,7 +316,7 @@ month of sessions, and records the checkout's state in `projects/<project>/state
 `/pickup` shows the log's open items and next steps as written, and reports what moved in the
 checkout since.
 
-## /handoff
+## Handoffs
 
 A handoff asks the session that holds a repository's lease to take a change, a check, or a question.
 It is addressed to the repository, so it waits for your next session to hold the lease, one that
@@ -326,8 +326,9 @@ checks it ran. Then it sends a line to each session on the same machine that wor
 project; with none, the next `/pickup` there lists the handoff. When the target project's rules say
 it takes pull requests, the agent opens one and files the handoff with its address instead of a
 patch. The holder applies the patch, runs the repository's checks, and resolves the handoff as done,
-or returns it for rework with a note. `/handoff` with no other request lists what waits in both
-directions: what arrived for the project, and what it sent that another session hasn't resolved.
+or returns it for rework with a note. Ask the agent to check the handoffs, and it lists what waits
+in both directions: what arrived for the project, and what it sent that another session hasn't
+resolved.
 
 ## /sweep
 

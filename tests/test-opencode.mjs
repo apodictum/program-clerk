@@ -135,14 +135,7 @@ test('OpenCode 1: the configuration gains the skills, the commands, and the MCP 
   const cfg = {command: {wrap: {template: 'mine'}}, mcp: {other: {type: 'local'}}};
   await hooks.config(cfg);
   t.deepEqual(cfg.skills.paths, [`${ROOT}skills`]);
-  t.deepEqual(Object.keys(cfg.command).sort(), [
-    'handoff',
-    'ingest',
-    'pc',
-    'pickup',
-    'queue',
-    'wrap'
-  ]);
+  t.deepEqual(Object.keys(cfg.command).sort(), ['ingest', 'pc', 'pickup', 'wrap']);
   t.deepEqual(cfg.command.wrap, {template: 'mine'}, "the person's own command wins");
   t.matchString(cfg.command.pickup.template, /`pickup` skill .*\n\n\$ARGUMENTS$/);
   t.deepEqual(
@@ -373,10 +366,7 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
     [...f.editors.skill.keys()],
     ['handoff', 'ingest', 'notes', 'pc', 'pickup', 'queue', 'sweep', 'wrap']
   );
-  t.deepEqual(
-    [...f.editors.command.keys()],
-    ['handoff', 'ingest', 'pc', 'pickup', 'queue', 'wrap']
-  );
+  t.deepEqual([...f.editors.command.keys()], ['ingest', 'pc', 'pickup', 'wrap']);
   await f.editors.command
     .get('pickup')
     .execute({sessionID: S1, prompt: {text: 'now'}, delivery: 'steer'});

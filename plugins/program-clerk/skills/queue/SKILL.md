@@ -4,6 +4,7 @@ description:
   Lists, files, moves, and archives the items on a project's queue in Program Clerk, and shows where
   the project's work is tracked. Use when work is planned or put off, when an item ships or is
   dropped, or when the person asks what is queued.
+user-invocable: false
 ---
 
 # The queue

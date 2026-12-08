@@ -5,8 +5,9 @@ description:
   to this session's own checkout, through Program Clerk's handoffs. It files a handoff with its
   patch, rings the holder, waits, and reworks a returned one; it lists, applies, verifies, and
   resolves the ones that arrive. Use when an edit is blocked because another session holds the
-  checkout, when a session is subordinate or works in a repository it doesn't hold, when the person
-  asks to check, send, or apply handoffs, or on /handoff.
+  checkout, when a session is subordinate or works in a repository it doesn't hold, or when the
+  person asks to check, send, or apply handoffs.
+user-invocable: false
 ---
 
 # Handoffs

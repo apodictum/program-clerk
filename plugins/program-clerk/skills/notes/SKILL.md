@@ -5,6 +5,7 @@ description:
   of note goes, its frontmatter, links, tags, and relations, and which tool makes which write. Use
   before writing or editing a note that no command writes, such as a topic, a design, a survey, or a
   plan.
+user-invocable: false
 ---
 
 # Notes

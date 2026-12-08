@@ -192,6 +192,18 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
     t.ok(hosts.includes(new URL(url).host), `${new URL(url).host} declared`);
 });
 
+test("a person types four commands and /pc; the queue, handoff, and notes skills are the agents'", t => {
+  const agentsOnly = ['handoff', 'notes', 'queue'];
+  for (const name of readdirSync(join(PLUGIN, 'skills'))) {
+    const text = readFileSync(join(PLUGIN, 'skills', name, 'SKILL.md'), 'utf8');
+    const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+    t.equal(/^user-invocable: false$/m.test(front), agentsOnly.includes(name), name);
+    t.notOk(/\/(queue|handoff|notes)\b/.test(front), `${name} names no command only agents load`);
+  }
+  const goose = JSON.parse(readFileSync(join(PLUGIN, '../../.goose-plugin/plugin.json'), 'utf8'));
+  t.matchString(goose.description, /\(pickup, wrap, ingest, pc\)/, "Goose's manifest");
+});
+
 test('an Antigravity session takes a 20-minute lease from its workspace, and none without one', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));

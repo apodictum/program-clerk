@@ -29,8 +29,9 @@ const EDIT_TOOLS = new Set(['edit', 'write', 'apply_patch']);
 export const SESSIONS_KEPT = 256;
 const MCP_NAME = 'program-clerk';
 const LINES_KEY = 'program-clerk';
-// The skills a person starts by name; `sweep` needs Claude Code's sub-agents.
-const COMMANDS = ['pickup', 'wrap', 'pc', 'queue', 'handoff', 'ingest'];
+// The skills a person starts by name; `sweep` needs Claude Code's sub-agents, and the agents load
+// the rest by themselves.
+const COMMANDS = ['pickup', 'wrap', 'pc', 'ingest'];
 
 /**
  * Runs `script` as a harness runs a hook, the payload on stdin: `{code, stdout}`, or `{failed}` when no
