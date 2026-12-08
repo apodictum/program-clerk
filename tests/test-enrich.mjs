@@ -689,6 +689,8 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
   const ws = file('ws.json', WORKSHEET);
   const enrichments = file('enr.json', {enrichments: ENRICHMENTS});
   try {
+    for (const n of [2, 4]) await enrich(['show', `--worksheet=${ws}`, `--item=${n}`]);
+    lines.length = 0;
     t.equal(await enrich(['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`]), 1);
     t.ok(existsSync(enrichments), 'an apply with a failure keeps its input for the run again');
     t.deepEqual(JSON.parse(lines.at(-1)), {
@@ -853,7 +855,7 @@ test('apply refuses a faulty enrichments file before any write: exit 3', async t
       /: summaryHolds cannot answer it: it has no currentAgent \(only --stale and --refresh items have one\); write the summary as the enrichment — nothing written$/
     ],
     [
-      {'projects/a/two.md': holds, 'projects/a/drifted.md': holds},
+      {'projects/a/drifted.md': holds, 'projects/a/two.md': holds},
       /^projects\/a\/drifted\.md: summaryHolds cannot answer it: its summary was derived from an older body;/
     ],
     [{'projects/a/long.md': holds}, /cannot answer it: its summary is past its bound;/],
@@ -869,6 +871,62 @@ test('apply refuses a faulty enrichments file before any write: exit 3', async t
       t.matchString(e.message, message);
     }
     t.equal(server.requests.length, 0);
+  } finally {
+    await done();
+  }
+});
+
+test('apply confirms a summary only once show printed every page of its item', async t => {
+  const {server, enrich, lines, file, done} = await setUp();
+  const short = {
+    recordId: 'r1',
+    filePath: 'projects/a/one.md',
+    bodyHash: 'hash-r1',
+    bodyWikilinks: [],
+    read: 'full',
+    body: 'One.\n',
+    currentAgent: {summary: 'One, as it is.', derived_from_hash: 'hash-r1'}
+  };
+  const long = {
+    recordId: 'r2',
+    filePath: 'projects/a/two.md',
+    bodyHash: 'hash-r2',
+    bodyWikilinks: [],
+    read: 'full',
+    body: 'line of text\n'.repeat(2500),
+    currentAgent: {summary: 'Two, at length.', derived_from_hash: 'hash-r2'}
+  };
+  server.routes['POST /sections/r2/summary-checked'] = {body: {ok: true}};
+  const ws = file('ws.json', {mode: 'refresh', claim: null, items: [short, long]});
+  const whole = renderItem(long, 2, 2);
+  const next = whole.lastIndexOf('\n', 24000 - 1) + 1;
+  const show = (...more) => enrich(['show', `--worksheet=${ws}`, ...more]);
+  const apply = () =>
+    enrich([
+      'apply',
+      `--worksheet=${ws}`,
+      `--enrichments=${file('enr.json', {[long.filePath]: {summaryHolds: true}})}`
+    ]);
+  const refused = async (from, message) => {
+    const e = await t.rejects(apply());
+    t.equal(e.exitCode, 3);
+    t.equal(
+      e.message,
+      `projects/a/two.md: summaryHolds needs every page of the item read: show --worksheet=${ws} --item=2${from} — nothing written`,
+      message
+    );
+  };
+  try {
+    await refused('', 'nothing shown');
+    await show('--item=1');
+    await refused('', "another item's page is not this one's");
+    await show('--item=2');
+    await refused(` --from=${next}`, 'the first page alone names the next');
+    await show('--item=2', `--from=${next}`);
+    lines.length = 0;
+    t.equal(await apply(), 0, 'every page shown');
+    t.deepEqual(JSON.parse(lines.at(-1)).confirmed, ['projects/a/two.md']);
+    t.equal(server.requests.filter(r => r.path.endsWith('/summary-checked')).length, 1);
   } finally {
     await done();
   }

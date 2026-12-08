@@ -96,6 +96,16 @@ export const renderItem = (item, n, total) => {
   return out.join('\n');
 };
 
+/** The first character of a text `length` long that no `[from, end)` range covers, or null. */
+export const unshownFrom = (length, ranges) => {
+  let reached = 0;
+  for (const [from, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    if (from > reached) break;
+    reached = Math.max(reached, end);
+  }
+  return reached < length ? reached : null;
+};
+
 const isHighSurrogate = code => code >= 0xd800 && code <= 0xdbff;
 
 /**

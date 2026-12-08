@@ -26,8 +26,8 @@
 //   {"topics/x.md": {"summary": "...", "key_concepts": ["..."], "tags_suggested": [...],
 //     "related_proposed": ["[[...]]"], "edge_classifications": {"[[target]]": "derived-from"},
 //     "complexity": "prose"}}
-// An item with currentAgent (--stale, --refresh) may answer {"summaryHolds": true}, which confirms
-// its summary for the body read.
+// An item `show` marks `summaryHolds: yes` may answer {"summaryHolds": true}, which confirms its
+// summary for the body read, once `show` printed every page of it.
 //
 // Exit 0 ok, 1 a failed call or an apply with failures, 2 a usage error, 3 enrichments refused
 // before any write.

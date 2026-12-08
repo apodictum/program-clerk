@@ -3,15 +3,15 @@
 // only the enrichment content; `apply` checks all of it before the first write.
 
 import {randomBytes} from 'node:crypto';
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
-import {NO_KEY, connectionOf, fileSafe, removeSpent} from './common.mjs';
+import {NO_KEY, connectionOf, fileSafe, readText, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
 import {sweepDir} from './sweep-files.mjs';
-import {holdsRefusal, pageOf, renderIndex, renderItem} from './worksheet-view.mjs';
+import {holdsRefusal, pageOf, renderIndex, renderItem, unshownFrom} from './worksheet-view.mjs';
 
 const COMMANDS = ['prepare', 'apply', 'release', 'show'];
 const COMPLEXITY = ['prose', 'code-heavy', 'tabular', 'mixed', 'hub', 'log-entry'];
@@ -172,8 +172,24 @@ const outlineOf = body => ({
 const CLAIM_TTL = {base: 600, perItem: 120, min: 1800, max: 14400};
 const NOTE = 'note:';
 
+// A line a page `show` printed, appended, so `show`s run side by side lose none.
+const shownFileOf = worksheet => `${worksheet}.shown`;
+
+/** The `[from, end)` ranges `show` printed of each item's text, by the item's path. */
+const shownOf = worksheet => {
+  const shown = new Map();
+  for (const line of readText(shownFileOf(worksheet)).split(/\r?\n/)) {
+    const [path, from, end] = line.split('\t');
+    if (end === undefined) continue;
+    if (!shown.has(path)) shown.set(path, []);
+    shown.get(path).push([+from, +end]);
+  }
+  return shown;
+};
+
 /** The writes and confirmations an enrichments map asks for; the first fault refuses them all. */
-const jobsOf = (worksheet, enrichments) => {
+const jobsOf = (worksheet, enrichments, worksheetPath) => {
+  const shown = shownOf(worksheetPath);
   const byPath = new Map(worksheet.items.map(item => [item.filePath, item]));
   const unknown = Object.keys(enrichments).filter(key => !byPath.has(key));
   if (unknown.length) {
@@ -191,6 +207,14 @@ const jobsOf = (worksheet, enrichments) => {
       const refusal = holdsRefusal(item);
       if (refusal)
         err(`summaryHolds cannot answer it: ${refusal}; write the summary as the enrichment`);
+      const n = worksheet.items.indexOf(item) + 1;
+      const length = renderItem(item, n, worksheet.items.length).length;
+      const from = unshownFrom(length, shown.get(path) ?? []);
+      if (from !== null) {
+        err(
+          `summaryHolds needs every page of the item read: show --worksheet=${worksheetPath} --item=${n}${from ? ` --from=${from}` : ''}`
+        );
+      }
       jobs.push({item, confirm: true});
       continue;
     }
@@ -255,9 +279,14 @@ const show = (opts, out) => {
   if (!Number.isInteger(opts.from) || opts.from < 0) {
     throw new TypeError('--from must be a whole number');
   }
-  const text = renderItem(items[opts.item - 1], opts.item, items.length);
+  const item = items[opts.item - 1];
+  const text = renderItem(item, opts.item, items.length);
   const {page, next, total} = pageOf(text, opts.from);
   out(page);
+  appendFileSync(
+    shownFileOf(opts.worksheet),
+    [item.filePath, opts.from, opts.from + page.length].join('\t') + '\n'
+  );
   if (next !== null) {
     out(
       `--- continued: show --worksheet=${opts.worksheet} --item=${opts.item} --from=${next} (${next} of ${total} characters shown) ---`
@@ -592,7 +621,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
     const raw = JSON.parse(readFileSync(opts.enrichments, 'utf8'));
     const enrichments = raw && typeof raw === 'object' && raw.enrichments ? raw.enrichments : raw;
-    const jobs = jobsOf(worksheet, enrichments);
+    const jobs = jobsOf(worksheet, enrichments, opts.worksheet);
     const report = {
       mode: worksheet.mode,
       written: [],

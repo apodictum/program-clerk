@@ -97,7 +97,8 @@ The enrichments map:
 `possiblyStale` item, a `refresh` item whose body has not moved since, or a folder item), and never
 one past its bound. `show` prints `summaryHolds: yes` or `no` on each item with `currentAgent`, and
 `apply` refuses the answer on a `no` item before any write: write the summary as the enrichment
-there. The sections below say when.
+there. It also refuses it on an item with a page `show` has not printed, and names that page. The
+sections below say when.
 
 ### Leases
 
@@ -220,7 +221,7 @@ that hash.
 `apply` refuses the whole file before any write (exit 3) on a path not in the worksheet, a summary
 under 10 characters, an empty `key_concepts`, a bad `complexity`, an `edge_classifications` key that
 is not one of the item's `bodyWikilinks`, an edge type outside the eight below, or a `summaryHolds`
-on an item `show` marks `summaryHolds: no`.
+on an item `show` marks `summaryHolds: no` or has not printed every page of.
 
 It writes each block as JSON, never as Markdown text, since a summary's prose can break a YAML
 parse. It sends `derived_from_hash: "auto"`, and the server stamps the hash of the body it writes,

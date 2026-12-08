@@ -146,7 +146,8 @@ test("sweep/enrich.mjs takes vault-reorg's two command lines", {timeout: 20_000}
       'the worksheet holds the folder with its summary'
     );
 
-    writeFileSync(enrichments, JSON.stringify({[ABOUT]: {summaryHolds: true}}));
+    const {summary, key_concepts, complexity} = AGENT;
+    writeFileSync(enrichments, JSON.stringify({[ABOUT]: {summary, key_concepts, complexity}}));
     const applied = await runScript(
       'sweep/enrich.mjs',
       ['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`],
@@ -154,8 +155,12 @@ test("sweep/enrich.mjs takes vault-reorg's two command lines", {timeout: 20_000}
       t.signal
     );
     t.equal(applied.code, 0, `apply exits 0 ${applied.stderr.trim()}`);
-    t.deepEqual(JSON.parse(applied.stdout).confirmed, [ABOUT], 'apply confirms it');
-    t.equal(w.put?.frontmatter?.agent?.summary, AGENT.summary, 'the summary holds as it was');
+    t.deepEqual(JSON.parse(applied.stdout).written, [ABOUT], 'apply writes it again');
+    t.match(
+      w.put?.frontmatter?.agent,
+      {summary: AGENT.summary, derived_from_hash: 'folder-hash'},
+      "the summary as it was, derived from the folder's hash"
+    );
   } finally {
     await server.close();
     removeAll(dir);
