@@ -103,6 +103,21 @@ const setUp = async () => {
   return {dir, env, server, world, sweep, done};
 };
 
+test("step 0 keeps a topic's title and reads its pieces back; the report's counts are the driver's", t => {
+  const skill = readFileSync(
+    new URL('../plugins/program-clerk/skills/sweep/SKILL.md', import.meta.url),
+    'utf8'
+  );
+  const words = text => new RegExp(text.split(' ').join('\\s+'));
+  const brief = /^ {3}The brief for each agent:([\s\S]*?)\r?\n\r?\n/m.exec(skill)?.[1] ?? '';
+  t.matchString(brief, /`title`/, "a topic's title goes beside its name, or the slug replaces it");
+  t.matchString(brief, words('heading with no body'), 'each piece written is read back');
+  t.matchString(brief, /`invalid_topics`/, 'a refused topic list is fixed, never worked around');
+  const report = /^5\. \*\*Report,\*\*([\s\S]*?)^A floored kind/m.exec(skill)?.[1] ?? '';
+  t.matchString(report, words('Every count in it comes from the done report'), 'none of its own');
+  t.matchString(report, words('heading with no body'), 'an empty heading reaches the person');
+});
+
 test('each sweep agent names its tools one by one, and the reference names an agent that exists', t => {
   const plugin = new URL('../plugins/program-clerk/', import.meta.url);
   const textOf = path => readFileSync(new URL(path, plugin), 'utf8');

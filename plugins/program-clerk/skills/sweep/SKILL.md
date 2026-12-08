@@ -80,10 +80,14 @@ each claims its own batch under its holder, so their batches never overlap.
      naming the appended pieces and those topic pieces, never the folder's other pieces.
 
    The brief for each agent: topics group whole sections read together, each under 20 KB, every
-   section of the named pieces once; keep each existing topic's name; read the note with `read_file`
-   and `includeEtag`, and send `split` with `expectedEtag`, reading again and retrying once on a
-   412; never `join` a note to regroup it, since a join deletes every piece with its history and
-   summary; report the answer's `pieces`, `removed`, and `oversized`.
+   section of the named pieces once; keep each existing topic's `name` and pass its `title` beside
+   it, as `list_pieces` gives them, since a topic sent without a `title` takes its name as its
+   title; read the note with `read_file` and `includeEtag`, and send `split` with `expectedEtag`,
+   reading again and retrying once on a 412; on a 400 `invalid_topics`, mend the topics by the
+   headings it names, and never claim a section twice or under another spelling; never `join` a note
+   to regroup it, since a join deletes every piece with its history and summary; then read each
+   piece the answer names with `read_file`; report the answer's `pieces`, `removed`, and
+   `oversized`, and each heading with no body under it, by piece.
 
    A section past 20 KB by itself, in `oversized` or in a note no split can cut, gets a remedy that
    drops no fact, made after the agents report by one more `program-clerk:sweep-tools` agent per
@@ -128,7 +132,9 @@ each claims its own batch under its holder, so their batches never overlap.
    line it exits with.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
-   person reads of the sweep:
+   person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its
+   `before` and `after`; `floors`; `skipped`; `residue`; `oneShots`) or a retirement line; a count
+   from anywhere else, an agent's report or your own reading, says whose it is.
    - `reason` (`converged`, `noChangeRound`, or `maxRounds`), `rounds`, `floors`, `residue`, and
      `skipped`: what is left, and why.
    - What needs the person: each merge candidate by both paths, which the person's session merges on
@@ -144,7 +150,8 @@ each claims its own batch under its holder, so their batches never overlap.
      past their bound, with appended pieces, or split into pieces under half their bound. Name each;
      a note left for the person carries its remedy and the question it needs. Join none, which is
      the person's call.
-   - Each note step 0 split or regrouped, and each piece a regroup removed.
+   - Each note step 0 split or regrouped, each piece a regroup removed, and each heading with no
+     body an agent found, by piece, for the person to fill or remove.
    - `waitingFolders`: each folder whose stale summary waits, with the pieces changed since it and
      the day it comes due. It is not residue.
    - `usage`, when the report has it, beside `elapsedSeconds`: what the sweep cost in tokens since
