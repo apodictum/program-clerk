@@ -22,6 +22,26 @@ export const renderIndex = worksheet =>
     )
     .join('\n');
 
+/**
+ * Why `{"summaryHolds": true}` cannot answer an item, or null when it can. The server confirms only
+ * a summary derived from the body as it stands, and a summary past its bound fails the lint.
+ */
+export const holdsRefusal = item => {
+  const agent = item.currentAgent;
+  if (!agent) return 'it has no currentAgent (only --stale and --refresh items have one)';
+  if (typeof agent.summary !== 'string' || !agent.summary.trim()) {
+    return 'it has no summary to confirm';
+  }
+  if (item.read === 'outline' || item.reason === 'oversized') {
+    return 'its summary is past its bound';
+  }
+  // A folder's summary is confirmed by writing it again with the folder's hash.
+  if (!item.folder && agent.derived_from_hash !== item.bodyHash) {
+    return 'its summary was derived from an older body';
+  }
+  return null;
+};
+
 const section = (heading, text) => `--- ${heading} ---\n${text}`;
 
 /** One item as text, nothing cut: what a judgment of its enrichment needs, in reading order. */
@@ -34,6 +54,12 @@ export const renderItem = (item, n, total) => {
   ];
   const agent = item.currentAgent;
   if (agent) {
+    const refusal = holdsRefusal(item);
+    out.push(
+      refusal
+        ? `summaryHolds: no, ${refusal}; write the summary as the enrichment`
+        : 'summaryHolds: yes, when the summary still holds'
+    );
     const {summary, derived_from_hash: _hash, derived_at: _at, ...rest} = agent;
     out.push(section('current summary', summary ?? '(none)'));
     out.push(section('current agent fields', JSON.stringify(rest)));

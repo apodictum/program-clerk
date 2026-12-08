@@ -472,16 +472,21 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
 test('prepare --stale: a folder whose _about.md has a stale suggestion of its own is one item, listed or not', async t => {
   const {w, enrich, file, done} = await setUp();
   // An oversized summary on a folder's _about.md files a stale suggestion for the same note.
-  w.stale = [{id: 's9', payload: {recordId: 'ra', filePath: 'projects/p/log/_about.md'}}];
+  w.stale = [
+    {
+      id: 's9',
+      payload: {recordId: 'ra', filePath: 'projects/p/log/_about.md', reason: 'oversized'}
+    }
+  ];
   Object.assign(w.folder, {summary: true, stale: true});
   w.fm.set('ra', {agent: {summary: 'The log.', derived_at: '2026-11-01T10:00:00Z'}});
   const out = file('ws.json', '');
   try {
     t.equal(await enrich(['prepare', '--stale', '--holder=h1', `--out=${out}`]), 0);
     t.deepEqual(
-      json(out).items.map(item => item.filePath),
-      ['projects/p/log/_about.md'],
-      'with no list'
+      json(out).items.map(item => [item.filePath, item.reason]),
+      [['projects/p/log/_about.md', 'oversized']],
+      'with no list, and with the reason its suggestion gives'
     );
     const records = file('stale.txt', 'projects/p/log/_about.md\nprojects/p/log.md\n');
     t.equal(
@@ -615,7 +620,8 @@ const WORKSHEET = {
       filePath: 'projects/a/two.md',
       bodyHash: 'hash-r2',
       bodyWikilinks: [],
-      currentAgent: {summary: 'Two, still.'}
+      reason: 'possiblyStale',
+      currentAgent: {summary: 'Two, still.', derived_from_hash: 'hash-r2'}
     },
     {recordId: 'r5', filePath: 'projects/c/view.md', bodyHash: 'hash-r5', bodyWikilinks: []},
     {
@@ -783,10 +789,51 @@ test('apply: a note gone since prepare is one failure, and the batch is still re
   }
 });
 
+// Items a confirmation cannot answer: the server confirms only a summary derived from the body as
+// it stands, and a summary past its bound fails the lint whatever its hash.
+const UNCONFIRMABLE = [
+  {
+    recordId: 'r6',
+    filePath: 'projects/a/drifted.md',
+    bodyHash: 'hash-r6',
+    bodyWikilinks: [],
+    read: 'delta',
+    currentAgent: {summary: 'Drifted, as it was.', derived_from_hash: 'hash-old'}
+  },
+  {
+    recordId: 'r7',
+    filePath: 'projects/a/long.md',
+    bodyHash: 'hash-r7',
+    bodyWikilinks: [],
+    read: 'outline',
+    currentAgent: {summary: 'Long, at length.', derived_from_hash: 'hash-r7'}
+  },
+  {
+    recordId: 'rb',
+    filePath: 'projects/p/big/_about.md',
+    folder: 'projects/p/big.md',
+    folderHash: 'big-hash',
+    bodyHash: 'hash-rb',
+    bodyWikilinks: [],
+    read: 'full',
+    reason: 'oversized',
+    currentAgent: {summary: 'Big, at length.', derived_from_hash: 'big-hash'}
+  },
+  {
+    recordId: 'r8',
+    filePath: 'projects/a/bare.md',
+    bodyHash: 'hash-r8',
+    bodyWikilinks: [],
+    read: 'full',
+    currentAgent: {key_concepts: ['bare'], derived_from_hash: 'hash-r8'}
+  }
+];
+
 test('apply refuses a faulty enrichments file before any write: exit 3', async t => {
   const {server, enrich, file, done} = await setUp();
-  const ws = file('ws.json', WORKSHEET);
+  const ws = file('ws.json', {...WORKSHEET, items: [...WORKSHEET.items, ...UNCONFIRMABLE]});
   const valid = ENRICHMENTS['projects/a/old-one.md'];
+  const holds = {summaryHolds: true};
   const cases = [
     [{'projects/z/nope.md': null}, /^enrichments reference paths not in the worksheet: projects/],
     [{'projects/a/old-one.md': {...valid, summary: 'short'}}, /summary must be a string/],
@@ -801,7 +848,17 @@ test('apply refuses a faulty enrichments file before any write: exit 3', async t
       {'projects/a/old-one.md': {...valid, edge_classifications: {'[[projects/a/two]]': 'kin'}}},
       /edge type "kin" invalid/
     ],
-    [{'projects/a/old-one.md': {summaryHolds: true}}, /summaryHolds needs an item/]
+    [
+      {'projects/a/old-one.md': holds},
+      /: summaryHolds cannot answer it: it has no currentAgent \(only --stale and --refresh items have one\); write the summary as the enrichment — nothing written$/
+    ],
+    [
+      {'projects/a/two.md': holds, 'projects/a/drifted.md': holds},
+      /^projects\/a\/drifted\.md: summaryHolds cannot answer it: its summary was derived from an older body;/
+    ],
+    [{'projects/a/long.md': holds}, /cannot answer it: its summary is past its bound;/],
+    [{'projects/p/big/_about.md': holds}, /cannot answer it: its summary is past its bound;/],
+    [{'projects/a/bare.md': holds}, /cannot answer it: it has no summary to confirm;/]
   ];
   try {
     for (const [enrichments, message] of cases) {

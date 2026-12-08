@@ -93,8 +93,11 @@ The enrichments map:
 }
 ```
 
-`{"summaryHolds": true}` answers only an item that carries `currentAgent` (`stale` and `refresh`);
-the sections below say when.
+`{"summaryHolds": true}` answers only an item whose summary was derived from the body it carries (a
+`possiblyStale` item, a `refresh` item whose body has not moved since, or a folder item), and never
+one past its bound. `show` prints `summaryHolds: yes` or `no` on each item with `currentAgent`, and
+`apply` refuses the answer on a `no` item before any write: write the summary as the enrichment
+there. The sections below say when.
 
 ### Leases
 
@@ -146,7 +149,9 @@ Judge a delta item as a revision of `currentAgent`:
   usual case for a rolling note. Revise it only when the added text opens a subject or a section it
   doesn't cover, or moves the span it states, and drop a "newest" clause an older summary still
   carries (see `summary` in the field guide). The note's own title, type, and `existingTags` say
-  what it is.
+  what it is. Without `reason: "possiblyStale"`, the summary was derived from an older body, which
+  the server refuses to confirm: keep it by writing it as the enrichment, with `currentAgent`'s
+  fields.
 - **An item with `reason: "possiblyStale"` is restated or confirmed.** Its hash reads current, but
   its summary stood through many writes, and its delta holds everything added since that summary was
   written. Write the summary to cover what the delta adds, or, when it still describes the note as
@@ -176,7 +181,8 @@ block current whatever the edit did. `resume_bundle` marks such a note `summaryP
 `currentAgent` and the whole body (`read: "full"`). Judge it as a stale item read in full: write the
 summary from the note as it stands, covering its newest entries, and drop a "newest", "next", or
 "open" claim the body no longer supports. When the summary still holds, answer
-`{"summaryHolds": true}`.
+`{"summaryHolds": true}` where `show` says `summaryHolds: yes`, and write it as the enrichment where
+it says `no`.
 
 ### Outline items (`read: "outline"`)
 
@@ -213,7 +219,8 @@ that hash.
 
 `apply` refuses the whole file before any write (exit 3) on a path not in the worksheet, a summary
 under 10 characters, an empty `key_concepts`, a bad `complexity`, an `edge_classifications` key that
-is not one of the item's `bodyWikilinks`, or an edge type outside the eight below.
+is not one of the item's `bodyWikilinks`, an edge type outside the eight below, or a `summaryHolds`
+on an item `show` marks `summaryHolds: no`.
 
 It writes each block as JSON, never as Markdown text, since a summary's prose can break a YAML
 parse. It sends `derived_from_hash: "auto"`, and the server stamps the hash of the body it writes,

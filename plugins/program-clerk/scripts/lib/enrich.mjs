@@ -11,7 +11,7 @@ import {NO_KEY, connectionOf, fileSafe, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
 import {sweepDir} from './sweep-files.mjs';
-import {pageOf, renderIndex, renderItem} from './worksheet-view.mjs';
+import {holdsRefusal, pageOf, renderIndex, renderItem} from './worksheet-view.mjs';
 
 const COMMANDS = ['prepare', 'apply', 'release', 'show'];
 const COMPLEXITY = ['prose', 'code-heavy', 'tabular', 'mixed', 'hub', 'log-entry'];
@@ -188,9 +188,9 @@ const jobsOf = (worksheet, enrichments) => {
     };
     if (typeof enrichment !== 'object') err('enrichment must be an object or null');
     if (enrichment.summaryHolds === true) {
-      if (!item.currentAgent) {
-        err('summaryHolds needs an item with currentAgent (--stale, --refresh)');
-      }
+      const refusal = holdsRefusal(item);
+      if (refusal)
+        err(`summaryHolds cannot answer it: ${refusal}; write the summary as the enrichment`);
       jobs.push({item, confirm: true});
       continue;
     }
@@ -367,6 +367,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       existingTags: frontmatter.tags ?? [],
       existingRelated: frontmatter.related ?? [],
       ...(opts.stale || opts.refresh ? {currentAgent: agent} : {}),
+      ...(candidate.reason ? {reason: candidate.reason} : {}),
       bodyWikilinks: wikilinks(record.body ?? ''),
       relatedCandidates: [],
       ...(pieces

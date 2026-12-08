@@ -18,6 +18,7 @@ const delta = {
   read: 'delta',
   reason: 'possiblyStale',
   existingTags: ['plan'],
+  bodyHash: 'h',
   currentAgent: {
     summary: 'A plan through step 21.',
     key_concepts: ['plan'],
@@ -45,6 +46,26 @@ test('renderItem: a delta item shows every added chunk whole, its tail included'
   t.ok(text.includes('reason: possiblyStale'));
   t.notOk(text.includes('derived_from_hash'), 'the hash is no judgment input');
   t.ok(text.endsWith('--- end of item 1 ---'));
+});
+
+test('renderItem: whether summaryHolds can answer the item, and why not', t => {
+  const line = item => renderItem(item, 1, 1).match(/^summaryHolds: .*$/m)?.[0] ?? null;
+  t.equal(line(delta), 'summaryHolds: yes, when the summary still holds');
+  const drifted = {...delta, reason: undefined, bodyHash: 'h2'};
+  t.equal(
+    line(drifted),
+    'summaryHolds: no, its summary was derived from an older body; write the summary as the enrichment'
+  );
+  t.equal(
+    line({...delta, reason: 'oversized'}),
+    'summaryHolds: no, its summary is past its bound; write the summary as the enrichment'
+  );
+  t.equal(
+    line({...drifted, folder: 'f.md', read: 'folder-delta', changedPieces: []}),
+    'summaryHolds: yes, when the summary still holds',
+    "a folder's summary is written again with the folder's hash"
+  );
+  t.equal(line({filePath: 'a.md', read: 'full', body: 'x'}), null, 'no line with no currentAgent');
 });
 
 test('renderItem: full, folder-delta, and outline reads', t => {
