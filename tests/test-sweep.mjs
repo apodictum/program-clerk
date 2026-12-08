@@ -58,7 +58,10 @@ const setUp = async () => {
     }),
     'GET /suggestions/summary': () => ({body: {byKind: world.by}}),
     'POST /maintenance/cleanup-lint': {body: {removed: 0}},
-    'POST /maintenance/embed-pending': {body: {embedded: 0}},
+    'POST /maintenance/embed-pending': () =>
+      world.embedFails
+        ? {status: 500, body: {code: 'internalError', error: 'the embedder is out'}}
+        : {body: {embedded: 0}},
     'POST /maintenance/gc-tags': {body: {tags: []}},
     'POST /maintenance/check-edges': {body: {repaired: false}},
     'GET /sections/*': ({url}) => {
@@ -116,6 +119,7 @@ test("step 0 keeps a topic's title and reads its pieces back; the report's count
   const report = /^5\. \*\*Report,\*\*([\s\S]*?)^A floored kind/m.exec(skill)?.[1] ?? '';
   t.matchString(report, words('Every count in it comes from the done report'), 'none of its own');
   t.matchString(report, words('heading with no body'), 'an empty heading reaches the person');
+  t.matchString(report, /`embedAtClose`/, 'a closing embed that failed reaches the person');
 });
 
 test('each sweep agent names its tools one by one, and the reference names an agent that exists', t => {
@@ -214,9 +218,16 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
       plan.dispatch.map(e => e.kind),
       ['edgeType']
     );
+    const embeds = () => server.requests.filter(r => r.path === '/maintenance/embed-pending');
+    t.equal(embeds().length, 1, 'a next that dispatches embeds nothing');
 
     plan = await sweep(['next']);
     t.equal(plan.status, 'done', 'a count that did not drop is floored, and nothing is left');
+    const paths = server.requests.map(r => r.path);
+    const embedAt = paths.lastIndexOf('/maintenance/embed-pending');
+    t.equal(embeds().length, 2);
+    t.equal(paths[embedAt + 1], '/system/lint', "the passes' writes are embedded before the lint");
+    t.deepEqual(plan.embedAtClose, {embedded: 0});
     t.deepEqual(plan.floors, {edgeType: 2});
     t.equal(plan.reason, 'converged');
     t.deepEqual(plan.residue, {edgeType: 2});
@@ -428,6 +439,22 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
     world.by = {};
     t.match(await sweep(['next']), {status: 'done'});
     t.notOk(lease(), 'released when done');
+  } finally {
+    await done();
+  }
+});
+
+test('a closing embed that fails is said, and the sweep still reads its lint and ends', async t => {
+  const {server, world, sweep, done} = await setUp();
+  try {
+    world.by = {duplicate: 2};
+    await sweep(['begin']);
+    world.by = {};
+    world.embedFails = true;
+    const plan = await sweep(['next']);
+    t.match(plan, {status: 'done', lint: {ok: true}});
+    t.matchString(plan.embedAtClose.error, /500 on POST \/maintenance\/embed-pending/);
+    t.notOk(server.leases.get('sweep:account'), 'the lease is given back');
   } finally {
     await done();
   }

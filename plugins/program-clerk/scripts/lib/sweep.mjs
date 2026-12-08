@@ -10,6 +10,8 @@
 //   4 duplicate
 //   5 compactionCandidate
 //   6 report, last, so a backlog report is judged against the queue the sweep left
+// When `next` ends the sweep, embed-pending runs again, so the closing lint reads the passes' writes
+// embedded.
 //
 // Stale enrichment is sharded, a few notes an agent: the stale suggestions filed before `begin`,
 // a note that goes stale mid-sweep waiting for the next sweep, and the folders whose summary the
@@ -536,9 +538,13 @@ export const run = async (
   if (result.status === 'dispatch' && Object.keys(floored).length > 0) result.skipped = floored;
   if (result.status === 'done') {
     const usage = usageSince(state.started, env);
+    // The notes the passes wrote last may still wait for the server's own embed pass.
+    const embedAtClose = await api('POST', '/maintenance/embed-pending').catch(error => ({
+      error: error.message
+    }));
     Object.assign(
       result,
-      {waitingFolders: lists.waiting},
+      {waitingFolders: lists.waiting, embedAtClose},
       await closingLint(),
       usage === null ? {} : {usage}
     );

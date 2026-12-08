@@ -145,7 +145,8 @@ each claims its own batch under its holder, so their batches never overlap.
      removed, by name; each note `check_edges` repaired, when it says `repaired: true`. A removal
      stated only as a count is one nobody can trace later.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
-     sweep drains none of them.
+     sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
+     were not embedded before the lint.
    - `sizeBound`, `ungroupedPieces`, and `smallSplits`: the notes step 0 trimmed, and those it left
      past their bound, with appended pieces, or split into pieces under half their bound. Name each;
      a note left for the person carries its remedy and the question it needs. Join none, which is
