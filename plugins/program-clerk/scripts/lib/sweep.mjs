@@ -230,22 +230,15 @@ export const run = async (
     };
   };
 
-  // Ids the last pass released back, from each holder's report; a report older than the sweep
-  // is another sweep's, and an empty set leaves the floor to the counts.
-  const reopenedBy = (state, kind) => {
-    const ids = new Set();
-    for (const holder of state.holders?.[kind] ?? []) {
-      let report;
-      try {
-        report = JSON.parse(readFileSync(reportPathFor(holder, env), 'utf8'));
-      } catch {
-        continue;
-      }
-      if (!(report.resolvedAt >= state.started)) continue;
-      for (const id of report.reopened ?? []) ids.add(id);
-    }
-    return ids;
-  };
+  // The last pass's reports, one a holder; a report older than the sweep is another sweep's.
+  const reportsOf = (state, kind) =>
+    (state.holders?.[kind] ?? [])
+      .map(holder => jsonOf(readText(reportPathFor(holder, env))))
+      .filter(report => report?.resolvedAt >= state.started);
+
+  // Ids the last pass released back; an empty set leaves the floor to the counts.
+  const reopenedBy = (state, kind) =>
+    new Set(reportsOf(state, kind).flatMap(report => report.reopened ?? []));
 
   // Paged by the items a page holds, never by the limit asked: the server caps a page.
   const pendingItems = async kind => {
