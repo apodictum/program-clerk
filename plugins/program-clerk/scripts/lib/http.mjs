@@ -4,7 +4,8 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {harnessOf} from './harness.mjs';
 import {cacheDir} from './common.mjs';
 
-// Codes of a 503 that applied nothing, so even a write is safe to send again.
+// For a server that names no next step: codes of a 503 that applied nothing, so even a write is safe
+// to send again.
 const APPLIED_NOTHING = new Set([
   'tenantUnavailable',
   'verificationUnavailable',
@@ -53,6 +54,19 @@ const codeOf = text => {
   return body && typeof body === 'object' ? body.code : undefined;
 };
 
+const STEPS = new Set(['retry', 'wait', 'mend']);
+
+/**
+ * Whether a 5xx is sent again, by the next step and the outcome the server's error names: a retry, of
+ * a read or of a write that applied nothing. Undefined where it names no step, so the lists decide.
+ */
+const saidOf = (answer, isRead) => {
+  if (answer === null || answer.status < 500) return undefined;
+  const body = jsonOf(answer.text);
+  if (!STEPS.has(body?.next)) return undefined;
+  return body.next === 'retry' && (isRead || body.applied === 'none');
+};
+
 /** The text a suspended account's 503 carries, which says why and whom to write to; or null. */
 export const suspensionOf = answer => {
   if (answer?.status !== 503) return null;
@@ -77,9 +91,11 @@ const failureOf = error => {
 
 /**
  * One call to the API, sent again while the server is between answers: a connection never made, or
- * a 503 whose code applied nothing, whatever the method; a read also after a 502, 503, or 504, a
- * timeout, or a dropped connection. A suspended account's 503 is never sent again. After the last delay the outage is remembered, and while it is,
- * a call tries once, until any answer ends it. Resolves to {status, text}, or null with no answer.
+ * a 5xx whose error says to retry, of a read or of a write that applied nothing. With no step named,
+ * a 503 whose code applied nothing goes again whatever the method, and a read also after a 502, 503,
+ * or 504, a timeout, or a dropped connection; a suspended account's 503 never does. After the last
+ * delay the outage is remembered, and while it is, a call tries once, until any answer ends it.
+ * Resolves to {status, text}, or null with no answer.
  */
 export const call = async (
   conn,
@@ -120,10 +136,11 @@ export const call = async (
     const status = answer?.status ?? 0;
     const code = status === 503 ? codeOf(answer.text) : undefined;
     const repeat =
-      code !== SUSPENDED &&
-      (failure === 'refused' ||
-        APPLIED_NOTHING.has(code) ||
-        (isRead && (failure !== '' || status === 502 || status === 503 || status === 504)));
+      saidOf(answer, isRead) ??
+      (code !== SUSPENDED &&
+        (failure === 'refused' ||
+          APPLIED_NOTHING.has(code) ||
+          (isRead && (failure !== '' || status === 502 || status === 503 || status === 504))));
     if (!repeat) {
       if (answer) rmSync(marker, {force: true});
       return answer;
@@ -193,6 +210,8 @@ const repeatable = (answer, failure, isRead) => {
     if (code === 'ENOTFOUND') return false;
     return NOT_SENT.has(code) || isRead;
   }
+  const said = saidOf(answer, isRead);
+  if (said !== undefined) return said;
   if (answer.status === 502 || answer.status === 504) return isRead;
   if (answer.status !== 503) return false;
   const code = codeOf(answer.text);

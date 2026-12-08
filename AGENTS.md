@@ -82,7 +82,9 @@ separate, private product; nothing here is server code.
   (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
-  mark holds for every process, plus its window: 90 s run alone, 3 s under a hook.
+  mark holds for every process, plus its window: 90 s run alone, 3 s under a hook. Both send a 5xx
+  again by its error's fields: `next` `retry`, for a read or a write whose `applied` is `none`, and
+  `wait` or `mend` never; an answer without them goes by `lib/http.mjs`'s lists of codes.
 - **A git that does not answer never reads as "none".** The folder answers first where it can: no
   `.git` above a folder means no checkout, a `.git` folder names the project, and a config with no
   origin URL and no include means no remote. `checkout.mjs`'s `git` takes an exit status as git's
@@ -177,11 +179,11 @@ separate, private product; nothing here is server code.
   contract with every key already renewed: never change it. Per-key files are named by the key's id
   (`connectionTag`), so a renewal strands none. No test renews a real key.
 - **A pairing's claim is sent once.** Its first try uses the code up and may have made the key, so
-  `lib/pair.mjs` sends it with one `fetch`, never through `call`, which sends a write's 503 again.
-  The Keys page hands the code to `127.0.0.1` only with the pairing's `state`, and the claim proves
-  the code with the verifier of the address's challenge. The new key is saved before the old one is
-  recalled, and the old one is recalled only when this machine renewed it (`renewedHere`): a key
-  never renewed here may be another machine's too.
+  `lib/pair.mjs` sends it with one `fetch`, never through `call`, which sends a write again on a 503
+  that says it applied nothing. The Keys page hands the code to `127.0.0.1` only with the pairing's
+  `state`, and the claim proves the code with the verifier of the address's challenge. The new key
+  is saved before the old one is recalled, and the old one is recalled only when this machine
+  renewed it (`renewedHere`): a key never renewed here may be another machine's too.
 - **Two processes outlive their hooks: `/pc pair`'s listener, and Antigravity's renewal.** On
   Antigravity, which has no background hook (`backgroundHooks`), `key-renew.mjs` starts itself again
   detached with `--detached`, no output kept, and ends with the renewal's 25 s budget. For the

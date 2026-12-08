@@ -5,17 +5,22 @@ import {DEAD, fakeServer, removeAll, scratch} from './helpers.mjs';
 import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
 
 // Each path answers its script in turn, the last answer repeated: '503:tenantUnavailable' is a 503
-// whose body names that code, '503' one with no code, as a balancer's.
+// whose body names that code, '503:dataBusy:retry:none' one that also names its next step and what
+// it applied, '503' one with no code, as a balancer's.
 const scripted = scripts => {
   const seen = {};
   const routes = {};
   for (const [key, script] of Object.entries(scripts)) {
     routes[key] = () => {
       const n = (seen[key] = (seen[key] ?? 0) + 1);
-      const [status, code] = script[Math.min(n, script.length) - 1].split(':');
+      const [status, code, next, applied] = script[Math.min(n, script.length) - 1].split(':');
       return {
         status: Number(status),
-        body: code ? {code} : status === '200' ? {ok: true} : 'Service Unavailable'
+        body: code
+          ? {code, ...(next && {next}), ...(applied && {applied})}
+          : status === '200'
+            ? {ok: true}
+            : 'Service Unavailable'
       };
     };
   }
@@ -108,6 +113,42 @@ test('which answers a call sends again, how often, and the remembered outage', a
   t.equal(answer, null, 'a refused connection has no answer');
   t.ok(Date.now() - began >= 100, 'a refused write waits both delays');
   t.ok(existsSync(marker), 'and is remembered');
+  removeAll(home);
+});
+
+test("an error's next step and what it applied decide over the codes' lists", async t => {
+  const home = scratch();
+  const env = {XDG_CACHE_HOME: join(home, 'cache'), PROGRAM_CLERK_RETRY_DELAYS: '50 50'};
+  const server = await fakeServer(
+    scripted({
+      'POST /w-relayed': ['503:verificationUnavailable:retry:unknown', '200'],
+      'POST /w-refused': ['500:internal:retry:none', '200'],
+      'POST /w-unsaid': ['503:dataBusy:retry', '200'],
+      'POST /w-waited': ['503:dataBusy:wait:none', '200'],
+      'GET /r-incident': ['500:databaseUnavailable:retry:unknown', '200'],
+      'GET /r-mend': ['503:notAGitRepo:mend:none', '200'],
+      'GET /r-waited': ['503:databaseUnavailable:wait:unknown', '200'],
+      'GET /r-limited': ['429:rateLimited:retry:none', '200']
+    })
+  );
+  const conn = {base: server.base, key: 'k'};
+  const sent = path => server.requests.filter(q => q.path === path).length;
+  const once = async (path, method, expected, what) => {
+    const options = {method, deadline: Date.now() + 4000, env};
+    if (method === 'POST') options.body = {};
+    const answer = await call(conn, path, options);
+    t.deepEqual([answer?.status, sent(path)], expected, what);
+  };
+
+  await once('/w-relayed', 'POST', [503, 1], 'a write that may have landed is not sent again');
+  await once('/w-refused', 'POST', [200, 2], 'a refused write that applied nothing goes again');
+  await once('/w-unsaid', 'POST', [503, 1], 'a write whose answer does not say it applied nothing');
+  await once('/w-waited', 'POST', [503, 1], 'a write the service tries again itself');
+  await once('/r-incident', 'GET', [200, 2], 'a read goes again on a retry of any 5xx');
+  await once('/r-mend', 'GET', [503, 1], 'a mend is final, even for a read');
+  await once('/r-waited', 'GET', [503, 1], 'a wait is final: nothing is needed from the caller');
+  await once('/r-limited', 'GET', [429, 1], 'a 429 is answered at once, whatever it names');
+  await server.close();
   removeAll(home);
 });
 
