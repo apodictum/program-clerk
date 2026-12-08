@@ -4,7 +4,7 @@
 // `apply` takes the mechanical steps, leaving every judgment to an agent.
 
 import {readFileSync, writeFileSync} from 'node:fs';
-import {NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
+import {FRAME_FILES, NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {logOf} from './wrap.mjs';
 
@@ -268,7 +268,9 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
   const lessons = (
     await Promise.all(notes.map(async note => lessonsOf(note, await text(`/notes/${note}`))))
   ).flat();
-  const rows = await piecesIn(api, `${base}/decisions`);
+  const rows = (await piecesIn(api, `${base}/decisions`)).filter(
+    row => !FRAME_FILES.has(row.filePath.slice(row.filePath.lastIndexOf('/') + 1))
+  );
   const stackPieces = await piecesIn(api, `${base}/stack`);
   const stackNotes = stackPieces.length
     ? stackPieces.map(row => row.filePath)

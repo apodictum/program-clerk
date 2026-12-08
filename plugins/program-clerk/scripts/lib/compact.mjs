@@ -7,7 +7,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
-import {NO_KEY, connectionOf, fileSafe} from './common.mjs';
+import {FRAME_FILES, NO_KEY, connectionOf, fileSafe} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {sweepDir} from './sweep-files.mjs';
 
@@ -275,9 +275,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       if (!page.items.length) break;
       for (const record of page.items) {
         // A subfolder's piece, the archive's among them, and an earlier summary are compacted
-        // already; a state note is the project's baseline, kept current by its own command.
+        // already; the folder's own files are no pieces; a state note is the project's baseline,
+        // kept current by its own command.
         const relative = record.filePath.slice(prefix.length);
         if (relative.includes('/') || relative.startsWith('_summary-')) continue;
+        if (FRAME_FILES.has(relative)) continue;
         if (record.status === 'archived' || record.status === 'superseded') continue;
         if (record.type === 'state') continue;
         pieces.push({

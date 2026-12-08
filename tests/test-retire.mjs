@@ -268,6 +268,8 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
           ],
           'projects/p/plans/': [{filePath: 'projects/p/plans/plan.md'}],
           'projects/p/decisions/': [
+            {recordId: 'r0', filePath: 'projects/p/decisions/_about.md', created: old},
+            {recordId: 'rl', filePath: 'projects/p/decisions/_lead.md', created: old},
             {recordId: 'r1', filePath: 'projects/p/decisions/d1-a.md', created: old},
             {recordId: 'r2', filePath: 'projects/p/decisions/d2-b.md', created: old},
             {recordId: 'r3', filePath: 'projects/p/decisions/d3-c.md', created: old}
@@ -329,7 +331,7 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
         ['d2-b.md', null],
         ['d3-c.md', ['projects/p/plans/plan.md']]
       ],
-      'a link from the archive is no live link, and a cited decision is not asked'
+      "neither the folder's _about.md nor its _lead.md is a decision; a link from the archive is no live link, and a cited decision is not asked"
     );
     const plan = planOf(read);
     t.deepEqual(

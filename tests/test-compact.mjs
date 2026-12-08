@@ -33,7 +33,7 @@ const piece = (id, name, created, extra = {}) => ({
   ...extra
 });
 
-// Out of order, so the sort shows; the last five are never candidates.
+// Out of order, so the sort shows; the last seven are never candidates.
 const RECORDS = [
   piece('r4', 'd', '2026-07-01'),
   piece('r1', 'a', '2026-01-05'),
@@ -45,7 +45,9 @@ const RECORDS = [
   piece('x2', '_summary-2025-01-01-to-2025-02-01', '2025-03-01', {type: 'meta'}),
   piece('x3', 'gone', '2025-12-01', {status: 'archived'}),
   piece('x4', 'replaced', '2025-12-02', {status: 'superseded'}),
-  piece('x5', 'state', '2025-12-03', {type: 'state'})
+  piece('x5', 'state', '2025-12-03', {type: 'state'}),
+  piece('x6', '_about', '2025-01-02', {type: 'meta'}),
+  piece('x7', '_lead', '2025-01-03', {type: 'design'})
 ];
 
 const TEXTS = {
@@ -236,7 +238,7 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
     t.equal(leases.size, 3);
 
     const sections = server.requests.filter(r => r.path === '/sections');
-    t.equal(sections.length, 7, 'eleven records two a page, then the empty page');
+    t.equal(sections.length, 8, 'thirteen records two a page, then the empty page');
     t.matchString(sections[0].url, /filePrefix=projects%2Fp%2Flogs%2F&limit=100&offset=0/);
     t.matchString(sections[0].url, /&fields=-body&sort=created$/);
     t.deepEqual(

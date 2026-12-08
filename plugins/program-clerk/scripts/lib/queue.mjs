@@ -4,6 +4,7 @@
 // The server stores and queries the notes; what the fields mean is here.
 
 import {createHash} from 'node:crypto';
+import {FRAME_FILES} from './common.mjs';
 
 export const SECTIONS = ['inbox', 'active', 'backlog', 'watching'];
 export const CLOSE_REASONS = ['shipped', 'rejected', 'parked', 'deferred'];
@@ -12,7 +13,6 @@ export const SOURCE_RE =
   /^(?:github [\w.-]+\/[\w.-]+(?:#[1-9]\d*| discussion#[1-9]\d*| GHSA-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4})|(?:linear|jira) [A-Z][A-Z0-9]{1,9}-[1-9]\d*)$/;
 export const SOURCE_HELP =
   "a source names a ticket: 'github owner/repo#15', 'github owner/repo discussion#15', 'github owner/repo GHSA-xxxx-xxxx-xxxx', 'linear ENG-123', or 'jira VS-7'; where an item came from goes in its body";
-const SPECIAL = new Set(['_about.md', '_lead.md']);
 const PAGE = 500;
 const SLUG_MAX = 80;
 
@@ -90,7 +90,7 @@ const queryAll = async (api, folder, match) => {
   }
 };
 
-const isItem = n => !SPECIAL.has(n.path.slice(n.path.lastIndexOf('/') + 1));
+const isItem = n => !FRAME_FILES.has(n.path.slice(n.path.lastIndexOf('/') + 1));
 
 // Where a project's work is tracked, from `trackers:` in `queue/_about.md`. With no declaration the
 // queue is the primary tracker; its kind on the wire keeps the product's earlier name.

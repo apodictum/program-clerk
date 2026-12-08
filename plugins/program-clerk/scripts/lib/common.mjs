@@ -17,6 +17,9 @@ import {harnessOf} from './harness.mjs';
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
 
+/** A folder's own files, never one of its pieces: its frontmatter note and a split note's lead. */
+export const FRAME_FILES = new Set(['_about.md', '_lead.md']);
+
 /** A page of the account's app, ` (<app><path>)` after its name, or nothing with no app named. */
 export const pageAt = (app, path) => (app ? ` (${app}${path})` : '');
 
