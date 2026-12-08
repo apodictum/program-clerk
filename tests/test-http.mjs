@@ -122,10 +122,11 @@ test("an error's next step and what it applied decide over the codes' lists", as
   const server = await fakeServer(
     scripted({
       'POST /w-relayed': ['503:verificationUnavailable:retry:unknown', '200'],
-      'POST /w-refused': ['500:internal:retry:none', '200'],
+      'POST /w-refused': ['503:pullsBusy:retry:none', '200'],
       'POST /w-unsaid': ['503:dataBusy:retry', '200'],
       'POST /w-waited': ['503:dataBusy:wait:none', '200'],
-      'GET /r-incident': ['500:databaseUnavailable:retry:unknown', '200'],
+      'POST /w-failed': ['500:internal:retry:none', '200'],
+      'GET /r-incident': ['500:renderFailed:retry:unknown', '200'],
       'GET /r-mend': ['503:notAGitRepo:mend:none', '200'],
       'GET /r-waited': ['503:databaseUnavailable:wait:unknown', '200'],
       'GET /r-limited': ['429:rateLimited:retry:none', '200']
@@ -144,7 +145,8 @@ test("an error's next step and what it applied decide over the codes' lists", as
   await once('/w-refused', 'POST', [200, 2], 'a refused write that applied nothing goes again');
   await once('/w-unsaid', 'POST', [503, 1], 'a write whose answer does not say it applied nothing');
   await once('/w-waited', 'POST', [503, 1], 'a write the service tries again itself');
-  await once('/r-incident', 'GET', [200, 2], 'a read goes again on a retry of any 5xx');
+  await once('/w-failed', 'POST', [500, 1], 'a 500 is final, whatever it names: the route failed');
+  await once('/r-incident', 'GET', [500, 1], 'a 500 is final for a read too');
   await once('/r-mend', 'GET', [503, 1], 'a mend is final, even for a read');
   await once('/r-waited', 'GET', [503, 1], 'a wait is final: nothing is needed from the caller');
   await once('/r-limited', 'GET', [429, 1], 'a 429 is answered at once, whatever it names');

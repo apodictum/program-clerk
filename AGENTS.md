@@ -82,9 +82,11 @@ separate, private product; nothing here is server code.
   (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
-  mark holds for every process, plus its window: 90 s run alone, 3 s under a hook. Both send a 5xx
-  again by its error's fields: `next` `retry`, for a read or a write whose `applied` is `none`, and
-  `wait` or `mend` never; an answer without them goes by `lib/http.mjs`'s lists of codes.
+  mark holds for every process, plus its window: 90 s run alone, 3 s under a hook. Both send a 502,
+  503, or 504 again by its error's fields: `next` `retry`, for a read or a write whose `applied` is
+  `none`, and `wait` or `mend` never; an answer without them goes by `lib/http.mjs`'s lists of
+  codes. A 500 is final whatever it says: a route that fails every time would hold a script for the
+  whole window.
 - **A git that does not answer never reads as "none".** The folder answers first where it can: no
   `.git` above a folder means no checkout, a `.git` folder names the project, and a config with no
   origin URL and no include means no remote. `checkout.mjs`'s `git` takes an exit status as git's

@@ -112,7 +112,7 @@ test('a write is not sent again after an answer that may have applied it', async
 test("an error's next step and what it applied decide whether a write goes again", async t => {
   const cases = [
     [[503, {code: 'verificationUnavailable', next: 'retry', applied: 'unknown'}], 503, []],
-    [[500, {code: 'internal', next: 'retry', applied: 'none'}], 200, [250]],
+    [[503, {code: 'pullsBusy', next: 'retry', applied: 'none'}], 200, [250]],
     [[503, {code: 'tenantUnavailable', next: 'wait', applied: 'none'}], 503, []],
     [[503, {code: 'notAGitRepo', next: 'mend', applied: 'none'}], 503, []]
   ];
@@ -130,6 +130,20 @@ test("an error's next step and what it applied decide whether a write goes again
     });
     await s.close();
   }
+});
+
+test("a 500 is final, even a read's that says to retry: the route failed, and no outage is marked", async t => {
+  const s = await serve([
+    [500, {code: 'renderFailed', next: 'retry', applied: 'unknown'}],
+    [200, {ok: true}]
+  ]);
+  await withHome(async env => {
+    const c = clock();
+    t.equal((await request(s.conn, '/x', {env, ...c})).status, 500);
+    t.deepEqual([s.count(), c.waits], [1, []], 'sent once, with no wait');
+    t.equal(existsSync(outageMarker(env)), false, 'no mark is left');
+  });
+  await s.close();
 });
 
 test('a 429 with no Retry-After is answered at once, whatever its fields say', async t => {

@@ -4,8 +4,8 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {harnessOf} from './harness.mjs';
 import {cacheDir} from './common.mjs';
 
-// For a server that names no next step: codes of a 503 that applied nothing, so even a write is safe
-// to send again.
+// For a server that names no next step: codes of a 503 that applied nothing, so even a write is
+// safe to send again.
 const APPLIED_NOTHING = new Set([
   'tenantUnavailable',
   'verificationUnavailable',
@@ -56,12 +56,17 @@ const codeOf = text => {
 
 const STEPS = new Set(['retry', 'wait', 'mend']);
 
+// The server between answers. A 500 is a route that failed, final even where it says to retry: one
+// that fails every time would hold a script for the outage's whole window.
+const BETWEEN = new Set([502, 503, 504]);
+
 /**
- * Whether a 5xx is sent again, by the next step and the outcome the server's error names: a retry, of
- * a read or of a write that applied nothing. Undefined where it names no step, so the lists decide.
+ * Whether a 502, 503, or 504 is sent again, by the next step and the outcome the server's error
+ * names: a retry, of a read or of a write that applied nothing. Undefined where it names no step,
+ * so the lists decide.
  */
 const saidOf = (answer, isRead) => {
-  if (answer === null || answer.status < 500) return undefined;
+  if (answer === null || !BETWEEN.has(answer.status)) return undefined;
   const body = jsonOf(answer.text);
   if (!STEPS.has(body?.next)) return undefined;
   return body.next === 'retry' && (isRead || body.applied === 'none');
@@ -91,11 +96,11 @@ const failureOf = error => {
 
 /**
  * One call to the API, sent again while the server is between answers: a connection never made, or
- * a 5xx whose error says to retry, of a read or of a write that applied nothing. With no step named,
- * a 503 whose code applied nothing goes again whatever the method, and a read also after a 502, 503,
- * or 504, a timeout, or a dropped connection; a suspended account's 503 never does. After the last
- * delay the outage is remembered, and while it is, a call tries once, until any answer ends it.
- * Resolves to {status, text}, or null with no answer.
+ * a 502, 503, or 504 whose error says to retry, of a read or of a write that applied nothing. With
+ * no step named, a 503 whose code applied nothing goes again whatever the method, and a read also
+ * after a 502, 503, or 504, a timeout, or a dropped connection; a suspended account's 503 never
+ * does. After the last delay the outage is remembered, and while it is, a call tries once, until
+ * any answer ends it. Resolves to {status, text}, or null with no answer.
  */
 export const call = async (
   conn,
