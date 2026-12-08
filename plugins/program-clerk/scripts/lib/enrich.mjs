@@ -11,7 +11,14 @@ import {NO_KEY, connectionOf, fileSafe, readText, removeSpent} from './common.mj
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
 import {reportPathFor, sweepDir} from './sweep-files.mjs';
-import {holdsRefusal, pageOf, renderIndex, renderItem, unshownFrom} from './worksheet-view.mjs';
+import {
+  PAGE_CHARS,
+  holdsRefusal,
+  pageOf,
+  renderIndex,
+  renderItem,
+  unshownFrom
+} from './worksheet-view.mjs';
 
 const COMMANDS = ['prepare', 'apply', 'release', 'show'];
 const COMPLEXITY = ['prose', 'code-heavy', 'tabular', 'mixed', 'hub', 'log-entry'];
@@ -171,6 +178,8 @@ const outlineOf = body => ({
 
 const CLAIM_TTL = {base: 600, perItem: 120, min: 1800, max: 14400};
 const NOTE = 'note:';
+// Past five pages a body is read by its headings, so a shard's four notes fit one agent's context.
+const OUTLINE_PAST = 5 * PAGE_CHARS;
 
 // A line a page `show` printed, appended, so `show`s run side by side lose none.
 const shownFileOf = worksheet => `${worksheet}.shown`;
@@ -368,6 +377,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       ({filePath, title, updated, body}) => ({filePath, title, updated, body})
     );
 
+  const wholeOrOutline = body =>
+    opts.outline || body.length > OUTLINE_PAST
+      ? {read: 'outline', outline: outlineOf(body)}
+      : {read: 'full', body};
+
   /**
    * A folder's item: its `_about.md` record with the composed note's body, or, for a stale summary,
    * the pieces written since it when they are at most the threshold of the note.
@@ -399,11 +413,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       ...(candidate.reason ? {reason: candidate.reason} : {}),
       bodyWikilinks: wikilinks(record.body ?? ''),
       relatedCandidates: [],
-      ...(pieces
-        ? {read: 'folder-delta', changedPieces: pieces}
-        : opts.outline
-          ? {read: 'outline', outline: outlineOf(body)}
-          : {read: 'full', body})
+      ...(pieces ? {read: 'folder-delta', changedPieces: pieces} : wholeOrOutline(body))
     };
   };
 
@@ -574,14 +584,14 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
                   addedChunks: delta.addedChunks
                 }
               }
-            : opts.outline
-              ? {read: 'outline', outline: outlineOf(record.body)}
-              : {read: 'full', body: record.body})
+            : wholeOrOutline(record.body))
         });
       })
     );
     items.sort((a, b) => a.filePath.localeCompare(b.filePath));
-    const deltas = items.filter(item => item.read !== 'full').length;
+    const reading = read => items.filter(item => item.read === read).length;
+    const deltas = reading('delta') + reading('folder-delta');
+    const outlines = reading('outline');
 
     const worksheet = {
       mode: opts.refresh ? 'refresh' : opts.stale ? 'stale' : 'missing',
@@ -594,7 +604,14 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         worklistTruncated: (coverage.unenrichedRecords?.length ?? 0) < coverage.unenriched
       },
       ...(opts.stale
-        ? {reads: {delta: deltas, full: items.length - deltas, fullThreshold: opts.fullThreshold}}
+        ? {
+            reads: {
+              delta: deltas,
+              outline: outlines,
+              full: items.length - deltas - outlines,
+              fullThreshold: opts.fullThreshold
+            }
+          }
         : {}),
       claim: work.claim,
       held: work.held,
@@ -613,7 +630,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     }
     writeFileSync(file, JSON.stringify(worksheet, null, 2) + '\n');
     out(
-      `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`
+      `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}${outlines ? `, ${outlines} read as an outline` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`
     );
     return 0;
   };

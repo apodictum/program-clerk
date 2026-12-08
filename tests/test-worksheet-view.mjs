@@ -61,6 +61,10 @@ test('renderItem: whether summaryHolds can answer the item, and why not', t => {
     'summaryHolds: no, its summary is past its bound; write the summary as the enrichment'
   );
   t.equal(
+    line({...delta, reason: undefined, read: 'outline', outline: {bodyBytes: 1, headings: []}}),
+    'summaryHolds: no, it was read as an outline, never whole; write the summary as the enrichment'
+  );
+  t.equal(
     line({...drifted, folder: 'f.md', read: 'folder-delta', changedPieces: []}),
     'summaryHolds: yes, when the summary still holds',
     "a folder's summary is written again with the folder's hash"

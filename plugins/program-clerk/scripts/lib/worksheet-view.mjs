@@ -32,9 +32,8 @@ export const holdsRefusal = item => {
   if (typeof agent.summary !== 'string' || !agent.summary.trim()) {
     return 'it has no summary to confirm';
   }
-  if (item.read === 'outline' || item.reason === 'oversized') {
-    return 'its summary is past its bound';
-  }
+  if (item.reason === 'oversized') return 'its summary is past its bound';
+  if (item.read === 'outline') return 'it was read as an outline, never whole';
   // A folder's summary is confirmed by writing it again with the folder's hash.
   if (!item.folder && agent.derived_from_hash !== item.bodyHash) {
     return 'its summary was derived from an older body';

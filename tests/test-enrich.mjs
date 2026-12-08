@@ -432,7 +432,7 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
 
     const ws = json(out);
     t.equal(ws.mode, 'stale');
-    t.deepEqual(ws.reads, {delta: 2, full: 1, fullThreshold: 0.4});
+    t.deepEqual(ws.reads, {delta: 2, outline: 0, full: 1, fullThreshold: 0.4});
     t.deepEqual(
       w.claims.map(c => [c.holder, [...c.resources].sort(), c.ttlSeconds]),
       [
@@ -504,6 +504,37 @@ test('prepare --stale: a folder whose _about.md has a stale suggestion of its ow
   }
 });
 
+test('prepare reads a body past five pages as an outline, in every mode', async t => {
+  const big = '# Big\n\n## Part\n\n' + 'line of text\n'.repeat(10000);
+  const {w, enrich, lines, file, done} = await setUp([
+    note('r6', 'projects/a/big.md', big),
+    note('r7', 'projects/a/edge.md', 'y'.repeat(5 * 24000))
+  ]);
+  const out = file('ws.json', '');
+  try {
+    t.equal(await enrich(['prepare', '--holder=h1', `--out=${out}`]), 0);
+    t.matchString(lines.at(-1), /, 1 read as an outline\b/);
+    const byPath = Object.fromEntries(json(out).items.map(item => [item.filePath, item]));
+    t.deepEqual(byPath['projects/a/big.md'].outline, {
+      bodyBytes: Buffer.byteLength(big),
+      headings: ['# Big', '## Part']
+    });
+    t.equal(byPath['projects/a/big.md'].read, 'outline');
+    t.notOk('body' in byPath['projects/a/big.md'], 'a backfill item past five pages');
+    t.equal(byPath['projects/a/edge.md'].read, 'full', 'five pages exactly are read whole');
+    t.equal(byPath['projects/a/one.md'].read, 'full');
+
+    w.stale = [{id: 's6', payload: {recordId: 'r6', filePath: 'projects/a/big.md'}}];
+    w.fm.set('r6', {agent: {summary: 'Big, summarized.'}});
+    t.equal(await enrich(['prepare', '--stale', '--holder=h2', `--out=${out}`]), 0);
+    const ws = json(out);
+    t.match(ws.items, [{filePath: 'projects/a/big.md', read: 'outline'}], 'a stale one too');
+    t.deepEqual(ws.reads, {delta: 0, outline: 1, full: 0, fullThreshold: 0.4});
+  } finally {
+    await done();
+  }
+});
+
 test('prepare --refresh --outline: the listed notes as given, each by its headings', async t => {
   const {w, server, enrich, lines, calls, file, done} = await setUp();
   w.fm.set('r1', {agent: {summary: 'One, summarized at length.'}});
@@ -522,7 +553,7 @@ test('prepare --refresh --outline: the listed notes as given, each by its headin
       0
     );
     t.deepEqual(lines, [
-      `worksheet: ${out} — 3 item(s) (refresh), 6 unenriched total; claimed as h1`
+      `worksheet: ${out} — 3 item(s) (refresh, 3 read as an outline), 6 unenriched total; claimed as h1`
     ]);
     t.ok(
       calls().includes('GET /sections?filePath=projects%2Fa%2Fone.md&fields=recordId,filePath'),
@@ -873,7 +904,7 @@ test('apply refuses a faulty enrichments file before any write: exit 3', async t
       {'projects/a/drifted.md': holds, 'projects/a/two.md': holds},
       /^projects\/a\/drifted\.md: summaryHolds cannot answer it: its summary was derived from an older body;/
     ],
-    [{'projects/a/long.md': holds}, /cannot answer it: its summary is past its bound;/],
+    [{'projects/a/long.md': holds}, /cannot answer it: it was read as an outline, never whole;/],
     [{'projects/p/big/_about.md': holds}, /cannot answer it: its summary is past its bound;/],
     [{'projects/a/bare.md': holds}, /cannot answer it: it has no summary to confirm;/]
   ];

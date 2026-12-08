@@ -137,7 +137,8 @@ An item's `read` says what it carries.
 ### Full items (`read: "full"`)
 
 The item carries the whole `body`: every `backfill` item, every `refresh` item without an outline,
-and a `stale` item with no baseline to compare against or with a change past the threshold.
+and a `stale` item with no baseline to compare against or with a change past the threshold. A body
+past 120,000 characters, five pages of `show`, comes as an outline instead, in every mode.
 
 ### Delta items (`read: "delta"`, `stale` only)
 
@@ -188,11 +189,13 @@ it says `no`.
 
 ### Outline items (`read: "outline"`)
 
-`refresh` with `--outline` serves the summaries past their size bound. The notes that carry one are
-the long rolling notes, megabytes of body, so an item carries `outline` in place of the body:
-`bodyBytes`, and the headings to level 2, each cut to 160 characters. Restate `currentAgent.summary`
-in the rolling form under the bound, from the outline: what the note holds and its span, never a
-clause per entry. Never answer `summaryHolds` for one, since the summary is what fails the lint.
+`refresh` with `--outline` serves the summaries past their size bound, and a body past 120,000
+characters arrives the same way in any mode, so a shard's notes fit one agent's reading. The notes
+that carry one are the long rolling notes, megabytes of body, so an item carries `outline` in place
+of the body: `bodyBytes`, and the headings to level 2, each cut to 160 characters. Restate
+`currentAgent.summary`, or write the first one, in the rolling form under the bound, from the
+outline: what the note holds and its span, never a clause per entry. Never answer `summaryHolds` for
+one, since the note was never read whole.
 
 ### Folder items (`folder` set)
 
