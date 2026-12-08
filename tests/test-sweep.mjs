@@ -235,6 +235,18 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
     t.deepEqual(plan.sizeBound, [
       {filePath: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}
     ]);
+    const keys = value =>
+      value && typeof value === 'object'
+        ? Object.entries(value).flatMap(([key, v]) => [
+            ...(Array.isArray(value) ? [] : [key]),
+            ...keys(v)
+          ])
+        : [];
+    t.deepEqual(
+      keys(plan).filter(key => !/^[a-z][a-zA-Z0-9]*$/.test(key)),
+      [],
+      'every key of the done report is camelCase'
+    );
   } finally {
     await done();
   }

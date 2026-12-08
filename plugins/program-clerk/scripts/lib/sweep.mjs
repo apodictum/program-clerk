@@ -450,7 +450,7 @@ export const run = async (
     const oneShots = {};
     // expire-logs is a one-shot, not a kind to triage: a log's expiry is settled policy, with
     // nothing to judge, and nothing else drains it.
-    [oneShots.cleanup_lint, oneShots.embed_pending, oneShots.expireLogs, oneShots.gc_tags] =
+    [oneShots.cleanupLint, oneShots.embedPending, oneShots.expireLogs, oneShots.gcTags] =
       await Promise.all([
         api('POST', '/maintenance/cleanup-lint'),
         api('POST', '/maintenance/embed-pending'),
@@ -458,7 +458,7 @@ export const run = async (
         api('POST', '/maintenance/gc-tags', {optional: true})
       ]);
     // After the others, since expiring logs moves paths the stored links point at.
-    oneShots.check_edges = await api('POST', '/maintenance/check-edges', {optional: true});
+    oneShots.checkEdges = await api('POST', '/maintenance/check-edges', {optional: true});
     const state = {
       file,
       started: now().toISOString(),

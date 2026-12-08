@@ -141,8 +141,8 @@ each claims its own batch under its holder, so their batches never overlap.
      the person's word by the steps of `references/duplicates.md` § Merge, given by its full path;
      each item left pending, with why; each lessons piece past its bound, with its size.
    - Every change by name, from the agents' reports, your compactions, and the one-shots: each
-     folder compacted, by name; each log `expireLogs` removed, by path and age; each tag `gc_tags`
-     removed, by name; each note `check_edges` repaired, when it says `repaired: true`. A removal
+     folder compacted, by name; each log `expireLogs` removed, by path and age; each tag `gcTags`
+     removed, by name; each note `checkEdges` repaired, when it says `repaired: true`. A removal
      stated only as a count is one nobody can trace later.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
