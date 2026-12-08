@@ -9,6 +9,8 @@ import {NO_KEY, connectionOf, removeSpent} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
+import {renderTriageIndex, renderTriageItem} from './triage-view.mjs';
+import {showWorksheet} from './worksheet-view.mjs';
 
 export const KINDS = ['newTag', 'tagSuggestion', 'edgeType', 'duplicate'];
 const EDGE_TYPES = [
@@ -26,6 +28,7 @@ export const USAGE = `usage:
   triage.mjs prepare <kind> [--limit=N] [--claim] [--holder=H] [--ttl=S] [--scan[=DIST]] [--out=FILE]
   triage.mjs resolve <kind> --worksheet=FILE --decisions=FILE [--label=L] [--dry-run]
   triage.mjs release <kind> --holder=H | --worksheet=FILE
+  triage.mjs show --worksheet=FILE [--item=N [--from=C]]
 kinds: ${KINDS.join(' | ')}`;
 
 export class ApiError extends Error {
@@ -42,11 +45,13 @@ const refused = message => Object.assign(new Error(message), {exitCode: 3});
 
 /** The command, the kind, and the options; a TypeError names what is wrong with them. */
 export const optionsOf = argv => {
-  const [command, kind, ...rest] = argv;
-  if (!['prepare', 'resolve', 'release'].includes(command)) {
+  const [command, ...args] = argv;
+  if (!['prepare', 'resolve', 'release', 'show'].includes(command)) {
     throw new TypeError(command ? `unknown command: ${command}\n${USAGE}` : USAGE);
   }
-  if (!KINDS.includes(kind)) {
+  // A worksheet names its own kind, so `show` takes none.
+  const [kind, ...rest] = command === 'show' ? [null, ...args] : args;
+  if (command !== 'show' && !KINDS.includes(kind)) {
     throw new TypeError(`kind must be one of ${KINDS.join(', ')}\n${USAGE}`);
   }
   const opts = {
@@ -59,7 +64,9 @@ export const optionsOf = argv => {
     worksheet: null,
     decisions: null,
     label: null,
-    dryRun: false
+    dryRun: false,
+    item: null,
+    from: 0
   };
   for (const arg of rest) {
     const at = arg.indexOf('=');
@@ -74,11 +81,15 @@ export const optionsOf = argv => {
     else if (flag === '--decisions') opts.decisions = value;
     else if (flag === '--label') opts.label = value;
     else if (flag === '--dry-run') opts.dryRun = true;
+    else if (flag === '--item') opts.item = +value;
+    else if (flag === '--from') opts.from = +value;
     else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
   }
   if (!Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > 100) {
     throw new TypeError('--limit must be 1..100');
   }
+  if (command === 'show' && !opts.worksheet)
+    throw new TypeError(`show needs --worksheet\n${USAGE}`);
   return {command, kind, opts};
 };
 
@@ -148,6 +159,26 @@ const writeJson = (path, value) => {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+// A row filed before the server stamped evidence carries none, and reads as an agent's judgment.
+const AGENT_JUDGED = {source: 'agent', asserted: false};
+const evidenceOf = item => item.payload?.evidence ?? AGENT_JUDGED;
+
+const show = (opts, out) => {
+  const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
+  showWorksheet(
+    {
+      path: opts.worksheet,
+      items: worksheet.items ?? [],
+      item: opts.item,
+      from: opts.from,
+      index: () => renderTriageIndex(worksheet),
+      render: (item, n, total) => renderTriageItem(worksheet.kind, item, n, total)
+    },
+    out
+  );
+  return 0;
+};
+
 /** Runs one command; resolves to the exit code, 1 when a resolve recorded failures. */
 export const run = async (
   argv,
@@ -158,6 +189,7 @@ export const run = async (
     return 0;
   }
   const {command, kind, opts} = optionsOf(argv);
+  if (command === 'show') return show(opts, out);
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
 
@@ -280,7 +312,12 @@ export const run = async (
       for (const item of items) {
         const tag = item.payload.tag;
         if (!groups.has(tag)) {
-          groups.set(tag, {tag, taxonomy: item.context?.tag ?? null, records: []});
+          groups.set(tag, {
+            tag,
+            evidence: evidenceOf(item),
+            taxonomy: item.context?.tag ?? null,
+            records: []
+          });
         }
         const record = brief(item.context, item.payload.recordId);
         groups.get(tag).records.push({
@@ -342,6 +379,7 @@ export const run = async (
         const record = brief(item.context, item.payload.recordId);
         return {
           id: item.id,
+          evidence: evidenceOf(item),
           tag: item.payload.tag,
           inTaxonomy: item.context?.tag?.inTaxonomy ?? null,
           canonical: item.context?.tag?.canonical,
@@ -373,6 +411,7 @@ export const run = async (
         const to = brief(item.context, item.payload.toRecord);
         return {
           id: item.id,
+          evidence: evidenceOf(item),
           snippet: item.payload.context,
           from: {
             ...from,
@@ -409,6 +448,7 @@ export const run = async (
           const b = brief(item.context, item.payload.bRecord);
           return {
             id: item.id,
+            evidence: evidenceOf(item),
             distance: item.payload.distance,
             a: {
               ...a,
@@ -469,6 +509,16 @@ export const run = async (
       throw refused(`decisions reference keys not in the worksheet: ${unknown.join(', ')}`);
     }
 
+    // What the pass judged and what it left, by how each finding was made, so a report can say
+    // which findings no stored fact asserts were left for a person.
+    const byEvidence = new Map();
+    for (const [key, item] of keys) {
+      const {source, asserted} = item.evidence ?? AGENT_JUDGED;
+      const at = source + '\t' + asserted;
+      if (!byEvidence.has(at)) byEvidence.set(at, {source, asserted, judged: 0, skipped: 0});
+      ++byEvidence.get(at)[isSkip(decisions[key]) ? 'skipped' : 'judged'];
+    }
+
     // Everything is checked before the first write: a refused decisions file leaves the queue as
     // it was.
     const plan = {
@@ -490,7 +540,8 @@ export const run = async (
         tagsStripped: [],
         relatedAdded: [],
         mergeCandidates: [],
-        contradictions: []
+        contradictions: [],
+        evidence: [...byEvidence.values()]
       }
     };
     const relatedOf = new Map();

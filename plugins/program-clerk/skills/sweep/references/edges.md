@@ -27,9 +27,11 @@ The harness lists and claims the batch, builds each item's context, fetches the 
    and the script names one. The limit runs from 1 to 100, 25 when left out. The script prints the
    worksheet's path, a file it names by the holder, so agents beside you never write the same file.
 
-2. **Judge.** Read the worksheet, every item whole. Write the decisions map as JSON to a file in a
-   folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you make
-   with `mktemp -d`.
+2. **Judge.** Read every item whole through the harness, every page of it:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
+   items, and `--item=<n>` prints one, a page at a time. Write the decisions map as JSON to a file
+   in a folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you
+   make with `mktemp -d`.
 
 3. **Resolve:**
 
@@ -41,8 +43,9 @@ The harness lists and claims the batch, builds each item's context, fetches the 
    nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it.
 
 Each worksheet item carries the link's `snippet` (about 120 characters on each side), the `from` and
-`to` note briefs (title and summary), and a `prior` when the source note's
-`agent.edge_classifications` covers this target. When the snippet and the briefs aren't enough, a
+`to` note briefs (title and summary), a `prior` when the source note's `agent.edge_classifications`
+covers this target, and its `evidence`, a `structural` fact the link asserts; `resolve`'s report
+counts the items you judged and skipped by it. When the snippet and the briefs aren't enough, a
 sweep's agent, which has no tool that reads a note, answers by Judgment's rule for doubt; run alone,
 read the bodies with `read_piece` and the record id.
 

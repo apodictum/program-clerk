@@ -26,9 +26,11 @@ reports. You make the judgment. Only the merge is done by hand, and only by the 
    before the claim. The script prints the worksheet's path, a file it names by the holder, so
    agents beside you never write the same file.
 
-2. **Judge.** Read the worksheet, every pair whole. Write the decisions map as JSON to a file in a
-   folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you make
-   with `mktemp -d`.
+2. **Judge.** Read every pair whole through the harness, every page of it:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
+   pairs, and `--item=<n>` prints one, a page at a time. Write the decisions map as JSON to a file
+   in a folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you
+   make with `mktemp -d`.
 
 3. **Resolve:**
 
@@ -43,7 +45,9 @@ Each worksheet item carries the pair's `distance` and both notes' briefs: title,
 dates, summary, and the first 30 or so lines of the body (`bodyHead`). That is usually enough to
 judge. When it isn't, a sweep's agent, which has no tool that reads a note, answers `skip`; run
 alone, read a full body with `read_file` and the note's path. `pathMoved` marks a note that moved
-since the filing; the writes use the current paths.
+since the filing; the writes use the current paths. A pair's `evidence` is a `vector` similarity,
+never asserted, so the pass marks a `merge-candidate` and never merges; `resolve`'s report counts
+the pairs you judged and skipped by it.
 
 The decisions map holds one value per item id:
 

@@ -139,7 +139,8 @@ each claims its own batch under its holder, so their batches never overlap.
      `skipped`: what is left, and why.
    - What needs the person: each merge candidate by both paths, which the person's session merges on
      the person's word by the steps of `references/duplicates.md` § Merge, given by its full path;
-     each item left pending, with why; each lessons piece past its bound, with its size.
+     each item left pending, with why, and a triage report's skipped items by its `evidence` rows,
+     as findings left for the person; each lessons piece past its bound, with its size.
    - Every change by name, from the agents' reports, your compactions, and the one-shots: each
      folder compacted, by name; each log `expireLogs` removed, by path and age; each tag `gcTags`
      removed, by name; each note `checkEdges` repaired, when it says `repaired: true`. A removal

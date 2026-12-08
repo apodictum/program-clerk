@@ -1,11 +1,13 @@
 // A triage pass's paperwork: `prepare` lists or claims a kind's pending suggestions and prints, or
 // writes, a worksheet; `resolve` applies the agent's decisions to it; `release` reopens what a
-// worksheet's claim still holds. With --claim and no --out, the worksheet goes to a file named by the
-// holder, which `release --holder` finds.
+// worksheet's claim still holds; `show` prints a worksheet for reading, an item whole, a page at a
+// time. With --claim and no --out, the worksheet goes to a file named by the holder, which
+// `release --holder` finds.
 //
 //   node triage.mjs prepare <kind> [--limit=N] [--claim] [--holder=H] [--ttl=S] [--scan[=DIST]] [--out=FILE]
 //   node triage.mjs resolve <kind> --worksheet=FILE --decisions=FILE [--label=L] [--dry-run]
 //   node triage.mjs release <kind> --holder=H | --worksheet=FILE
+//   node triage.mjs show --worksheet=FILE [--item=N [--from=C]]
 //
 // kinds: newTag | tagSuggestion | edgeType | duplicate
 //

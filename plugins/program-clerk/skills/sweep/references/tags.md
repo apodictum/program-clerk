@@ -30,9 +30,11 @@ reports. You make the judgment.
    25 when left out. The script prints the worksheet's path, a file it names by the holder, so
    agents beside you never write the same file.
 
-2. **Judge.** Read the worksheet, every item whole. Write the decisions map as JSON to a file in a
-   folder of your own (in a sweep, the `scratch` folder your prompt names; run alone, one you make
-   with `mktemp -d`), starting from the worksheet's `decisionsTemplate`. `null` leaves an item
+2. **Judge.** Read every item whole through the harness, every page of it:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
+   items, and `--item=<n>` prints one, a page at a time. Write the decisions map as JSON to a file
+   in a folder of your own (in a sweep, the `scratch` folder your prompt names; run alone, one you
+   make with `mktemp -d`), starting from the worksheet's `decisionsTemplate`. `null` leaves an item
    pending.
 
 3. **Resolve:**
@@ -47,7 +49,9 @@ reports. You make the judgment.
 The worksheet carries what the judgment needs. For `newTag`: each tag's note briefs, its `taxonomy`
 status, and its `neighbors`, the nearest canonical tags, closest first. For `tagSuggestion`: each
 item's `inTaxonomy`, `canonical`, and `companionVerdict`. On both, `pathMoved` marks a note that
-moved since the suggestion was filed.
+moved since the suggestion was filed, and `evidence` says how the finding was made: a `newTag` is a
+`structural` fact, `asserted`; a `tagSuggestion` is an `agent`'s or a `vector`'s proposal, never
+asserted. `resolve`'s report counts the items you judged and skipped by it.
 
 `resolve` checks the whole decisions file before the first write, so a bad file changes nothing.
 Then it adds the taxonomy entries and aliases, strips rejected tags from each note's `tags:` on the

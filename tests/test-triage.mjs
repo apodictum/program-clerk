@@ -10,6 +10,10 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {ApiError, USAGE, run} from '../plugins/program-clerk/scripts/lib/triage.mjs';
 import {
+  renderTriageIndex,
+  renderTriageItem
+} from '../plugins/program-clerk/scripts/lib/triage-view.mjs';
+import {
   reportPathFor,
   worksheetPathFor
 } from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
@@ -137,7 +141,12 @@ const TAG_ROWS = [
     id: 's1',
     kind: 'tagSuggestion',
     status: 'pending',
-    payload: {tag: 'testing', recordId: 'r1', filePath: 'projects/a/old.md'},
+    payload: {
+      tag: 'testing',
+      recordId: 'r1',
+      filePath: 'projects/a/old.md',
+      evidence: {source: 'vector', asserted: false}
+    },
     context: {
       records: {r1: record('projects/a/new.md', 'A')},
       tag: {inTaxonomy: true, canonical: 'testing', description: 'Tests.'}
@@ -171,7 +180,8 @@ const EDGE_ROWS = [
       toRecord: 'r2',
       fromPath: 'projects/a/x.md',
       toPath: 'projects/b/decisions.md',
-      context: 'as [[projects/b/decisions]] says'
+      context: 'as [[projects/b/decisions]] says',
+      evidence: {source: 'structural', asserted: true}
     },
     context: {
       records: {r1: record('projects/a/x.md', 'X'), r2: record('projects/b/decisions.md', 'D')}
@@ -235,6 +245,12 @@ test('prepare without a claim prints the worksheet, each prior read from the sou
     t.equal(e1.snippet, 'as [[projects/b/decisions]] says');
     t.notOk('pathMoved' in e1.from, 'a path that did not move leaves no mark');
     t.match(e2.to, {recordId: 'r3', recordMissing: true});
+    t.deepEqual(e1.evidence, {source: 'structural', asserted: true});
+    t.deepEqual(
+      e2.evidence,
+      {source: 'agent', asserted: false},
+      'a row with no evidence reads as an agent judgment, unasserted'
+    );
   } finally {
     await done();
   }
@@ -371,6 +387,82 @@ test("prepare duplicate with --scan: the scan line on stderr, each note's head",
   }
 });
 
+test('show: an index, then an item whole a page at a time, with no key and no call', async t => {
+  const {dir, server, triage, lines, done} = await setUp();
+  const head = 'line of the body\n'.repeat(2000);
+  const note = (id, path, extra = {}) => ({recordId: id, filePath: path, title: id, ...extra});
+  const items = [
+    {
+      id: 'd1',
+      distance: 0.04,
+      evidence: {source: 'vector', asserted: false},
+      a: note('r1', 'a.md', {summary: 'A, in full.', bodyHead: head}),
+      b: note('r2', 'b.md', {bodyHead: 'B.\n'})
+    },
+    {
+      id: 'd2',
+      distance: 0.1,
+      evidence: {source: 'vector', asserted: false},
+      a: note('r3', 'c.md'),
+      b: note('r4', 'd.md')
+    }
+  ];
+  const ws = join(dir, 'ws.json');
+  writeFileSync(ws, JSON.stringify({kind: 'duplicate', items}));
+  const noKey = {PROGRAM_CLERK_KEY: '', PROGRAM_CLERK_URL: ''};
+  try {
+    t.equal(await triage(['show', `--worksheet=${ws}`], noKey), 0);
+    t.deepEqual(lines, [
+      '1. d1 · a.md ~ b.md · distance 0.04 · vector, unasserted\n2. d2 · c.md ~ d.md · distance 0.1 · vector, unasserted',
+      `--- 2 items; read each with show --worksheet=${ws} --item=N ---`
+    ]);
+
+    lines.length = 0;
+    t.equal(await triage(['show', `--worksheet=${ws}`, '--item=1'], noKey), 0);
+    const whole = renderTriageItem('duplicate', items[0], 1, 2);
+    t.ok(whole.startsWith('item 1 of 2: d1\nevidence: vector, unasserted\n'));
+    t.ok(whole.includes(`--- a: the body's opening ---\n${head}`), 'a note opening as text, whole');
+    t.ok(whole.includes('"summary": "A, in full."'));
+    const next = whole.lastIndexOf('\n', 24000 - 1) + 1;
+    t.deepEqual(lines, [
+      whole.slice(0, next),
+      `--- continued: show --worksheet=${ws} --item=1 --from=${next} (${next} of ${whole.length} characters shown) ---`
+    ]);
+
+    lines.length = 0;
+    t.equal(await triage(['show', `--worksheet=${ws}`, '--item=1', `--from=${next}`], noKey), 0);
+    t.deepEqual(lines, [whole.slice(next)], 'the last page names no next');
+    t.ok(whole.endsWith('--- end of item 1 ---'));
+
+    await t.rejects(triage(['show', `--worksheet=${ws}`, '--item=3'], noKey), TypeError);
+    t.equal(server.requests.length, 0);
+  } finally {
+    await done();
+  }
+});
+
+test('renderTriageIndex: a line an item, by what each kind is about', t => {
+  const evidence = {source: 'structural', asserted: true};
+  t.equal(
+    renderTriageIndex({kind: 'newTag', items: [{tag: 'testing', count: 2, evidence}]}),
+    '1. testing · 2 notes · structural, asserted'
+  );
+  t.equal(
+    renderTriageIndex({
+      kind: 'tagSuggestion',
+      items: [{id: 's1', tag: 'testing', record: {recordId: 'r1', filePath: 'a.md'}, evidence}]
+    }),
+    '1. s1 · testing on a.md · structural, asserted'
+  );
+  t.equal(
+    renderTriageIndex({
+      kind: 'edgeType',
+      items: [{id: 'e1', from: {recordId: 'r1'}, toPath: 'b.md', evidence}]
+    }),
+    '1. e1 · r1 → b.md · structural, asserted'
+  );
+});
+
 const decide = (dir, decisions) => {
   const file = join(dir, 'decisions.json');
   writeFileSync(file, JSON.stringify({decisions}));
@@ -427,6 +519,14 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
       reportFile: reportPathFor('h1', env)
     });
     t.ok(report.resolvedAt >= started, 'resolvedAt is this run');
+    t.deepEqual(
+      report.evidence,
+      [
+        {source: 'vector', asserted: false, judged: 1, skipped: 0},
+        {source: 'agent', asserted: false, judged: 1, skipped: 1}
+      ],
+      'what the pass judged and what it left, by how each finding was made'
+    );
     t.deepEqual(JSON.parse(readFileSync(reportPathFor('h1', env), 'utf8')), report);
   } finally {
     await done();
