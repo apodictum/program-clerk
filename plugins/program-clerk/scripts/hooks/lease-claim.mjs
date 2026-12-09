@@ -3,7 +3,7 @@
 
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, holderOf, readPayload} from '../lib/common.mjs';
 import {appOf, call, jsonOf} from '../lib/http.mjs';
-import {keysOf, remoteOf, topOf} from '../lib/checkout.mjs';
+import {keysOf, outsideLease, remoteOf, topOf} from '../lib/checkout.mjs';
 import {
   claimBody,
   claimLine,
@@ -21,7 +21,8 @@ import {
   saveToken,
   tellStart,
   tokenOf,
-  unreadLine
+  unreadLine,
+  worktreeLine
 } from '../lib/lease.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
@@ -74,6 +75,10 @@ const main = async () => {
   const mode = known?.mode ? known : await readMode(conn, deadline);
   const {resource, role} = keysOf(top, mode.mode, remote);
   saveSession(sessionId, {mode: mode.mode, source: mode.source, top, resource, role});
+  if (outsideLease(top, mode.mode)) {
+    tellStart(sessionId, `${worktreeLine(role)} ${modeClause(mode, resource)}\n`);
+    return;
+  }
 
   const answer = await call(conn, '/leases/claim', {
     method: 'POST',

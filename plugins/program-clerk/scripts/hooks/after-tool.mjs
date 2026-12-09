@@ -12,7 +12,7 @@ import {
   secondsNow,
   tell
 } from '../lib/common.mjs';
-import {keysOf, remoteOf, topOf} from '../lib/checkout.mjs';
+import {keysOf, outsideLease, remoteOf, topOf} from '../lib/checkout.mjs';
 import {appOf} from '../lib/http.mjs';
 import {
   RENEW_EVERY,
@@ -47,6 +47,7 @@ const leaseNews = async (conn, payload, sessionId) => {
   const {resource, role} = session;
   const now = secondsNow();
   if (now - readStamp(resource) < RENEW_EVERY) return '';
+  if (outsideLease(session.top, session.mode)) return '';
   const me = holderOf(sessionId);
   const before = readHolder(resource)?.holder;
   let seen = await lookup(conn, resource, now, deadline);

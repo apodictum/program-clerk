@@ -126,7 +126,8 @@ separate, private product; nothing here is server code.
   `repo:<remote>`; checkout mode: `repo:<remote>@<host>:<path>`; no remote: `repo:<host>:<path>`.
   `<remote>` is `addressOf` over `git remote get-url origin`, `<host>` is the short host name,
   `<path>` is the checkout's real path with forward slashes. The handoff address is `repo:<remote>`
-  in both modes.
+  in both modes. In repository mode a linked worktree is outside the lease (`outsideLease`): no hook
+  claims it, and the gate lets its edits through.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`**, the version read from
   `.claude-plugin/plugin.json`: bump both manifests' version with a release
   (`tests/test-harness.mjs` holds them equal), and the server counts calls by it. A hook of another

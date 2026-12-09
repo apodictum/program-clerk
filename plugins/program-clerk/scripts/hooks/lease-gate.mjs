@@ -16,7 +16,7 @@ import {
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {jsonOf} from '../lib/http.mjs';
-import {isLinkedWorktree, keysOf, remoteOf, topOf, topOfPath} from '../lib/checkout.mjs';
+import {keysOf, outsideLease, remoteOf, topOf, topOfPath} from '../lib/checkout.mjs';
 import {
   LEASE_TTL,
   RENEW_EVERY,
@@ -84,8 +84,7 @@ const refusalFor = async (conn, payload, target) => {
   const sessionId = typeof payload.session_id === 'string' ? payload.session_id : '';
   const session = SESSION_ID.test(sessionId) ? readSession(sessionId) : null;
   const mode = sessionMode(session, conn);
-  // The protocol sends a non-holder to a worktree of the leased repository, which shares its key.
-  if (mode === 'repository' && isLinkedWorktree(top)) return null;
+  if (outsideLease(top, mode)) return null;
   const {resource, role} = keysOf(top, mode, remoteOf(top, deadline));
   const me = holderOf(sessionId);
   const now = secondsNow();

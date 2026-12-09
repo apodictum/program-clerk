@@ -538,6 +538,48 @@ test('the account setting picks the key: checkout by default, repository when se
   removeAll(home);
 });
 
+test('in repository mode a session in a linked worktree claims nothing; its main checkout does', async t => {
+  const home = scratch();
+  const main = makeRepo(join(home, 'main'), 'git@github.com:example/repo.git');
+  const linked = join(home, 'wt');
+  git(main, 'worktree', 'add', '-q', linked, '-b', 'wt-test');
+  let server = await fakeServer(settingsRoute('repository'));
+  let env = hookEnv(home, server.base);
+
+  let r = await runHook('lease-claim.mjs', start(linked, S1), env);
+  t.equal(server.leases.size, 0, 'a session starting in the worktree claims no lease');
+  t.matchString(
+    r.stdout,
+    new RegExp(
+      `^\\[pc\\] lease: none claimed: this session works in a linked worktree of ${escaped(ROLE)}, and the repository's lease stays with its main checkout\\. Edits here need no lease\\. Leases are keyed by repository`
+    ),
+    'and says why'
+  );
+  r = await runHook('after-tool.mjs', after(linked, S1), env);
+  t.equal(r.stdout, '', 'its tool calls say nothing');
+  await runHook('after-tool.mjs', after(linked, 'cccc3333beef'), env);
+  r = await runHook('lease-gate.mjs', edit(join(linked, 'a.txt'), S1, linked), env);
+  t.equal(r.code, 0, 'its edits go through');
+  t.equal(server.leases.size, 0, 'nor does a tool call claim it, with a start or without');
+
+  r = await runHook('lease-claim.mjs', start(main, S2), env);
+  t.equal(server.holderOf(ROLE), ME2, 'a session started after it in the main checkout holds it');
+  t.matchString(r.stdout, new RegExp(`claimed \\(cwd\\) as ${ME2}`));
+  await server.close();
+
+  removeAll(join(home, 'cache'));
+  server = await fakeServer(settingsRoute(undefined));
+  env = hookEnv(home, server.base);
+  await runHook('lease-claim.mjs', start(linked, S1), env);
+  t.deepEqual(
+    [...server.leases.keys()].map(key => key.startsWith(`${ROLE}@${host}:`) && key.endsWith('/wt')),
+    [true],
+    'in checkout mode the worktree is a checkout of its own, and claims its own key'
+  );
+  await server.close();
+  removeAll(home);
+});
+
 test('the mode: kept for the session, the last read when unreadable, a bad value said', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));

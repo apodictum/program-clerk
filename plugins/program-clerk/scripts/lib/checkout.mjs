@@ -182,6 +182,10 @@ export const isLinkedWorktree = top => {
   }
 };
 
+// In repository mode a linked worktree is where a non-holder works: the repository's lease stays with
+// its main checkout, so a session there claims none and its edits need none.
+export const outsideLease = (top, mode) => mode === 'repository' && isLinkedWorktree(top);
+
 // The names two hosts answer SSH under on port 443, as their docs give them.
 const SSH_HOSTS = {'ssh.github.com': 'github.com', 'altssh.gitlab.com': 'gitlab.com'};
 

@@ -403,6 +403,9 @@ const timeLeft = (expiresAt, now) => {
 };
 
 /** The line a session-start claim's answer earns, or '' for none. */
+export const worktreeLine = role =>
+  `[pc] lease: none claimed: this session works in a linked worktree of ${role}, and the repository's lease stays with its main checkout. Edits here need no lease.`;
+
 export const claimLine = ({status, text}, {resource, role, me, app, now = Date.now()}) => {
   const body = jsonOf(text) ?? {};
   if (status === 200) {

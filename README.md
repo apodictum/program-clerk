@@ -388,7 +388,10 @@ Your account chooses what a lease covers, for every member at once:
 - **`repository`**: one lease covers every clone of a repository on every machine, keyed by its
   remote. Work from another clone arrives at the holder as a handoff. Use this mode only in an
   account with one person, who keeps one line of history across several machines: a teammate's agent
-  would wait for yours, and the handoff it sends goes to that teammate's own agents alone.
+  would wait for yours, and the handoff it sends goes to that teammate's own agents alone. A linked
+  worktree of a clone is outside its lease: a session that starts there claims none, and its edits
+  go through, so an agent working in a worktree never takes the repository from the session in its
+  main checkout.
 
 To choose `repository`, create the note `program-clerk/settings.md` in your account with this
 frontmatter:
