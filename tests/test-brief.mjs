@@ -147,7 +147,7 @@ test('the project line: active items, their tickets, and the queue counts', t =>
   );
   t.equal(
     out[1],
-    '[pc] p: 0/0 backlog ready; feedback.md updated 2026-11-16; 1 session(s) ended without a log; 2 of its handoffs returned for rework'
+    '[pc] p: 0/0 backlog ready; feedback.md updated 2026-11-16; 1 session(s) ended without a log (/wrap writes one); 2 of its handoffs returned for rework'
   );
 });
 

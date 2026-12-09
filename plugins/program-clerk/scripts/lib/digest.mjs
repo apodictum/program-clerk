@@ -105,13 +105,16 @@ export const newestOf = sessions => sessions.reduce((a, b) => (b.ended > a.ended
 
 const finishedLines = ({project: p, logBody, lastMessage}) => {
   const log = p.logs[0];
-  const lines = log === undefined ? ['No session log yet.'] : [log.title, log.summary];
+  const lines =
+    log === undefined
+      ? ['No session log yet; a /wrap at the end of this session starts it.']
+      : [log.title, log.summary];
   if (log?.dataPath) lines.push(`The log: ${log.dataPath}, a data file (data_read).`);
   const later = laterThanLog(p);
   if (later.length > 0) {
     lines.push(
       '',
-      'The latest work has no log, so that may not be where things stand. Sessions since:'
+      'The latest work has no log, so that may not be where things stand; a /wrap at the end of a stretch of work writes one. Sessions since:'
     );
     for (const s of later) {
       lines.push(`- ${s.holder} ended ${s.ended}, commits: ${s.commits?.length ?? 'unknown'}`);
@@ -505,7 +508,7 @@ const digestText = ({
       `# ${project}`,
       ...here,
       '',
-      'Program Clerk holds nothing for this project yet.',
+      'Program Clerk holds nothing for this project yet; a /wrap at the end of this session starts its log.',
       ...titled('Waiting for you', waitingLines({proposals, owed: [], inbox, undecided})),
       ...deletion
     ].join('\n');

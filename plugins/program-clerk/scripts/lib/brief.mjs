@@ -174,7 +174,7 @@ const projectLine = (project, log, found) => {
     queue.blocked > 0 ? `${queue.blocked} blocked` : null,
     project.feedback ? `feedback.md updated ${project.feedback.updated}` : null,
     project.sessionsUnlogged > 0
-      ? `${project.sessionsUnlogged} session(s) ended without a log`
+      ? `${project.sessionsUnlogged} session(s) ended without a log (/wrap writes one)`
       : null,
     project.handoffsReturned > 0
       ? `${project.handoffsReturned} of its handoffs returned for rework`

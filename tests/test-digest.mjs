@@ -273,12 +273,22 @@ const bare = (extra = {}) =>
 
 test('a project the account does not hold says so', t => {
   const text = digestOf(inputs({bundle: {project: bare()}}));
-  t.equal(text, '# p\n\nProgram Clerk holds nothing for this project yet.');
+  t.equal(
+    text,
+    '# p\n\nProgram Clerk holds nothing for this project yet; a /wrap at the end of this session starts its log.'
+  );
 });
 
 test("a project's first /wrap shows before the project has a note", t => {
   const {logs} = project();
   const logged = digestOf(inputs({bundle: {project: bare({logs})}}));
+  const handedOnly = digestOf(
+    inputs({bundle: {project: bare({handoffs: {open: [{id: 'h1'}], returned: [], claimed: 0}})}})
+  );
+  t.ok(
+    handedOnly.includes('No session log yet; a /wrap at the end of this session starts it.'),
+    'no log yet names the step'
+  );
   t.ok(headings(logged).includes('## How we finished'), 'its log');
   t.matchString(logged, /did a thing/);
   t.notOk(/holds nothing/.test(logged));
@@ -300,7 +310,7 @@ test("the account's deletion is the digest's last section, whether or not the pr
   );
   t.equal(
     digestOf(inputs({bundle: {project: bare()}, deletions})),
-    '# p\n\nProgram Clerk holds nothing for this project yet.\n\n## This account is to be deleted\nAn admin asked to delete this account.'
+    '# p\n\nProgram Clerk holds nothing for this project yet; a /wrap at the end of this session starts its log.\n\n## This account is to be deleted\nAn admin asked to delete this account.'
   );
 });
 
@@ -342,7 +352,7 @@ test('what waits for the person closes the digest: the proposed rules with their
   }
   t.equal(
     digestOf(inputs({bundle: {project: bare()}, proposals})),
-    `# p\n\nProgram Clerk holds nothing for this project yet.\n\n## Waiting for you\n${rules}`,
+    `# p\n\nProgram Clerk holds nothing for this project yet; a /wrap at the end of this session starts its log.\n\n## Waiting for you\n${rules}`,
     "the proposals are the account's, so a project with nothing shows them"
   );
 });
@@ -607,7 +617,11 @@ const unwrapped = extra =>
 
 test('work after the last log is flagged, with the final message that left it open', t => {
   const text = unwrapped({lastMessage: 'Which one, (a) or (b)?'});
-  t.ok(text.includes('The latest work has no log, so that may not be where things stand.'));
+  t.ok(
+    text.includes(
+      'The latest work has no log, so that may not be where things stand; a /wrap at the end of a stretch of work writes one.'
+    )
+  );
   t.ok(text.includes('- h/new ended 2026-11-03T00:00:00Z, commits: 1'));
   t.ok(text.includes('final message:\nWhich one, (a) or (b)?'));
   t.ok(text.includes('From the last log, older than the latest work:\n- An old question?'));
