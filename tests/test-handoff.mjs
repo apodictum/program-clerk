@@ -31,6 +31,23 @@ const settings = leases => ({
   }
 });
 
+test("a filed body names the work and its checks, never the owner's apply or cleanup steps", t => {
+  const reference = name =>
+    readFileSync(
+      new URL(`../plugins/program-clerk/skills/handoff/references/${name}`, import.meta.url),
+      'utf8'
+    );
+  const body = reference('send.md')
+    .split(/\r?\n(?=- `)/)
+    .find(item => item.startsWith('- `body`'));
+  t.matchString(
+    body.replace(/\s+/g, ' '),
+    /Name no command that applies the work or removes your worktree or branch/
+  );
+  const receive = reference('receive.md');
+  t.ok(/`git apply`/.test(receive) && /branch -D/.test(receive), "the owner's reference says how");
+});
+
 test('who: the holder, the project, the role, and the lease in the account mode', async t => {
   const s = await setup(settings('repository'));
   try {
