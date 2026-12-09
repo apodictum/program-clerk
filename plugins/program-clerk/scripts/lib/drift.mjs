@@ -5,6 +5,7 @@
 import {execFile} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {addressOf} from './checkout.mjs';
 
 const REGISTRY = 'https://registry.npmjs.org';
 const RECONCILE_WINDOW = 10;
@@ -239,9 +240,20 @@ export const reconcileLines = (tags, versions, name = '') => {
   return [...lines.slice(0, RECONCILE_SHOWN), `(+${more} more; compare git tag with npm view)`];
 };
 
+// Two forms of one address (SSH and HTTPS) are no change; an address `addressOf` cannot read, such
+// as a local path, changes with its text.
+const remoteChanged = (old, now) =>
+  old !== now && (addressOf(old) === '' || addressOf(old) !== addressOf(now));
+
 const driftLines = async (git, baseline, snapshot) => {
   if (baseline === null) return ['(no baseline recorded yet)'];
   const lines = [];
+  const oldRemote = baseline.repo?.remote ?? '';
+  const newRemote = snapshot.repo.remote;
+  const movedRemote = remoteChanged(oldRemote, newRemote);
+  if (movedRemote) {
+    lines.push(`remote changed ${oldRemote || '(none)'} → ${newRemote || '(none)'}`);
+  }
   const oldHead = baseline.repo?.head?.sha ?? '';
   const newHead = snapshot.repo.head.sha;
   if (oldHead && oldHead !== newHead) {
@@ -251,8 +263,9 @@ const driftLines = async (git, baseline, snapshot) => {
     );
     if (commits.length > 0) lines.push(...commits.map(line => `commit: ${line}`));
     else {
+      const why = movedRemote ? ', as expected with a new remote' : '; a rebase or a reset?';
       lines.push(
-        `HEAD moved ${oldHead.slice(0, 7)} → ${newHead.slice(0, 7)} (no forward history; a rebase or a reset?)`
+        `HEAD moved ${oldHead.slice(0, 7)} → ${newHead.slice(0, 7)} (no forward history${why})`
       );
     }
   }

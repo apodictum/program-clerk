@@ -131,6 +131,41 @@ test('a rewritten history says HEAD moved with no forward history', async t => {
   }
 });
 
+test('a changed remote is said first, and a history it does not share is expected', async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@github.com:old/repo.git');
+    git(top, 'commit', '-q', '--allow-empty', '-m', 'second');
+    const {snapshot} = await currentOf({top, project: 'p', versionsOf: noVersions});
+    const report = async () =>
+      (
+        await driftReport({
+          top,
+          project: 'p',
+          baselineText: noteOf(snapshot),
+          versionsOf: noVersions
+        })
+      ).report;
+
+    git(top, 'remote', 'set-url', 'origin', 'https://github.com/old/repo');
+    t.notOk((await report()).includes('remote'), 'another form of the same address is no change');
+
+    git(top, 'remote', 'set-url', 'origin', 'https://github.com/new/repo');
+    git(top, 'reset', '-q', '--hard', 'HEAD~1');
+    const lines = (await report()).split(/\r?\n/);
+    t.deepEqual(lines.slice(0, 2), [
+      'DRIFT since last baseline:',
+      '  remote changed git@github.com:old/repo.git → https://github.com/new/repo'
+    ]);
+    t.matchString(
+      lines[2],
+      /^ {2}HEAD moved [0-9a-f]{7} → [0-9a-f]{7} \(no forward history, as expected with a new remote\)$/
+    );
+  } finally {
+    removeAll(dir);
+  }
+});
+
 test('tags against npm over one window of the latest releases, capped', t => {
   t.deepEqual(reconcileLines(['1.0.0'], []), [], 'nothing published: nothing to reconcile');
   t.deepEqual(reconcileLines(['1.0.0', '0.9.0', 'v-old'], ['0.9.0', '1.0.0']), []);
