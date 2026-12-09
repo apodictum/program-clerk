@@ -2,8 +2,9 @@
 name: ingest
 description:
   Compiles the raw inbox's ready notes into the account's topic notes, project notes, and queue
-  items in Program Clerk, and archives each source once its notes are written. Use when the person
-  types /ingest or asks to ingest ready notes.
+  items in Program Clerk, archives each source once its notes are written, then triages the
+  project's Inbox. Use when the person types /ingest or asks to ingest ready notes or triage the
+  Inbox.
 ---
 
 # /ingest
@@ -13,13 +14,15 @@ levels above this file's folder, before you run a command or open a path that ho
 
 The raw inbox, `raw/`, holds quick captures. A person marks a note ripe with `ready: true` in its
 frontmatter; a note without it is a draft the person is still working on. An ingest compiles each
-ready note into the notes the next session reads, then archives the source.
+ready note into the notes the next session reads, then archives the source. Then it triages the
+project's Inbox, the queue items that came in and wait for a decision, since the raw notes may have
+filed some.
 
 ## 1. List the ready notes
 
 Call `raw_inbox`. It returns `ready` and `drafts`, each a list of `{path, title, updated}`, and
 lists a note another session holds under `held`. Work on `ready` alone: skip the drafts and every
-`held` note. When `ready` is empty, say "no ready notes; N drafts waiting" and stop.
+`held` note. When `ready` is empty, say "no ready notes; N drafts waiting" and go to step 5.
 
 ## 2. Lease them as one batch
 
@@ -81,7 +84,22 @@ too. With no `resource`, the call releases the whole batch. A retry's batch sees
 one as `held`, since any live lease counts, yours included: release it first while you have the
 token, or let it lapse.
 
-## 5. Report
+## 5. Triage the project's Inbox
+
+Find the project with `node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" who`, run in the session's
+folder: its `project:` line names it. List its Inbox with
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" list <project> --section inbox`, and decide each
+item by `${CLAUDE_PLUGIN_ROOT}/skills/queue/SKILL.md` § The Inbox, with that skill's `move` and
+`archive` commands. Leave in place an item you can't judge, or one that waits for the person to act,
+saying why.
+
+When `who` says the folder is not inside a git checkout, triage nothing: list the projects whose
+Inbox holds items, from `node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" all --section inbox`, each
+with its count, so the person runs `/ingest` in a session in each.
+
+## 6. Report
 
 In a few lines: each source and the notes derived from it, each note skipped as held, the count of
 drafts still waiting, and any line proposed for the person's `~/.claude/CLAUDE.md`, word for word.
+Then each Inbox item by title and what you decided, each one left with why, or the projects whose
+Inbox waits.

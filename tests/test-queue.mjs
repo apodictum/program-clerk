@@ -2,7 +2,7 @@
 // skill's commands.
 
 import {join} from 'node:path';
-import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import test from 'tape-six';
 import {
   archiveItem,
@@ -531,4 +531,18 @@ test('a spent input goes, with its folder once empty, only under the temp folder
     removeAll(root);
     removeAll(outside);
   }
+});
+
+test("/ingest triages the checkout's Inbox after the raw notes, and elsewhere names the Inboxes", t => {
+  const skill = readFileSync(
+    new URL('../plugins/program-clerk/skills/ingest/SKILL.md', import.meta.url),
+    'utf8'
+  ).replace(/\s+/g, ' ');
+  t.notOk(/drafts waiting" and stop/.test(skill), 'no ready notes still leaves the Inbox to do');
+  t.matchString(skill, /scripts\/handoff\.mjs" who/, "the checkout's project, from who");
+  t.matchString(skill, /queue\.mjs" list <project> --section inbox/);
+  t.matchString(skill, /skills\/queue\/SKILL\.md` § The Inbox/, "the queue skill's own steps");
+  t.matchString(skill, /queue\.mjs" all --section inbox/, 'outside a checkout, every Inbox');
+  const release = skill.indexOf('## 4. Release every batch');
+  t.ok(release > -1 && release < skill.indexOf("## 5. Triage the project's Inbox"), 'after them');
 });

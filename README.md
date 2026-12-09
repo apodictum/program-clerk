@@ -169,7 +169,7 @@ Three things differ there:
   notes past their size bound, runs the server's one-shot cleanups, and drains the review queues
   with the plugin's own sub-agents. Its summary says what the sweep cost in tokens.
 - **On `/ingest`**, the agent compiles the raw inbox's ready notes into topic notes, project notes,
-  and queue items, and archives each source.
+  and queue items, archives each source, then triages the project's Inbox.
 - **On `/pc`**, the agent shows the account's status, and with a subcommand answers a question from
   the notes (`query`), reports the checkout's drift (`check`), runs both lints (`lint`), or declares
   where a project's work is tracked (`trackers`).
@@ -352,6 +352,10 @@ pending, and the summary lists it.
 `/ingest` works the raw inbox: a note you mark `ready: true` is compiled into the notes it feeds,
 leased while it is read, and archived after; a draft waits. A rule a note gives for every project
 comes back in the report as a line proposed for your `~/.claude/CLAUDE.md`, written on your word.
+Then, in a project's checkout, it triages that project's Inbox, the queue items that came in: each
+one moved to the Backlog or Active, archived as rejected with why, or left for you with why. Outside
+a checkout, it names the projects whose Inbox waits.
+
 `/pc` gathers the account's other commands:
 
 | Command                | What it does                                                                                                                                                                                                                                        |
