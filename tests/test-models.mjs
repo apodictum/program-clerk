@@ -43,7 +43,9 @@ test("the hook records a project's models and files a review for a newer version
   const repo = makeRepo(join(home, 'repo'));
   let stored = '';
   const filed = [];
+  let rules = {status: 404, body: {code: 'notFound'}};
   const server = await fakeServer({
+    'GET /projects/repo/rules': () => rules,
     'GET /data/projects/repo/data/models.jsonl': () =>
       stored ? {body: stored} : {status: 404, body: {code: 'notFound'}},
     'POST /data/projects/repo/data/models.jsonl': ({body}) => {
@@ -75,6 +77,16 @@ test("the hook records a project's models and files a review for a newer version
   t.deepEqual(modelsOf(stored), ['claude-opus-5-5', 'claude-sonnet-5-5']);
   t.equal(filed.length, 0, "a family's first model files nothing");
 
+  await start('claude-sonnet-6-0');
+  t.equal(filed.length, 0, 'a project with no rules gets no review');
+  t.equal(modelsOf(stored).at(-1), 'claude-sonnet-6-0', 'and its newer model is recorded');
+
+  rules = {status: 503, body: {code: 'unavailable'}};
+  await start('claude-opus-6-0');
+  t.equal(filed.length, 0, 'rules it cannot read file nothing');
+  t.notOk(modelsOf(stored).includes('claude-opus-6-0'), 'and record nothing, for the next start');
+
+  rules = {body: {rules: 2, text: '[pc] the rules'}};
   await start('claude-opus-6-0');
   t.equal(filed.length, 1, 'a newer Opus files one review');
   t.equal(filed[0].frontmatter.title, "Review repo's rules for claude-opus-6-0");

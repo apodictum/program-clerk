@@ -7,7 +7,7 @@ import {jsonOf} from './http.mjs';
 
 export const modelsPath = project => `projects/${project}/data/models.jsonl`;
 
-/** A model's name, its context suffix (`[1m]`) and date stamp dropped, so a variant is one model. */
+/** A model's name without its context suffix (`[1m]`) and date stamp: a variant is one model. */
 export const modelName = id =>
   id
     .trim()
@@ -30,7 +30,7 @@ export const modelsOf = text =>
     return typeof model === 'string' ? [model] : [];
   });
 
-/** Whether `name`, not in `seen`, is newer than every version of its family there, which holds one. */
+/** Whether `name`, not in `seen`, is newer than every version of its family there (one or more). */
 export const reviewDue = (name, seen) => {
   const own = familyOf(name);
   if (own === null || seen.includes(name)) return false;
@@ -47,9 +47,16 @@ Review the rules in \`projects/${project}/feedback.md\`: keep a rule, reword it,
 `
 });
 
+// The project's rules: how many `feedback.md` holds, 0 with no such note, null when unread.
+const rulesOf = async (api, project) => {
+  const answer = await api(`/projects/${project}/rules`);
+  if (answer?.status === 404) return 0;
+  return answer?.status === 200 ? (jsonOf(answer.text)?.rules ?? 0) : null;
+};
+
 /**
- * Records `model` as the project's, and files the review when it is due. `api` sends a request, as a
- * hook's `call` does. Answers the name recorded, or null when nothing was.
+ * Records `model` as the project's, and files the review when it is due and the project has rules.
+ * `api` sends a request, as a hook's `call` does. Answers the name recorded, or null for none.
  */
 export const recordModel = async (api, project, model, now = new Date()) => {
   const name = modelName(model);
@@ -59,9 +66,14 @@ export const recordModel = async (api, project, model, now = new Date()) => {
   if (answer?.status !== 200 && answer?.status !== 404) return null;
   const seen = answer.status === 200 ? modelsOf(answer.text) : [];
   if (seen.includes(name)) return null;
-  // Filed before the line, so a run cut between them files again next time; the same title replaces.
+  // Filed before the line: a run cut between them files again, and its title replaces the item.
   if (reviewDue(name, seen)) {
-    await fileItem(api, project, reviewItem(project, name, seen, now.toISOString().slice(0, 10)));
+    // A project with no rules has none to review; rules unread leave the model for the next start.
+    const rules = await rulesOf(api, project);
+    if (rules === null) return null;
+    if (rules > 0) {
+      await fileItem(api, project, reviewItem(project, name, seen, now.toISOString().slice(0, 10)));
+    }
   }
   const line = JSON.stringify({model: name, at: now.toISOString().slice(0, 19) + 'Z'}) + '\n';
   const appended = await api(path, {method: 'POST', body: line});
