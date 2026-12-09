@@ -1,4 +1,4 @@
-// A Claude Code hook for grok.sh: writes what the harness gave it, the payload on its stdin and the
+// A hook for grok.sh and kiro.sh: writes what the harness gave it, the payload on its stdin and the
 // harness's variables, to a file of its own under ~/hook-dumps. Given a form, it answers with a
 // `[pc] probe` line in that form, so the session's reply shows which forms reach the model.
 
@@ -18,7 +18,7 @@ const ANSWERS = {
 const dir = join(homedir(), 'hook-dumps');
 mkdirSync(dir, {recursive: true});
 const env = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => /^(?:GROK|CLAUDE|CURSOR)_/.test(name))
+  Object.entries(process.env).filter(([name]) => /^(?:GROK|CLAUDE|CURSOR|KIRO|PLUGIN)_/.test(name))
 );
 const record = {event, form: form ?? null, at: Date.now(), text: readFileSync(0, 'utf8'), env};
 writeFileSync(join(dir, `${record.at}-${randomUUID()}.json`), JSON.stringify(record));

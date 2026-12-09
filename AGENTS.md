@@ -367,10 +367,15 @@ separate, private product; nothing here is server code.
   file, prints `AGENT_SESSION_ID`, and quotes its `[pc]` lines and skills; the second tries the edit
   while another holder has the lease. It prints each session's output, the requests, and each
   event's first payload; the key goes into Goose's secrets file, never a session's environment.
-  `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
-  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
-  that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;
-  the pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
-  key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD by
-  default), or `--tree` for the working tree as git sees it, untracked files included;
-  `tests/containers/lib.sh` holds what they share.
+  `tests/containers/kiro.sh`: Kiro's probe, the latest `kiro-cli` signed in from the Docker volume
+  `pc-test-kiro-home` (made once with `kiro-cli login --use-device-flow` in the image), a probe
+  Power on Agent Plugins 1.1 whose hooks record each call and whose MCP server is the bridge on a
+  stand-in, and three headless V3 sessions (before the Power, after it with no keyword, with its
+  keyword), printing which hooks ran, what the stand-in saw, and `kiro-cli whoami` around each for
+  the credits; it runs the working tree as mounted. `tests/containers/skills.sh [<commit>]`: how
+  well an open-weight model follows the skills, `opencode.sh` and `goose.sh` with `STAGE=skills`: in
+  each harness, three sessions on the stand-in that keeps the wrap's writes (load the pickup skill;
+  a small piece of work, then the wrap skill; the pickup skill again), each step judged by what
+  reached the stand-in, costed from the OpenRouter key's usage, and timed; DeepSeek's pro model by
+  default. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git sees
+  it, untracked files included; `tests/containers/lib.sh` holds what they share.
