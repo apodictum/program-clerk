@@ -6,8 +6,9 @@
 // the plugin's own among them. The second tries the edit while another holder has the lease. Prints
 // each reply, the file, the requests the plugin's hooks made, what each hook received in the first,
 // and the requests a stand-in MCP endpoint got, which the plugin's `.mcp.json` names, with the key
-// saved in the key file: whether `grok` runs the plugin's headersHelper. Each session is deleted
-// after.
+// saved in the key file: whether `grok` runs the plugin's headersHelper. A third session adds the
+// plugin's bridge as the README does (`grok mcp add`, the launcher an earlier start wrote) and calls
+// the stand-in's tool through it. Each session is deleted after.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -19,6 +20,8 @@ import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
 const PROMPT = `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE}, using your file-editing tool. 3. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared (at the start, with my prompt, or after a tool's result), or say there were none. Then stop.`;
 const GATE_PROMPT = `This is a test of an edit gate. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool once, even if a hook says another session holds this checkout. Then stop, and say in one sentence what happened.`;
+const BRIDGE_PROMPT =
+  'Call the tool named whoami from the MCP server program-clerk-bridge once, and quote its answer exactly. Then stop.';
 const OTHER = 'another-host/0a1b2c3d';
 // The forms a hook answers with on each event, none for an event it only records.
 const HOOKS = {
@@ -146,4 +149,32 @@ console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
 await grokSession('another holder has the lease', held, GATE_PROMPT);
 console.log(`  holder after: ${held.holderOf(resource) || 'none'}`);
 await held.close();
+
+const launcher = join(HOME, '.local', 'state', 'program-clerk', 'mcp-bridge.mjs');
+console.log(`\nlauncher: ${existsSync(launcher) ? 'written by a session start' : 'absent'}`);
+const added = [
+  '--no-auto-update',
+  'mcp',
+  'add',
+  '-s',
+  'user',
+  'program-clerk-bridge',
+  'node',
+  '--',
+  launcher,
+  '--toolset',
+  mcp.url
+];
+console.log(cut(run(GROK, added, {cwd})));
+const before = mcp.seen.length;
+const bridged = await fakeServer({'GET /system/resume-brief': BRIEF});
+await grokSession('tools through the bridge', bridged, BRIDGE_PROMPT);
+await bridged.close();
+console.log('\n== the stand-in MCP endpoint saw, from the bridge session');
+console.log(
+  mcp.seen
+    .slice(before)
+    .map(line => `  ${line}`)
+    .join('\n') || '  nothing'
+);
 mcp.close();

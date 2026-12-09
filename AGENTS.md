@@ -67,23 +67,22 @@ separate, private product; nothing here is server code.
   except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`): `/pc pair`
   where the person can type it (Claude Code), else `node "<plugin>/scripts/key.mjs" pair`
   (`KEY_SCRIPT`) in a terminal of their own; and where the MCP tools read the key file (Claude Code,
-  OpenCode 1) that they have no key either, else how they sign in apart (`toolsSignIn`: `grok` runs
-  no `headersHelper`, so its tools sign in with its own OAuth). The one block is the edit gate's
-  refusal of a lease another holder has: exit 2 on Claude Code, and on Antigravity, which ignores a
-  non-zero exit, a `deny` answer with exit 0; there the gate prints nothing to allow, since it reads
-  `{}` as a refusal. A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout, with four
-  exceptions: `digest-prepare.mjs` runs in the background at a fresh start, and `digest.mjs` runs on
-  the prompt `/pickup`, each with a 60 s timeout, since a collection from a forge takes seconds: it
-  stops at `COLLECT_CAP_MS`, and a busy repository past it is read once with `/pc collect`, the
-  digest script's `--wait`, which the agent runs with no cap; `key-renew.mjs` runs in the background
-  at every start with a 30 s timeout, since a renewal cut after the account system took it leaves
-  the key file on the replaced secret, and on Antigravity, which has no background hook, under 5 s,
-  starting the same renewal in a process of its own; and `pair.mjs` runs on the prompt `/pc pair`
-  with a 60 s timeout, since a pairing's claim waits up to 30 s. Every other prompt leaves
-  `digest.mjs` and `pair.mjs` before their modules load. Claude Code cuts every SessionEnd hook at
-  1.5 seconds, whatever its `timeout`, and prints the cut as a failure, so an end hook's calls stop
-  by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it calls
-  (`pending-release/`, `pending-end/`), for a session start to send.
+  OpenCode 1, grok) that they have no key either, else how they sign in apart (`toolsSignIn`). The
+  one block is the edit gate's refusal of a lease another holder has: exit 2 on Claude Code, and on
+  Antigravity, which ignores a non-zero exit, a `deny` answer with exit 0; there the gate prints
+  nothing to allow, since it reads `{}` as a refusal. A hook's calls stop by `HOOK_BUDGET_MS`, under
+  its 5 s timeout, with four exceptions: `digest-prepare.mjs` runs in the background at a fresh
+  start, and `digest.mjs` runs on the prompt `/pickup`, each with a 60 s timeout, since a collection
+  from a forge takes seconds: it stops at `COLLECT_CAP_MS`, and a busy repository past it is read
+  once with `/pc collect`, the digest script's `--wait`, which the agent runs with no cap;
+  `key-renew.mjs` runs in the background at every start with a 30 s timeout, since a renewal cut
+  after the account system took it leaves the key file on the replaced secret, and on Antigravity,
+  which has no background hook, under 5 s, starting the same renewal in a process of its own; and
+  `pair.mjs` runs on the prompt `/pc pair` with a 60 s timeout, since a pairing's claim waits up to
+  30 s. Every other prompt leaves `digest.mjs` and `pair.mjs` before their modules load. Claude Code
+  cuts every SessionEnd hook at 1.5 seconds, whatever its `timeout`, and prints the cut as a
+  failure, so an end hook's calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver
+  on the machine before it calls (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook. Both send a 502,
@@ -163,11 +162,15 @@ separate, private product; nothing here is server code.
   command and never runs either. `connectionOf` reads the file first and `PROGRAM_CLERK_KEY` after
   it. Claude Code's MCP tools read the same file through `.mcp.json`'s `headersHelper`,
   `scripts/mcp-headers.mjs`, which prints `{}` with no file, so the tools fall to Claude Code's own
-  sign-in; OpenCode 1's read it through the bridge, at each message. Each reads the file at its next
-  call, so a new key needs no restart: the tools take it on the refused call that ends the old one.
-  The plugin has no key option, and nothing is exported, so a command the agent runs carries neither
-  the key nor its path. `lease-claim.mjs` prunes, by age, the per-session key files an earlier
-  version wrote under the state folder's `keys/`.
+  sign-in; OpenCode 1's and grok's read it through the bridge, at each message: grok runs no
+  `headersHelper`, and the account system admits no client document of its, so the person adds the
+  bridge once with `grok mcp add`, by the launcher `session-mark.mjs` keeps in the state folder
+  (`lib/bridge-launcher.mjs`), a path that stays put across the plugin's updates, its `--toolset`
+  asking for `core` and the skills' tools. Each reads the file at its next call, so a new key needs
+  no restart: the tools take it on the refused call that ends the old one. The plugin has no key
+  option, and nothing is exported, so a command the agent runs carries neither the key nor its path.
+  `lease-claim.mjs` prunes, by age, the per-session key files an earlier version wrote under the
+  state folder's `keys/`.
 - **A forge's token is the person's, and goes only to the address saved with it.** For a forge whose
   own CLI reads no API (Forgejo), the person saves a token with `scripts/forge.mjs token set <host>`
   in a terminal of their own, in the state folder's `forges/<host>.json`, mode 600, with the
@@ -242,20 +245,21 @@ separate, private product; nothing here is server code.
   (`set`, `show`, `remove`, and `pair`, in `lib/key-cli.mjs`), `scripts/forge.mjs` the person's
   forge tokens (`token set`, `show`, and `remove`, in `lib/forge-cli.mjs`, kept by
   `lib/forge-tokens.mjs`), `scripts/pair-listener.mjs` the listener `/pc pair` leaves running,
-  `scripts/mcp-bridge.mjs` OpenCode 1's MCP server (`lib/mcp-bridge.mjs`, its address from
-  `lib/skill-tools.mjs`), and `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s and
-  `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs`
-  `/pc trackers`'s scan of the checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/`
-  holds what they share: `common.mjs` (settings, paths, the holder id, and a hook's payload and
-  answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
-  Code's by default, Antigravity's, OpenCode 1's and 2's, which `opencode.mjs` names, and grok's,
-  chosen by `GROK_HOOK_EVENT` in a hook's environment where the hooks file names none: the payload
-  in the shape the hooks read, the tools that edit, the lease's life, the person's steps for a key
-  and for the MCP tools' sign-in, and the context and refusal in the harness's form), `http.mjs` (a
-  hook's `call` and a script's `request`, with their retries), `renew.mjs` (the key's renewal),
-  `pair.mjs` (a machine paired through the Keys page), `checkout.mjs` (a checkout's top, remote,
-  keys, identity, and the mark of its state that tells the session record whether a session changed
-  it), `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
+  `scripts/mcp-bridge.mjs` OpenCode 1's and grok's MCP server (`lib/mcp-bridge.mjs`, its address
+  from `lib/skill-tools.mjs`, grok's through the launcher `lib/bridge-launcher.mjs` writes), and
+  `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s and `/pc lint`'s (logic in
+  `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs` `/pc trackers`'s scan of the
+  checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/` holds what they share:
+  `common.mjs` (settings, paths, the holder id, and a hook's payload and answers), `harness.mjs`
+  (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by default,
+  Antigravity's, OpenCode 1's and 2's, which `opencode.mjs` names, and grok's, chosen by
+  `GROK_HOOK_EVENT` in a hook's environment where the hooks file names none: the payload in the
+  shape the hooks read, the tools that edit, the lease's life, the person's steps for a key and for
+  the MCP tools' sign-in, and the context and refusal in the harness's form), `http.mjs` (a hook's
+  `call` and a script's `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs`
+  (a machine paired through the Keys page), `checkout.mjs` (a checkout's top, remote, keys,
+  identity, and the mark of its state that tells the session record whether a session changed it),
+  `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
   `lease.mjs` (the mode, tokens, claims, releases, and the lines), `project.mjs` (the checkout's
   project: found, kept, and recorded), `brief.mjs` (the session-start lines), `models.mjs` (a
   project's models, and the review of its rules a newer one files), `notices.mjs`, `transcript.mjs`,

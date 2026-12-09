@@ -38,7 +38,7 @@ your checkouts with `git`.
 ### In Grok Build
 
 Grok Build's terminal agent, `grok`, loads the plugins Claude Code installed, this one among them,
-so it needs no install of its own. Five things differ there:
+so it needs no install of its own. Four things differ there:
 
 - `grok` runs a repository's plugin hooks only once you trust its folder: type `/hooks-trust`, or
   start `grok --trust`. Until then, a session there has no lease, no edit gate, and no brief, and
@@ -49,8 +49,18 @@ so it needs no install of its own. Five things differ there:
   once.
 - `/pc pair` can't show its address there; pair the machine in Claude Code, or with
   `node "<the plugin's folder>/scripts/key.mjs" pair` in a terminal of your own.
-- The account's MCP tools don't read the key file there: `grok` signs them in with its own sign-in,
-  in the browser. In a session, type `/mcps`, select **program-clerk**, and press `i`.
+- `grok` runs no `headersHelper`, so the account's MCP tools reach the account through the plugin's
+  bridge, which reads the key file. Add it once, in a terminal, after a Claude Code or `grok`
+  session has started on the machine, which writes the bridge's launcher into the plugin's state
+  folder:
+
+  ```bash
+  grok mcp add -s user program-clerk-bridge node -- ~/.local/state/program-clerk/mcp-bridge.mjs --toolset https://api.programclerk.dev/mcp
+  ```
+
+  With `XDG_STATE_HOME` set, the launcher is in `$XDG_STATE_HOME/program-clerk/`. The plugin's own
+  `program-clerk` server still shows in `grok` and can't sign in; the tools are
+  `program-clerk-bridge`'s.
 
 ### In OpenCode
 

@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {saveKey} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {bridge} from '../plugins/program-clerk/scripts/lib/mcp-bridge.mjs';
+import {toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {answerAsMcp} from './containers/stand-in.mjs';
 import {hookEnv, removeAll, scratch} from './helpers.mjs';
 
@@ -72,7 +73,12 @@ const endpoint = async (handler = asServer) => {
   const server = http.createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
-    const entry = {method: req.method, headers: req.headers, message: JSON.parse(body || 'null')};
+    const entry = {
+      method: req.method,
+      url: req.url,
+      headers: req.headers,
+      message: JSON.parse(body || 'null')
+    };
     entry.closed = new Promise(resolve => res.on('close', () => resolve(!res.writableFinished)));
     seen.push(entry);
     arrivals.changed();
@@ -390,6 +396,23 @@ test('the script on stdio: the address from its argument, and the harness in its
       );
       t.matchString(api.seen[0].headers['user-agent'], /^program-clerk-plugin\/\S+ \(opencode\)$/);
       t.equal(api.seen[0].headers.authorization, 'Bearer the-key');
+
+      t.equal(api.seen[0].url, '/mcp', 'the address as given');
+
+      const toolset = spawn(process.execPath, [SCRIPT, '--harness=grok', '--toolset', api.url], {
+        env,
+        stdio: ['pipe', 'ignore', 'ignore']
+      });
+      const closed = new Promise(resolve => toolset.on('close', resolve));
+      toolset.stdin.end(`${JSON.stringify(INIT)}\n`);
+      t.equal(await closed, 0);
+      const asked = api.seen.at(-1);
+      t.equal(
+        new URL(asked.url, api.url).href,
+        toolsetAddress(api.url),
+        "--toolset asks for core and the skills' tools"
+      );
+      t.matchString(asked.headers['user-agent'], /^program-clerk-plugin\/\S+ \(grok\)$/);
 
       const bare = spawn(process.execPath, [SCRIPT], {env, stdio: ['ignore', 'pipe', 'pipe']});
       let said = '';
