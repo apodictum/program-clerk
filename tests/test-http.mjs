@@ -1,5 +1,6 @@
 import test from 'tape-six';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import net from 'node:net';
 import {dirname, join} from 'node:path';
 import {DEAD, fakeServer, removeAll, scratch} from './helpers.mjs';
 import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
@@ -201,4 +202,13 @@ test('a call stops at its deadline', async t => {
   t.ok(Date.now() - began < 1000, 'without a wait past the deadline');
   await server.close();
   removeAll(home);
+});
+
+test("the dead address is below each system's range for listen(0), so no test server answers there", async t => {
+  t.ok(Number(new URL(DEAD).port) < 32768, 'below Linux 32768, and macOS and Windows 49152');
+  t.equal(
+    await call({base: DEAD, key: 'k'}, '/x', {deadline: Date.now() + 2000}),
+    null,
+    'and answers nothing'
+  );
 });

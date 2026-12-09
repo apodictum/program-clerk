@@ -274,13 +274,21 @@ export const fakeServer = async (routes = {}) => {
   };
 };
 
-// A port just freed, so a connection is refused; fetch will not dial port 9 at all.
-export const DEAD = await new Promise(resolve => {
-  const server = net.createServer().listen(0, '127.0.0.1', () => {
-    const {port} = server.address();
-    server.close(() => resolve(`http://127.0.0.1:${port}`));
-  });
-});
+// A port no `listen(0)` hands out (Linux takes 32768 to 60999, macOS and Windows 49152 up), free
+// when chosen and never listened on, so a connection is refused and no server another test starts
+// can answer there; fetch will not dial port 9 at all.
+export const DEAD = await (async () => {
+  const first = 20000 + Math.floor(Math.random() * 9900);
+  for (let port = first; port < first + 100; ++port) {
+    const free = await new Promise(resolve => {
+      const server = net.createServer();
+      server.once('error', () => resolve(false));
+      server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+    });
+    if (free) return `http://127.0.0.1:${port}`;
+  }
+  throw new RangeError(`no free port from ${first} for the dead address`);
+})();
 
 const STEP_MS = 50;
 
