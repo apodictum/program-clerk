@@ -222,6 +222,76 @@ test('/pickup says how many proposed rules wait and where, and says nothing of a
   );
 });
 
+test("/pickup's waiting counts are the server's one computation, its own where the server has none", async t => {
+  const payload = repo => ({prompt: '/pickup', session_id: 's1', cwd: repo});
+  const digestWith = async routes => {
+    let seen;
+    await withRepo(async ({home, server, repo}) => {
+      const r = await runHook('digest.mjs', payload(repo), hookEnv(home, server.base));
+      seen = {
+        context: JSON.parse(r.stdout).hookSpecificOutput.additionalContext,
+        urls: server.requests.map(req => req.url)
+      };
+    }, routes);
+    return seen;
+  };
+  // One Inbox item in the project's own queue notes.
+  const queue = {
+    'POST /notes/query': ({json}) => ({
+      body: {
+        items:
+          json.folder === 'projects/p/queue'
+            ? [
+                {
+                  path: 'projects/p/queue/new.md',
+                  frontmatter: {title: 'A new thread', section: 'inbox', filed: '2026-12-08'}
+                }
+              ]
+            : []
+      }
+    })
+  };
+  const app = {'GET /system/app': {body: {url: 'https://app.pc.example/'}}};
+  const waiting = inboxItems => ({
+    'GET /system/waiting': {body: {proposalsOpen: 2, inboxItems, drawsWrong: 0}}
+  });
+  const rules = '2 proposed rules to accept or reject (https://app.pc.example/ui/proposals)';
+
+  const served = await digestWith({
+    ...queue,
+    ...app,
+    ...waiting([
+      {project: 'other', count: 5},
+      {project: 'p', count: 3}
+    ])
+  });
+  t.ok(
+    served.context.includes(
+      `## Waiting for you\n- ${rules}\n- 3 items in the Inbox to triage, listed under Open`
+    ),
+    "the server's counts, the project's own Inbox among them"
+  );
+  t.notOk(served.urls.includes('/proposals?status=open'), 'one read for both');
+
+  const uncounted = await digestWith({...queue, ...app, ...waiting(null)});
+  t.ok(
+    uncounted.context.includes(`- ${rules}\n- 1 item in the Inbox to triage, listed under Open`),
+    'a store that counts no Inbox: the queue notes counted'
+  );
+
+  const older = await digestWith({
+    ...queue,
+    ...app,
+    'GET /proposals': {body: {count: 1, items: [{heading: '## A rule'}]}}
+  });
+  t.ok(
+    older.context.includes('- 1 proposed rule to accept or reject') &&
+      older.context.includes('- 1 item in the Inbox to triage, listed under Open'),
+    'a server without the route: the proposals and the queue notes read as before'
+  );
+  t.ok(older.urls.includes('/proposals?status=open'));
+});
+
 test("/pickup ends with the account's deletion an admin asked for, and says nothing of it when none waits (apodictum-web D98)", async t => {
   const deletion =
     'An admin asked to delete this account: it is deleted at 2026-12-27 14:00 UTC and is read-only until then. An admin can stop the deletion at https://accounts.apodictum.com/';

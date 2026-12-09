@@ -408,6 +408,27 @@ const proposalsOf = async (answer, conn, env) => {
   return {count, app: count > 0 ? await appOf(conn, {env}) : null};
 };
 
+/**
+ * What waits for a person, as the dashboard counts it: the open proposals, and the project's Inbox
+ * items, `inbox` null where the server counts none. A server without the route gives the open
+ * proposals alone, and the digest counts the Inbox from the queue's notes.
+ */
+const waitingOf = async (api, project, conn, env) => {
+  const answer = await api('/system/waiting');
+  if (isUnserved(answer)) {
+    return {
+      proposals: await proposalsOf(await api('/proposals?status=open'), conn, env),
+      inbox: null
+    };
+  }
+  const {proposalsOpen: count, inboxItems} = expectJson(answer, 'what waits for a person');
+  return {
+    proposals: {count, app: count > 0 ? await appOf(conn, {env}) : null},
+    inbox:
+      inboxItems === null ? null : (inboxItems.find(row => row.project === project)?.count ?? 0)
+  };
+};
+
 const driftOf = async (api, top, project) => {
   if (!top) return {problem: 'not inside a git checkout'};
   try {
@@ -546,7 +567,7 @@ export const digestRun = async ({
     null,
     'The retirement plan'
   );
-  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound, proposals, plan] =
+  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound, waiting, plan] =
     await Promise.all([
       statePromise,
       queuePromise,
@@ -576,11 +597,7 @@ export const digestRun = async ({
         [],
         'The size bounds'
       ),
-      orElse(
-        api('/proposals?status=open').then(answer => proposalsOf(answer, conn, env)),
-        null,
-        'The proposed rules'
-      ),
+      orElse(waitingOf(api, project, conn, env), null, 'The proposed rules'),
       planPromise
     ]);
   const p = state.project;
@@ -612,7 +629,8 @@ export const digestRun = async ({
     problems: [...problems],
     deletions: deletionsOf(notices),
     pastBound,
-    proposals,
+    proposals: waiting?.proposals ?? null,
+    inbox: waiting?.inbox ?? null,
     undecided,
     upkeep: upkeepLines(plan),
     rules: await rulesPromise

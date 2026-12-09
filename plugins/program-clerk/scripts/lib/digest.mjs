@@ -392,8 +392,9 @@ export const holdsAnything = p =>
 
 const counted = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-// A count each: the proposals page shows the rules, and the Open section the Inbox's titles.
-const waitingLines = ({proposals, owed, undecided}) => {
+// A count each: the proposals page shows the rules, and the Open section the Inbox's titles. The
+// Inbox's count is the server's where it gives one, so the dashboard and the digest agree.
+const waitingLines = ({proposals, owed, inbox, undecided}) => {
   const lines = undecided ? [undecided] : [];
   if (proposals?.count > 0) {
     const page = proposals.app
@@ -401,8 +402,8 @@ const waitingLines = ({proposals, owed, undecided}) => {
       : ", on the account's Proposals page";
     lines.push(`${counted(proposals.count, 'proposed rule')} to accept or reject${page}`);
   }
-  const inbox = owed.filter(entry => entry.kind === 'triage').length;
-  if (inbox > 0) lines.push(`${counted(inbox, 'item')} in the Inbox to triage, listed under Open`);
+  const items = inbox ?? owed.filter(entry => entry.kind === 'triage').length;
+  if (items > 0) lines.push(`${counted(items, 'item')} in the Inbox to triage, listed under Open`);
   return bullets(lines);
 };
 
@@ -484,6 +485,7 @@ const digestText = ({
   deletions = [],
   pastBound = [],
   proposals = null,
+  inbox = null,
   undecided = null,
   upkeep = [],
   rules = '',
@@ -504,7 +506,7 @@ const digestText = ({
       ...here,
       '',
       'Program Clerk holds nothing for this project yet.',
-      ...titled('Waiting for you', waitingLines({proposals, owed: [], undecided})),
+      ...titled('Waiting for you', waitingLines({proposals, owed: [], inbox, undecided})),
       ...deletion
     ].join('\n');
   }
@@ -518,7 +520,7 @@ const digestText = ({
     ...titled('Outside', externalLines({project: p, github})),
     ...titled('Changed since the last session', changeLines(p)),
     ...titled('Upkeep', upkeep),
-    ...titled('Waiting for you', waitingLines({proposals, owed, undecided})),
+    ...titled('Waiting for you', waitingLines({proposals, owed, inbox, undecided})),
     ...deletion
   ].join('\n');
 };
