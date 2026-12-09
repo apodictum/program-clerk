@@ -1,0 +1,125 @@
+// The account's MCP tools the plugin's skills name, which a client that loads every tool it is
+// given, and searches for none, asks for beside the server's `core`.
+
+import {readFileSync, readdirSync} from 'node:fs';
+import test from 'tape-six';
+import {SKILL_TOOLS, toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
+
+// The account's tools as a Claude Code session listed them on 2026-12-09, 91 in all: a tool the
+// server adds later joins the list only once a skill names it and this snapshot has it.
+const SERVER_TOOLS = new Set([
+  'accept_suggestion',
+  'append',
+  'backlinks',
+  'check_edges',
+  'claim_suggestions',
+  'cleanup_lint',
+  'context_pack',
+  'create_suggestion',
+  'data_read',
+  'data_write',
+  'delete_file',
+  'embed_pending',
+  'enrichment_delta',
+  'fleet_status',
+  'gc_tags',
+  'handoff_claim',
+  'handoff_create',
+  'handoff_events',
+  'handoff_get',
+  'handoff_get_artifact',
+  'handoff_list',
+  'handoff_note',
+  'handoff_put_artifact',
+  'handoff_resolve',
+  'handoff_resubmit',
+  'handoff_verify',
+  'health',
+  'history',
+  'history_diff',
+  'incremental_reindex',
+  'insert_item',
+  'join',
+  'lease_claim',
+  'lease_events',
+  'lease_list',
+  'lease_release',
+  'lease_renew',
+  'lease_transfer',
+  'links',
+  'lint',
+  'list_edges',
+  'list_folder',
+  'list_pieces',
+  'list_suggestions',
+  'list_tags',
+  'move',
+  'move_item',
+  'neighborhood',
+  'patch_fm',
+  'project_addresses',
+  'project_changes',
+  'propose',
+  'propose_rule',
+  'query',
+  'raw_inbox',
+  'read_file',
+  'read_meta',
+  'read_piece',
+  'read_pieces_by_ids',
+  'read_section',
+  'read_span',
+  'read_suggestion',
+  'record_project',
+  'records_by_tag',
+  'reject_suggestion',
+  'remove_item',
+  'reopen_suggestion',
+  'replace',
+  'replace_section',
+  'resolve_suggestions_batch',
+  'restore',
+  'resume_bundle',
+  'rule_proposals',
+  'run_scans',
+  'search',
+  'search_facets',
+  'similar',
+  'split',
+  'status',
+  'suggestions_summary',
+  'supersede',
+  'tag_add',
+  'tag_alias',
+  'tag_create',
+  'tag_delete',
+  'tag_info',
+  'tag_nearest',
+  'tag_remove',
+  'tag_update',
+  'update_piece',
+  'write_file'
+]);
+
+// A tool's name in code font that means something else in its file, by the file and the word.
+const NOT_TOOLS = new Set([['notes/references/format.md', 'query'].join('\t')]);
+
+test("the plugin's list is every tool the skills outside /sweep name in code font", t => {
+  t.equal(SERVER_TOOLS.size, 91);
+  const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
+  const named = new Set();
+  for (const name of readdirSync(skills, {recursive: true}).map(n => n.replaceAll('\\', '/'))) {
+    if (!name.endsWith('.md') || name.startsWith('sweep/')) continue;
+    for (const [, word] of readFileSync(new URL(name, skills), 'utf8').matchAll(/`([a-z_]+)`/g)) {
+      if (SERVER_TOOLS.has(word) && !NOT_TOOLS.has([name, word].join('\t'))) named.add(word);
+    }
+  }
+  t.deepEqual(SKILL_TOOLS, [...named].sort());
+});
+
+test("the address asks the server for core and the skills' tools, the README's for Goose too", t => {
+  const address = toolsetAddress('https://api.programclerk.dev/mcp');
+  t.equal(address, `https://api.programclerk.dev/mcp?toolsets=core&tools=${SKILL_TOOLS.join(',')}`);
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  t.ok(readme.includes(`\n   ${address}\n`), "Goose's remote extension, on a line of its own");
+});

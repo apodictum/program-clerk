@@ -55,9 +55,13 @@ separate, private product; nothing here is server code.
   named by the root `package.json`. OpenCode 1 registers an OAuth client only dynamically, which the
   account system doesn't take, so its `config` hook names the MCP server as a local one,
   `scripts/mcp-bridge.mjs` (logic in `lib/mcp-bridge.mjs`): each message goes to the address
-  `.mcp.json` names, with the key the key file holds at that moment, never sent twice, and a request
-  it cannot complete gets a JSON-RPC error. The endpoint keeps no session, so a cancellation closes
-  the request's POST. OpenCode 2's MCP transform names the remote server, which signs in with OAuth.
+  `.mcp.json` names, asking for the server's `core` and the tools the skills name
+  (`lib/skill-tools.mjs`'s `toolsetAddress`, the address the README gives Goose too), with the key
+  the key file holds at that moment, never sent twice, and a request it cannot complete gets a
+  JSON-RPC error. A skill that names a new tool adds it to `SKILL_TOOLS`, which
+  `tests/test-skill-tools.mjs` holds to the skills' text. The endpoint keeps no session, so a
+  cancellation closes the request's POST. OpenCode 2's MCP transform names the remote server, which
+  signs in with OAuth.
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`): `/pc pair`
@@ -237,36 +241,37 @@ separate, private product; nothing here is server code.
   (`set`, `show`, `remove`, and `pair`, in `lib/key-cli.mjs`), `scripts/forge.mjs` the person's
   forge tokens (`token set`, `show`, and `remove`, in `lib/forge-cli.mjs`, kept by
   `lib/forge-tokens.mjs`), `scripts/pair-listener.mjs` the listener `/pc pair` leaves running,
-  `scripts/mcp-bridge.mjs` OpenCode 1's MCP server (`lib/mcp-bridge.mjs`), and `scripts/check.mjs`
-  and `scripts/lint.mjs` `/pc check`'s and `/pc lint`'s (logic in `lib/check.mjs` and
-  `lib/hygiene.mjs`), and `scripts/key-scan.mjs` `/pc trackers`'s scan of the checkout's issue keys
-  (`lib/key-scan.mjs`, git alone); `scripts/lib/` holds what they share: `common.mjs` (settings,
-  paths, the holder id, and a hook's payload and answers), `harness.mjs` (one adapter a harness,
-  named by the hooks file's `--harness=`, Claude Code's by default, Antigravity's, OpenCode 1's and
-  2's, which `opencode.mjs` names, and grok's, chosen by `GROK_HOOK_EVENT` in a hook's environment
-  where the hooks file names none: the payload in the shape the hooks read, the tools that edit, the
-  lease's life, the person's steps for a key and for the MCP tools' sign-in, and the context and
-  refusal in the harness's form), `http.mjs` (a hook's `call` and a script's `request`, with their
-  retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired through the Keys page),
-  `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of its state that tells the
-  session record whether a session changed it), `end-line.mjs` (the session record's end line, kept
-  on the machine until the server has it), `lease.mjs` (the mode, tokens, claims, releases, and the
-  lines), `project.mjs` (the checkout's project: found, kept, and recorded), `brief.mjs` (the
-  session-start lines), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it
-  gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and
-  trackers), `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs`
-  (a repository collected from GitHub, and the digest's, runs', and baseline's shapes every forge
-  shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a project collected from GitLab through
-  `glab`, in GitHub's snapshot shape, a merge request keyed `!<n>` beside an issue's `<n>`),
-  `forgejo.mjs` (a repository collected from Forgejo with `fetch` and the person's saved token, or
-  from Gitea 28 and later through `gt`, in the same shape, the two flavors sharing one collector and
-  its paged reader), `forges/` (one module a forge behind one interface, `repoOf`, `signedInAt`,
-  `signIn`, `collect`, and the digest's words for it: GitHub's, for github.com, GitHub Enterprise
-  Cloud on `*.ghe.com`, and Enterprise Server, GitLab's, for gitlab.com and a self-managed instance,
-  Forgejo's, for Codeberg and a self-hosted instance, and Gitea's, for gitea.com and a self-hosted
-  instance; `remote.mjs` reads a remote's host and whole path, and `index.mjs`'s `placeRemote` finds
-  the forge by the address, else by a tracker's `host`, else by the person's saved Forgejo token or
-  `gh`, `glab`, or `gt` login, every CLI call naming its host), and the scripts' logic: `wrap.mjs`,
+  `scripts/mcp-bridge.mjs` OpenCode 1's MCP server (`lib/mcp-bridge.mjs`, its address from
+  `lib/skill-tools.mjs`), and `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s and
+  `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs`
+  `/pc trackers`'s scan of the checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/`
+  holds what they share: `common.mjs` (settings, paths, the holder id, and a hook's payload and
+  answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
+  Code's by default, Antigravity's, OpenCode 1's and 2's, which `opencode.mjs` names, and grok's,
+  chosen by `GROK_HOOK_EVENT` in a hook's environment where the hooks file names none: the payload
+  in the shape the hooks read, the tools that edit, the lease's life, the person's steps for a key
+  and for the MCP tools' sign-in, and the context and refusal in the harness's form), `http.mjs` (a
+  hook's `call` and a script's `request`, with their retries), `renew.mjs` (the key's renewal),
+  `pair.mjs` (a machine paired through the Keys page), `checkout.mjs` (a checkout's top, remote,
+  keys, identity, and the mark of its state that tells the session record whether a session changed
+  it), `end-line.mjs` (the session record's end line, kept on the machine until the server has it),
+  `lease.mjs` (the mode, tokens, claims, releases, and the lines), `project.mjs` (the checkout's
+  project: found, kept, and recorded), `brief.mjs` (the session-start lines), `notices.mjs`,
+  `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its
+  text), `style.mjs`, `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout
+  against its baseline, and the baseline's write), `github.mjs` (a repository collected from GitHub,
+  and the digest's, runs', and baseline's shapes every forge shares, a baseline at
+  `data/<kind>.json`), `gitlab.mjs` (a project collected from GitLab through `glab`, in GitHub's
+  snapshot shape, a merge request keyed `!<n>` beside an issue's `<n>`), `forgejo.mjs` (a repository
+  collected from Forgejo with `fetch` and the person's saved token, or from Gitea 28 and later
+  through `gt`, in the same shape, the two flavors sharing one collector and its paged reader),
+  `forges/` (one module a forge behind one interface, `repoOf`, `signedInAt`, `signIn`, `collect`,
+  and the digest's words for it: GitHub's, for github.com, GitHub Enterprise Cloud on `*.ghe.com`,
+  and Enterprise Server, GitLab's, for gitlab.com and a self-managed instance, Forgejo's, for
+  Codeberg and a self-hosted instance, and Gitea's, for gitea.com and a self-hosted instance;
+  `remote.mjs` reads a remote's host and whole path, and `index.mjs`'s `placeRemote` finds the forge
+  by the address, else by a tracker's `host`, else by the person's saved Forgejo token or `gh`,
+  `glab`, or `gt` login, every CLI call naming its host), and the scripts' logic: `wrap.mjs`,
   `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its mechanical
   steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` with `triage-view.mjs` (the review
   passes' harness), `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries'
