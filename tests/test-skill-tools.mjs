@@ -121,5 +121,8 @@ test("the address asks the server for core and the skills' tools, the README's f
   const address = toolsetAddress('https://api.programclerk.dev/mcp');
   t.equal(address, `https://api.programclerk.dev/mcp?toolsets=core&tools=${SKILL_TOOLS.join(',')}`);
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  t.ok(readme.includes(`\n   ${address}\n`), "Goose's remote extension, on a line of its own");
+  t.ok(
+    readme.split(/\r?\n/).includes(`   ${address}`),
+    "Goose's remote extension, on a line of its own"
+  );
 });
