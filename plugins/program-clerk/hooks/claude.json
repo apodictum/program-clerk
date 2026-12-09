@@ -37,6 +37,13 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/key-renew.mjs"],
             "timeout": 30,
             "async": true
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/model-seen.mjs"],
+            "timeout": 5,
+            "async": true
           }
         ]
       },
