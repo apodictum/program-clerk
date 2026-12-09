@@ -358,6 +358,10 @@ test("the no-key line names each harness's own steps, for pairing and for its to
   t.ok(line('antigravity').includes('start a new conversation'), "Antigravity's word");
   t.ok(line('opencode2').includes('`opencode mcp auth program-clerk`'), "OpenCode 2's sign-in");
   t.ok(line('goose').includes('`goose configure`'), "Goose's extension");
+  t.ok(
+    line('goose').includes('the next session signs in, in a browser on this machine'),
+    'Goose signs in as a session starts, its answer taken at 127.0.0.1'
+  );
   t.notOk(line('goose').includes('Tell the person'), 'Goose shows the line to the person');
   t.ok(line('goose').includes('of your own'), 'so it speaks to them');
 });

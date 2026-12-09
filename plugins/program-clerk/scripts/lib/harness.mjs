@@ -179,7 +179,7 @@ const GOOSE = {
   toolsReadKeyFile: false,
   toolsWithoutKey: '',
   toolsSignIn:
-    "add the account's MCP server with `goose configure`, as the README's Goose section says, and Goose signs in in the browser at its first call",
+    "add the account's MCP server with `goose configure`, as the README's Goose section says, and the next session signs in, in a browser on this machine",
   pairsByPrompt: false,
   conversation: 'session',
   renewsKey: true,

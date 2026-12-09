@@ -79,7 +79,17 @@ need Node.js 22 or later and git on your `PATH`, as in Claude Code.
    In OpenCode 1, the account's MCP tools read the same file, through a small local server the
    plugin starts, so they need no sign-in of their own.
 
-3. Start a session. Its `[pc]` lines go to the model, not to your screen: ask the agent what they
+3. In OpenCode 2, sign the account's MCP tools in once, in a terminal:
+
+   ```bash
+   opencode mcp auth program-clerk
+   ```
+
+   Open the sign-in page OpenCode names, and sign in. The browser then lands on a page on this
+   machine; when the browser runs on another machine, that page doesn't load: copy its address and
+   paste it where OpenCode asks. OpenCode says "Connected to program-clerk".
+
+4. Start a session. Its `[pc]` lines go to the model, not to your screen: ask the agent what they
    say.
 
 Five things differ there:
@@ -121,9 +131,10 @@ for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
    https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,search,similar,status,supersede,tag_create,write_file
    ```
 
-   Goose signs in to your account in the browser the first time it calls the server.
-
-4. Start a session. Its `[pc]` lines show on your screen before the first prompt.
+4. Start a session with `goose session`. Its `[pc]` lines show on your screen before the first
+   prompt. The first time, Goose signs in to your account: open the address it prints in a browser
+   on this machine, since Goose takes the answer at `127.0.0.1`, and sign in. When the page says the
+   authorization went through, press Enter in Goose, which then says the extension is ready.
 
 Three things differ there:
 
