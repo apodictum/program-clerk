@@ -7,7 +7,6 @@ import test from 'tape-six';
 import {
   archiveItem,
   fileItem,
-  forgeRefs,
   itemsFrom,
   listAll,
   listItems,
@@ -21,6 +20,9 @@ import {
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
+
+// The repositories a declaration names on the forge of `kind`.
+const refsOf = (view, kind) => view.trackers.filter(e => e.kind === kind).map(e => e.ref);
 
 test('a title as a file name: ASCII kebab-case, and a title with no ASCII letters named by its hash', t => {
   t.equal(slugOf('Fix the search, then ship!'), 'fix-the-search-then-ship');
@@ -66,7 +68,7 @@ test('no declaration: the queue is the primary tracker', t => {
   t.equal(view.declared, false);
   t.equal(view.primary.role, 'primary');
   t.deepEqual(view.problems, []);
-  t.deepEqual(forgeRefs(view, 'github'), []);
+  t.deepEqual(refsOf(view, 'github'), []);
 });
 
 test('a declaration read, its problems named, its GitHub repositories listed', t => {
@@ -75,7 +77,7 @@ test('a declaration read, its problems named, its GitHub repositories listed', t
     {kind: 'bitbucket', ref: 'x'},
     {kind: 'linear', role: 'mirror', ref: 'ENG'}
   ]);
-  t.deepEqual(forgeRefs(view, 'github'), ['o/r']);
+  t.deepEqual(refsOf(view, 'github'), ['o/r']);
   t.equal(view.trackers.find(x => x.kind === 'github').intake, 'triage');
   t.deepEqual(
     [/kind must be one of/, /mirror is called secondary now/, /no tracker is primary/].map(
@@ -101,7 +103,7 @@ test('the queue in one query: its items, and its declaration from the folder not
     ['Now.', 'Sooner.', 'Later.'],
     'by section, then priority'
   );
-  t.deepEqual(forgeRefs(trackers, 'github'), ['o/r']);
+  t.deepEqual(refsOf(trackers, 'github'), ['o/r']);
 });
 
 test("a described tool's entry names its note, and the queue brings its description", async t => {
@@ -169,8 +171,8 @@ test('a gitlab entry names a project through its groups, on gitlab.com or a host
     view.trackers.filter(e => e.kind === 'gitlab').map(e => e.url),
     ['https://gitlab.com/group/sub/shop/-/issues', 'https://gitlab.example.com/team/app/-/issues']
   );
-  t.deepEqual(forgeRefs(view, 'gitlab'), ['group/sub/shop', 'team/app']);
-  t.deepEqual(forgeRefs(view, 'github'), []);
+  t.deepEqual(refsOf(view, 'gitlab'), ['group/sub/shop', 'team/app']);
+  t.deepEqual(refsOf(view, 'github'), []);
 });
 
 test('a forgejo entry is on Codeberg, or on a host it names', t => {
@@ -184,7 +186,7 @@ test('a forgejo entry is on Codeberg, or on a host it names', t => {
     view.trackers.filter(e => e.kind === 'forgejo').map(e => e.url),
     ['https://codeberg.org/o/r/issues', 'https://git.example.com/team/app/issues']
   );
-  t.deepEqual(forgeRefs(view, 'forgejo'), ['o/r', 'team/app']);
+  t.deepEqual(refsOf(view, 'forgejo'), ['o/r', 'team/app']);
 });
 
 test('a gitea entry is on gitea.com, or on a host it names', t => {
@@ -198,7 +200,7 @@ test('a gitea entry is on gitea.com, or on a host it names', t => {
     view.trackers.filter(e => e.kind === 'gitea').map(e => e.url),
     ['https://gitea.com/o/r/issues', 'https://git.example.com/team/app/issues']
   );
-  t.deepEqual(forgeRefs(view, 'gitea'), ['o/r', 'team/app']);
+  t.deepEqual(refsOf(view, 'gitea'), ['o/r', 'team/app']);
 });
 
 test('what the queue owes: tickets mirrored, the Inbox, and the Backlog filed since', t => {

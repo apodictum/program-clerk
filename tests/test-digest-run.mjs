@@ -293,7 +293,7 @@ test('a checkout with no GitHub remote has no GitHub part', async t => {
   }
 });
 
-test('a private repository the trackers do not name is not read, and a line says how to track it', async t => {
+test('a private repository no admin opted in is not read, and a line says how an admin opts it in', async t => {
   const dir = scratch();
   try {
     const top = makeRepo(join(dir, 'r'), 'git@github.com:o/r.git');
@@ -317,7 +317,7 @@ test('a private repository the trackers do not name is not read, and a line says
     t.deepEqual(result, {problem: privateLine('o/r', 'p')});
     t.matchString(
       result.problem,
-      /add \{kind: github, ref: o\/r\} to the trackers: list in projects\/p\/queue\/_about\.md/
+      /An admin lists github\.com\/o\/r under private_repositories: in projects\/p\/_admin\/settings\.md/
     );
     const prepared = await githubOf({
       project: 'p',
@@ -542,6 +542,75 @@ test('a private_repositories setting in an ordinary note opens nothing, since an
   } finally {
     removeAll(dir);
   }
+});
+
+// The project's `_admin/settings.md`, the one note only an admin writes, answering `answer`.
+const adminSettings =
+  (base, answer) =>
+  async (path, opts = {}) =>
+    path === '/notes/query' && opts.body?.folder === 'projects/p/_admin'
+      ? answer
+      : base(path, opts);
+const listing = list => ({
+  status: 200,
+  text: JSON.stringify({
+    items: [{path: 'projects/p/_admin/settings.md', frontmatter: {private_repositories: list}}]
+  })
+});
+const PRIVATE_SHOP = {...SHOP, visibility: 'private'};
+
+const shopOf = async ({trackers = NO_TRACKERS, admin = null, about = PRIVATE_SHOP} = {}) => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
+    const {api, writes} = fakeApi();
+    const base = noGitlabBaseline(api);
+    const result = await githubOf({
+      top,
+      project: 'p',
+      trackers,
+      items: [],
+      api: admin === null ? base : adminSettings(base, admin),
+      gh: ghStub({}),
+      glab: glabFor(about).glab
+    });
+    return {result, collected: writes.includes('PUT /data/projects/p/data/gitlab.json')};
+  } finally {
+    removeAll(dir);
+  }
+};
+
+test("a private repository a tracker entry names is not read without an admin's list, since any key can write the entry", async t => {
+  const {result, collected} = await shopOf({
+    trackers: {trackers: [{kind: 'gitlab', ref: 'group/shop'}]}
+  });
+  t.deepEqual(result, {problem: privateLine('group/shop', 'p', 'gitlab')});
+  t.notOk(collected);
+});
+
+test("a private repository the project's _admin settings list is read, by its address in any form", async t => {
+  for (const listed of ['gitlab.com/group/shop', 'https://GitLab.com/group/shop.git']) {
+    const {result, collected} = await shopOf({admin: listing([listed])});
+    t.deepEqual([result.forge, result.repo, result.problem], ['gitlab', 'group/shop', undefined]);
+    t.ok(collected, listed);
+  }
+  const other = await shopOf({admin: listing(['gitlab.com/group/other'])});
+  t.deepEqual(other.result, {problem: privateLine('group/shop', 'p', 'gitlab')}, 'another listed');
+  const notList = await shopOf({admin: listing('gitlab.com/group/shop')});
+  t.deepEqual(notList.result, {problem: privateLine('group/shop', 'p', 'gitlab')}, 'not a list');
+});
+
+test('an _admin settings read that fails is said for a private repository, and a public one is read anyway', async t => {
+  const broken = {status: 500, text: '{"code":"broken"}'};
+  const {result, collected} = await shopOf({admin: broken});
+  t.notOk(collected);
+  t.matchString(
+    result.problem,
+    /^GitLab group\/shop is private, and projects\/p\/_admin\/settings\.md, where an admin opts it in, could not be read just now \(.+\), so \/pickup reads nothing from it this time\.$/
+  );
+  const open = await shopOf({admin: broken, about: SHOP});
+  t.deepEqual([open.result.repo, open.result.problem], ['group/shop', undefined]);
+  t.ok(open.collected);
 });
 
 /** What `takePrepared` answers for `prepared`, and whether the file was gone after. */

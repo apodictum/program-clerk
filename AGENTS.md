@@ -199,6 +199,12 @@ product; nothing here is server code.
   call that ends the old one. The plugin has no key option, and nothing is exported, so a command
   the agent runs carries neither the key nor its path. `lease-claim.mjs` prunes, by age, the
   per-session key files an earlier version wrote under the state folder's `keys/`.
+- **A private repository is collected only when an admin opts it in.** Its threads reach every
+  member, so `/pickup` reads one only when `projects/<project>/_admin/settings.md` lists its address
+  under `private_repositories` (`optedInOf`, `lib/digest-run.mjs`). Only an admin writes a note
+  under `_admin`, and an agent proposes it with `propose_rule`. A tracker entry, or a setting in any
+  other note, opens nothing, since any member's key or agent can write those. A failed read of the
+  note is said, and opens nothing.
 - **A forge's token is the person's, and goes only to the address saved with it.** For a forge whose
   own CLI reads no API (Forgejo), the person saves a token with `scripts/forge.mjs token set <host>`
   in a terminal of their own, in the state folder's `forges/<host>.json`, mode 600, with the

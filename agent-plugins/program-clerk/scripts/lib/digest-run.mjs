@@ -9,7 +9,7 @@ import {readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {basename, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
-import {projectNameOf, topOf} from './checkout.mjs';
+import {addressOf, projectNameOf, topOf} from './checkout.mjs';
 import {
   NO_KEY,
   SESSION_ID,
@@ -38,7 +38,7 @@ import {runGt} from './forgejo.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {rulesGiven} from './lease.mjs';
-import {expectJson, fileItem, forgeRefs, itemsFrom, owedFrom, queueOf} from './queue.mjs';
+import {expectJson, fileItem, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
 import {gather, planOf} from './retire.mjs';
 import {styledOf} from './style.mjs';
@@ -71,7 +71,22 @@ const gitConfig = (top, key) =>
     });
   });
 
-const sameRepo = (a, b) => a.toLowerCase() === b.toLowerCase();
+/**
+ * The private repositories an admin opted the project in to, by address, from its
+ * `_admin/settings.md`, a note only an admin writes; none when the note isn't there.
+ */
+const optedInOf = async (api, project) => {
+  const folder = `projects/${project}/_admin`;
+  const {items} = expectJson(
+    await api('/notes/query', {method: 'POST', body: {folder, limit: 50}}),
+    `query ${folder}`
+  );
+  const listed = items.find(n => n.path === `${folder}/settings.md`)?.frontmatter
+    .private_repositories;
+  return Array.isArray(listed)
+    ? listed.filter(address => typeof address === 'string').map(address => addressOf(address))
+    : [];
+};
 
 /**
  * The checkout's repository collected from its forge, as one entry of a run: `{skipped}` with no
@@ -101,7 +116,15 @@ export const collectCheckout = async ({
   Object.assign(found, where);
   const login = await forge.signIn(host, cli);
   if (login.problem !== undefined) return {problem: login.problem, ...where};
-  const tracked = forgeRefs(trackers, forge.kind).some(ref => sameRepo(ref, repo));
+  // Only an admin's list opens a private repository: any key can write a project's tracker entry.
+  let optedIn = [];
+  let unread = null;
+  try {
+    optedIn = await optedInOf(api, project);
+  } catch (err) {
+    unread = err.message.split(/\r?\n/)[0];
+  }
+  const tracked = optedIn.includes(addressOf(`${host}/${repo}`));
   let entry;
   try {
     const baseline = await github.readBaseline(api, project, forge.kind);
@@ -126,8 +149,10 @@ export const collectCheckout = async ({
       summary: {events: 0}
     };
   }
-  if (entry.skipped)
-    return {skipped: true, ...where, ...(entry.reason === 'private' ? {private: repo} : {})};
+  if (entry.skipped) {
+    const reason = entry.reason === 'private' ? {private: repo, ...(unread ? {unread} : {})} : {};
+    return {skipped: true, ...where, ...reason};
+  }
   return {...where, run: github.digestOf([entry], {mode: 'cwd', ghUser: login.login})};
 };
 
@@ -256,9 +281,12 @@ const fileThreads = async (api, project, threads, kind) => {
   return {filed};
 };
 
-// A private repository is read only when the project's trackers name it, so a team opts in.
-export const privateLine = (repo, project, kind = 'github') =>
-  `${forgeOf(kind).name} ${repo} is private, and the project's trackers don't name it, so /pickup reads nothing from it. To read it, add {kind: ${forgeOf(kind).kind}, ref: ${repo}} to the trackers: list in projects/${project}/queue/_about.md; the README shows the whole list.`;
+// A private repository is read only when an admin lists it in the project's _admin settings.
+export const privateLine = (repo, project, kind = 'github', host = forgeOf(kind).host) =>
+  `${forgeOf(kind).name} ${repo} is private, and no admin has opted it in, so /pickup reads nothing from it. An admin lists ${addressOf(`${host}/${repo}`)} under private_repositories: in projects/${project}/_admin/settings.md, in the app or by accepting an agent's proposal; the README shows the note.`;
+
+const unreadLine = (repo, project, kind, why) =>
+  `${forgeOf(kind).name} ${repo} is private, and projects/${project}/_admin/settings.md, where an admin opts it in, could not be read just now (${why}), so /pickup reads nothing from it this time.`;
 
 /**
  * The forge's part, named `github` as it was first: whatever fails in it becomes a line beside the
@@ -310,7 +338,12 @@ export const githubOf = async ({
   const kind = collected.kind ?? found.kind ?? 'github';
   const {name} = forgeOf(kind);
   if (collected.skipped) {
-    return collected.private ? {problem: privateLine(collected.private, project, kind)} : null;
+    if (!collected.private) return null;
+    return {
+      problem: collected.unread
+        ? unreadLine(collected.private, project, kind, collected.unread)
+        : privateLine(collected.private, project, kind, collected.host)
+    };
   }
   if (collected.stopped) return storedForge(api, project, stoppedLine(name), kind);
   if (collected.problem !== undefined) {

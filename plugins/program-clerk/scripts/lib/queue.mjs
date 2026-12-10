@@ -258,10 +258,6 @@ export const readTrackers = (project, raw) => {
   return {project, declared: true, trackers, primary, problems};
 };
 
-/** The repositories a declaration names on the forge of `kind`: `owner/name`, or a GitLab path. */
-export const forgeRefs = (view, kind) =>
-  view.trackers.filter(t => t.kind === kind && FORGE_REF[kind]?.test(t.ref ?? '')).map(t => t.ref);
-
 // A described tool's tracker entry names its description, `tools/<name>.md`, shared by every project.
 const TOOL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TOOLS_FOLDER = 'tools';

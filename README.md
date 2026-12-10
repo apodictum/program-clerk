@@ -362,9 +362,22 @@ when one was merged after it, as for a repository that tests pull requests alone
 no active workflow file has no CI, and the line leaves CI out. When a workflow file has no run the
 reader finds, or the read fails, the line says `CI unknown` and why.
 
-A private repository is read only when the project's trackers name it, so the digest says when the
-checkout's repository is private and untracked. To track it, list it in the frontmatter of
-`projects/<project>/queue/_about.md`, beside the queue's own entry, which stays primary:
+A private repository is read only when an admin of the account opts it in, since its threads reach
+every member. The digest says when the checkout's repository is private and no admin has opted it
+in. An admin lists the repository by its address in the frontmatter of
+`projects/<project>/_admin/settings.md`, a note that only an admin writes, in the app:
+
+```yaml
+private_repositories:
+  - github.com/owner/repo
+```
+
+An agent can propose that note, and an admin accepts it on the account's Proposals page; an agent
+can't write it. A renamed or moved repository has a new address, so its entry needs the new one.
+
+The project's tracker list says where the repository's threads go. List the repository in the
+frontmatter of `projects/<project>/queue/_about.md`, beside the queue's own entry, which stays
+primary:
 
 ```yaml
 trackers:
@@ -418,9 +431,8 @@ project's tracker list names the host: `{kind: gitea, ref: team/app, host: git.e
 has no security advisories, discussions, or alerts, and the digest does not read its reactions.
 
 A company's repository on GitHub Enterprise, GitLab, Forgejo, or Gitea is usually private, or
-internal on GitLab. The first `/pickup` then says it is not read, and names the entry to add. Add
-the repository to the trackers, as shown earlier, or run `/pc trackers`, which writes the entry for
-you.
+internal on GitLab. The first `/pickup` then says it is not read, and names the note an admin writes
+to opt it in, as shown earlier. `/pc trackers` writes the project's tracker entry for you.
 
 When the trackers name Linear or Jira, the digest names the tracker, and the agent reads its open
 items updated since the last session through that tracker's tools, such as its MCP server, when the
