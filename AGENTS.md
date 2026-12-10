@@ -174,15 +174,16 @@ plugin's. The server is a separate, private product; nothing here is server code
   command and never runs either. `connectionOf` reads the file first and `PROGRAM_CLERK_KEY` after
   it. Claude Code's MCP tools read the same file through `.mcp.json`'s `headersHelper`,
   `scripts/mcp-headers.mjs`, which prints `{}` with no file, so the tools fall to Claude Code's own
-  sign-in; OpenCode 1's and grok's read it through the bridge, at each message: grok runs no
-  `headersHelper`, and the account system admits no client document of its, so the person adds the
-  bridge once with `grok mcp add`, by the launcher `session-mark.mjs` keeps in the state folder
-  (`lib/bridge-launcher.mjs`), a path that stays put across the plugin's updates, its `--toolset`
-  asking for `core` and the skills' tools. Each reads the file at its next call, so a new key needs
-  no restart: the tools take it on the refused call that ends the old one. The plugin has no key
-  option, and nothing is exported, so a command the agent runs carries neither the key nor its path.
-  `lease-claim.mjs` prunes, by age, the per-session key files an earlier version wrote under the
-  state folder's `keys/`.
+  sign-in; OpenCode 1's, grok's, and the Agent Plugins package's read it through the bridge, at each
+  message: grok runs no `headersHelper`, and the account system admits no client document of its, so
+  the person adds the bridge once with `grok mcp add`, by the launcher `session-mark.mjs` keeps in
+  the state folder (`lib/bridge-launcher.mjs`), a path that stays put across the plugin's updates,
+  its `--toolset` asking for `core` and the skills' tools. Every place that starts the bridge passes
+  `--harness=` too, so its calls name their harness to the server's count, as the hooks' do. Each
+  reads the file at its next call, so a new key needs no restart: the tools take it on the refused
+  call that ends the old one. The plugin has no key option, and nothing is exported, so a command
+  the agent runs carries neither the key nor its path. `lease-claim.mjs` prunes, by age, the
+  per-session key files an earlier version wrote under the state folder's `keys/`.
 - **A forge's token is the person's, and goes only to the address saved with it.** For a forge whose
   own CLI reads no API (Forgejo), the person saves a token with `scripts/forge.mjs token set <host>`
   in a terminal of their own, in the state folder's `forges/<host>.json`, mode 600, with the

@@ -1,6 +1,7 @@
 // The account's MCP server on stdio, from the key file: OpenCode 1's, which the plugin's `config`
-// hook names (`node mcp-bridge.mjs --harness=opencode <address>`), and grok's, through the launcher
-// in the state folder. `--toolset` asks for `core` and the skills' tools from a base address.
+// hook names (`node mcp-bridge.mjs --harness=opencode-1 <address>`), grok's, through the launcher
+// in the state folder, and the Agent Plugins package's. `--harness=` names the harness in the
+// User-Agent, which the server counts calls by; `--toolset` asks for `core` and the skills' tools.
 
 import {bridge} from './lib/mcp-bridge.mjs';
 import {toolsetAddress} from './lib/skill-tools.mjs';

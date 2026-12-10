@@ -55,7 +55,7 @@ so it needs no install of its own. Four things differ there:
   folder:
 
   ```bash
-  grok mcp add -s user program-clerk-bridge node -- ~/.local/state/program-clerk/mcp-bridge.mjs --toolset https://api.programclerk.dev/mcp
+  grok mcp add -s user program-clerk-bridge node -- ~/.local/state/program-clerk/mcp-bridge.mjs --harness=grok --toolset https://api.programclerk.dev/mcp
   ```
 
   With `XDG_STATE_HOME` set, the launcher is in `$XDG_STATE_HOME/program-clerk/`. The plugin's own

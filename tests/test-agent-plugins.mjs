@@ -129,7 +129,7 @@ test("the package's manifest, hooks, and MCP server, each on Agent Plugins 1.1",
     'program-clerk': {
       type: 'stdio',
       command: 'node',
-      args: ['${PLUGIN_ROOT}/scripts/mcp-bridge.mjs', '--toolset', url]
+      args: ['${PLUGIN_ROOT}/scripts/mcp-bridge.mjs', ...AP, '--toolset', url]
     }
   });
 });

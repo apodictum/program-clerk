@@ -162,6 +162,7 @@ const added = [
   'node',
   '--',
   launcher,
+  '--harness=grok',
   '--toolset',
   mcp.url
 ];

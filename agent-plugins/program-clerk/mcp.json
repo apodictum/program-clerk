@@ -6,6 +6,7 @@
       "command": "node",
       "args": [
         "${PLUGIN_ROOT}/scripts/mcp-bridge.mjs",
+        "--harness=agent-plugins",
         "--toolset",
         "https://api.programclerk.dev/mcp"
       ]

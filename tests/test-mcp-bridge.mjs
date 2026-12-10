@@ -3,6 +3,7 @@
 // comments, and the error envelope for a refused key.
 
 import {spawn} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import http from 'node:http';
 import {PassThrough} from 'node:stream';
 import {fileURLToPath} from 'node:url';
@@ -423,4 +424,16 @@ test('the script on stdio: the address from its argument, and the harness in its
       await api.close();
     }
   });
+});
+
+test("the README's grok command names grok to the bridge, for the server's count of harnesses", t => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const command = readme.split(/\r?\n/).find(line => line.includes('grok mcp add'));
+  const {url} = JSON.parse(
+    readFileSync(new URL('../plugins/program-clerk/.mcp.json', import.meta.url), 'utf8')
+  ).mcpServers['program-clerk'];
+  t.equal(
+    command?.trim(),
+    `grok mcp add -s user program-clerk-bridge node -- ~/.local/state/program-clerk/mcp-bridge.mjs --harness=grok --toolset ${url}`
+  );
 });
