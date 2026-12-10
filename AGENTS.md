@@ -393,6 +393,15 @@ plugin's. The server is a separate, private product; nothing here is server code
   `[pc]` lines; the second tries an edit and a write while another holder has the lease. It prints
   each session's output, the files, the requests, each tool call's profile, and `kiro-cli whoami`
   around them; it spends two prompts of the account's credits.
+  `tests/containers/copilot.sh [<commit>]`: Copilot CLI's probe, the latest Copilot CLI from npm,
+  its sign-in read from the Docker volume `pc-test-copilot-home` (made once with
+  `copilot login --device-code` in the image) and copied into a fresh `COPILOT_HOME` each run; a
+  probe package on Agent Plugins 1.1, installed from a `.github/plugin/marketplace.json`, whose root
+  `hooks.json` and `com.github.copilot/hooks/hooks.json` both record each call, answer in their own
+  forms, and refuse a call naming `blocked.txt`, its MCP server the bridge on a stand-in; and this
+  repository's marketplace as a person adds it today, on the stand-in API. Three headless sessions
+  on the Auto model; it prints each session's output, which hooks file ran each event with what
+  payload, and the requests; it spends three prompts of the account's Copilot allowance.
   `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
   `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
   that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;
