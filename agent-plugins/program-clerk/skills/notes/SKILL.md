@@ -1,0 +1,73 @@
+---
+name: notes
+description:
+  How to write Program Clerk's notes by hand, outside the plugin's commands. It says where each kind
+  of note goes, its frontmatter, links, tags, and relations, and which tool makes which write. Use
+  before writing or editing a note that no command writes, such as a topic, a design, a survey, or a
+  plan.
+user-invocable: false
+---
+
+# Notes
+
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
+levels above this file's folder, before you run a command or open a path that holds it.
+
+The plugin's commands write most notes: `/wrap` the project notes and the session's log, `/ingest`
+the notes it compiles from `raw/`, the queue skill the queue, and `/pc query` an answer worth
+keeping. This skill is for the rest. A rule of the person's own, in the project's `feedback.md` or
+their instructions, comes first.
+
+## Where a note goes
+
+```text
+raw/                     the person's drafts; /ingest compiles those marked ready
+topics/                  one concept a note, shared by every project
+queries/                 answers /pc query keeps
+tools/                   one note a tool the person uses, its description, which /pc trackers writes
+projects/<project>/
+  decisions.md           the project notes: what each holds and when an entry
+  learnings.md           leaves is the data model, in the wrap skill's
+  stack.md               references/data-model.md
+  feedback.md            the person's rules for the project's sessions
+  queue/, queue-archive/ one note an item, written by the queue skill's script
+  plans/                 a Backlog plan, which /pickup reads to order the Backlog
+  design/, research/     the project's designs and surveys
+  state.md               the checkout's baseline, written by /wrap
+  data/                  data files: logs and baselines, kept as text and never searched
+```
+
+Name a note's file in kebab-case, and start a dated note's name with its date:
+`projects/shop/design/2026-12-05-checkout-flow.md`.
+
+## Which tool makes which write
+
+- **A change to part of a note:** `append`, `replace`, `replace_section`, `insert_item`,
+  `remove_item`, `move_item`, or `patch_fm` for one frontmatter key, each with the `agent` patch
+  that keeps the note's summary true. Each changes only what it names, and none can lose the rest of
+  the note.
+- **A new note, or one rewritten whole:** `write_file`. For a note that exists, read it first with
+  `read_file` and `includeEtag`, and pass the etag as `expectedEtag`, so a newer edit isn't
+  overwritten.
+- **A note replaced by a successor:** `supersede`, which archives the old note with its links and
+  history. Never delete a note to write another in its place.
+- **A queue item:** the queue skill's script, never a hand write.
+- **A rule in `feedback.md`:** `propose_rule`; the person accepts it.
+
+Before the first write of a session, read `references/summaries.md`, beside this file: every write
+keeps its note's summary true in the same call. Before you write a note's frontmatter, links, or
+tags, read `references/format.md`.
+
+## A Backlog plan
+
+A project that works its Backlog from a plan under `projects/<project>/plans/` re-clusters it at a
+cluster boundary, on a new direction, or when the person asks. The new plan replaces the old one
+with `supersede`, at the same path, so earlier orders stay in the archive and links reach the
+current plan. It carries only what is open: its rules for continuing, the rulings in force with what
+would reopen each, the arcs not yet done in their clusters, the open questions, and a state line for
+each live arc. Arc and question numbers continue from the old plan.
+
+## Reading before you repeat a summary
+
+A summary can lag its note: `resume_bundle` marks one `summaryStale` when the body changed after the
+summary was written. Before you tell the person what such a note says, read the note itself.

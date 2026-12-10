@@ -209,6 +209,59 @@ const GOOSE = {
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 
+// A client of the Agent Plugins 1.1 standard, Kiro the first, runs the package's `hooks.json` in the
+// package's folder, its payload in Claude Code's field names. Only its `file.modify` profile names an
+// edit, with absolute paths, so the targets come from it whatever the client calls its tool. Context
+// goes back as `additional_context` on the three events that take it, a refusal as a `deny` with exit
+// 0; no output is no opinion, and `{}` is invalid. Its MCP tools are the plugin's bridge, which reads
+// the key file. It has no session end.
+const CONTEXT_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PostToolUse']);
+
+const modifiedPaths = profile =>
+  profile?.name === 'file.modify' && Array.isArray(profile.input?.operations)
+    ? profile.input.operations.flatMap(operation => [
+        operation?.path,
+        operation?.from,
+        operation?.to
+      ])
+    : [];
+
+const AGENT_PLUGINS = {
+  name: 'agent-plugins',
+  toolsReadKeyFile: true,
+  toolsWithoutKey: 'have no key',
+  toolsSignIn: '',
+  pairsByPrompt: false,
+  conversation: 'session',
+  renewsKey: true,
+  backgroundHooks: false,
+  startWaitsForTool: false,
+  startReachesModel: true,
+  // None: the payload's targets name edits alone.
+  editTools: null,
+  lease: {
+    ttlSeconds: 1200,
+    renewEvery: 300,
+    end: 'lapses within 20 minutes once the session goes quiet'
+  },
+  payload: raw => ({
+    ...raw,
+    cwd: textOf(raw.cwd),
+    editTargets: [
+      ...new Set(
+        modifiedPaths(raw.tool_profile).filter(path => typeof path === 'string' && isAbsolute(path))
+      )
+    ]
+  }),
+  context: (event, text) =>
+    CONTEXT_EVENTS.has(event) && text !== '' ? JSON.stringify({additional_context: text}) : '',
+  deny: message => ({
+    stdout: JSON.stringify({decision: 'deny', reason: message}),
+    stderr: '',
+    exitCode: 0
+  })
+};
+
 // By the name the hooks file gives; OpenCode 1 and 2 share one name, which the User-Agent carries.
 const ADAPTERS = {
   [CLAUDE_CODE.name]: CLAUDE_CODE,
@@ -216,7 +269,8 @@ const ADAPTERS = {
   [GROK.name]: GROK,
   [OPENCODE.name]: OPENCODE,
   'opencode-1': OPENCODE_1,
-  [GOOSE.name]: GOOSE
+  [GOOSE.name]: GOOSE,
+  [AGENT_PLUGINS.name]: AGENT_PLUGINS
 };
 
 /**

@@ -55,6 +55,7 @@ export const sessionOf = (env = process.env) =>
   env.CLAUDE_CODE_SESSION_ID ||
   env.ANTIGRAVITY_CONVERSATION_ID ||
   env.OPENCODE_SESSION_ID ||
+  env.KIRO_SESSION_ID ||
   env.AGENT_SESSION_ID ||
   '';
 
@@ -114,10 +115,11 @@ const GOOSE_ID = /^\d{8}_\d+$/;
 
 /**
  * A session's short name in holders and file names: its id's first eight characters, after the
- * `ses_` that opens OpenCode's ids, whose time-ordered heads differ only after it; a Goose id whole.
+ * `ses_` that opens OpenCode's ids, whose time-ordered heads differ only after it, or the `sess_`
+ * that opens Kiro's; a Goose id whole.
  */
 export const sessionTagOf = sessionId =>
-  GOOSE_ID.test(sessionId) ? sessionId : sessionId.replace(/^ses_/, '').slice(0, 8);
+  GOOSE_ID.test(sessionId) ? sessionId : sessionId.replace(/^sess?_/, '').slice(0, 8);
 
 export const holderOf = sessionId => `${shortHost()}/${sessionTagOf(sessionId)}`;
 

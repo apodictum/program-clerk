@@ -1,0 +1,39 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json",
+  "hooks": {
+    "SessionStart": [
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/lease-claim.mjs", "--harness=agent-plugins"]
+      },
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/brief.mjs", "--harness=agent-plugins"]
+      },
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/rules.mjs", "--harness=agent-plugins"]
+      },
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/session-mark.mjs", "--harness=agent-plugins"]
+      },
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/key-renew.mjs", "--harness=agent-plugins"]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/lease-gate.mjs", "--harness=agent-plugins"]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/after-tool.mjs", "--harness=agent-plugins"]
+      }
+    ]
+  }
+}

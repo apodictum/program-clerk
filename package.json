@@ -16,7 +16,8 @@
     "test": "tape6 --flags FO",
     "test:seq": "tape6-seq --flags FO",
     "lint": "prettier --check .",
-    "lint:fix": "prettier --write ."
+    "lint:fix": "prettier --write .",
+    "agent-plugins": "node agent-plugins/copy.mjs"
   },
   "tape6": {
     "tests": [

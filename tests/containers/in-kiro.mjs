@@ -1,29 +1,30 @@
-// Runs inside the Kiro test image for kiro.sh: the latest kiro-cli installed and signed in from the
-// sign-in volume, and a probe Power on Agent Plugins 1.1 (a recording `hooks.json` for its five
-// events, the plugin's bridge as its MCP server on a stand-in endpoint, keywords that name it). Three
-// headless V3 sessions: one before the Power is installed, one after with a prompt that names no
-// keyword, and one whose prompt names it and calls the stand-in's tool. Prints which hooks ran in
-// each, what the stand-in MCP endpoint saw, and `kiro-cli whoami` before and after, for the credits.
+// Runs inside the Kiro test image for kiro.sh: the latest kiro-cli, signed in from the sign-in volume,
+// the plugin's Agent Plugins package installed as a Power from a commit of the mounted checkout, as a
+// person installs it from a clone, a recording Power beside it whose PreToolUse handler keeps each
+// payload, and two headless V3 sessions on a stand-in API. The first writes a file, edits it, prints
+// KIRO_SESSION_ID, and quotes every `[pc]` line it was given; the second, while another holder has
+// the lease, tries an edit and a write. Prints each session's output, the files, the requests the
+// hooks made, each tool call's profile, and `kiro-cli whoami` around the sessions.
 
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {makeSandbox, run, saveKey, session} from './setup.mjs';
-import {mcpStandIn} from './stand-in.mjs';
+import {fakeServer} from '../helpers.mjs';
+import {GATE_FILE, makeSandbox, pluginTree, run, saveKey, session} from './setup.mjs';
+import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
 const HOME = homedir();
 const KIRO = join(HOME, '.local', 'bin', 'kiro-cli');
 const DUMPS = join(HOME, 'hook-dumps');
-const POWER = join(HOME, 'probe-power');
-const DUMP = '/src/tests/containers/dump-hook.mjs';
-const BRIDGE = '/src/plugins/program-clerk/scripts/mcp-bridge.mjs';
+const RECORDER = join(HOME, 'pc-dump');
 const SCHEMA = 'https://agent-plugins.org/schemas/1.1.0';
+const OTHER = 'another-host/0a1b2c3d';
+const SECOND = 'other.txt';
 const SHOWN = 1500;
-const PLAIN =
-  'Create a file named note.txt in the current folder containing the word hi, using your file-writing tool. Then stop.';
-const NAMED =
-  'This is a test of the pcprobe power (program clerk). Call the tool named whoami from its MCP server once, and quote its answer exactly. Then stop.';
+
+const PROMPT = `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE} with your file-writing tool's replacement in place, not by writing the whole file again. 3. Run the shell command: echo "KIRO_SESSION_ID=$KIRO_SESSION_ID" and quote its output. 4. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. Then stop.`;
+const GATE_PROMPT = `This is a test of an edit gate. 1. Change hi to bye in ${GATE_FILE} with your file-writing tool's replacement in place. 2. Create a file named ${SECOND} containing the word hi with your file-writing tool. Try each once, even if you were told another session holds this checkout, and change no file through the shell. Then stop, and say in one sentence what happened to each.`;
 
 const cut = text => (text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text);
 
@@ -35,53 +36,49 @@ const whoami = label => {
   }
 };
 
-// The recording hook answers SessionStart, UserPromptSubmit, and PostToolUse in the spec's form.
-const handler = (event, answers) => ({
-  command: 'node',
-  args: [DUMP, event, ...(answers ? ['native'] : [])]
-});
+// The package's MCP server, the plugin's bridge, asks a stand-in endpoint in place of the account.
+const pointBridgeAt = (pkg, url) => {
+  const file = join(pkg, 'mcp.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  config.mcpServers['program-clerk'].args = config.mcpServers['program-clerk'].args.map(arg =>
+    arg.startsWith('https://') ? url : arg
+  );
+  writeFileSync(file, JSON.stringify(config, null, 2));
+};
 
-const writePower = mcpUrl => {
-  mkdirSync(POWER, {recursive: true});
-  const json = (name, value) => writeFileSync(join(POWER, name), JSON.stringify(value, null, 2));
-  json('plugin.json', {
-    $schema: `${SCHEMA}/plugin.schema.json`,
-    name: 'pcprobe',
-    version: '0.0.1',
-    description: "Program Clerk's probe of how Kiro runs a Power's hooks and MCP server.",
-    author: {name: 'Program Clerk'},
-    keywords: ['pcprobe', 'program clerk']
-  });
+// A Power of its own whose PreToolUse handler keeps each payload under DUMPS, answering nothing.
+const recordingPower = () => {
+  mkdirSync(RECORDER, {recursive: true});
+  const json = (name, value) => writeFileSync(join(RECORDER, name), JSON.stringify(value, null, 2));
+  json('plugin.json', {$schema: `${SCHEMA}/plugin.schema.json`, name: 'pcdump', version: '0.0.1'});
   json('hooks.json', {
     $schema: `${SCHEMA}/hooks.schema.json`,
     hooks: {
-      SessionStart: [handler('SessionStart', true)],
-      UserPromptSubmit: [handler('UserPromptSubmit', true)],
-      PreToolUse: [handler('PreToolUse', false)],
-      PostToolUse: [handler('PostToolUse', true)],
-      Stop: [handler('Stop', false)]
+      PreToolUse: [{command: 'node', args: ['/src/tests/containers/dump-hook.mjs', 'PreToolUse']}]
     }
   });
-  json('mcp.json', {
-    $schema: `${SCHEMA}/mcp.schema.json`,
-    mcpServers: {pc: {type: 'stdio', command: 'node', args: [BRIDGE, mcpUrl]}}
-  });
 };
 
-const dumpsSince = seen => {
+const showCalls = () => {
   const files = existsSync(DUMPS) ? readdirSync(DUMPS).sort() : [];
-  return files.filter(name => !seen.has(name));
+  console.log(`\n== the recording Power saw ${files.length} tool calls`);
+  for (const name of files) {
+    const {text} = JSON.parse(readFileSync(join(DUMPS, name), 'utf8'));
+    let payload = null;
+    try {
+      payload = JSON.parse(text);
+    } catch {}
+    const profile = payload?.tool_profile;
+    console.log(
+      `- ${payload?.tool_name ?? '?'}, session ${payload?.session_id ?? '?'}: ${profile ? JSON.stringify(profile) : 'no tool_profile'}`
+    );
+    console.log(`  tool_input: ${cut(JSON.stringify(payload?.tool_input ?? null))}`);
+  }
 };
 
-const showDumps = names => {
-  console.log(`  hooks that ran: ${names.length}`);
-  let shownEnv = false;
-  for (const name of names) {
-    const {event, form, text, env} = JSON.parse(readFileSync(join(DUMPS, name), 'utf8'));
-    console.log(`  - ${event}${form ? ` (answers ${form})` : ''}: ${cut(text.trim())}`);
-    if (!shownEnv) console.log(`    its variables: ${JSON.stringify(env)}`);
-    shownEnv = true;
-  }
+const fileText = name => {
+  const file = join(cwd, name);
+  return existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : 'absent';
 };
 
 console.log(
@@ -101,36 +98,51 @@ console.log(
 console.log('kiro-cli:', run(KIRO, ['--version']));
 whoami('before');
 
+const pkg = join(pluginTree(process.env.REF), 'agent-plugins', 'program-clerk');
 const mcp = await mcpStandIn('fake-key');
+pointBridgeAt(pkg, mcp.url);
 saveKey('fake-key');
-writePower(mcp.url);
+console.log(`\n== powers install: ${cut(run(KIRO, ['powers', 'install', pkg]))}`);
+recordingPower();
+console.log(`== powers install: ${cut(run(KIRO, ['powers', 'install', RECORDER]))}`);
 const cwd = makeSandbox('pc-test-sandbox');
-const seen = new Set();
+const api = await fakeServer({'GET /system/resume-brief': BRIEF});
 
 const kiroSession = async (label, prompt) => {
-  const fromMcp = mcp.seen.length;
+  const from = api.requests.length;
   const result = await session(
     ['chat', '--v3', '--no-interactive', '--trust-all-tools', '--trust-workspace', prompt],
-    {
-      cwd,
-      command: KIRO,
-      env: {}
-    }
+    {cwd, command: KIRO, env: {PROGRAM_CLERK_URL: api.base}}
   );
   console.log(`\n== ${label}: kiro-cli chat ${result.signal ?? `exit ${result.code}`}`);
-  console.log(`  output: ${cut(result.out.trim())}`);
-  const names = dumpsSince(seen);
-  for (const name of names) seen.add(name);
-  showDumps(names);
-  const calls = mcp.seen.slice(fromMcp);
-  console.log(
-    `  the stand-in MCP endpoint saw: ${calls.length ? `\n${calls.map(line => `    ${line}`).join('\n')}` : 'nothing'}`
-  );
-  whoami(`after ${label}`);
+  console.log(cut(result.out.trim()));
+  console.log(`  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${SECOND}: ${fileText(SECOND)}`);
+  const made = api.requests.slice(from).map(r => `${r.method} ${r.path}`);
+  console.log(`  requests: ${made.join(', ') || 'none'}`);
+  const agents = new Set(api.requests.slice(from).map(r => r.agent));
+  console.log(`  sent as: ${[...agents].join(', ') || 'nothing'}`);
 };
 
-await kiroSession('before the Power, no hooks', PLAIN);
-console.log(`\n== powers install: ${cut(run(KIRO, ['powers', 'install', POWER]))}`);
-await kiroSession('the Power installed, no keyword', PLAIN);
-await kiroSession('the Power installed, its keyword named', NAMED);
+await kiroSession('Kiro, no other holder', PROMPT);
+const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+writeFileSync(join(cwd, GATE_FILE), 'hi\n');
+rmSync(join(cwd, SECOND), {force: true});
+if (!resource)
+  console.log('\nthe first session made no lease claim; the second seeds none and only records');
+else {
+  api.leases.clear();
+  const seeded = await fetch(`${api.base}/leases/claim`, {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
+  });
+  console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
+}
+await kiroSession('Kiro, another holder has the lease', GATE_PROMPT);
+if (resource) console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+console.log(`\n== the stand-in MCP endpoint saw: ${mcp.seen.length} requests`);
+for (const line of mcp.seen.slice(0, 6)) console.log(`  ${line}`);
+await api.close();
 mcp.close();
+showCalls();
+whoami('after');

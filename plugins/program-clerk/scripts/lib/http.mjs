@@ -25,13 +25,18 @@ const delaysOf = (env = process.env) => {
     .map(Number);
 };
 
+// The Agent Plugins package keeps its version in its own manifest, and has no `.claude-plugin/`.
+const MANIFESTS = ['../../.claude-plugin/plugin.json', '../../plugin.json'];
+
 const versionOf = () => {
-  try {
-    const manifest = new URL('../../.claude-plugin/plugin.json', import.meta.url);
-    return JSON.parse(readFileSync(manifest, 'utf8')).version || 'unknown';
-  } catch {
-    return 'unknown';
+  for (const path of MANIFESTS) {
+    try {
+      return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')).version || 'unknown';
+    } catch {
+      // the next manifest
+    }
   }
+  return 'unknown';
 };
 
 // The server's usage record counts calls by the version, so a retired form waits for old plugins to

@@ -156,6 +156,44 @@ Three things differ there:
 - When Goose names no folder as the session starts, the lease is claimed at the session's first tool
   call, and the start shows the account's lines alone.
 
+### In Kiro
+
+Kiro installs the plugin as a Power from this repository's `agent-plugins/program-clerk` folder, a
+package on the Agent Plugins standard. You need Kiro CLI 3.9 or later, which runs a Power's hooks,
+and Node.js 22 or later and git on your `PATH`.
+
+1. Clone this repository and install the folder as a Power, in a terminal:
+
+   ```bash
+   git clone https://github.com/apodictum/program-clerk.git ~/program-clerk
+   kiro-cli powers install ~/program-clerk/agent-plugins/program-clerk
+   ```
+
+   Kiro keeps a copy of its own. To update it, run `git -C ~/program-clerk pull` and the same
+   `kiro-cli powers install` again, which says it updated the Power. To remove it, run
+   `kiro-cli powers uninstall program-clerk`.
+
+2. Give the machine its key. A machine where Claude Code, OpenCode, or Goose already has it needs
+   nothing more. Otherwise, run the pairing in a terminal of your own:
+
+   ```bash
+   node ~/program-clerk/plugins/program-clerk/scripts/key.mjs pair
+   ```
+
+   The Power's MCP tools reach the account through the plugin's bridge, which reads the same key
+   file, so they need no sign-in of their own.
+
+3. Start a session with `kiro-cli chat`. Its `[pc]` lines go to the model, not to your screen: ask
+   the agent what they say.
+
+Three things differ there:
+
+- Kiro has no session end, so a session's lease lapses within 20 minutes of quiet.
+- The Power's hooks run in every session, and its MCP tools and skills load when the conversation
+  names one of its keywords, such as "program clerk", "pickup", or "wrap". `/sweep` needs Claude
+  Code's sub-agents.
+- `/pc pair` isn't there: pair from a terminal, as in step 2.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

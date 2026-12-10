@@ -29,7 +29,7 @@ import {
   sessionMode
 } from '../lib/lease.mjs';
 
-const EDIT_TOOLS = new Set(harnessOf()?.editTools);
+const EDIT_TOOLS = harnessOf()?.editTools;
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
 const noteRefused = (payload, me, resource, refused, now) => {
@@ -111,7 +111,7 @@ const main = async () => {
   const conn = connectionOf();
   if (!conn) return;
   const payload = readPayload();
-  if (!EDIT_TOOLS.has(payload.tool_name)) return;
+  if (EDIT_TOOLS !== null && !EDIT_TOOLS.includes(payload.tool_name)) return;
   // One edit can write several files on some harnesses; the first refused one refuses the call.
   for (const target of payload.editTargets ?? []) {
     const message = await refusalFor(conn, payload, target);

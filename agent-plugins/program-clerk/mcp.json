@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
+  "mcpServers": {
+    "program-clerk": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/scripts/mcp-bridge.mjs",
+        "--toolset",
+        "https://api.programclerk.dev/mcp"
+      ]
+    }
+  }
+}

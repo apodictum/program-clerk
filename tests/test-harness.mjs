@@ -182,6 +182,10 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
   t.deepEqual([agy.name, agy.version], [claude.name, claude.version]);
   const goose = JSON.parse(readFileSync(join(PLUGIN, '../../.goose-plugin/plugin.json'), 'utf8'));
   t.deepEqual([goose.name, goose.version], [claude.name, claude.version], "Goose's, at the root");
+  const ap = JSON.parse(
+    readFileSync(join(PLUGIN, '../../agent-plugins/program-clerk/plugin.json'), 'utf8')
+  );
+  t.deepEqual([ap.name, ap.version], [claude.name, claude.version], 'the Agent Plugins package');
   const claudeServer = read('.mcp.json').mcpServers['program-clerk'];
   const agyServer = read('mcp_config.json').mcpServers['program-clerk'];
   t.equal(agyServer.serverUrl, claudeServer.url);

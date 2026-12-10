@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Kiro's probe: the latest kiro-cli in the Kiro image, signed in from the Docker volume
-# pc-test-kiro-home, and a probe Power on Agent Plugins 1.1 whose hooks record each call and whose
-# MCP server is the plugin's bridge on a stand-in endpoint (`in-kiro.mjs`). It shows whether a
-# Power's hooks run before its keywords activate it, what they receive, and `kiro-cli whoami` around
-# each session, for the credits they cost; it spends that account's credits, three short prompts. It
-# runs the bridge and the recording hook from the working tree as mounted.
+# The Kiro stage on a stand-in API: the latest kiro-cli in the Kiro image, signed in from the Docker
+# volume pc-test-kiro-home, the plugin's Agent Plugins package installed as a Power from a commit of
+# this checkout, a recording Power beside it that keeps each tool call's payload, and two headless
+# sessions (`in-kiro.mjs`). It shows the start's lines reaching the model, the lease claimed, the
+# edit gate refusing an edit and a write while another holder has the lease, whether each edit carries
+# the spec's file.modify profile, and the requests the hooks make; the service's name points at the
+# container itself, so nothing reaches the real one. It spends that account's credits, two prompts.
 #
-#   tests/containers/kiro.sh
+#   tests/containers/kiro.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 
 set -euo pipefail
 
@@ -17,7 +18,10 @@ if ! docker volume inspect "$volume" > /dev/null 2>&1; then
   exit 1
 fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+. "$(dirname "$0")/lib.sh"
+ref=$(ref_of "$repo" "${1:-}")
 docker run --rm --label program-clerk.test=1 --name "pc-test-kiro-$$" \
+  --add-host api.programclerk.dev:127.0.0.1 \
   -v "$volume:/home/tester/.local/share/kiro-cli" \
-  -v "$repo:/src:ro" \
+  -v "$repo:/src:ro" -e REF="$ref" \
   pc-test-kiro node /src/tests/containers/in-kiro.mjs
