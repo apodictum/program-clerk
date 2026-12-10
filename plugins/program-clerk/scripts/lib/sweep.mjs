@@ -58,6 +58,8 @@ export const PASS_FOR = {
   compactionCandidate: 'compact',
   report: 'reports'
 };
+// The passes a harness runs, whose report file names each decision; the reports pass runs none.
+const HARNESSED = new Set(['enrich', 'tags', 'edges', 'duplicates']);
 
 const PER_AGENT = {enrichStale: 4, enrichOversized: 1};
 // A folder's summary says what its note holds and its span, which a few new pieces rarely change.
@@ -232,11 +234,15 @@ export const run = async (
     };
   };
 
-  // The last pass's reports, one a holder; a report older than the sweep is another sweep's.
-  const reportsOf = (state, kind) =>
-    (state.holders?.[kind] ?? [])
-      .map(holder => jsonOf(readText(reportPathFor(holder, env))))
-      .filter(report => report?.resolvedAt >= state.started);
+  // The last pass's reports, one a holder, or that the holder left none; a report older than the
+  // sweep is another sweep's.
+  const passReportsOf = (state, kind) =>
+    (state.holders?.[kind] ?? []).map(holder => {
+      const report = jsonOf(readText(reportPathFor(holder, env)));
+      return report?.resolvedAt >= state.started ? {holder, ...report} : {holder, missing: true};
+    });
+
+  const reportsOf = (state, kind) => passReportsOf(state, kind).filter(report => !report.missing);
 
   // Ids the last pass released back; an empty set leaves the floor to the counts.
   const reopenedBy = (state, kind) =>
@@ -424,6 +430,7 @@ export const run = async (
         rounds: state.trail,
         floors: state.floors,
         skipped: state.skipped ?? {},
+        passReports: state.passReports ?? {},
         residue: Object.fromEntries(ALL_KINDS.filter(k => counts[k] > 0).map(k => [k, counts[k]])),
         oneShots: state.oneShots
       };
@@ -518,6 +525,13 @@ export const run = async (
   // For each kind the last plan dispatched: a pending set the pass released back whole is a floor
   // now, its items named; a count that stopped dropping is a stuck floor; a count above one reopens.
   state.skipped ??= {};
+  // Each decision by name from the harness's own file, since an agent's reply can drop it.
+  state.passReports ??= {};
+  for (const kind of state.pending ?? []) {
+    if (HARNESSED.has(PASS_FOR[kind])) {
+      state.passReports[kind] = [...(state.passReports[kind] ?? []), ...passReportsOf(state, kind)];
+    }
+  }
   const floored = {};
   for (const kind of state.pending ?? []) {
     if (PASS_FOR[kind] === 'enrich') {

@@ -582,6 +582,55 @@ test('a note an enrichment agent skipped goes to no later pass, and the done rep
   }
 });
 
+test("the done report holds each harness pass's own report, so a reply that drops it loses no decision", async t => {
+  const {env, world, sweep, done} = await setUp();
+  const leaves = (agent, report) => {
+    const file = reportPathFor(agent.holder, env);
+    mkdirSync(dirname(file), {recursive: true});
+    writeFileSync(file, JSON.stringify({resolvedAt: new Date().toISOString(), ...report}));
+  };
+  try {
+    world.by = {newTag: 1};
+    let plan = await sweep(['begin']);
+    const [tagger] = plan.dispatch[0].agents;
+    const added = [{tag: 'wrap', linked: 1, autoAccepted: 1}];
+    leaves(tagger, {kind: 'newTag', accepted: 1, taxonomyAdded: added});
+
+    world.by = {tagSuggestion: 150, inefficiencyDetected: 1};
+    plan = await sweep(['next']);
+    const [first, second] = plan.dispatch.find(e => e.kind === 'tagSuggestion').agents;
+    leaves(first, {kind: 'tagSuggestion', accepted: 3});
+
+    world.by = {inefficiencyDetected: 1};
+    plan = await sweep(['next']);
+    t.match(plan, {status: 'dispatch', dispatch: [{kind: 'report'}]});
+
+    world.by = {};
+    plan = await sweep(['next']);
+    t.equal(plan.status, 'done');
+    t.deepEqual(
+      Object.keys(plan.passReports),
+      ['newTag', 'tagSuggestion'],
+      'the reports pass runs no harness, so its agent names its own'
+    );
+    t.deepEqual(
+      plan.passReports.newTag.map(r => [r.holder, r.taxonomyAdded]),
+      [[tagger.holder, added]],
+      'the tag a pass added, whatever its agent replied'
+    );
+    t.deepEqual(
+      plan.passReports.tagSuggestion.map(r => [r.holder, r.accepted ?? null, r.missing === true]),
+      [
+        [first.holder, 3, false],
+        [second.holder, null, true]
+      ],
+      'a holder that left no report is named'
+    );
+  } finally {
+    await done();
+  }
+});
+
 test('the done report says what the sweep cost, where the session keeps a transcript', async t => {
   const {env, world, sweep, done} = await setUp();
   try {

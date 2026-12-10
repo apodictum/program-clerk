@@ -133,18 +133,21 @@ each claims its own batch under its holder, so their batches never overlap.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its
-   `before` and `after`; `floors`; `skipped`; `residue`; `oneShots`) or a retirement line; a count
-   from anywhere else, an agent's report or your own reading, says whose it is.
+   `before` and `after`; `floors`; `skipped`; `residue`; `oneShots`; `passReports`) or a retirement
+   line; a count from anywhere else, an agent's report or your own reading, says whose it is.
    - `reason` (`converged`, `noChangeRound`, or `maxRounds`), `rounds`, `floors`, `residue`, and
      `skipped`: what is left, and why.
    - What needs the person: each merge candidate by both paths, which the person's session merges on
      the person's word by the steps of `references/duplicates.md` § Merge, given by its full path;
      each item left pending, with why, and a triage report's skipped items by its `evidence` rows,
      as findings left for the person; each lessons piece past its bound, with its size.
-   - Every change by name, from the agents' reports, your compactions, and the one-shots: each
-     folder compacted, by name; each log `expireLogs` removed, by path and age; each tag `gcTags`
-     removed, by name; each note `checkEdges` repaired, when it says `repaired: true`. A removal
-     stated only as a count is one nobody can trace later.
+   - Every change by name: from `passReports`, each harness pass's own report a holder (the tags it
+     added or aliased, the notes it wrote), which holds what an agent's reply can drop, and a holder
+     there marked `missing` left none, so its decisions are unknown; from the `reports` pass's
+     agents, which run no harness; from your compactions; and from the one-shots: each folder
+     compacted, by name; each log `expireLogs` removed, by path and age; each tag `gcTags` removed,
+     by name; each note `checkEdges` repaired, when it says `repaired: true`. A removal stated only
+     as a count is one nobody can trace later.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
      were not embedded before the lint.
