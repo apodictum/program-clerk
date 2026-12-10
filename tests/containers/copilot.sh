@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Copilot CLI's probe: the latest Copilot CLI in the Copilot image, its sign-in read from the Docker
-# volume pc-test-copilot-home and copied into a fresh home each run, a probe package on Agent Plugins
-# 1.1 whose two hooks files record each call, and this repository's marketplace as a person adds it
-# today (`in-copilot.mjs`). It shows which hooks file Copilot runs for such a package, their payloads,
-# whether an edit carries the spec's file.modify profile, how a context line and a refusal are taken,
-# and what today's marketplace installs; the service's name points at the container itself, so
-# nothing reaches the real one. It spends three prompts of the signed-in account's Copilot allowance.
+# The Copilot stage on a stand-in API: the latest Copilot CLI in the Copilot image, its sign-in read
+# from the Docker volume pc-test-copilot-home and copied into a fresh home each run, the plugin
+# installed from a commit of this checkout as a person adds it, by the marketplace that names the
+# Agent Plugins package, and two headless sessions (`in-copilot.mjs`). It shows the start's lines
+# reaching the model, the lease claimed, and the edit gate refusing an edit and a new file while
+# another holder has the lease; the service's name points at the container itself, so nothing
+# reaches the real one. It spends two prompts of the signed-in account's Copilot allowance.
 #
 #   tests/containers/copilot.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

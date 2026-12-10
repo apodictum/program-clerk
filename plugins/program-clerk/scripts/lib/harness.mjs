@@ -262,6 +262,60 @@ const AGENT_PLUGINS = {
   })
 };
 
+// Copilot CLI runs the Agent Plugins package's `com.github.copilot/hooks/hooks.json`, never its root
+// `hooks.json`, with a camelCase payload (`sessionId`, `toolName`, `toolArgs`) and no `file.modify`:
+// `apply_patch` names its files in the patch text, relative to the folder, and its other edit tools
+// take a `path`. Context is a top-level `additionalContext`, a refusal `permissionDecision: "deny"`
+// with exit 0. A `preToolUse` hook that crashes refuses the call, so the gate matches the edit tools
+// alone. Its MCP tools are the package's bridge, which reads the key file.
+const PATCHED_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/;
+
+const patchedPaths = patch =>
+  typeof patch === 'string'
+    ? patch
+        .split(/\r?\n/)
+        .map(line => PATCHED_FILE.exec(line)?.[1].trim())
+        .filter(Boolean)
+    : [];
+
+const COPILOT = {
+  name: 'copilot',
+  toolsReadKeyFile: true,
+  toolsWithoutKey: 'have no key',
+  toolsSignIn: '',
+  pairsByPrompt: false,
+  conversation: 'session',
+  renewsKey: true,
+  backgroundHooks: false,
+  startWaitsForTool: false,
+  startReachesModel: true,
+  editTools: ['apply_patch', 'create', 'edit', 'str_replace_editor'],
+  lease: {renewEvery: 900, end: 'released at session end'},
+  payload: raw => {
+    const cwd = textOf(raw.cwd);
+    const tool = textOf(raw.toolName);
+    const paths =
+      tool === 'apply_patch' ? patchedPaths(raw.toolArgs) : [textOf(raw.toolArgs?.path)];
+    const targets = COPILOT.editTools.includes(tool)
+      ? paths.filter(Boolean).map(path => (isAbsolute(path) ? path : cwd && resolve(cwd, path)))
+      : [];
+    return {
+      session_id: textOf(raw.sessionId),
+      cwd,
+      tool_name: tool,
+      ...(typeof raw.reason === 'string' ? {reason: raw.reason} : {}),
+      editTargets: [...new Set(targets.filter(Boolean))]
+    };
+  },
+  context: (event, text) =>
+    CONTEXT_EVENTS.has(event) && text !== '' ? JSON.stringify({additionalContext: text}) : '',
+  deny: message => ({
+    stdout: JSON.stringify({permissionDecision: 'deny', permissionDecisionReason: message}),
+    stderr: '',
+    exitCode: 0
+  })
+};
+
 // By the name the hooks file gives; OpenCode 1 and 2 share one name, which the User-Agent carries.
 const ADAPTERS = {
   [CLAUDE_CODE.name]: CLAUDE_CODE,
@@ -270,7 +324,8 @@ const ADAPTERS = {
   [OPENCODE.name]: OPENCODE,
   'opencode-1': OPENCODE_1,
   [GOOSE.name]: GOOSE,
-  [AGENT_PLUGINS.name]: AGENT_PLUGINS
+  [AGENT_PLUGINS.name]: AGENT_PLUGINS,
+  [COPILOT.name]: COPILOT
 };
 
 /**

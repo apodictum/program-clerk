@@ -1,0 +1,198 @@
+// Copilot CLI's port: its adapter, its session ids, its hooks file in the Agent Plugins package, the
+// marketplace Copilot reads first, and the real hooks run from the package with the payloads Copilot
+// CLI 1.0.124 sent its probe.
+
+import {existsSync, readFileSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import test from 'tape-six';
+import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const PACKAGE = join(ROOT, 'agent-plugins/program-clerk');
+const COPILOT = ['--harness=copilot'];
+const S1 = '685e22c7-01ad-4185-953e-191688d8d2cc';
+const S2 = 'e8e158ab-f23e-466c-9faf-16bd7d45a304';
+
+const toolCall = (sessionId, cwd, toolName, toolArgs) => ({
+  sessionId,
+  timestamp: 1796865953208,
+  cwd,
+  toolCallId: 'custom_call_33f6dcd6646b49b8b6f15eba288eb650',
+  toolName,
+  toolArgs
+});
+
+const patch = (...lines) => ['*** Begin Patch', ...lines, '*** End Patch', ''].join('\n');
+
+test("Copilot's adapter: an apply_patch's files, an edit's path, and Copilot's own answers", t => {
+  const copilot = harnessOf(COPILOT);
+  t.equal(copilot.name, 'copilot');
+  const cwd = resolve('/w');
+  t.deepEqual(
+    copilot.payload(toolCall(S1, cwd, 'apply_patch', patch('*** Add File: note.txt', '+hi'))),
+    {session_id: S1, cwd, tool_name: 'apply_patch', editTargets: [join(cwd, 'note.txt')]},
+    'a file the patch adds, from the folder'
+  );
+  t.deepEqual(
+    copilot.payload(
+      toolCall(
+        S1,
+        cwd,
+        'apply_patch',
+        patch(
+          '*** Update File: a.txt',
+          '*** Move to: sub/b.txt',
+          '@@',
+          '-hi',
+          '+bye',
+          '*** Delete File: c.txt',
+          '*** Update File: a.txt'
+        )
+      )
+    ).editTargets,
+    [join(cwd, 'a.txt'), join(cwd, 'sub/b.txt'), join(cwd, 'c.txt')],
+    'every file a patch updates, moves to, or deletes, once'
+  );
+  const absolute = resolve('/elsewhere/x.md');
+  t.deepEqual(
+    copilot.payload(toolCall(S1, cwd, 'apply_patch', patch(`*** Add File: ${absolute}`)))
+      .editTargets,
+    [absolute],
+    'a path the patch names whole'
+  );
+  for (const tool of ['create', 'edit', 'str_replace_editor']) {
+    t.deepEqual(
+      copilot.payload(toolCall(S1, cwd, tool, {path: 'a.md'})).editTargets,
+      [join(cwd, 'a.md')],
+      `${tool} by its path`
+    );
+  }
+  t.deepEqual(
+    copilot.payload(toolCall(S1, cwd, 'bash', {command: 'echo hi > a.md'})).editTargets,
+    [],
+    'a shell call is no edit'
+  );
+  t.deepEqual(
+    copilot.payload({sessionId: S1, cwd, reason: 'complete'}),
+    {session_id: S1, cwd, tool_name: '', reason: 'complete', editTargets: []},
+    "a session's end keeps its reason"
+  );
+  t.deepEqual(copilot.payload({}), {session_id: '', cwd: '', tool_name: '', editTargets: []});
+  t.deepEqual(copilot.editTools, ['apply_patch', 'create', 'edit', 'str_replace_editor']);
+  t.equal(
+    copilot.context('SessionStart', '[pc] a line\n'),
+    '{"additionalContext":"[pc] a line\\n"}'
+  );
+  t.equal(copilot.context('PostToolUse', 'news'), '{"additionalContext":"news"}');
+  t.equal(copilot.context('PreToolUse', 'news'), '', 'a pre-tool hook answers only a refusal');
+  t.equal(copilot.context('SessionStart', ''), '');
+  t.deepEqual(copilot.deny('blocked'), {
+    stdout: '{"permissionDecision":"deny","permissionDecisionReason":"blocked"}',
+    stderr: '',
+    exitCode: 0
+  });
+  t.deepEqual(
+    [copilot.toolsReadKeyFile, copilot.renewsKey, copilot.backgroundHooks, copilot.pairsByPrompt],
+    [true, true, false, false],
+    "the package's bridge reads the key file; no background hook; no /pc pair"
+  );
+  t.equal(copilot.lease.ttlSeconds, undefined, 'released at session end');
+});
+
+test("Copilot's sessions: COPILOT_AGENT_SESSION_ID names one to scripts, as its hooks' sessionId", t => {
+  t.equal(sessionOf({COPILOT_AGENT_SESSION_ID: S1}), S1);
+  t.equal(sessionTagOf(S1), '685e22c7');
+  t.notEqual(holderOf(S1), holderOf(S2));
+});
+
+test("Copilot's hooks file in the package runs the plugin's hooks from the package's root", t => {
+  const {version, hooks, ...others} = JSON.parse(
+    readFileSync(join(PACKAGE, 'com.github.copilot/hooks/hooks.json'), 'utf8')
+  );
+  t.equal(version, 1);
+  t.deepEqual(others, {});
+  t.deepEqual(Object.keys(hooks).sort(), [
+    'postToolUse',
+    'preToolUse',
+    'sessionEnd',
+    'sessionStart'
+  ]);
+  for (const handler of Object.values(hooks).flat()) {
+    const {type, exec, args, cwd, timeoutSec, matcher, ...rest} = handler;
+    t.deepEqual(rest, {}, 'no other field');
+    t.deepEqual([type, exec, cwd, timeoutSec], ['command', 'node', '${COPILOT_PLUGIN_ROOT}', 5]);
+    const script = /^scripts\/hooks\/([a-z-]+\.mjs)$/.exec(args[0])?.[1];
+    t.ok(script && existsSync(join(PACKAGE, 'scripts/hooks', script)), args[0]);
+    t.deepEqual(args.slice(1), COPILOT);
+  }
+  t.deepEqual(
+    hooks.preToolUse.map(handler => handler.matcher),
+    [harnessOf(COPILOT).editTools.join('|')],
+    "the gate runs on the adapter's edit tools alone, since a pre-tool hook that crashes refuses"
+  );
+});
+
+test('the marketplace Copilot reads before .claude-plugin names the Agent Plugins package', t => {
+  const market = JSON.parse(readFileSync(join(ROOT, '.github/plugin/marketplace.json'), 'utf8'));
+  const claude = JSON.parse(readFileSync(join(ROOT, '.claude-plugin/marketplace.json'), 'utf8'));
+  t.deepEqual([market.name, market.owner], [claude.name, claude.owner]);
+  t.deepEqual(
+    market.plugins.map(plugin => [plugin.name, plugin.source]),
+    [['program-clerk', './agent-plugins/program-clerk']]
+  );
+  const manifest = JSON.parse(readFileSync(join(PACKAGE, 'plugin.json'), 'utf8'));
+  t.equal(manifest.name, market.plugins[0].name);
+});
+
+const fromPackage = name => pathToFileURL(join(PACKAGE, 'scripts/hooks', name)).href;
+
+const settingsRoute = {
+  'POST /notes/query': ({json}) =>
+    json?.folder === 'program-clerk'
+      ? {body: {folder: 'program-clerk', items: [], total: 0}}
+      : {body: {items: []}}
+};
+
+test("the package's hooks with Copilot's payloads: the start's context, a second session refused", async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const key = `repo:github.com/example/repo@${host}:${repo}`;
+  const server = await fakeServer(settingsRoute);
+  try {
+    const env = hookEnv(home, server.base);
+    const start = {sessionId: S1, timestamp: 1, cwd: repo, source: 'new', initialPrompt: 'hi'};
+    let r = await runHook(fromPackage('lease-claim.mjs'), start, env, COPILOT);
+    t.equal(server.holderOf(key), `${host}/685e22c7`, 'the first session claims its checkout');
+    t.matchString(JSON.parse(r.stdout).additionalContext, /^\[pc\] lease: .*claimed \(cwd\)/);
+    const claim = server.requests.find(q => q.path === '/leases/claim');
+    t.equal(claim?.json.ttlSeconds, undefined, 'the server default, released at session end');
+    t.matchString(claim?.agent, /^program-clerk-plugin\/\d+\.\d+\.\d+ \(copilot\)$/);
+
+    const add = session =>
+      toolCall(session, repo, 'apply_patch', patch('*** Add File: a.md', '+hi'));
+    r = await runHook(fromPackage('lease-gate.mjs'), add(S2), env, COPILOT);
+    t.deepEqual([r.code, r.stderr], [0, ''], 'refused by its answer, exit 0');
+    const answer = JSON.parse(r.stdout);
+    t.equal(answer.permissionDecision, 'deny');
+    t.matchString(
+      answer.permissionDecisionReason,
+      new RegExp(`^Edit blocked: .* is held by ${host}/685e22c7\\.`)
+    );
+    r = await runHook(fromPackage('lease-gate.mjs'), add(S1), env, COPILOT);
+    t.deepEqual([r.code, r.stdout], [0, ''], "the holder's own edit: no opinion");
+
+    r = await runHook(
+      fromPackage('lease-release.mjs'),
+      {sessionId: S1, cwd: repo, reason: 'complete'},
+      env,
+      COPILOT
+    );
+    t.equal(server.holderOf(key), '', 'sessionEnd releases it');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});

@@ -15,7 +15,9 @@ root names the plugin's skills, and `hooks/hooks.json` at the root runs its hook
 `agent-plugins/program-clerk/` as a Power, a package on the Agent Plugins 1.1 standard: its own
 `plugin.json`, `hooks.json`, and `mcp.json`, with copies of the plugin's `scripts/` and `skills/`,
 since the standard fixes those at the package's root and Antigravity's `hooks.json` holds the
-plugin's. The server is a separate, private product; nothing here is server code.
+plugin's. Copilot CLI installs the same package by `.github/plugin/marketplace.json`, which it reads
+before `.claude-plugin/`'s, and runs the package's `com.github.copilot/hooks/hooks.json`, never its
+root `hooks.json`. The server is a separate, private product; nothing here is server code.
 
 ## Critical rules
 
@@ -30,13 +32,17 @@ plugin's. The server is a separate, private product; nothing here is server code
   `PreInvocation`, whose answer reaches the model, where `PostToolUse`'s doesn't. The Agent Plugins
   package's handlers are
   `{"command": "node", "args": ["${PLUGIN_ROOT}/scripts/hooks/<name>.mjs", "--harness=agent-plugins"]}`,
-  closed objects with no timeout, the client's own limit applying.
+  closed objects with no timeout, the client's own limit applying. Copilot CLI's are
+  `{"type": "command", "exec": "node", "args": ["scripts/hooks/<name>.mjs", "--harness=copilot"], "cwd": "${COPILOT_PLUGIN_ROOT}", "timeoutSec": 5}`,
+  since Copilot expands the root in `cwd`, and its gate matches the `copilot` adapter's edit tools
+  alone: a `preToolUse` hook that crashes or exits non-zero there refuses the call.
 - **The Agent Plugins package's `scripts/` and `skills/` are copies.** Change the plugin's, then run
   `npm run agent-plugins`; `tests/test-agent-plugins.mjs` fails while a byte differs. Its adapter,
   `agent-plugins`, takes an edit's targets from the standard's `file.modify` profile alone, since it
   can't know a client's tool names, and the standard says a client should send that profile, not
-  that it must: before the package serves another client, run that client's stage and see each of
-  its edit tools carry the profile, as `kiro.sh` shows for Kiro's `fs_write` and `str_replace`.
+  that it must: before the package's root `hooks.json` serves another client, run that client's
+  stage and see each of its edit tools carry the profile, as `kiro.sh` shows for Kiro's `fs_write`
+  and `str_replace`. Copilot sends none, so its adapter reads the files an `apply_patch` names.
 - **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
   none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
   `process.cwd()` or `git -C ''` would read as the session's checkout.
@@ -145,9 +151,10 @@ plugin's. The server is a separate, private product; nothing here is server code
   server counts calls by it. A hook of another harness than Claude Code names it after the version,
   `program-clerk-plugin/<version> (antigravity)`, since the server's update notice gives Claude
   Code's command to the plain form alone.
-- **A session's lease lives as long as its harness says.** Claude Code releases it at session end,
-  so a claim takes the server's default; Antigravity, OpenCode, and the Agent Plugins standard have
-  no session-end event, so their claims and renewals send `ttlSeconds: 1200`, renewed every 5
+- **A session's lease lives as long as its harness says.** Claude Code, Goose, and Copilot CLI
+  release it at session end, so a claim takes the server's default (a `copilot -p` run ends its
+  session, and releases, after each prompt); Antigravity, OpenCode, and the Agent Plugins standard
+  have no session-end event, so their claims and renewals send `ttlSeconds: 1200`, renewed every 5
   minutes. A renewal without `ttlSeconds` resets the lease to the default.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`), read
   only where a line needs the link; any other answer leaves the page named with no link, never an
@@ -217,11 +224,12 @@ plugin's. The server is a separate, private product; nothing here is server code
   after `PAIRING_WAIT_MS`. The person's typing runs `/pc pair`, and the agent never does.
 - **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, Antigravity's
   `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, or `OPENCODE_SESSION_ID`,
-  which OpenCode 2 sets and `opencode.mjs` sets on OpenCode 1, Kiro's `KIRO_SESSION_ID`, or Goose's
-  `AGENT_SESSION_ID`, so a script and the hooks compute one holder. A holder names a session by
-  `sessionTagOf`, its id's first eight characters after the `ses_` that opens OpenCode's ids, whose
-  time-ordered heads differ only after it, or the `sess_` that opens Kiro's; a Goose id
-  (`20261207_3`, the day and a counter) is taken whole.
+  which OpenCode 2 sets and `opencode.mjs` sets on OpenCode 1, Kiro's `KIRO_SESSION_ID`, Copilot
+  CLI's `COPILOT_AGENT_SESSION_ID`, the `sessionId` its hooks see, or Goose's `AGENT_SESSION_ID`, so
+  a script and the hooks compute one holder. A holder names a session by `sessionTagOf`, its id's
+  first eight characters after the `ses_` that opens OpenCode's ids, whose time-ordered heads differ
+  only after it, or the `sess_` that opens Kiro's; a Goose id (`20261207_3`, the day and a counter)
+  is taken whole.
 - **Goose runs `hooks/hooks.json` at the repository's root,** each command
   `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=goose` through
   `sh -c`, with an explicit `timeout`; its manifest's version is held equal to the others. No hook's
@@ -249,9 +257,10 @@ plugin's. The server is a separate, private product; nothing here is server code
 
 - `.claude-plugin/marketplace.json`: the marketplace. `.goose-plugin/plugin.json` and
   `hooks/hooks.json`: Goose's manifest and hooks for the repository as its plugin.
-- `agent-plugins/program-clerk/`: the Agent Plugins package, its `plugin.json`, `hooks.json`, and
-  `mcp.json` (the bridge as a stdio server) written by hand, and its `scripts/` and `skills/` made
-  by `agent-plugins/copy.mjs`.
+- `agent-plugins/program-clerk/`: the Agent Plugins package, its `plugin.json`, `hooks.json`,
+  `mcp.json` (the bridge as a stdio server), and Copilot CLI's `com.github.copilot/hooks/hooks.json`
+  written by hand, and its `scripts/` and `skills/` made by `agent-plugins/copy.mjs`.
+  `.github/plugin/marketplace.json`: Copilot CLI's marketplace, naming the package.
 - `plugins/program-clerk/`: the plugin. `skills/` holds one folder per skill; `scripts/hooks/` holds
   one file per hook; `opencode.mjs` is OpenCode's entry, its logic in `scripts/lib/opencode.mjs`;
   `scripts/digest.mjs` is `/pickup`'s script, `scripts/wrap.mjs` `/wrap`'s writes (the data model's
@@ -262,28 +271,28 @@ plugin's. The server is a separate, private product; nothing here is server code
   (`set`, `show`, `remove`, and `pair`, in `lib/key-cli.mjs`), `scripts/forge.mjs` the person's
   forge tokens (`token set`, `show`, and `remove`, in `lib/forge-cli.mjs`, kept by
   `lib/forge-tokens.mjs`), `scripts/pair-listener.mjs` the listener `/pc pair` leaves running,
-  `scripts/mcp-bridge.mjs` OpenCode 1's and grok's MCP server (`lib/mcp-bridge.mjs`, its address
-  from `lib/skill-tools.mjs`, grok's through the launcher `lib/bridge-launcher.mjs` writes), and
-  `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s and `/pc lint`'s (logic in
-  `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs` `/pc trackers`'s scan of the
-  checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/` holds what they share:
-  `common.mjs` (settings, paths, the holder id, and a hook's payload and answers), `harness.mjs`
-  (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by default,
-  Antigravity's, OpenCode 1's and 2's, which `opencode.mjs` names, Goose's, the Agent Plugins
-  standard's, and grok's, chosen by `GROK_HOOK_EVENT` in a hook's environment where the hooks file
-  names none: the payload in the shape the hooks read, the tools that edit, the lease's life, the
-  person's steps for a key and for the MCP tools' sign-in, and the context and refusal in the
-  harness's form), `http.mjs` (a hook's `call` and a script's `request`, with their retries),
-  `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired through the Keys page),
-  `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of its state that tells the
-  session record whether a session changed it), `end-line.mjs` (the session record's end line, kept
-  on the machine until the server has it), `lease.mjs` (the mode, tokens, claims, releases, and the
-  lines), `project.mjs` (the checkout's project: found, kept, and recorded), `brief.mjs` (the
-  session-start lines), `models.mjs` (a project's models, and the review of its rules a newer one
-  files), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and
-  does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and trackers),
-  `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs` (a
-  repository collected from GitHub, and the digest's, runs', and baseline's shapes every forge
+  `scripts/mcp-bridge.mjs` the MCP server of OpenCode 1, grok, and the Agent Plugins package
+  (`lib/mcp-bridge.mjs`, its address from `lib/skill-tools.mjs`, grok's through the launcher
+  `lib/bridge-launcher.mjs` writes), and `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s
+  and `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs`
+  `/pc trackers`'s scan of the checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/`
+  holds what they share: `common.mjs` (settings, paths, the holder id, and a hook's payload and
+  answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
+  Code's by default, Antigravity's, OpenCode 1's and 2's, which `opencode.mjs` names, Goose's, the
+  Agent Plugins standard's, Copilot CLI's, and grok's, chosen by `GROK_HOOK_EVENT` in a hook's
+  environment where the hooks file names none: the payload in the shape the hooks read, the tools
+  that edit, the lease's life, the person's steps for a key and for the MCP tools' sign-in, and the
+  context and refusal in the harness's form), `http.mjs` (a hook's `call` and a script's `request`,
+  with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired through the
+  Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of its state
+  that tells the session record whether a session changed it), `end-line.mjs` (the session record's
+  end line, kept on the machine until the server has it), `lease.mjs` (the mode, tokens, claims,
+  releases, and the lines), `project.mjs` (the checkout's project: found, kept, and recorded),
+  `brief.mjs` (the session-start lines), `models.mjs` (a project's models, and the review of its
+  rules a newer one files), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what
+  it gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and
+  trackers), `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs`
+  (a repository collected from GitHub, and the digest's, runs', and baseline's shapes every forge
   shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a project collected from GitLab through
   `glab`, in GitHub's snapshot shape, a merge request keyed `!<n>` beside an issue's `<n>`),
   `forgejo.mjs` (a repository collected from Forgejo with `fetch` and the person's saved token, or
@@ -393,19 +402,18 @@ plugin's. The server is a separate, private product; nothing here is server code
   `[pc]` lines; the second tries an edit and a write while another holder has the lease. It prints
   each session's output, the files, the requests, each tool call's profile, and `kiro-cli whoami`
   around them; it spends two prompts of the account's credits.
-  `tests/containers/copilot.sh [<commit>]`: Copilot CLI's probe, the latest Copilot CLI from npm,
-  its sign-in read from the Docker volume `pc-test-copilot-home` (made once with
-  `copilot login --device-code` in the image) and copied into a fresh `COPILOT_HOME` each run; a
-  probe package on Agent Plugins 1.1, installed from a `.github/plugin/marketplace.json`, whose root
-  `hooks.json` and `com.github.copilot/hooks/hooks.json` both record each call, answer in their own
-  forms, and refuse a call naming `blocked.txt`, its MCP server the bridge on a stand-in; and this
-  repository's marketplace as a person adds it today, on the stand-in API. Three headless sessions
-  on the Auto model; it prints each session's output, which hooks file ran each event with what
-  payload, and the requests; it spends three prompts of the account's Copilot allowance.
-  `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
-  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
-  that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;
-  the pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
-  key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD by
-  default), or `--tree` for the working tree as git sees it, untracked files included;
-  `tests/containers/lib.sh` holds what they share.
+  `tests/containers/copilot.sh [<commit>]`: the latest Copilot CLI from npm, its sign-in read from
+  the Docker volume `pc-test-copilot-home` (made once with `copilot login --device-code` in the
+  image) and copied into a fresh `COPILOT_HOME` each run, the plugin installed from the commit by
+  its marketplace as a person adds it, the package's bridge on a stand-in MCP endpoint, and two
+  headless sessions on the Auto model and the stand-in API: the first writes a file, edits it,
+  prints `COPILOT_AGENT_SESSION_ID`, and quotes its `[pc]` lines; the second tries an edit and a new
+  file while another holder has the lease. It prints each session's output, the files, and the
+  requests; it spends two prompts of the account's Copilot allowance. The probe that read Copilot's
+  hooks before the port is in git's history. `tests/containers/skills.sh [<commit>]`: how well an
+  open-weight model follows the skills, `opencode.sh` and `goose.sh` with `STAGE=skills`: in each
+  harness, three sessions on the stand-in that keeps the wrap's writes (load the pickup skill; a
+  small piece of work, then the wrap skill; the pickup skill again), each step judged by what
+  reached the stand-in, costed from the OpenRouter key's usage, and timed; DeepSeek's pro model by
+  default. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git sees
+  it, untracked files included; `tests/containers/lib.sh` holds what they share.

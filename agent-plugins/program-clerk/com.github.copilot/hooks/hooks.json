@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/lease-claim.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/brief.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/rules.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/session-mark.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/key-renew.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/lease-gate.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5,
+        "matcher": "apply_patch|create|edit|str_replace_editor"
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/after-tool.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/lease-release.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/session-record.mjs", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

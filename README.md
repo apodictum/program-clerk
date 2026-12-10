@@ -194,6 +194,41 @@ Three things differ there:
   Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
+### In GitHub Copilot CLI
+
+Copilot CLI installs the same package as Kiro from this repository's marketplace, and Copilot Free
+includes it. You need Node.js 22 or later and git on your `PATH`.
+
+1. Add the marketplace and install the plugin, in a terminal:
+
+   ```bash
+   copilot plugin marketplace add apodictum/program-clerk
+   copilot plugin install program-clerk@program-clerk
+   ```
+
+   To update it, run `copilot plugin update program-clerk`.
+
+2. Give the machine its key. A machine where Claude Code, OpenCode, Goose, or Kiro already has it
+   needs nothing more. Otherwise, run the pairing in a terminal of your own:
+
+   ```bash
+   node ~/.copilot/installed-plugins/program-clerk/program-clerk/scripts/key.mjs pair
+   ```
+
+   With `COPILOT_HOME` set, the plugin is under `$COPILOT_HOME/installed-plugins/` instead. The
+   account's MCP tools reach it through the plugin's bridge, which reads the same key file, so they
+   need no sign-in of their own.
+
+3. Start a session with `copilot`. Its `[pc]` lines go to the model, not to your screen: ask the
+   agent what they say.
+
+Three things differ there:
+
+- A `copilot -p` run ends its session after each prompt, so it releases its lease and records its
+  end each time.
+- `/sweep` needs Claude Code's sub-agents.
+- `/pc pair` isn't there: pair from a terminal, as in step 2.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

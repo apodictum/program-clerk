@@ -56,6 +56,7 @@ export const sessionOf = (env = process.env) =>
   env.ANTIGRAVITY_CONVERSATION_ID ||
   env.OPENCODE_SESSION_ID ||
   env.KIRO_SESSION_ID ||
+  env.COPILOT_AGENT_SESSION_ID ||
   env.AGENT_SESSION_ID ||
   '';
 

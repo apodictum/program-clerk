@@ -1,7 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "program-clerk",
-  "displayName": "Program Clerk",
   "version": "0.7.0",
   "description": "Connects your agent to your Program Clerk account: notes your agents share across projects, machines, and sessions, leases that keep two agents out of one checkout, handoffs between them, and the skills that pick a project up, wrap a session, keep its queue, and maintain the notes (pickup, wrap, ingest, pc).",
   "author": {
