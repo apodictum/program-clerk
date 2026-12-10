@@ -23,10 +23,10 @@ your checkouts with `git`.
 2. Pair this machine with a key of its own. Start a session in Claude Code: its first line says
    Program Clerk has no key. Type `/pc pair`. It opens your account's
    [Keys page](https://app.programclerk.dev/ui/keys) in a browser, with this machine's name filled
-   in. Sign in if the page asks, and select **Make the key**: the page hands the key to this
+   in. Sign in if the page asks, and select **Pair this machine**: the page hands the key to this
    machine, and its tab says so. Over SSH, or when no browser opens, the session shows the page's
-   address instead: open it on any computer, select **Make the key**, and type `/pc pair` with the
-   code the page shows, such as `/pc pair BCDFG-HJKLM`. The key goes into
+   address instead: open it on any computer, select **Pair this machine**, and type `/pc pair` with
+   the code the page shows, such as `/pc pair BCDFG-HJKLM`. The key goes into
    `~/.local/state/program-clerk/key`, a file only you can read, and the plugin's MCP tools, hooks,
    and scripts all read it from there. The agent doesn't see the key, though a command you approve
    runs as you, so it can read the file, as it can read your other files.

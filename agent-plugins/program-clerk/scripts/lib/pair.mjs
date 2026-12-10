@@ -60,8 +60,8 @@ export const NO_APP =
 /** A pairing's first line: where the Keys page is, and `then`, what the person does with its code. */
 export const pairingIntro = ({machine, opened, then}) =>
   opened
-    ? `Opened the Keys page in your browser to pair this machine as "${machine}": select Make the key there, and the page hands the key to this machine, and its tab says so. If no page opened, open this address on any computer, select Make the key, and ${then}:`
-    : `To pair this machine as "${machine}", open this address on any computer, select Make the key, and ${then}:`;
+    ? `Opened the Keys page in your browser to pair this machine as "${machine}": select Pair this machine there, and the page hands the key to this machine, and its tab says so. If no page opened, open this address on any computer, select Pair this machine, and ${then}:`
+    : `To pair this machine as "${machine}", open this address on any computer, select Pair this machine, and ${then}:`;
 
 /** The Keys page's address for a pairing; with a port, the page hands the code to it. */
 export const pairingAddress = (app, {challenge, machine, port, state}) => {
