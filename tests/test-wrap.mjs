@@ -352,3 +352,20 @@ test("a skill's narrow write to a note says what it sends for the note's summary
     );
   t.deepEqual(missing, []);
 });
+
+test("a skill's proposal of a whole note carries its summary, which no agent can add after", t => {
+  const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
+  const proposal = /`propose_rule`/;
+  const whole = /whole note|_admin\//;
+  const summary = /agent: \{[^}]*summary/;
+  const missing = readdirSync(skills, {recursive: true})
+    .map(name => name.replaceAll('\\', '/'))
+    .filter(name => name.endsWith('.md'))
+    .flatMap(name =>
+      readFileSync(new URL(name, skills), 'utf8')
+        .split(/\r?\n\s*\r?\n|\r?\n(?=\s*(?:[-*]|\d+\.)\s)/)
+        .filter(block => proposal.test(block) && whole.test(block) && !summary.test(block))
+        .map(block => `${name}: ${block.trim().split(/\r?\n/)[0]}`)
+    );
+  t.deepEqual(missing, []);
+});

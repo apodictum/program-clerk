@@ -202,7 +202,8 @@ product; nothing here is server code.
 - **A private repository is collected only when an admin opts it in.** Its threads reach every
   member, so `/pickup` reads one only when `projects/<project>/_admin/settings.md` lists its address
   under `private_repositories` (`optedInOf`, `lib/digest-run.mjs`). Only an admin writes a note
-  under `_admin`, and an agent proposes it with `propose_rule`. A tracker entry, or a setting in any
+  under `_admin`, and an agent proposes it whole with `propose_rule`, its summary in its
+  frontmatter, since no agent can add one after the accept. A tracker entry, or a setting in any
   other note, opens nothing, since any member's key or agent can write those. A failed read of the
   note is said, and opens nothing.
 - **A forge's token is the person's, and goes only to the address saved with it.** For a forge whose

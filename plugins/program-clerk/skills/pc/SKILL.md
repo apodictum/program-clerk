@@ -188,12 +188,14 @@ named, use the checkout's.
    `token set` yourself. A repository that isn't public is read only when an admin lists its address
    under `private_repositories:` in `projects/<project>/_admin/settings.md`, which only an admin
    writes: say so, and offer to propose that whole note with `propose_rule` (its path, an empty
-   heading, the note with its frontmatter as the body) for an admin to accept. For Linear or Jira,
-   look for that tracker's tools, such as its MCP server, in this session. Report missing access
-   beside the declaration, and write the declaration anyway. For a `tool`, make sure its description
-   exists first (`read_file` on `tools/<name>.md`). With none, learn the tool from its own
-   documentation, or ask the person, and write the note with `write_file`, `type: meta`, and these
-   frontmatter keys beside `title` and `status`:
+   heading, the note with its frontmatter as the body) for an admin to accept. Its frontmatter
+   carries `agent: {summary: …}`, one sentence on what the note holds that never names its
+   repositories, which an admin may change later: no agent can add a summary once the admin accepts.
+   For Linear or Jira, look for that tracker's tools, such as its MCP server, in this session.
+   Report missing access beside the declaration, and write the declaration anyway. For a `tool`,
+   make sure its description exists first (`read_file` on `tools/<name>.md`). With none, learn the
+   tool from its own documentation, or ask the person, and write the note with `write_file`,
+   `type: meta`, and these frontmatter keys beside `title` and `status`:
 
    ```yaml
    what: tickets # what the tool holds: tickets, changes, ci, docs, chat
