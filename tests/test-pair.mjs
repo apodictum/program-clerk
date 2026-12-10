@@ -46,6 +46,7 @@ const setup = async (routes = {}, where = LOCAL) => {
   }
   delete env.PROGRAM_CLERK_KEY;
   const lines = [];
+  const asked = [];
   const pages = [];
   const opened = [];
   let browser = Promise.resolve();
@@ -69,7 +70,13 @@ const setup = async (routes = {}, where = LOCAL) => {
     return pages;
   };
   const pair = (args = [], stdin = Readable.from([])) =>
-    run(['pair', ...args], {env, out: line => lines.push(line), stdin, ask: () => {}, open});
+    run(['pair', ...args], {
+      env,
+      out: line => lines.push(line),
+      stdin,
+      ask: text => asked.push(text),
+      open
+    });
   const keyNow = () => readFileSync(personKeyFileOf(env), 'utf8').trim();
   const saveOld = ({renewed = true} = {}) => {
     mkdirSync(dirname(personKeyFileOf(env)), {recursive: true});
@@ -83,8 +90,12 @@ const setup = async (routes = {}, where = LOCAL) => {
     await server.close();
     removeAll(home);
   };
-  return {env, server, lines, tabs, opened, pair, keyNow, saveOld, sent, done};
+  return {env, server, lines, asked, tabs, opened, pair, keyNow, saveOld, sent, done};
 };
+
+// A terminal the person types in, line by line.
+const typed = (...texts) =>
+  Object.assign(Readable.from(texts.map(text => `${text}\n`)), {isTTY: true});
 
 test('a machine with a browser pairs through the page, and its old key is recalled after', async t => {
   let keyAtRecall = null;
@@ -157,6 +168,39 @@ test('over SSH the address is printed, and the code the page shows finishes the 
     t.equal(s.sent('/keys/recall').length, 0, 'no key before, so none to recall');
   } finally {
     await s.done();
+  }
+});
+
+test('a key given for the code is never sent, and the pairing waits for its code', async t => {
+  const s = await setup({}, REMOTE);
+  try {
+    await s.pair();
+    await t.rejects(s.pair([OLD]), 'refused');
+    t.equal(s.sent('/pairings/claim').length, 0, 'nothing sent');
+    t.ok(existsSync(pairingFile(s.env)), 'the pairing kept');
+    await s.pair(['BCDFG-HJKLM']);
+    t.equal(s.sent('/pairings/claim')[0].json.code, 'BCDFG-HJKLM', 'then the code finishes it');
+    t.equal(s.keyNow(), NEW);
+  } finally {
+    await s.done();
+  }
+  const r = await setup({}, REMOTE);
+  try {
+    await r.pair([], typed(OLD, 'BCDFG-HJKLM'));
+    const claims = r.sent('/pairings/claim');
+    t.deepEqual(
+      claims.map(c => c.json.code),
+      ['BCDFG-HJKLM'],
+      'the prompt sends the code alone'
+    );
+    const prompts = r.asked.join('');
+    t.ok(prompts.includes("not this pairing's code"), 'says why');
+    t.ok(prompts.includes('Recall it on the Keys page'), 'and to recall the key');
+    t.equal(prompts.split('Code: ').length - 1, 2, 'and asks again');
+    t.notOk((r.lines.join('\n') + prompts).includes(OLD), 'never prints the key');
+    t.equal(r.keyNow(), NEW);
+  } finally {
+    await r.done();
   }
 });
 
@@ -271,6 +315,10 @@ test('/pc pair over SSH names the address, and /pc pair with the code finishes',
     t.ok(context.startsWith('[pc] /pc pair ran in a hook'), 'and the agent told to run nothing');
     t.ok(context.includes('never run key.mjs'));
     const {verifier} = JSON.parse(readFileSync(pairingFile(s.env), 'utf8'));
+
+    r = await runHook('pair.mjs', {prompt: `/pc pair ${OLD}`, session_id: 'deadbeef-0001'}, s.env);
+    t.ok(hookAnswer(r).shown.includes("not this pairing's code"), 'a key is refused');
+    t.equal(s.sent('/pairings/claim').length, 0, 'and never sent');
 
     r = await runHook(
       'pair.mjs',

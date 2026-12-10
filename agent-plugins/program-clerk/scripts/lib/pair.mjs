@@ -9,7 +9,15 @@ import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {baseOf, personKeyFileOf, readText, saveKey, shortHost, stateDir} from './common.mjs';
+import {
+  baseOf,
+  keyIdOf,
+  personKeyFileOf,
+  readText,
+  saveKey,
+  shortHost,
+  stateDir
+} from './common.mjs';
 import {USER_AGENT, appOf, call, jsonOf} from './http.mjs';
 import {renewedHere} from './renew.mjs';
 
@@ -171,6 +179,10 @@ const claimOnce = async (base, code, verifier) => {
   }
 };
 
+/** The line for a key given where a pairing's code goes, which is never sent. */
+export const KEY_NOT_CODE =
+  "That is a key, not this pairing's code, so it was not sent. Recall it on the Keys page, since it has been shown here. The code is the short one the page shows when you select Pair this machine, such as BCDFG-HJKLM.";
+
 const UNANSWERED =
   'Program Clerk did not answer the claim, so its code may be used up and its key made: if a mail names a new key, recall it on the Keys page, then pair again.';
 
@@ -196,6 +208,7 @@ const LEFT =
  * Answers {ok, lines}.
  */
 export const finishPairing = async (code, {env = process.env} = {}) => {
+  if (keyIdOf(code) !== null) return {ok: false, lines: [KEY_NOT_CODE]};
   const file = pairingFileOf(env);
   const pairing = jsonOf(readText(file));
   if (typeof pairing?.verifier !== 'string') {

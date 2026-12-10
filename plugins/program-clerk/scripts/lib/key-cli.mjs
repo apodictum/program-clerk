@@ -4,9 +4,18 @@
 
 import {existsSync, rmSync, statSync} from 'node:fs';
 import {createInterface} from 'node:readline';
-import {KEY_SCRIPT, argsOf, baseOf, personKeyFileOf, readText, saveKey} from './common.mjs';
+import {
+  KEY_SCRIPT,
+  argsOf,
+  baseOf,
+  keyIdOf,
+  personKeyFileOf,
+  readText,
+  saveKey
+} from './common.mjs';
 import {request} from './http.mjs';
 import {
+  KEY_NOT_CODE,
   NO_APP,
   PAIRING_WAIT_MS,
   appForPairing,
@@ -72,7 +81,7 @@ const finished = ({ok, lines}, out) => {
   for (const line of lines) out(line);
 };
 
-// A code typed in the terminal, each non-empty line handed to `take`.
+// A code typed in the terminal: the first non-empty line that is not a key, handed to `take`.
 const readCode = (stdin, ask, take) => {
   const lines = createInterface({input: stdin, terminal: false});
   ask('Code: ');
@@ -80,6 +89,10 @@ const readCode = (stdin, ask, take) => {
     const code = line.trim();
     if (!code) {
       ask('Code: ');
+      return;
+    }
+    if (keyIdOf(code) !== null) {
+      ask(`${KEY_NOT_CODE}\nCode: `);
       return;
     }
     lines.close();
