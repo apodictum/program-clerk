@@ -41,8 +41,8 @@
     "preToolUse": [
       {
         "type": "command",
-        "exec": "node",
-        "args": ["scripts/hooks/lease-gate.mjs", "--harness=copilot"],
+        "bash": "node scripts/hooks/lease-gate.mjs --harness=copilot || true",
+        "powershell": "node scripts/hooks/lease-gate.mjs --harness=copilot; exit 0",
         "cwd": "${COPILOT_PLUGIN_ROOT}",
         "timeoutSec": 5,
         "matcher": "apply_patch|create|edit|str_replace_editor"

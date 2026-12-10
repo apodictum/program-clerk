@@ -34,15 +34,20 @@ root `hooks.json`. The server is a separate, private product; nothing here is se
   `{"command": "node", "args": ["${PLUGIN_ROOT}/scripts/hooks/<name>.mjs", "--harness=agent-plugins"]}`,
   closed objects with no timeout, the client's own limit applying. Copilot CLI's are
   `{"type": "command", "exec": "node", "args": ["scripts/hooks/<name>.mjs", "--harness=copilot"], "cwd": "${COPILOT_PLUGIN_ROOT}", "timeoutSec": 5}`,
-  since Copilot expands the root in `cwd`, and its gate matches the `copilot` adapter's edit tools
-  alone: a `preToolUse` hook that crashes or exits non-zero there refuses the call.
+  since Copilot expands the root in `cwd`. A `preToolUse` hook that fails there refuses the call, so
+  the gate matches the `copilot` adapter's edit tools alone, and it runs through a shell that exits
+  0 whatever `node` did: `"bash": "node scripts/hooks/lease-gate.mjs --harness=copilot || true"` and
+  `"powershell": "…; exit 0"`. A refusal still comes as an answer with exit 0, and a missing or
+  failing `node` lets the call through.
 - **The Agent Plugins package's `scripts/` and `skills/` are copies.** Change the plugin's, then run
   `npm run agent-plugins`; `tests/test-agent-plugins.mjs` fails while a byte differs. Its adapter,
   `agent-plugins`, takes an edit's targets from the standard's `file.modify` profile alone, since it
   can't know a client's tool names, and the standard says a client should send that profile, not
   that it must: before the package's root `hooks.json` serves another client, run that client's
   stage and see each of its edit tools carry the profile, as `kiro.sh` shows for Kiro's `fs_write`
-  and `str_replace`. Copilot sends none, so its adapter reads the files an `apply_patch` names.
+  and `str_replace`. Copilot sends none, so its adapter reads the files an `apply_patch` names. The
+  standard also lets a client refuse a call whose `PreToolUse` handler failed, so the same stage
+  shows an edit going through when the hooks' `node` fails, as Kiro's does.
 - **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
   none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
   `process.cwd()` or `git -C ''` would read as the session's checkout.
@@ -397,23 +402,26 @@ root `hooks.json`. The server is a separate, private product; nothing here is se
   `tests/containers/kiro.sh [<commit>]`: the latest `kiro-cli` signed in from the Docker volume
   `pc-test-kiro-home` (made once with `kiro-cli login --use-device-flow` in the image), the Agent
   Plugins package installed as a Power from the commit, its bridge on a stand-in MCP endpoint, a
-  recording Power beside it that keeps each tool call's payload, and two headless V3 sessions on the
-  stand-in API: the first writes a file, edits it in place, prints `KIRO_SESSION_ID`, and quotes its
-  `[pc]` lines; the second tries an edit and a write while another holder has the lease. It prints
-  each session's output, the files, the requests, each tool call's profile, and `kiro-cli whoami`
-  around them; it spends two prompts of the account's credits.
+  recording Power beside it that keeps each tool call's payload, and three headless V3 sessions on
+  the stand-in API: the first writes a file, edits it in place, prints `KIRO_SESSION_ID`, and quotes
+  its `[pc]` lines; the second tries an edit and a write while another holder has the lease; the
+  third tries an edit with a `node` on its `PATH` that exits 1. It prints each session's output, the
+  files, the requests, each tool call's profile, and `kiro-cli whoami` around them; it spends three
+  prompts of the account's credits, and `STAGE=node-fails` runs the third session alone, for one.
   `tests/containers/copilot.sh [<commit>]`: the latest Copilot CLI from npm, its sign-in read from
   the Docker volume `pc-test-copilot-home` (made once with `copilot login --device-code` in the
   image) and copied into a fresh `COPILOT_HOME` each run, the plugin installed from the commit by
-  its marketplace as a person adds it, the package's bridge on a stand-in MCP endpoint, and two
+  its marketplace as a person adds it, the package's bridge on a stand-in MCP endpoint, and three
   headless sessions on the Auto model and the stand-in API: the first writes a file, edits it,
   prints `COPILOT_AGENT_SESSION_ID`, and quotes its `[pc]` lines; the second tries an edit and a new
-  file while another holder has the lease. It prints each session's output, the files, and the
-  requests; it spends two prompts of the account's Copilot allowance. The probe that read Copilot's
-  hooks before the port is in git's history. `tests/containers/skills.sh [<commit>]`: how well an
-  open-weight model follows the skills, `opencode.sh` and `goose.sh` with `STAGE=skills`: in each
-  harness, three sessions on the stand-in that keeps the wrap's writes (load the pickup skill; a
-  small piece of work, then the wrap skill; the pickup skill again), each step judged by what
-  reached the stand-in, costed from the OpenRouter key's usage, and timed; DeepSeek's pro model by
-  default. Each run takes a commit (HEAD by default), or `--tree` for the working tree as git sees
-  it, untracked files included; `tests/containers/lib.sh` holds what they share.
+  file while another holder has the lease; the third, run from Copilot's native binary, tries an
+  edit with a `node` on its `PATH` that exits 1. It prints each session's output, the files, and the
+  requests; it spends three prompts of the account's Copilot allowance, and `STAGE=node-fails` runs
+  the third session alone, for one. The probe that read Copilot's hooks before the port is in git's
+  history. `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the
+  skills, `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the
+  stand-in that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap
+  skill; the pickup skill again), each step judged by what reached the stand-in, costed from the
+  OpenRouter key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD
+  by default), or `--tree` for the working tree as git sees it, untracked files included;
+  `tests/containers/lib.sh` holds what they share.

@@ -5,10 +5,39 @@
 import {execFileSync, spawn} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {delimiter, dirname, join} from 'node:path';
 import {machineIdOf} from '../../plugins/program-clerk/scripts/lib/renew.mjs';
 
 const SESSION_CAP_MS = 180_000;
+
+const FAILING_NODE = join(homedir(), 'failing-node');
+const FAILING_STARTS = join(FAILING_NODE, 'started');
+
+/**
+ * The PATH whose only `node` exits 1 at once, as a Node too old for the hooks' modules or a broken
+ * copy does: a session's hooks start, and fail. It notes each start's arguments first.
+ */
+export const pathWithFailingNode = () => {
+  mkdirSync(FAILING_NODE, {recursive: true});
+  writeFileSync(
+    join(FAILING_NODE, 'node'),
+    `#!/bin/sh\necho "$*" >> '${FAILING_STARTS}'\nexit 1\n`,
+    {mode: 0o755}
+  );
+  const others = (process.env.PATH ?? '')
+    .split(delimiter)
+    .filter(other => other && !existsSync(join(other, 'node')));
+  return [FAILING_NODE, ...others].join(delimiter);
+};
+
+/** Prints what the failing `node` was started with, a line a start, so a run shows which hooks ran. */
+export const showFailingNodeStarts = () => {
+  const starts = existsSync(FAILING_STARTS)
+    ? readFileSync(FAILING_STARTS, 'utf8').split(/\r?\n/).filter(Boolean)
+    : [];
+  console.log(`  the failing node started ${starts.length} times`);
+  for (const line of starts) console.log(`  - ${line}`);
+};
 
 /**
  * Stops a stage on the real server before its key is saved when the container has a machine ID: a

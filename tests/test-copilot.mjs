@@ -1,8 +1,9 @@
-// Copilot CLI's port: its adapter, its session ids, its hooks file in the Agent Plugins package, the
-// marketplace Copilot reads first, and the real hooks run from the package with the payloads Copilot
-// CLI 1.0.124 sent its probe.
+// Copilot CLI's port: its adapter, its session ids, its hooks file in the Agent Plugins package and
+// its gate's shell lines, the marketplace Copilot reads first, and the real hooks run from the
+// package with the payloads Copilot CLI 1.0.124 sent its probe.
 
-import {existsSync, readFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test from 'tape-six';
@@ -13,6 +14,8 @@ import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from '
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PACKAGE = join(ROOT, 'agent-plugins/program-clerk');
 const COPILOT = ['--harness=copilot'];
+const HOOKS = join(PACKAGE, 'com.github.copilot/hooks/hooks.json');
+const GATE = 'node scripts/hooks/lease-gate.mjs --harness=copilot';
 const S1 = '685e22c7-01ad-4185-953e-191688d8d2cc';
 const S2 = 'e8e158ab-f23e-466c-9faf-16bd7d45a304';
 
@@ -109,9 +112,7 @@ test("Copilot's sessions: COPILOT_AGENT_SESSION_ID names one to scripts, as its 
 });
 
 test("Copilot's hooks file in the package runs the plugin's hooks from the package's root", t => {
-  const {version, hooks, ...others} = JSON.parse(
-    readFileSync(join(PACKAGE, 'com.github.copilot/hooks/hooks.json'), 'utf8')
-  );
+  const {version, hooks, ...others} = JSON.parse(readFileSync(HOOKS, 'utf8'));
   t.equal(version, 1);
   t.deepEqual(others, {});
   t.deepEqual(Object.keys(hooks).sort(), [
@@ -120,20 +121,61 @@ test("Copilot's hooks file in the package runs the plugin's hooks from the packa
     'sessionEnd',
     'sessionStart'
   ]);
-  for (const handler of Object.values(hooks).flat()) {
-    const {type, exec, args, cwd, timeoutSec, matcher, ...rest} = handler;
+  const {preToolUse, ...rest} = hooks;
+  for (const handler of Object.values(rest).flat()) {
+    const {type, exec, args, cwd, timeoutSec, ...rest} = handler;
     t.deepEqual(rest, {}, 'no other field');
     t.deepEqual([type, exec, cwd, timeoutSec], ['command', 'node', '${COPILOT_PLUGIN_ROOT}', 5]);
     const script = /^scripts\/hooks\/([a-z-]+\.mjs)$/.exec(args[0])?.[1];
     t.ok(script && existsSync(join(PACKAGE, 'scripts/hooks', script)), args[0]);
     t.deepEqual(args.slice(1), COPILOT);
   }
+  t.ok(existsSync(join(PACKAGE, 'scripts/hooks/lease-gate.mjs')));
   t.deepEqual(
-    hooks.preToolUse.map(handler => handler.matcher),
-    [harnessOf(COPILOT).editTools.join('|')],
-    "the gate runs on the adapter's edit tools alone, since a pre-tool hook that crashes refuses"
+    preToolUse,
+    [
+      {
+        type: 'command',
+        bash: `${GATE} || true`,
+        powershell: `${GATE}; exit 0`,
+        cwd: '${COPILOT_PLUGIN_ROOT}',
+        timeoutSec: 5,
+        matcher: harnessOf(COPILOT).editTools.join('|')
+      }
+    ],
+    "the gate alone runs through a shell that exits 0 when node fails, since Copilot refuses a call whose pre-tool hook fails, and on the adapter's edit tools alone"
   );
 });
+
+test(
+  "Copilot's gate line exits 0 when node is missing or fails, and passes a refusal on",
+  {skip: process.platform === 'win32'},
+  t => {
+    const {bash} = JSON.parse(readFileSync(HOOKS, 'utf8')).hooks.preToolUse[0];
+    const dir = scratch();
+    const withNode = (name, body) => {
+      mkdirSync(join(dir, name));
+      writeFileSync(join(dir, name, 'node'), `#!/bin/sh\n${body}\n`, {mode: 0o755});
+      return join(dir, name);
+    };
+    const refusal = '{"permissionDecision":"deny","permissionDecisionReason":"held"}';
+    const lineIn = path => {
+      const {status, stdout} = spawnSync('/bin/bash', ['-c', bash], {
+        cwd: PACKAGE,
+        env: {PATH: path},
+        encoding: 'utf8'
+      });
+      return [status, stdout];
+    };
+    try {
+      t.deepEqual(lineIn(join(dir, 'no-node')), [0, ''], 'no node on the PATH');
+      t.deepEqual(lineIn(withNode('fails', 'exit 1')), [0, ''], 'a node that fails');
+      t.deepEqual(lineIn(withNode('refuses', `printf '%s' '${refusal}'`)), [0, refusal]);
+    } finally {
+      removeAll(dir);
+    }
+  }
+);
 
 test('the marketplace Copilot reads before .claude-plugin names the Agent Plugins package', t => {
   const market = JSON.parse(readFileSync(join(ROOT, '.github/plugin/marketplace.json'), 'utf8'));

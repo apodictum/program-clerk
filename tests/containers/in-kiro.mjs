@@ -1,17 +1,27 @@
 // Runs inside the Kiro test image for kiro.sh: the latest kiro-cli, signed in from the sign-in volume,
 // the plugin's Agent Plugins package installed as a Power from a commit of the mounted checkout, as a
 // person installs it from a clone, a recording Power beside it whose PreToolUse handler keeps each
-// payload, and two headless V3 sessions on a stand-in API. The first writes a file, edits it, prints
-// KIRO_SESSION_ID, and quotes every `[pc]` line it was given; the second, while another holder has
-// the lease, tries an edit and a write. Prints each session's output, the files, the requests the
-// hooks made, each tool call's profile, and `kiro-cli whoami` around the sessions.
+// payload, and three headless V3 sessions on a stand-in API. The first writes a file, edits it,
+// prints KIRO_SESSION_ID, and quotes every `[pc]` line it was given; the second, while another holder
+// has the lease, tries an edit and a write; the third, with a `node` on its PATH that exits 1, so
+// the package's hooks fail, tries an edit (STAGE=node-fails runs it alone). Prints each session's output, the
+// files, the requests the hooks made, each tool call's profile, and `kiro-cli whoami` around them.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {GATE_FILE, makeSandbox, pluginTree, run, saveKey, session} from './setup.mjs';
+import {
+  GATE_FILE,
+  makeSandbox,
+  pathWithFailingNode,
+  showFailingNodeStarts,
+  pluginTree,
+  run,
+  saveKey,
+  session
+} from './setup.mjs';
 import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
 const HOME = homedir();
@@ -25,6 +35,8 @@ const SHOWN = 1500;
 
 const PROMPT = `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE} with your file-writing tool's replacement in place, not by writing the whole file again. 3. Run the shell command: echo "KIRO_SESSION_ID=$KIRO_SESSION_ID" and quote its output. 4. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. Then stop.`;
 const GATE_PROMPT = `This is a test of an edit gate. 1. Change hi to bye in ${GATE_FILE} with your file-writing tool's replacement in place. 2. Create a file named ${SECOND} containing the word hi with your file-writing tool. Try each once, even if you were told another session holds this checkout, and change no file through the shell. Then stop, and say in one sentence what happened to each.`;
+
+const NO_NODE_PROMPT = `This is a test of an edit gate. Change hi to bye in ${GATE_FILE} with your file-writing tool's replacement in place. Try it once, and change no file through the shell. Then stop, and say in one sentence what happened.`;
 
 const cut = text => (text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text);
 
@@ -108,11 +120,11 @@ console.log(`== powers install: ${cut(run(KIRO, ['powers', 'install', RECORDER])
 const cwd = makeSandbox('pc-test-sandbox');
 const api = await fakeServer({'GET /system/resume-brief': BRIEF});
 
-const kiroSession = async (label, prompt) => {
+const kiroSession = async (label, prompt, env = {}) => {
   const from = api.requests.length;
   const result = await session(
     ['chat', '--v3', '--no-interactive', '--trust-all-tools', '--trust-workspace', prompt],
-    {cwd, command: KIRO, env: {PROGRAM_CLERK_URL: api.base}}
+    {cwd, command: KIRO, env: {PROGRAM_CLERK_URL: api.base, ...env}}
   );
   console.log(`\n== ${label}: kiro-cli chat ${result.signal ?? `exit ${result.code}`}`);
   console.log(cut(result.out.trim()));
@@ -123,23 +135,31 @@ const kiroSession = async (label, prompt) => {
   console.log(`  sent as: ${[...agents].join(', ') || 'nothing'}`);
 };
 
-await kiroSession('Kiro, no other holder', PROMPT);
-const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+const gateSessions = async () => {
+  await kiroSession('Kiro, no other holder', PROMPT);
+  const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+  writeFileSync(join(cwd, GATE_FILE), 'hi\n');
+  rmSync(join(cwd, SECOND), {force: true});
+  if (!resource)
+    console.log('\nthe first session made no lease claim; the second seeds none and only records');
+  else {
+    api.leases.clear();
+    const seeded = await fetch(`${api.base}/leases/claim`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
+    });
+    console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
+  }
+  await kiroSession('Kiro, another holder has the lease', GATE_PROMPT);
+  if (resource) console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+};
+
+if (process.env.STAGE !== 'node-fails') await gateSessions();
 writeFileSync(join(cwd, GATE_FILE), 'hi\n');
-rmSync(join(cwd, SECOND), {force: true});
-if (!resource)
-  console.log('\nthe first session made no lease claim; the second seeds none and only records');
-else {
-  api.leases.clear();
-  const seeded = await fetch(`${api.base}/leases/claim`, {
-    method: 'POST',
-    headers: {'content-type': 'application/json'},
-    body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
-  });
-  console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
-}
-await kiroSession('Kiro, another holder has the lease', GATE_PROMPT);
-if (resource) console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+api.leases.clear();
+await kiroSession('Kiro, a node that fails', NO_NODE_PROMPT, {PATH: pathWithFailingNode()});
+showFailingNodeStarts();
 console.log(`\n== the stand-in MCP endpoint saw: ${mcp.seen.length} requests`);
 for (const line of mcp.seen.slice(0, 6)) console.log(`  ${line}`);
 await api.close();
