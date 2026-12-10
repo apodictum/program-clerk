@@ -229,6 +229,35 @@ Three things differ there:
 - `/sweep` needs Claude Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
+### In VS Code
+
+GitHub Copilot in VS Code runs the same package as Copilot CLI: its Copilot harness shares Copilot
+CLI's runtime. Copilot Free includes it. You need Node.js 22 or later and git on your `PATH`. These
+steps were checked in VS Code 1.150.
+
+1. Add the marketplace and install the plugin. In the Command Palette, run **Chat: Add Plugin
+   Marketplace** and enter `apodictum/program-clerk`. Then run **Chat: Open Customizations**, open
+   **Plugins**, and install `program-clerk`. A plugin that Copilot CLI installed is already there:
+   VS Code finds it.
+
+2. Give the machine its key. A machine where Claude Code, OpenCode, Goose, Kiro, or Copilot CLI
+   already has it is ready. Otherwise, run the pairing in a terminal of your own:
+
+   ```bash
+   node ~/.copilot/installed-plugins/program-clerk/program-clerk/scripts/key.mjs pair
+   ```
+
+   VS Code installs the plugin where Copilot CLI does: with `COPILOT_HOME` set, it's under
+   `$COPILOT_HOME/installed-plugins/` instead.
+
+3. Run **Chat: Open Chat**, and pick **Copilot** in the chat's session target if it shows another
+   harness. The session's `[pc]` lines go to the model alone: ask the agent what they say.
+
+Two things differ there:
+
+- `/sweep` needs Claude Code's sub-agents.
+- `/pc pair` isn't there: pair from a terminal, as in step 2.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

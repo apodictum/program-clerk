@@ -17,7 +17,10 @@ root names the plugin's skills, and `hooks/hooks.json` at the root runs its hook
 since the standard fixes those at the package's root and Antigravity's `hooks.json` holds the
 plugin's. Copilot CLI installs the same package by `.github/plugin/marketplace.json`, which it reads
 before `.claude-plugin/`'s, and runs the package's `com.github.copilot/hooks/hooks.json`, never its
-root `hooks.json`. The server is a separate, private product; nothing here is server code.
+root `hooks.json`. VS Code's Copilot harness runs Copilot CLI's runtime, which it bundles, so it
+installs and runs the package the same way, the `copilot` adapter's payload and answers included,
+and keeps the plugin in Copilot CLI's `installed-plugins/`. The server is a separate, private
+product; nothing here is server code.
 
 ## Critical rules
 
