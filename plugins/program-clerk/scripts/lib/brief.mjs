@@ -104,6 +104,24 @@ const statusLine = (brief, app) => {
   ])}`;
 };
 
+const DAY_MS = 86400000;
+
+const utcDay = ms => Math.floor(ms / DAY_MS);
+
+// A trial's days are UTC dates, and its `end` is the day the account system lapses it.
+const trialLine = (trial, now) => {
+  const today = utcDay(now);
+  const day = today - utcDay(Date.parse(trial?.start)) + 1;
+  if (!(day >= 1)) return null;
+  const opening = `[pc] Day ${day} of the Program Clerk trial`;
+  if (trial.end === null) return `${opening}, which has no end date.`;
+  const left = utcDay(Date.parse(trial.end)) - today;
+  if (Number.isNaN(left)) return null;
+  return left > 0
+    ? `${opening}, ${plural(left, 'day')} left: it ends on ${trial.end}.`
+    : `${opening}, which ends on ${trial.end}.`;
+};
+
 // A key that renews itself expires early only at its approval's end, which its renewal answered.
 const APPROVAL_SLACK_MS = 60_000;
 
@@ -228,6 +246,7 @@ export const briefLines = (
   {app, source, harness = CLAUDE_CODE, now = Date.now(), project = null, renewsUntil = null}
 ) =>
   [
+    trialLine(brief.trial, now),
     statusLine(brief, app),
     keyLine(brief.key, app, now, source, renewsUntil, harness),
     harness.toolsReadKeyFile && source === 'variable' ? toolsWithoutKeyLine(harness) : null,

@@ -275,6 +275,35 @@ test("the caller's key, named within a week of its expiry, says renewing stops n
   );
 });
 
+test("a trial account's session opens with the trial's day and the days left (apodictum-web D11)", t => {
+  const trial = (start, end) => lines(plain({trial: {start, end}}));
+  t.deepEqual(
+    trial('2026-11-16', '2026-12-16'),
+    ['[pc] Day 1 of the Program Clerk trial, 30 days left: it ends on 2026-12-16.', '[pc] lint ok'],
+    'the first day, the line first'
+  );
+  t.equal(
+    trial('2026-11-08', '2026-11-17')[0],
+    '[pc] Day 9 of the Program Clerk trial, 1 day left: it ends on 2026-11-17.',
+    'its last day, one day singular'
+  );
+  t.equal(
+    trial('2026-11-01', '2026-11-16')[0],
+    '[pc] Day 16 of the Program Clerk trial, which ends on 2026-11-16.',
+    'the day it ends, before the account system moves it'
+  );
+  t.equal(
+    trial('2026-10-01', null)[0],
+    '[pc] Day 47 of the Program Clerk trial, which has no end date.',
+    'a trial with no end, as a tester has'
+  );
+  t.deepEqual(lines(plain({trial: null})), ['[pc] lint ok'], 'none for an account past its trial');
+  t.deepEqual(lines(plain()), ['[pc] lint ok'], 'none from a server that sends no trial');
+  t.deepEqual(trial('2026-11-17', null), ['[pc] lint ok'], 'none for a trial that starts later');
+  t.deepEqual(trial('soon', null), ['[pc] lint ok'], 'none for a start it cannot read');
+  t.deepEqual(trial('2026-11-01', 'later'), ['[pc] lint ok'], 'none for an end it cannot read');
+});
+
 test('a renewed key near its 90-day approval names Keep, and one whose renewals stopped does not', t => {
   const line = (renewsUntil, expiresAt = ahead(73)) =>
     briefLines(plain({key: {name: 'laptop', expiresAt}}), {

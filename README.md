@@ -162,12 +162,12 @@ Three things differ there:
   `https://api.programclerk.dev/mcp`, so a session can search and edit the account's notes, take and
   release leases, and file handoffs.
 - **At session start**, it claims a lease on the checkout the session starts in, prints a brief of
-  the account and the project with any service notices and the proposed rules waiting for a person,
-  prints the project's feedback rules, and notes the state of the checkout. In the background, it
-  renews the key in the key file when it is due, and records the session's model as the project's:
-  the first session on a newer version of a model family the project ran files an item in its Inbox
-  to review its feedback rules, when it has any, since rules written for one model can work against
-  the next.
+  the account and the project, which opens with the trial's day and the days left while the account
+  is a trial, with any service notices and the proposed rules waiting for a person, prints the
+  project's feedback rules, and notes the state of the checkout. In the background, it renews the
+  key in the key file when it is due, and records the session's model as the project's: the first
+  session on a newer version of a model family the project ran files an item in its Inbox to review
+  its feedback rules, when it has any, since rules written for one model can work against the next.
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.
