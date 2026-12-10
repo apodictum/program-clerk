@@ -1,7 +1,7 @@
 // What claude-config's scripts take from the plugin, pinned here so a change that breaks them fails
 // before a release: the exports its scripts import, by type and arity, as its own
-// `skills/vault/program-clerk-plugin.test.mjs` checks them, and the two command lines its
-// `vault-reorg` runs to confirm a folder's summary, which no export shows.
+// `skills/pc-notes/program-clerk-plugin.test.mjs` checks them, and the two command lines its
+// `pc-reorg` runs to confirm a folder's summary, which no export shows.
 
 import {spawn} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -16,7 +16,9 @@ const SCRIPTS = new URL('../plugins/program-clerk/scripts/', import.meta.url);
 const MODULES = {
   'lib/queue.mjs': {SOURCE_RE: 'object', SOURCE_HELP: 'string', queueOf: 2, fileItem: 3},
   'lib/common.mjs': {NO_KEY: 'string', connectionOf: 0},
-  'lib/http.mjs': {request: 2},
+  'lib/http.mjs': {request: 2, call: 2},
+  'lib/checkout.mjs': {identityOf: 2},
+  'lib/project.mjs': {projectAt: 3, keptProject: 2, findProject: 3},
   'lib/queue-cli.mjs': {run: 1},
   'lib/github.mjs': {
     collectRepo: 1,
@@ -121,7 +123,7 @@ const routes = w => ({
 });
 
 // A script waits out a failed call for 90 s, so the cap stops a broken run sooner.
-test("sweep/enrich.mjs takes vault-reorg's two command lines", {timeout: 20_000}, async t => {
+test("sweep/enrich.mjs takes pc-reorg's two command lines", {timeout: 20_000}, async t => {
   const dir = scratch();
   const w = {put: null};
   const server = await fakeServer(routes(w));
