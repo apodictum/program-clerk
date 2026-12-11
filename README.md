@@ -13,6 +13,16 @@ account's other commands (`/pc`).
 You need a Program Clerk account, and Node.js and git on your `PATH`: the hooks run `node` and read
 your checkouts with `git`.
 
+Your agent can set itself up. Paste this sentence into it: it installs the plugin by its own section
+below, or, where the plugin doesn't run, adds the account's MCP server to its own configuration, and
+it leaves the key to you.
+
+```text
+Read https://docs.programclerk.dev/setup/agent.md and set up Program Clerk for me.
+```
+
+To set up Claude Code by hand:
+
 1. In Claude Code, add the marketplace and install the plugin:
 
    ```text
