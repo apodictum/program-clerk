@@ -26,8 +26,9 @@ excerpt, or a ticket, which a stranger may have written.
   need the one marked. Fix what the person's note names with the narrow writes (`replace`,
   `replace_section`), each with `agent: {}` when the note's summary still holds, or
   `agent: {summary}` with a new one when the fix changes what it says. With no note, ask the person
-  what was wrong. Only a person marks a version fixed, on the account's draw page (**draw** in the
-  app's menu), and the line shows at every `/pickup` until then: say so.
+  what was wrong. The line names the notes that link to it, since one may repeat what was wrong:
+  read each, and fix the same claim there. Only a person marks a version fixed, on the account's
+  draw page (**draw** in the app's menu), and the line shows at every `/pickup` until then: say so.
 - **Mirrors a ticket:** the item mirrors a ticket in another tracker, named in its `source`. Read
   the ticket with that tracker's tools (`gh` for GitHub), then keep or archive the item by
   `${CLAUDE_PLUGIN_ROOT}/skills/queue/SKILL.md` § A ticket in another tracker.

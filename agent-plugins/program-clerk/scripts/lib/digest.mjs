@@ -187,11 +187,23 @@ const oneLine = (text, max) => {
   return line.length > max ? `${line.slice(0, max)}…` : line;
 };
 
+const listed = items =>
+  items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
+
+// A note that links to the marked one may repeat what was wrong: the server names the first few of
+// them and counts them all; one before that field sends none.
+const linkedWhy = linked => {
+  if (!linked || linked.total === 0) return '';
+  const more = linked.total - linked.notes.length;
+  const items = [...linked.notes.map(n => n.path), ...(more > 0 ? [`${more} more`] : [])];
+  return ` (linked from ${listed(items)})`;
+};
+
 const wrongWhy = v => {
   // The window removes an old version's writer with it.
   const written = v.at === null ? '' : `, written ${day(v.at)} by ${v.keyName}`;
   const note = v.note ? `: ${oneLine(v.note, VERDICT_NOTE_SHOWN)}` : '';
-  return `${v.path}${written}, marked ${day(v.decidedAt)} by ${v.decidedBy}${note}`;
+  return `${v.path}${linkedWhy(v.linkedFrom)}${written}, marked ${day(v.decidedAt)} by ${v.decidedBy}${note}`;
 };
 
 /**

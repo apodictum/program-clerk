@@ -561,6 +561,31 @@ test('a version marked wrong in a draw and not marked fixed is open, on one line
   }
 });
 
+test('a version marked wrong names the notes that link to it, the first few and how many more', t => {
+  const linked = (total, ...paths) => ({notes: paths.map(path => ({path, title: path})), total});
+  const lineOf = linkedFrom =>
+    digestOf(
+      inputs({owed: owedOf(EMPTY_BUNDLE, [], [{id: 'd', versions: [versionOf({linkedFrom})]}])})
+    )
+      .split(/\r?\n/)
+      .find(line => line.startsWith('- Marked wrong in a draw: '));
+  t.equal(
+    lineOf(linked(8, 'a.md', 'b.md', 'c.md', 'd.md', 'e.md')),
+    '- Marked wrong in a draw: topics/seven.md (linked from a.md, b.md, c.md, d.md, e.md, and 3 more), written 2026-11-21 by desk agent, marked 2026-11-22 by Dana: The date is off.'
+  );
+  t.matchString(
+    lineOf(linked(2, 'a.md', 'b.md')),
+    /^- [^(]+\(linked from a\.md and b\.md\), written/
+  );
+  t.matchString(lineOf(linked(1, 'a.md')), /\(linked from a\.md\), written/);
+  for (const [linkedFrom, why] of [
+    [linked(0), 'no note links to it'],
+    [null, 'a version not marked wrong'],
+    [undefined, 'a server before the field']
+  ])
+    t.matchString(lineOf(linkedFrom), /^- Marked wrong in a draw: topics\/seven\.md, written/, why);
+});
+
 test('the wrong versions are capped, and so are the draws read', t => {
   const many = Array.from({length: 12}, (_, i) =>
     versionOf({versionId: i, path: `topics/w${i}.md`, note: 'x'.repeat(300)})
