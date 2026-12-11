@@ -1,5 +1,5 @@
-// PostToolUse on every tool: keep the session's own lease alive, say once what changed about it, and
-// pass on the service's notices. Never blocks. The common call costs a few file reads: the renewal
+// PostToolUse on every tool: keep the session's own lease, and the leases of the queue items it took,
+// alive, say once what changed about its lease, and pass on the service's notices. Never blocks. The common call costs a few file reads: the renewal
 // is due once a `RENEW_EVERY`, the notices once a `CHECK_EVERY`.
 
 import {
@@ -17,6 +17,7 @@ import {appOf} from '../lib/http.mjs';
 import {
   RENEW_EVERY,
   claimOwn,
+  itemsTaken,
   lookup,
   readHolder,
   readSession,
@@ -71,6 +72,13 @@ const leaseNews = async (conn, payload, sessionId) => {
     : `[pc] lease: ${resource} is now held by ${seen.holder}; this session (${me}) no longer holds it (a cwd lease left unrenewed for an hour passes to the next session that starts in the checkout). You are SUBORDINATE now: read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking it back is a person's act, on the account's Agents page${pageAt(await appOf(conn, {deadline}), '/ui/agents')}.`;
 };
 
+// Each queue item the session took, renewed with its lease's own stamp, as the checkout's is.
+const renewItems = async (conn, sessionId) => {
+  const me = holderOf(sessionId);
+  const now = secondsNow();
+  for (const resource of itemsTaken(sessionId)) await renewIfDue(conn, resource, me, now, deadline);
+};
+
 const main = async () => {
   const payload = readPayload();
   const sessionId = payload.session_id;
@@ -82,8 +90,14 @@ const main = async () => {
     if (waiting) tell('PostToolUse', waiting);
     return;
   }
-  const [lease, notices] = await Promise.all([
+  const [lease, , notices] = await Promise.all([
     leaseNews(conn, payload, sessionId).catch(() => ''),
+    payload.agent_id
+      ? ''
+      : renewItems(conn, sessionId).then(
+          () => '',
+          () => ''
+        ),
     payload.agent_id ? '' : newNotices(conn, sessionId, {atStart: false, deadline}).catch(() => '')
   ]);
   const text = [lease, notices].filter(Boolean).join('\n');

@@ -142,6 +142,8 @@ const upcomingLines = ({items, owed, plans, next}) => {
   const backlog = of('backlog');
   const watching = of('watching');
   if (active.length > 0) lines.push('Active:', ...bullets(active));
+  const taken = items.filter(item => item.takenBy).map(i => `${i.title}, by ${i.takenBy}`);
+  if (taken.length > 0) lines.push('Taken now:', ...bullets(taken));
   if (plans.length > 0) {
     // A plan orders the work, so the queue's own order would mislead.
     lines.push(

@@ -325,7 +325,9 @@ differs there:
   project's notes, writes the session's log, and records the checkout's state for the next
   `/pickup`.
 - **The `queue` skill** gives the agent the project's queue: list, file, move, and archive items,
-  and show where the project's work is tracked.
+  and show where the project's work is tracked. Before an agent starts an item, it takes it, so
+  another session doesn't start it too: the item stays taken while the session runs and is released
+  when the item ships or the session ends, and `/pickup` names who has each item taken.
 - **The `notes` skill** tells the agent how to write a note no command writes, such as a topic, a
   design, or a plan: where it goes, its frontmatter, links, tags, and relations, which tool makes
   which write, and how each write keeps the note's summary true.

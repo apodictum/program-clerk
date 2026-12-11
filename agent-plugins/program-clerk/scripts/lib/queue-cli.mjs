@@ -1,11 +1,34 @@
 // The `queue` skill's commands, which `scripts/queue.mjs` runs.
 
 import {readFileSync} from 'node:fs';
-import {NO_KEY, argsOf, connectionOf, removeSpent} from './common.mjs';
-import {request} from './http.mjs';
+import {userInfo} from 'node:os';
+import {
+  NO_KEY,
+  SESSION_ID,
+  argsOf,
+  connectionOf,
+  holderOf,
+  removeSpent,
+  secondsNow,
+  sessionOf,
+  shortHost
+} from './common.mjs';
+import {jsonOf, request} from './http.mjs';
+import {
+  claimBody,
+  dropToken,
+  forgetLease,
+  itemResource,
+  keepItemTaken,
+  saveStamp,
+  saveToken,
+  tokenBody,
+  tokenOf
+} from './lease.mjs';
 import {
   archiveItem,
   fileItem,
+  findItem,
   listAll,
   listItems,
   moveItem,
@@ -20,11 +43,66 @@ const numberOf = (value, name) => {
   return n;
 };
 
+// Who takes an item: the agent's session, whose hooks renew it, or a person at a terminal.
+const takerOf = env => {
+  const session = sessionOf(env);
+  if (session && SESSION_ID.test(session)) return {session, holder: holderOf(session)};
+  return {session: '', holder: `${shortHost()}/${userInfo().username}`};
+};
+
+const takeItem = async (api, project, ref, env) => {
+  const {path, title} = await findItem(api, project, ref);
+  const resource = itemResource(project, path);
+  const {session, holder} = takerOf(env);
+  const answer = await api('/leases/claim', {
+    method: 'POST',
+    body: claimBody(resource, holder, tokenOf(holder, resource, env))
+  });
+  const body = jsonOf(answer?.text ?? '') ?? {};
+  if (answer?.status === 409) {
+    const other = body.details?.current?.holder || 'another holder';
+    throw new Error(
+      `${title} is taken by ${other}: pick another item, or wait until it is released`
+    );
+  }
+  if (answer?.status !== 200 || typeof body.claimToken !== 'string') {
+    throw new Error(`could not take ${path}: HTTP ${answer?.status ?? 'no answer'}`);
+  }
+  saveToken(holder, resource, body.claimToken, env);
+  saveStamp(resource, secondsNow(), env);
+  if (session) keepItemTaken(session, resource, true, env);
+  return {path, resource, holder};
+};
+
+// The release's status: a lease gone (404) is let go too.
+const letGo = async (api, resource, env) => {
+  const {session, holder} = takerOf(env);
+  const answer = await api('/leases/release', {
+    method: 'POST',
+    body: tokenBody(resource, holder, tokenOf(holder, resource, env))
+  });
+  if (answer?.status === 200 || answer?.status === 404) {
+    forgetLease(resource, env);
+    dropToken(holder, resource, env);
+    if (session) keepItemTaken(session, resource, false, env);
+  }
+  return answer?.status;
+};
+
+// Who holds each of the project's items now, by its lease's name.
+const takenIn = async (api, project) => {
+  const answer = await api(`/leases?prefix=${encodeURIComponent(`item:${project}/`)}`);
+  const leases = answer?.status === 200 ? jsonOf(answer.text)?.items : null;
+  return new Map((Array.isArray(leases) ? leases : []).map(l => [l.resource, l.holder]));
+};
+
 export const run = async (argv, {env = process.env, out = line => console.log(line)} = {}) => {
   const opts = argsOf(argv, ['json']);
   const [command, project, ref] = opts._;
   if (!command || (!project && command !== 'all')) {
-    throw new TypeError('usage: queue.mjs list|file|move|archive|trackers <project> …, or all');
+    throw new TypeError(
+      'usage: queue.mjs list|file|move|archive|take|release|trackers <project> …, or all'
+    );
   }
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
@@ -45,9 +123,18 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
       return out(`${items.length} items`);
     }
     case 'list': {
-      const items = await listItems(api, project, {section: opts.section});
+      // One call at a time, so a suspended account's first answer stops the rest.
+      const listed = await listItems(api, project, {section: opts.section});
+      const taken = await takenIn(api, project);
+      const items = listed.map(i => {
+        const holder = taken.get(itemResource(project, i.path));
+        return holder ? {...i, takenBy: holder} : i;
+      });
       if (opts.json) return show(items);
-      for (const i of items) out(`${i.section ?? '(no section)'}\t${i.priority}\t${i.title}`);
+      for (const i of items) {
+        const by = i.takenBy ? `\ttaken by ${i.takenBy}` : '';
+        out(`${i.section ?? '(no section)'}\t${i.priority}\t${i.title}${by}`);
+      }
       return out(`${items.length} items`);
     }
     case 'file': {
@@ -65,8 +152,30 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
     }
     case 'move':
       return show(await moveItem(api, project, ref, {section: opts.section, priority}));
-    case 'archive':
-      return show(await archiveItem(api, project, ref, {reason: opts.reason, trail: opts.trail}));
+    case 'archive': {
+      const {path} = await findItem(api, project, ref);
+      const archived = await archiveItem(api, project, ref, {
+        reason: opts.reason,
+        trail: opts.trail
+      });
+      // The item is done, so the lease this session took on it goes too.
+      const resource = itemResource(project, path);
+      if (tokenOf(takerOf(env).holder, resource, env)) await letGo(api, resource, env);
+      return show(archived);
+    }
+    case 'take':
+      return show(await takeItem(api, project, ref, env));
+    case 'release': {
+      const {path, title} = await findItem(api, project, ref);
+      const resource = itemResource(project, path);
+      const status = await letGo(api, resource, env);
+      if (status === 409) {
+        throw new Error(
+          `${title} is not this session's to release: its holder releases it, or it lapses unrenewed`
+        );
+      }
+      return show({path, resource, released: status === 200});
+    }
     case 'trackers': {
       const {trackers} = await queueOf(api, project);
       if (opts.json) return show(trackers);

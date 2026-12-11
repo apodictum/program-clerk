@@ -28,6 +28,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" all [--section active] [--priorit
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" file <project> --title <title> [--section backlog] [--source <ticket>] --body-file <file>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" move <project> "<title or file name>" --section active
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" archive <project> "<title or file name>" --reason shipped --trail "<what closed it>"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" take <project> "<title or file name>"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" release <project> "<title or file name>"
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
 ```
 
@@ -42,6 +44,11 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
   `jira VS-7`.
 - `archive` takes a reason, `shipped`, `rejected`, `parked`, or `deferred`, and a trail naming what
   closed the item, such as a commit or a decision.
+- `take` reserves an item for this session before you start work on it, on a lease named after the
+  item, so another session doesn't start it too: another session's `take` is refused and names who
+  has it, so pick another item. The session's hooks renew the lease, `archive` releases it when the
+  item ships, and `release` lets it go when you put the item down; one left behind lapses unrenewed.
+  `list` shows who has each item.
 - `trackers` shows where the project's work is tracked, from `trackers:` in
   `projects/<project>/queue/_about.md`, and any problem in that list.
 

@@ -37,7 +37,7 @@ import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
-import {rulesGiven, startRan} from './lease.mjs';
+import {itemResource, rulesGiven, startRan} from './lease.mjs';
 import {expectJson, fileItem, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
 import {gather, planOf} from './retire.mjs';
@@ -526,6 +526,15 @@ export const digestRun = async ({
     return expectJson(answer, `the resume state of ${project}`);
   });
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');
+  // Who holds each of the queue's items now, by the lease named after it.
+  const takenPromise = orElse(
+    api(`/leases?prefix=${encodeURIComponent(`item:${project}/`)}`).then(answer => {
+      const leases = answer?.status === 200 ? jsonOf(answer.text)?.items : null;
+      return new Map((Array.isArray(leases) ? leases : []).map(l => [l.resource, l.holder]));
+    }),
+    new Map(),
+    'Who holds the queue items'
+  );
   // The start gave the checkout's project its rules where its lines reached the model; a project
   // named here, or a session with no mark, gets them in the digest.
   const who = session ?? sessionOf(env);
@@ -655,10 +664,17 @@ export const digestRun = async ({
   const plans = (plansFolder.files ?? [])
     .filter(f => f !== 'archive/' && !f.startsWith('.'))
     .map(f => `projects/${project}/plans/${f.replace(/\/$/, '')}`);
+  const taken = await takenPromise;
   const digest = digestOf({
     project,
     bundle,
-    items: queue === null ? null : itemsFrom(queue.notes),
+    items:
+      queue === null
+        ? null
+        : itemsFrom(queue.notes).map(i => ({
+            ...i,
+            takenBy: taken.get(itemResource(project, i.path))
+          })),
     owed: owedOf(bundle, owedItems, draws),
     plans,
     logBody,

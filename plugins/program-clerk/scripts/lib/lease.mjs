@@ -215,6 +215,43 @@ export const tokenBody = (resource, holder, token) => ({
   ...(token ? {claimToken: token} : {})
 });
 
+// ── queue items a session took: its hooks renew them, and release them at its end ──
+
+/** The lease that reserves a queue item, named after its project and its note's file. */
+export const itemResource = (project, path) => `item:${project}/${basename(path, '.md')}`;
+
+const itemsFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.items`);
+
+/** The resources of the queue items this session took. */
+export const itemsTaken = (sessionId, env = process.env) => {
+  const items = jsonOf(readText(itemsFile(sessionId, env)));
+  return Array.isArray(items) ? items.filter(item => typeof item === 'string') : [];
+};
+
+/** Records that this session took, or let go of, an item's lease. */
+export const keepItemTaken = (sessionId, resource, taken, env = process.env) => {
+  const items = itemsTaken(sessionId, env).filter(item => item !== resource);
+  if (taken) items.push(resource);
+  if (items.length) writeSafely(itemsFile(sessionId, env), JSON.stringify(items));
+  else rmSync(itemsFile(sessionId, env), {force: true});
+};
+
+/** Releases the items this session took, by the deadline; one left over lapses unrenewed. */
+export const releaseItems = async (conn, sessionId, holder, deadline, env = process.env) => {
+  for (const resource of itemsTaken(sessionId, env)) {
+    const answer = await call(conn, '/leases/release', {
+      method: 'POST',
+      body: tokenBody(resource, holder, tokenOf(holder, resource, env)),
+      deadline,
+      env
+    });
+    if (!answer || ![200, 404, 409].includes(answer.status)) continue;
+    forgetLease(resource, env);
+    dropToken(holder, resource, env);
+    keepItemTaken(sessionId, resource, false, env);
+  }
+};
+
 // ── what the last lookup saw, and when this session last renewed ─────────
 
 const holderFile = (resource, env) => join(leaseCache(env), hashOf(resource));

@@ -164,7 +164,11 @@ own. The server is a separate, private product; nothing here is server code.
   `repo:<host>:<path>`. `<remote>` is `addressOf` over `git remote get-url origin`, `<host>` is the
   short host name, `<path>` is the checkout's real path with forward slashes. The handoff address is
   `repo:<remote>` in both modes. In repository mode a linked worktree is outside the lease
-  (`outsideLease`): no hook claims it, and the gate lets its edits through.
+  (`outsideLease`): no hook claims it, and the gate lets its edits through. A queue item's lease is
+  `item:<project>/<item file>` (`itemResource`): `queue.mjs take` claims it for the session, which
+  keeps it in a file beside its record; `after-tool.mjs` renews it with the checkout's, and
+  `release`, `archive`, and `lease-release.mjs` let it go. Nothing stops an agent that takes no
+  item, as with a checkout.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`**, the version read from
   `.claude-plugin/plugin.json`, or in the Agent Plugins package from its own `plugin.json`: bump
   every manifest's version with a release (`tests/test-harness.mjs` holds them equal), and the
@@ -181,19 +185,19 @@ own. The server is a separate, private product; nothing here is server code.
   address guessed from the API's. The route takes no key, so a refused key's line still links.
 - **Every folder the plugin keeps on the machine has a bound.** A folder that gains a file a
   session, a key, or a handoff is pruned by age with `pruneOlder`, where it is written or at session
-  start. A session's own files (its record, its claim tokens, the lease cache, the mode each earlier
-  key read, and the key files an earlier version kept per session) last `SESSION_FILES_KEPT_MS`,
-  cleared by `lease-claim.mjs`, since Antigravity runs no session end and a crash runs none; a
-  renewal starts its token's age again, and the current key's mode stays however old, since it
-  answers when the setting can't be read. Working files (marks, notices, a sweep's folder, fetched
-  patches, a prepared `/pickup`) each keep their own shorter age. `pending-release/` is drained, not
-  aged: each session start finishes what a session end left. `pending-end/`, the end lines the
-  server has not taken, is drained by `session-mark.mjs` and aged with a session's own files, since
-  a line kept under a key since replaced has no start left to send it. `renewing/`, the next secrets
-  waiting to be sent, is emptied at each renewal that lands. `pairing.json`, a pairing's verifier,
-  is one file that each pairing replaces and its claim removes. Never prune the state folder's root
-  by age: the person's own `key` lives there, and never prune `forges/`, one token a host the person
-  saved, which grows only by their `forge.mjs token set`.
+  start. A session's own files (its record, the queue items it took, its claim tokens, the lease
+  cache, the mode each earlier key read, and the key files an earlier version kept per session) last
+  `SESSION_FILES_KEPT_MS`, cleared by `lease-claim.mjs`, since Antigravity runs no session end and a
+  crash runs none; a renewal starts its token's age again, and the current key's mode stays however
+  old, since it answers when the setting can't be read. Working files (marks, notices, a sweep's
+  folder, fetched patches, a prepared `/pickup`) each keep their own shorter age. `pending-release/`
+  is drained, not aged: each session start finishes what a session end left. `pending-end/`, the end
+  lines the server has not taken, is drained by `session-mark.mjs` and aged with a session's own
+  files, since a line kept under a key since replaced has no start left to send it. `renewing/`, the
+  next secrets waiting to be sent, is emptied at each renewal that lands. `pairing.json`, a
+  pairing's verifier, is one file that each pairing replaces and its claim removes. Never prune the
+  state folder's root by age: the person's own `key` lives there, and never prune `forges/`, one
+  token a host the person saved, which grows only by their `forge.mjs token set`.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The key lives in the person's key file, and never enters the agent's environment.** The person
   saves it once with `scripts/key.mjs set` in a terminal of their own, or pairs the machine with

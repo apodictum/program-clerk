@@ -492,6 +492,12 @@ const findNote = async (api, project, ref) => {
   return hits[0];
 };
 
+/** An open item's note path and title, found by its title or its file's name. */
+export const findItem = async (api, project, ref) => {
+  const note = await findNote(api, project, ref);
+  return {path: note.path, title: note.frontmatter.title ?? note.title};
+};
+
 const patchScalars = async (api, recordId, fields) => {
   const ops = Object.entries(fields).map(([key, value]) =>
     value === null ? {op: 'remove', path: `/${key}`} : {op: 'set', path: `/${key}`, value}
