@@ -150,6 +150,12 @@ own. The server is a separate, private product; nothing here is server code.
   repository holds the shorter name, and only the person says whether this is the same project. The
   docs' page for other agents gives an agent without the plugin the same steps
   (`docs.programclerk.dev/setup/other-agents/`, from `apodictum/web`), so a change is made in both.
+  Those docs also link this README's Install section
+  (`https://github.com/apodictum/program-clerk#install`) and its raw copy on `main`
+  (`https://raw.githubusercontent.com/apodictum/program-clerk/main/README.md`), whose agents follow
+  the `### In <agent>` subsections, and no test of either repository sees the link: renaming that
+  heading, the subsections' form, or the file, or moving the default branch, moves apodictum-web's
+  links first, by a queue item there or a handoff to `repo:github.com/apodictum/web`.
 - **An address has one form, and every side computes it alike:** `addressOf` here, the server's
   `src/records/project-identity.ts`, and claude-config's lease gate for shell commands, which keys a
   lease by it. A change is made in each, and their tests' lists of forms hold it.
