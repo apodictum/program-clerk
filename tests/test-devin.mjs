@@ -1,17 +1,12 @@
-// Devin's port: its adapter, its session names, its manifest and hooks file at the repository's root,
-// and the real hooks run with the payloads the Devin CLI 3000.17.16 sent its probe
-// (tests/containers/devin.sh).
+// Devin's port: its adapter, its session names, and the real hooks run with the payloads the Devin
+// CLI 3000.17.16 sent its probe (tests/containers/devin.sh).
 
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {holderOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const PLUGIN = join(ROOT, 'plugins/program-clerk');
 const DEVIN = ['--harness=devin'];
 // Session names the probe's sessions had, and one that shares the first one's first word.
 const S1 = 'cliff-unicorn';
@@ -88,46 +83,6 @@ test("Devin's sessions: a name whole, since two names can share their first eigh
     '28c2fc5b',
     'a UUID keeps its head'
   );
-});
-
-test("Devin's manifest at the root names the plugin's skills and the bridge; its hooks are its own", t => {
-  const manifest = JSON.parse(readFileSync(join(ROOT, '.devin-plugin/plugin.json'), 'utf8'));
-  t.matchString(manifest.description, /^Connects Devin /);
-  const skills = join(ROOT, manifest.skills);
-  t.ok(
-    readdirSync(skills).every(name => existsSync(join(skills, name, 'SKILL.md'))),
-    'each folder a skill'
-  );
-  const bridge = manifest.mcpServers['program-clerk'];
-  t.equal(bridge.command, 'node');
-  const [script, ...rest] = bridge.args;
-  t.ok(existsSync(script.replace('${PLUGIN_ROOT}', ROOT)), 'the bridge, from the root');
-  t.deepEqual(rest, ['--harness=devin', '--toolset', 'https://api.programclerk.dev/mcp']);
-
-  const {hooks, ...others} = JSON.parse(readFileSync(join(ROOT, 'hooks.json'), 'utf8'));
-  t.deepEqual(others, {});
-  t.deepEqual(Object.keys(hooks).sort(), [
-    'PostToolUse',
-    'PreToolUse',
-    'SessionEnd',
-    'SessionStart'
-  ]);
-  t.deepEqual(
-    hooks.PreToolUse.map(group => group.matcher),
-    [harnessOf(DEVIN).editTools.join('|')],
-    'the gate matches the tools the adapter names'
-  );
-  const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
-  for (const {type, command, timeout, ...rest} of handlers) {
-    t.deepEqual(rest, {}, 'no other field: Devin drops a handler with `args`');
-    t.equal(type, 'command');
-    t.equal(timeout, 5, 'an explicit timeout');
-    const name =
-      /^node "\$\{PLUGIN_ROOT\}\/plugins\/program-clerk\/scripts\/hooks\/([a-z-]+\.mjs)" --harness=devin$/.exec(
-        command
-      )?.[1];
-    t.ok(name && existsSync(join(PLUGIN, 'scripts/hooks', name)), command);
-  }
 });
 
 test("the plugin's hooks with Devin's payloads: the start's context, a second session refused", async t => {

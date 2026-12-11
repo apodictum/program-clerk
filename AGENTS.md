@@ -22,10 +22,7 @@ installs and runs the package the same way, the `copilot` adapter's payload and 
 and keeps the plugin in Copilot CLI's `installed-plugins/`. Codex installs `plugins/program-clerk/`
 from the marketplace Claude Code reads, and takes its `.codex-plugin/plugin.json` before
 `.claude-plugin/`'s: it names `hooks/codex.json`, and the skills and `.mcp.json` are the plugin's
-own. Devin installs the repository whole, as Goose does, since it reads a plugin's hooks only from
-its root `hooks.json`: `.devin-plugin/plugin.json` at the root names the plugin's skills and the
-bridge as its MCP server, and `hooks.json` at the root, which no other harness reads, runs its
-hooks. The server is a separate, private product; nothing here is server code.
+own. The server is a separate, private product; nothing here is server code.
 
 ## Critical rules
 
@@ -50,11 +47,7 @@ hooks. The server is a separate, private product; nothing here is server code.
   string each, run by a shell: `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=codex`,
   with `commandWindows` naming `%PLUGIN_ROOT%` for `cmd.exe`, and an explicit `timeout`. A handler
   that fails there lets the call through, and every answer is JSON, since a start's plain answer
-  that opens with `[` fails. Devin drops a handler's `args` too, so its handlers in the root
-  `hooks.json` are one string each,
-  `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=devin`, with an
-  explicit `timeout`; a handler that fails lets the call through, and a context reaches its model
-  only as JSON whose `hookEventName` names the event.
+  that opens with `[` fails.
 - **The Agent Plugins package's `scripts/` and `skills/` are copies.** Change the plugin's, then run
   `npm run agent-plugins`; `tests/test-agent-plugins.mjs` fails while a byte differs. Its adapter,
   `agent-plugins`, takes an edit's targets from the standard's `file.modify` profile alone, since it
@@ -302,8 +295,7 @@ hooks. The server is a separate, private product; nothing here is server code.
 ## Layout
 
 - `.claude-plugin/marketplace.json`: the marketplace. `.goose-plugin/plugin.json` and
-  `hooks/hooks.json`: Goose's manifest and hooks for the repository as its plugin;
-  `.devin-plugin/plugin.json` and `hooks.json`: Devin's.
+  `hooks/hooks.json`: Goose's manifest and hooks for the repository as its plugin.
 - `agent-plugins/program-clerk/`: the Agent Plugins package, its `plugin.json`, `hooks.json`,
   `mcp.json` (the bridge as a stdio server), and Copilot CLI's `com.github.copilot/hooks/hooks.json`
   written by hand, and its `scripts/` and `skills/` made by `agent-plugins/copy.mjs`.
