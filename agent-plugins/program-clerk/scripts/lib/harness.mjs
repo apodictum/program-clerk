@@ -323,6 +323,36 @@ const COPILOT = {
   })
 };
 
+// Codex runs `.codex-plugin/plugin.json`'s `hooks/codex.json`, each command one string run by a
+// shell with `${PLUGIN_ROOT}`, since Codex drops a handler's `args`. Its payload is Claude Code's, and
+// an edit is `apply_patch`, its files named in the patch text alone. A start's plain answer that
+// opens with `[` fails there, so every answer is JSON. A handler that fails lets the call through,
+// and exit 2 refuses it. Its MCP tools sign in with OAuth.
+const CODEX = {
+  name: 'codex',
+  toolsReadKeyFile: false,
+  toolsWithoutKey: '',
+  toolsSignIn: 'run `codex mcp login program-clerk` in a terminal',
+  pairsByPrompt: false,
+  conversation: 'session',
+  renewsKey: true,
+  backgroundHooks: false,
+  startWaitsForTool: false,
+  startReachesModel: true,
+  editTools: ['apply_patch'],
+  lease: {renewEvery: 900, end: 'released at session end'},
+  payload: raw => {
+    const cwd = textOf(raw.cwd);
+    const patch = raw.tool_name === 'apply_patch' ? raw.tool_input?.command : '';
+    return {...raw, cwd, editTargets: targetsIn(patchedPaths(patch), cwd)};
+  },
+  context: (event, text) =>
+    CONTEXT_EVENTS.has(event) && text !== ''
+      ? JSON.stringify({hookSpecificOutput: {hookEventName: event, additionalContext: text}})
+      : '',
+  deny: message => ({stdout: '', stderr: message, exitCode: 2})
+};
+
 // By the name the hooks file gives; OpenCode 1 and 2 share one name, which the User-Agent carries.
 const ADAPTERS = {
   [CLAUDE_CODE.name]: CLAUDE_CODE,
@@ -332,7 +362,8 @@ const ADAPTERS = {
   'opencode-1': OPENCODE_1,
   [GOOSE.name]: GOOSE,
   [AGENT_PLUGINS.name]: AGENT_PLUGINS,
-  [COPILOT.name]: COPILOT
+  [COPILOT.name]: COPILOT,
+  [CODEX.name]: CODEX
 };
 
 /**

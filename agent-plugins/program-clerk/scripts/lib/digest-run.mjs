@@ -37,7 +37,7 @@ import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
-import {rulesGiven} from './lease.mjs';
+import {rulesGiven, startRan} from './lease.mjs';
 import {expectJson, fileItem, itemsFrom, owedFrom, queueOf} from './queue.mjs';
 import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
 import {gather, planOf} from './retire.mjs';
@@ -52,6 +52,10 @@ const PREPARED_KEPT_MS = 24 * 3_600_000;
 const COLLECTOR_POLL_MS = 50;
 const TAIL_BYTES = 512 * 1024;
 const notAdvanced = kind => `The ${forgeOf(kind).name} baseline did not advance.`;
+// Codex runs no hook of a plugin until the person trusts it, and again after each update, and says
+// nothing, so a Codex session whose start left no mark ran none.
+const CODEX_HOOKS_OFF =
+  "Codex ran none of this plugin's hooks in this session, so it holds no lease, its edits pass no gate, and its start gave it no lines: type `/hooks` in Codex, trust program-clerk's hooks, and start a new session. Codex asks again after each update of the plugin.";
 
 export const preparedDir = (env = process.env) => join(cacheDir(env), 'pickup');
 
@@ -525,6 +529,8 @@ export const digestRun = async ({
   // The start gave the checkout's project its rules where its lines reached the model; a project
   // named here, or a session with no mark, gets them in the digest.
   const who = session ?? sessionOf(env);
+  if (who && who === env.CODEX_SESSION_ID && SESSION_ID.test(who) && !startRan(who, env))
+    problems.add(CODEX_HOOKS_OFF);
   const rulesPromise =
     named === undefined && SESSION_ID.test(who) && rulesGiven(who, env)
       ? Promise.resolve('')

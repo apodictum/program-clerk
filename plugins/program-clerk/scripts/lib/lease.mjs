@@ -74,6 +74,15 @@ export const markRulesGiven = (sessionId, env = process.env) =>
 export const rulesGiven = (sessionId, env = process.env) =>
   existsSync(rulesMarkFile(sessionId, env));
 
+// Beside it: the session's start hooks ran, which a harness that runs no hook until the person
+// trusts it, as Codex does, never says.
+const startMarkFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.start`);
+
+export const markStarted = (sessionId, env = process.env) =>
+  writeSafely(startMarkFile(sessionId, env), '');
+
+export const startRan = (sessionId, env = process.env) => existsSync(startMarkFile(sessionId, env));
+
 const lastModeFile = (conn, env) => join(stateDir(env), `mode-${connectionTag(conn)}`);
 
 /**

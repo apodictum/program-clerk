@@ -19,8 +19,10 @@ plugin's. Copilot CLI installs the same package by `.github/plugin/marketplace.j
 before `.claude-plugin/`'s, and runs the package's `com.github.copilot/hooks/hooks.json`, never its
 root `hooks.json`. VS Code's Copilot harness runs Copilot CLI's runtime, which it bundles, so it
 installs and runs the package the same way, the `copilot` adapter's payload and answers included,
-and keeps the plugin in Copilot CLI's `installed-plugins/`. The server is a separate, private
-product; nothing here is server code.
+and keeps the plugin in Copilot CLI's `installed-plugins/`. Codex installs `plugins/program-clerk/`
+from the marketplace Claude Code reads, and takes its `.codex-plugin/plugin.json` before
+`.claude-plugin/`'s: it names `hooks/codex.json`, and the skills and `.mcp.json` are the plugin's
+own. The server is a separate, private product; nothing here is server code.
 
 ## Critical rules
 
@@ -41,7 +43,11 @@ product; nothing here is server code.
   the gate matches the `copilot` adapter's edit tools alone, and it runs through a shell that exits
   0 whatever `node` did: `"bash": "node scripts/hooks/lease-gate.mjs --harness=copilot || true"` and
   `"powershell": "…; exit 0"`. A refusal still comes as an answer with exit 0, and a missing or
-  failing `node` lets the call through.
+  failing `node` lets the call through. Codex drops a handler's `args`, so its handlers are one
+  string each, run by a shell: `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=codex`,
+  with `commandWindows` naming `%PLUGIN_ROOT%` for `cmd.exe`, and an explicit `timeout`. A handler
+  that fails there lets the call through, and every answer is JSON, since a start's plain answer
+  that opens with `[` fails.
 - **The Agent Plugins package's `scripts/` and `skills/` are copies.** Change the plugin's, then run
   `npm run agent-plugins`; `tests/test-agent-plugins.mjs` fails while a byte differs. Its adapter,
   `agent-plugins`, takes an edit's targets from the standard's `file.modify` profile alone, since it
@@ -159,11 +165,11 @@ product; nothing here is server code.
   server counts calls by it. A hook of another harness than Claude Code names it after the version,
   `program-clerk-plugin/<version> (antigravity)`, since the server's update notice gives Claude
   Code's command to the plain form alone.
-- **A session's lease lives as long as its harness says.** Claude Code, Goose, and Copilot CLI
-  release it at session end, so a claim takes the server's default (a `copilot -p` run ends its
-  session, and releases, after each prompt); Antigravity, OpenCode, and the Agent Plugins standard
-  have no session-end event, so their claims and renewals send `ttlSeconds: 1200`, renewed every 5
-  minutes. A renewal without `ttlSeconds` resets the lease to the default.
+- **A session's lease lives as long as its harness says.** Claude Code, Goose, Copilot CLI, and
+  Codex release it at session end, so a claim takes the server's default (a `copilot -p` run ends
+  its session, and releases, after each prompt); Antigravity, OpenCode, and the Agent Plugins
+  standard have no session-end event, so their claims and renewals send `ttlSeconds: 1200`, renewed
+  every 5 minutes. A renewal without `ttlSeconds` resets the lease to the default.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`), read
   only where a line needs the link; any other answer leaves the page named with no link, never an
   address guessed from the API's. The route takes no key, so a refused key's line still links.
@@ -240,11 +246,12 @@ product; nothing here is server code.
 - **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, Antigravity's
   `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, or `OPENCODE_SESSION_ID`,
   which OpenCode 2 sets and `opencode.mjs` sets on OpenCode 1, Kiro's `KIRO_SESSION_ID`, Copilot
-  CLI's `COPILOT_AGENT_SESSION_ID`, the `sessionId` its hooks see, or Goose's `AGENT_SESSION_ID`, so
-  a script and the hooks compute one holder. A holder names a session by `sessionTagOf`, its id's
-  first eight characters after the `ses_` that opens OpenCode's ids, whose time-ordered heads differ
-  only after it, or the `sess_` that opens Kiro's; a Goose id (`20261207_3`, the day and a counter)
-  is taken whole.
+  CLI's `COPILOT_AGENT_SESSION_ID`, the `sessionId` its hooks see, Codex's `CODEX_SESSION_ID`, or
+  Goose's `AGENT_SESSION_ID`, so a script and the hooks compute one holder. A holder names a session
+  by `sessionTagOf`, its id's first eight characters after the `ses_` that opens OpenCode's ids,
+  whose time-ordered heads differ only after it, or the `sess_` that opens Kiro's; a Goose id
+  (`20261207_3`, the day and a counter) is taken whole, and a UUID v7, as Codex's ids are, by its
+  last eight, since its first eight are the time.
 - **Goose runs `hooks/hooks.json` at the repository's root,** each command
   `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=goose` through
   `sh -c`, with an explicit `timeout`; its manifest's version is held equal to the others. No hook's
@@ -255,7 +262,10 @@ product; nothing here is server code.
 - **`/pickup` gives the project's rules where the start's lines reached no model.** `rules.mjs`
   leaves a mark beside the session's record (`markRulesGiven`, `lib/lease.mjs`) when its harness's
   `startReachesModel` holds, every adapter but Goose's; the digest reads the rules into a section of
-  their own after its title for a session with no mark, and for a project `/pickup` names.
+  their own after its title for a session with no mark, and for a project `/pickup` names. Codex
+  runs no hook until the person trusts the plugin's hooks, and says nothing, so `session-mark.mjs`
+  leaves a mark before anything can fail (`markStarted`), and the digest of a Codex session with
+  none says that Codex ran none of the hooks, and how to trust them.
 - **claude-config reads six of the plugin's files from the installed copy.** Its scripts import
   `scripts/lib/queue.mjs`, `common.mjs`, `http.mjs`, `queue-cli.mjs`, and `github.mjs`, and run
   `scripts/sweep/enrich.mjs`; `tests/test-claude-config.mjs` pins the exports and command lines they
@@ -294,43 +304,43 @@ product; nothing here is server code.
   holds what they share: `common.mjs` (settings, paths, the holder id, and a hook's payload and
   answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
   Code's by default, Antigravity's, OpenCode 1's and 2's, which `opencode.mjs` names, Goose's, the
-  Agent Plugins standard's, Copilot CLI's, and grok's, chosen by `GROK_HOOK_EVENT` in a hook's
-  environment where the hooks file names none: the payload in the shape the hooks read, the tools
-  that edit, the lease's life, the person's steps for a key and for the MCP tools' sign-in, and the
-  context and refusal in the harness's form), `http.mjs` (a hook's `call` and a script's `request`,
-  with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired through the
-  Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of its state
-  that tells the session record whether a session changed it), `end-line.mjs` (the session record's
-  end line, kept on the machine until the server has it), `lease.mjs` (the mode, tokens, claims,
-  releases, and the lines), `project.mjs` (the checkout's project: found, kept, and recorded),
-  `brief.mjs` (the session-start lines), `models.mjs` (a project's models, and the review of its
-  rules a newer one files), `notices.mjs`, `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what
-  it gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs` (the project's queue and
-  trackers), `drift.mjs` (a checkout against its baseline, and the baseline's write), `github.mjs`
-  (a repository collected from GitHub, and the digest's, runs', and baseline's shapes every forge
-  shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a project collected from GitLab through
-  `glab`, in GitHub's snapshot shape, a merge request keyed `!<n>` beside an issue's `<n>`),
-  `forgejo.mjs` (a repository collected from Forgejo with `fetch` and the person's saved token, or
-  from Gitea 28 and later through `gt`, in the same shape, the two flavors sharing one collector and
-  its paged reader), `forges/` (one module a forge behind one interface, `repoOf`, `signedInAt`,
-  `signIn`, `collect`, and the digest's words for it: GitHub's, for github.com, GitHub Enterprise
-  Cloud on `*.ghe.com`, and Enterprise Server, GitLab's, for gitlab.com and a self-managed instance,
-  Forgejo's, for Codeberg and a self-hosted instance, and Gitea's, for gitea.com and a self-hosted
-  instance; `remote.mjs` reads a remote's host and whole path, and `index.mjs`'s `placeRemote` finds
-  the forge by the address, else by a tracker's `host`, else by the person's saved Forgejo token or
-  `gh`, `glab`, or `gt` login, every CLI call naming its host), and the scripts' logic: `wrap.mjs`,
-  `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its mechanical
-  steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` with `triage-view.mjs` (the review
-  passes' harness), `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries'
-  harness), `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a
-  folder's compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the
-  tokens a sweep cost, from Claude Code's transcripts). A script under `scripts/` or
-  `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it, with no
-  `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents:
-  `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts the
-  others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP tools
-  the reports pass and the note splits and trims call. An agent's `tools` are named one by one,
-  never by a wildcard: every schema is read again at each of its calls.
+  Agent Plugins standard's, Copilot CLI's, Codex's, and grok's, chosen by `GROK_HOOK_EVENT` in a
+  hook's environment where the hooks file names none: the payload in the shape the hooks read, the
+  tools that edit, the lease's life, the person's steps for a key and for the MCP tools' sign-in,
+  and the context and refusal in the harness's form), `http.mjs` (a hook's `call` and a script's
+  `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired
+  through the Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of
+  its state that tells the session record whether a session changed it), `end-line.mjs` (the session
+  record's end line, kept on the machine until the server has it), `lease.mjs` (the mode, tokens,
+  claims, releases, and the lines), `project.mjs` (the checkout's project: found, kept, and
+  recorded), `brief.mjs` (the session-start lines), `models.mjs` (a project's models, and the review
+  of its rules a newer one files), `notices.mjs`, `transcript.mjs`, and `/pickup`'s:
+  `digest-run.mjs` (what it gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs`
+  (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and the
+  baseline's write), `github.mjs` (a repository collected from GitHub, and the digest's, runs', and
+  baseline's shapes every forge shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a project
+  collected from GitLab through `glab`, in GitHub's snapshot shape, a merge request keyed `!<n>`
+  beside an issue's `<n>`), `forgejo.mjs` (a repository collected from Forgejo with `fetch` and the
+  person's saved token, or from Gitea 28 and later through `gt`, in the same shape, the two flavors
+  sharing one collector and its paged reader), `forges/` (one module a forge behind one interface,
+  `repoOf`, `signedInAt`, `signIn`, `collect`, and the digest's words for it: GitHub's, for
+  github.com, GitHub Enterprise Cloud on `*.ghe.com`, and Enterprise Server, GitLab's, for
+  gitlab.com and a self-managed instance, Forgejo's, for Codeberg and a self-hosted instance, and
+  Gitea's, for gitea.com and a self-hosted instance; `remote.mjs` reads a remote's host and whole
+  path, and `index.mjs`'s `placeRemote` finds the forge by the address, else by a tracker's `host`,
+  else by the person's saved Forgejo token or `gh`, `glab`, or `gt` login, every CLI call naming its
+  host), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
+  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
+  `triage.mjs` with `triage-view.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs`
+  with `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces
+  written since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's
+  working folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A
+  script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and
+  calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds
+  `/sweep`'s agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`)
+  and starts the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the
+  few MCP tools the reports pass and the note splits and trims call. An agent's `tools` are named
+  one by one, never by a wildcard: every schema is read again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run
@@ -434,11 +444,15 @@ product; nothing here is server code.
   sign-in: each install's `codex exec` runs on a made-up API key, which fails at the model and
   spends nothing, and shows the hooks and skills Codex runs for this repository added as a
   marketplace, its hooks untrusted and then past the trust check, for the Agent Plugins package as
-  shipped, and for the package under the Agent Plugins schema Codex reads. Its session spends one
+  shipped, and for the package under the Agent Plugins schema Codex reads. Its recorder spends one
   prompt of the ChatGPT account signed in on the Docker volume `pc-test-codex-home`, made once with
   `codex login --device-auth` in the image after device code sign-in is turned on in the account's
   security settings: the recorder alone, in a session that creates a file, edits it, and creates one
-  the recorder's `PreToolUse` handler fails on. `STAGE=routes` runs the routes alone.
+  the recorder's `PreToolUse` handler fails on. Its port spends three: the plugin from this
+  repository past the trust check, on the stand-in API, in a session that creates and edits a file,
+  one that tries an edit and a new file while another holder has the lease, and one whose `node`
+  fails, each session's transcript read for the `[pc]` lines the model was given. `STAGE=routes`
+  runs the routes alone, and `STAGE=port` the routes and the port.
   `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
   `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
   that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;

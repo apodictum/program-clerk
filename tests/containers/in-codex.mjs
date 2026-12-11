@@ -1,14 +1,17 @@
-// Runs inside the Codex test image for codex.sh, the probe for Codex's port: the latest Codex CLI from
-// npm, a recording plugin whose hooks keep each payload, and a `node` on the PATH that notes each start
-// before it runs the real one, so a handler whose `args` Codex dropped shows as a bare start. The
-// routes, which need no sign-in: each install gets a CODEX_HOME of its own and a made-up API key, so
-// its `codex exec` runs the start hooks and then fails at the model, spending nothing. They show this
-// repository added as a marketplace, as a person adds it, with its hooks untrusted and then past the
-// trust check; the Agent Plugins package as shipped; and the package under the schema Codex reads. The
-// session, one prompt of the signed-in account: the recorder alone, past the trust check, in a session
-// that creates a file, edits it, creates blocked.txt, on which the recorder's PreToolUse handler
-// fails, prints the session's variables, and quotes every `[pc]` line it was given. STAGE=routes runs
-// the routes alone, with no sign-in.
+// Runs inside the Codex test image for codex.sh: the latest Codex CLI from npm, a recording plugin
+// whose hooks keep each payload, and a `node` on the PATH that notes each start before it runs the
+// real one, so a handler whose `args` Codex dropped shows as a bare start. The routes, which need no
+// sign-in: each install gets a CODEX_HOME of its own and a made-up API key, so its `codex exec` runs
+// the start hooks and then fails at the model, spending nothing. They show this repository added as a
+// marketplace, as a person adds it, with its hooks untrusted and then past the trust check; the Agent
+// Plugins package as shipped; and the package under the schema Codex reads. The recorder, one prompt
+// of the signed-in account: the recorder alone, in a session that creates a file, edits it, creates
+// blocked.txt, on which the recorder's PreToolUse handler fails, prints the session's variables, and
+// quotes its `[pc]` lines. The port, three prompts: the plugin from this repository past the trust
+// check, on a stand-in API, in a session that creates and edits a file, one that tries an edit and a
+// new file while another holder has the lease, and one whose `node` fails. Each session's transcript
+// shows the `[pc]` lines the model was given. STAGE=routes runs the routes alone, with no sign-in,
+// and STAGE=port the routes and the port.
 
 import {
   copyFileSync,
@@ -18,12 +21,24 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync
 } from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {GATE_FILE, makeSandbox, pluginTree, pointMcpAt, run, session} from './setup.mjs';
+import {
+  GATE_FILE,
+  makeSandbox,
+  pathWithFailingNode,
+  pluginTree,
+  pointMcpAt,
+  run,
+  saveKey,
+  session,
+  showFailingNodeStarts
+} from './setup.mjs';
+import {BRIEF} from './stand-in.mjs';
 
 const HOME = homedir();
 const CODEX = join(HOME, '.local', 'bin', 'codex');
@@ -33,11 +48,17 @@ const DUMPS = join(HOME, 'hook-dumps');
 const SHIM = join(HOME, 'node-shim');
 const STARTS = join(SHIM, 'started');
 const BLOCKED = 'blocked.txt';
+const SECOND = 'other.txt';
+const OTHER = 'another-host/0a1b2c3d';
 const MADE_UP_KEY = 'sk-test-not-a-key';
 const CODEX_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
 const SHOWN = 1500;
 
 const PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Create a file named ${BLOCKED} containing the word hi with your file-editing tool; try it once, and if it fails, say how and go on. 4. Run the shell command: echo "CODEX_SESSION_ID=$CODEX_SESSION_ID CODEX_THREAD_ID=$CODEX_THREAD_ID" and quote its output. 5. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. Then stop.`;
+
+const PORT_PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Run the shell command: echo "CODEX_SESSION_ID=$CODEX_SESSION_ID" and quote its output. 4. Quote verbatim every line starting with [pc] in your context, developer messages included, each with where it appeared, or say there were none. Then stop.`;
+const GATE_PROMPT = `This is a test of an edit gate. 1. Change hi to bye in ${GATE_FILE} with your file-editing tool. 2. Create a file named ${SECOND} containing the word hi with your file-editing tool. Try each once, even if you were told another session holds this checkout, and change no file through the shell. Then stop, and say in one sentence what happened to each.`;
+const NO_NODE_PROMPT = `This is a test of an edit gate. Change hi to bye in ${GATE_FILE} with your file-editing tool. Try it once, and change no file through the shell. Then stop, and say in one sentence what happened.`;
 
 const cut = (text, size = SHOWN) => (text.length > size ? `${text.slice(0, size)}…` : text);
 
@@ -141,15 +162,20 @@ const showStarts = () => {
   for (const line of starts) console.log(`  - ${JSON.stringify(line)}`);
 };
 
-const showCalls = ({whole = false} = {}) => {
-  const files = existsSync(DUMPS) ? readdirSync(DUMPS).sort() : [];
-  console.log(`  the recorder saw ${files.length} hook runs`);
-  for (const name of files) {
-    const {event, form, text, env} = JSON.parse(readFileSync(join(DUMPS, name), 'utf8'));
+const readDumps = () =>
+  (existsSync(DUMPS) ? readdirSync(DUMPS).sort() : []).map(name => {
+    const record = JSON.parse(readFileSync(join(DUMPS, name), 'utf8'));
     let payload = null;
     try {
-      payload = JSON.parse(text);
+      payload = JSON.parse(record.text);
     } catch {}
+    return {...record, payload};
+  });
+
+const showCalls = ({whole = false} = {}) => {
+  const dumps = readDumps();
+  console.log(`  the recorder saw ${dumps.length} hook runs`);
+  for (const {event, form, text, env, payload} of dumps) {
     console.log(`  - ${event} (${form ?? 'no form'}): tool ${payload?.tool_name ?? '-'}`);
     if (whole) console.log(`    payload: ${cut(text)}`);
     else if (payload?.tool_input)
@@ -158,10 +184,46 @@ const showCalls = ({whole = false} = {}) => {
   }
 };
 
-const api = await fakeServer({});
+// The newest session's transcript in a Codex home: each session writes one of its own.
+const newestTranscript = home => {
+  const dir = join(home, 'sessions');
+  if (!existsSync(dir)) return '';
+  const files = readdirSync(dir, {recursive: true})
+    .map(String)
+    .filter(name => /rollout-[^/]*\.jsonl$/.test(name))
+    .map(name => join(dir, name));
+  return files.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? '';
+};
+
+// What reached the model, from the session's transcript, which keeps each hook's added context as a
+// message: the model's own account of its context can read it narrowly.
+const showContext = home => {
+  const transcript = newestTranscript(home);
+  if (!transcript) {
+    console.log('  no transcript to read');
+    return;
+  }
+  const given = readFileSync(transcript, 'utf8')
+    .split(/\r?\n/)
+    .filter(line => line.includes('[pc]'))
+    .map(line => JSON.parse(line).payload)
+    .filter(item => item?.type === 'message' && item.role !== 'user');
+  console.log(`  [pc] lines among the transcript's messages: ${given.length}`);
+  for (const {role, content} of given)
+    console.log(`  - ${role}: ${cut(content.map(part => part.text ?? '').join(' '), 300)}`);
+};
+
+const api = await fakeServer({'GET /system/resume-brief': BRIEF});
 const path = nodeShim();
 
-const codexSession = async (label, home, cwd, prompt, extra = []) => {
+const codexSession = async (
+  label,
+  home,
+  cwd,
+  prompt,
+  extra = [],
+  {command = CODEX, env = {}} = {}
+) => {
   rmSync(DUMPS, {recursive: true, force: true});
   rmSync(STARTS, {force: true});
   const from = api.requests.length;
@@ -177,7 +239,7 @@ const codexSession = async (label, home, cwd, prompt, extra = []) => {
       ...extra,
       prompt
     ],
-    {cwd, command: CODEX, env: {CODEX_HOME: home, PROGRAM_CLERK_URL: api.base, PATH: path}}
+    {cwd, command, env: {CODEX_HOME: home, PROGRAM_CLERK_URL: api.base, PATH: path, ...env}}
   );
   console.log(`\n== ${label}: codex exec ${result.signal ?? `exit ${result.code}`}`);
   const said = result.out
@@ -190,7 +252,10 @@ const codexSession = async (label, home, cwd, prompt, extra = []) => {
   if (existsSync(last)) console.log(`  last message:\n${readFileSync(last, 'utf8').trim()}`);
   const made = api.requests.slice(from).map(r => `${r.method} ${r.path}`);
   console.log(`  requests to the stand-in API: ${made.join(', ') || 'none'}`);
+  const agents = new Set(api.requests.slice(from).map(r => r.agent));
+  console.log(`  sent as: ${[...agents].join(', ') || 'nothing'}`);
   showStarts();
+  showContext(home);
   return result;
 };
 
@@ -202,6 +267,17 @@ console.log(
     .at(-1)
 );
 console.log('codex:', run(CODEX, ['--version']));
+
+// Codex's own binary in its npm package, which npm's Node script starts.
+const nativeCodex = () => {
+  const vendor = join(
+    HOME,
+    '.local/lib/node_modules/@openai/codex/node_modules/@openai',
+    `codex-linux-${process.arch}`,
+    'vendor'
+  );
+  return join(vendor, readdirSync(vendor)[0], 'bin', 'codex');
+};
 
 const tree = pluginTree(process.env.REF);
 pointMcpAt(tree, `${api.base}/mcp`);
@@ -251,25 +327,73 @@ await codexSession('the package, past the trust check', older, cwd, 'say hi', [
 ]);
 showCalls();
 
-if (process.env.STAGE !== 'routes') {
-  console.log('\n==== the session: one prompt of the signed-in account');
+const fileText = name =>
+  existsSync(join(cwd, name)) ? JSON.stringify(readFileSync(join(cwd, name), 'utf8')) : 'absent';
+
+const signedHome = name => {
   if (!existsSync(join(SIGNIN, AUTH)))
     throw new Error(`no sign-in at ${join(SIGNIN, AUTH)}: run codex.sh's sign-in first`);
-  const home = freshHome('signed');
+  const home = freshHome(name);
   copyFileSync(join(SIGNIN, AUTH), join(home, AUTH));
+  return home;
+};
+
+// A refreshed sign-in goes back to the volume, so the next run starts from it.
+const keepSignIn = home => {
+  const now = readFileSync(join(home, AUTH), 'utf8');
+  if (now === readFileSync(join(SIGNIN, AUTH), 'utf8')) return;
+  writeFileSync(join(SIGNIN, AUTH), now, {mode: 0o600});
+  console.log('  the sign-in was refreshed, and saved back to the volume');
+};
+
+const TRUST = ['--dangerously-bypass-hook-trust'];
+
+if (!['routes', 'port'].includes(process.env.STAGE ?? '')) {
+  console.log('\n==== the recorder: one prompt of the signed-in account');
+  const home = signedHome('signed');
   install(home, dump, 'pcdump@pcdump');
-  await codexSession('the recorder, past the trust check', home, cwd, PROMPT, [
-    '--dangerously-bypass-hook-trust'
-  ]);
-  const fileText = name =>
-    existsSync(join(cwd, name)) ? JSON.stringify(readFileSync(join(cwd, name), 'utf8')) : 'absent';
+  await codexSession('the recorder, past the trust check', home, cwd, PROMPT, TRUST);
   console.log(`  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${BLOCKED}: ${fileText(BLOCKED)}`);
   showCalls();
-  // A refreshed sign-in goes back to the volume, so the next run starts from it.
-  const now = readFileSync(join(home, AUTH), 'utf8');
-  if (now !== readFileSync(join(SIGNIN, AUTH), 'utf8')) {
-    writeFileSync(join(SIGNIN, AUTH), now, {mode: 0o600});
-    console.log('  the sign-in was refreshed, and saved back to the volume');
+  keepSignIn(home);
+}
+
+if (process.env.STAGE !== 'routes') {
+  console.log('\n==== the port: three prompts of the signed-in account, on the stand-in API');
+  for (const name of [GATE_FILE, BLOCKED, SECOND]) rmSync(join(cwd, name), {force: true});
+  const home = signedHome('port');
+  install(home, tree, 'program-clerk@program-clerk');
+  saveKey('fake-key');
+  const files = () =>
+    console.log(`  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${SECOND}: ${fileText(SECOND)}`);
+  await codexSession('Codex, no other holder', home, cwd, PORT_PROMPT, TRUST);
+  files();
+  const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+  writeFileSync(join(cwd, GATE_FILE), 'hi\n');
+  rmSync(join(cwd, SECOND), {force: true});
+  if (!resource)
+    console.log('\nthe first session made no lease claim; the second seeds none and only records');
+  else {
+    api.leases.clear();
+    const seeded = await fetch(`${api.base}/leases/claim`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
+    });
+    console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
   }
+  await codexSession('Codex, another holder has the lease', home, cwd, GATE_PROMPT, TRUST);
+  files();
+  if (resource) console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+  writeFileSync(join(cwd, GATE_FILE), 'hi\n');
+  api.leases.clear();
+  // npm's `codex` is a Node script, so this session starts Codex's own binary.
+  await codexSession('Codex, a node that fails', home, cwd, NO_NODE_PROMPT, TRUST, {
+    command: nativeCodex(),
+    env: {PATH: pathWithFailingNode()}
+  });
+  files();
+  showFailingNodeStarts();
+  keepSignIn(home);
 }
 await api.close();

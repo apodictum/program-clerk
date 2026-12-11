@@ -8,6 +8,7 @@ import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/comm
 import {keepLauncher} from '../lib/bridge-launcher.mjs';
 import {keepMark, topOf} from '../lib/checkout.mjs';
 import {sendPendingEnds} from '../lib/end-line.mjs';
+import {markStarted} from '../lib/lease.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -21,6 +22,7 @@ const main = async () => {
   }
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
+  markStarted(sessionId);
   const conn = connectionOf();
   if (!conn) return;
   const {cwd} = payload;

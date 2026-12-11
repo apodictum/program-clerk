@@ -258,6 +258,42 @@ Two things differ there:
 - `/sweep` needs Claude Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
+### In Codex
+
+Codex installs the plugin from the same marketplace as Claude Code. You need Node.js 22 or later and
+git on your `PATH`.
+
+1. Add the marketplace and install the plugin, in a terminal:
+
+   ```bash
+   codex plugin marketplace add apodictum/program-clerk
+   codex plugin add program-clerk@program-clerk
+   ```
+
+   Codex refreshes the marketplace when it starts. To refresh it at once, run
+   `codex plugin marketplace upgrade program-clerk`.
+
+2. Trust the plugin's hooks: start `codex`, type `/hooks`, and trust the hooks `program-clerk`
+   lists. Until you do, Codex runs none of them, and says nothing about it: the session holds no
+   lease, its edits pass no gate, and it gets no `[pc]` lines. The pickup skill's digest says so.
+   Codex asks again after each update that changes a file of the plugin.
+
+3. Give the machine its key. A machine where another agent already has it needs nothing more.
+   Otherwise, ask the agent for the pairing command its first `[pc]` line names, and run that
+   command in a terminal of your own.
+
+4. Sign the account's MCP tools in, in a terminal:
+
+   ```bash
+   codex mcp login program-clerk
+   ```
+
+The session's `[pc]` lines go to the model, not to your screen: ask the agent what they say. What
+differs there:
+
+- `/sweep` needs Claude Code's sub-agents.
+- `/pc pair` isn't there: pair from a terminal, as in step 3.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

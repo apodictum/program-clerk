@@ -3,13 +3,13 @@
 # plugin from a commit of this checkout, and a recording plugin. The routes need no sign-in: each
 # install's `codex exec` runs on a made-up API key, which fails at the model and spends nothing, and
 # shows which of the plugin's hooks and skills Codex runs, this repository added as a marketplace and
-# the Agent Plugins package. The session spends one prompt of the ChatGPT account signed in on the
-# Docker volume pc-test-codex-home, whose sign-in each run copies into a fresh home and saves back
-# when Codex refreshed it. The service's name points at the container itself, so nothing reaches the
-# real one.
+# the Agent Plugins package. The recorder's session and the port's sessions spend prompts of the
+# ChatGPT account signed in on the Docker volume pc-test-codex-home, whose sign-in each run copies
+# into a fresh home and saves back when Codex refreshed it: one for the recorder, three for the
+# port. The service's name points at the container itself, so nothing reaches the real one.
 #
 #   tests/containers/codex.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   STAGE=routes runs the routes alone, with no sign-in.
+#   STAGE=routes runs the routes alone, with no sign-in; STAGE=port, the routes and the port.
 
 set -euo pipefail
 

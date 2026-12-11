@@ -180,6 +180,8 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
   const claude = read('.claude-plugin/plugin.json');
   const agy = read('.antigravity-plugin/plugin.json');
   t.deepEqual([agy.name, agy.version], [claude.name, claude.version]);
+  const codex = read('.codex-plugin/plugin.json');
+  t.deepEqual([codex.name, codex.version], [claude.name, claude.version], "Codex's");
   const goose = JSON.parse(readFileSync(join(PLUGIN, '../../.goose-plugin/plugin.json'), 'utf8'));
   t.deepEqual([goose.name, goose.version], [claude.name, claude.version], "Goose's, at the root");
   const ap = JSON.parse(
