@@ -418,22 +418,31 @@ export const run = async (
     return null;
   };
 
+  const residueOf = counts =>
+    Object.fromEntries(ALL_KINDS.filter(k => counts[k] > 0).map(k => [k, counts[k]]));
+
+  const doneOf = (state, counts, reason) => ({
+    status: 'done',
+    reason,
+    rounds: state.trail,
+    floors: state.floors,
+    skipped: state.skipped ?? {},
+    passReports: state.passReports ?? {},
+    residue: residueOf(counts),
+    oneShots: state.oneShots
+  });
+
   const endOfRound = (state, counts) => {
     const round = state.trail.at(-1);
     round.after = {...counts};
     const noChange = ALL_KINDS.every(k => round.before[k] === round.after[k]);
     const residue = drainable(state, counts);
     if (residue.length === 0 || state.round >= state.maxRounds || noChange) {
-      return {
-        status: 'done',
-        reason: residue.length === 0 ? 'converged' : noChange ? 'noChangeRound' : 'maxRounds',
-        rounds: state.trail,
-        floors: state.floors,
-        skipped: state.skipped ?? {},
-        passReports: state.passReports ?? {},
-        residue: Object.fromEntries(ALL_KINDS.filter(k => counts[k] > 0).map(k => [k, counts[k]])),
-        oneShots: state.oneShots
-      };
+      return doneOf(
+        state,
+        counts,
+        residue.length === 0 ? 'converged' : noChange ? 'noChangeRound' : 'maxRounds'
+      );
     }
     ++state.round;
     state.stage = 0;
