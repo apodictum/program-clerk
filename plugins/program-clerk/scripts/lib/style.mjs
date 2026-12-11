@@ -1,6 +1,6 @@
-// The digest's two forms. It quotes strangers and a terminal obeys some control bytes, so the plain
-// form has none. Claude Code renders no Markdown in a hook's message but draws ANSI codes there, so
-// the styled form holds them.
+// The digest's plain and styled forms. It quotes strangers and a terminal obeys some control bytes,
+// so the plain form has none. Claude Code renders no Markdown in a hook's message but draws ANSI
+// codes there, so the styled form holds them.
 
 // Whole sequences first, so none leaves its tail as text.
 const ESCAPES =

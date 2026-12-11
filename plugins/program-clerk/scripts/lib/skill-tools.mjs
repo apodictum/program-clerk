@@ -1,6 +1,7 @@
-// The account's MCP tools the plugin's skills outside /sweep name. A client that loads every tool it
-// is given and searches for none (OpenCode 1, Goose) asks for these beside the server's `core`, since
-// /sweep runs in Claude Code alone; `tests/test-skill-tools.mjs` holds the list to the skills' text.
+// The account's MCP tools the plugin's skills outside /sweep name. A client that loads every tool
+// it is given and searches for none (such as OpenCode 1 and Goose) asks for these beside the
+// server's `core`, since /sweep runs in Claude Code alone; `tests/test-skill-tools.mjs` holds the
+// list to the skills' text.
 
 export const SKILL_TOOLS = [
   'append',

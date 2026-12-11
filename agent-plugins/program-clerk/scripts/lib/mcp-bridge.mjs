@@ -1,9 +1,10 @@
-// OpenCode 1's MCP server for the account: a local MCP server on stdio that sends each message on to
-// the account's endpoint over Streamable HTTP, with the key the key file holds at that moment, so a
-// renewal never leaves it stale. The endpoint keeps no session, so each POST stands alone: a 202 for a
-// notification or a response, and for a request one JSON body or an event stream, which carries a
-// keepalive comment every 15 s. A request the bridge cannot complete gets a JSON-RPC error with its
-// id. No message is sent twice, since the bridge cannot tell a read from a write.
+// The account's MCP server for a harness whose tools read no key file of their own: a local MCP
+// server on stdio that sends each message on to the account's endpoint over Streamable HTTP, with
+// the key the key file holds at that moment, so a renewal never leaves it stale. The endpoint keeps
+// no session, so each POST stands alone: a 202 for a notification or a response, and for a request
+// one JSON body or an event stream, which carries a keepalive comment every 15 s. A request the
+// bridge cannot complete gets a JSON-RPC error with its id. No message is sent twice, since the
+// bridge cannot tell a read from a write.
 
 import {KEY_SCRIPT, personKeyFileOf, readText} from './common.mjs';
 import {USER_AGENT} from './http.mjs';

@@ -1,6 +1,6 @@
 // PostToolUse on every tool: keep the session's own lease alive, say once what changed about it, and
 // pass on the service's notices. Never blocks. The common call costs a few file reads: the renewal
-// is due once in 15 minutes, the notices once a minute.
+// is due once a `RENEW_EVERY`, the notices once a `CHECK_EVERY`.
 
 import {
   HOOK_BUDGET_MS,

@@ -178,7 +178,7 @@ const outlineOf = body => ({
 
 const CLAIM_TTL = {base: 600, perItem: 120, min: 1800, max: 14400};
 const NOTE = 'note:';
-// Past five pages a body is read by its headings, so a shard's four notes fit one agent's context.
+// Past `OUTLINE_PAST` a body is read by its headings, so a shard's notes fit one agent's context.
 const OUTLINE_PAST = 5 * PAGE_CHARS;
 
 // A line a page `show` printed, appended, so `show`s run side by side lose none.
@@ -240,7 +240,7 @@ const jobsOf = (worksheet, enrichments, worksheetPath) => {
     if (!COMPLEXITY.includes(enrichment.complexity)) {
       err(`complexity must be one of ${COMPLEXITY.join(', ')}`);
     }
-    // `null` on the three optional keys is absent, as the write reads it: an agent writing JSON
+    // `null` on an optional key is absent, as the write reads it: an agent writing JSON
     // puts null on a field it has nothing for.
     for (const field of ['tags_suggested', 'related_proposed']) {
       if (

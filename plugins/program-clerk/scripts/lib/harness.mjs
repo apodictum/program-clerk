@@ -212,12 +212,12 @@ const GOOSE = {
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 
-// A client of the Agent Plugins 1.1 standard, Kiro the first, runs the package's `hooks.json` in the
-// package's folder, its payload in Claude Code's field names. Only its `file.modify` profile names an
-// edit, with absolute paths, so the targets come from it whatever the client calls its tool. Context
-// goes back as `additional_context` on the three events that take it, a refusal as a `deny` with exit
-// 0; no output is no opinion, and `{}` is invalid. Its MCP tools are the plugin's bridge, which reads
-// the key file. It has no session end.
+// A client of the Agent Plugins 1.1 standard, Kiro the first, runs the package's `hooks.json` in
+// the package's folder, its payload in Claude Code's field names. Only its `file.modify` profile
+// names an edit, with absolute paths, so the targets come from it whatever the client calls its
+// tool. Context goes back as `additional_context` on the events that take it (`CONTEXT_EVENTS`), a
+// refusal as a `deny` with exit 0; no output is no opinion, and `{}` is invalid. Its MCP tools are
+// the plugin's bridge, which reads the key file. It has no session end.
 const CONTEXT_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PostToolUse']);
 
 const modifiedPaths = profile =>

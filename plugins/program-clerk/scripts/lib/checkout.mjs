@@ -186,7 +186,7 @@ export const isLinkedWorktree = top => {
 // its main checkout, so a session there claims none and its edits need none.
 export const outsideLease = (top, mode) => mode === 'repository' && isLinkedWorktree(top);
 
-// The names two hosts answer SSH under on port 443, as their docs give them.
+// The names hosts answer SSH under on port 443, as their docs give them.
 const SSH_HOSTS = {'ssh.github.com': 'github.com', 'altssh.gitlab.com': 'gitlab.com'};
 
 const HOST = '([a-z0-9][^/:@]*)';

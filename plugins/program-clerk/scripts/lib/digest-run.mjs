@@ -43,9 +43,9 @@ import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
 import {gather, planOf} from './retire.mjs';
 import {styledOf} from './style.mjs';
 
-// Five times the 5 s a collection takes; past it the stored baseline answers.
+// Well past what a day's collection takes; past it the stored baseline answers.
 const COLLECT_CAP_MS = 30_000;
-// Nearly every pickup comes within five minutes of its session's start.
+// Nearly every pickup comes this soon after its session's start.
 const PREPARED_MAX_AGE_MS = 5 * 60_000;
 // What a session that never asked for its digest leaves behind.
 const PREPARED_KEPT_MS = 24 * 3_600_000;

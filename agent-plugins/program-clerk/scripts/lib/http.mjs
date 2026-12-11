@@ -230,7 +230,7 @@ const repeatable = (answer, failure, isRead) => {
 
 /**
  * One call for a script a person waits on, not a hook. A 429 naming its Retry-After is sent again
- * after it, for five minutes in all. An outage (what `call` sends again) is waited out until its
+ * after it, for `RATE_WAIT_MS` in all. An outage (what `call` sends again) is waited out until its
  * first failure, which the mark holds for every process, plus `outageMs`, so calls that meet one
  * restart all recover. Resolves to {status, text, headers}, or null with no answer; rejects with the
  * account's line when the account is suspended, since no call can succeed until it is back.
