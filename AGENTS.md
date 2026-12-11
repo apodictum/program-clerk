@@ -463,10 +463,19 @@ own. The server is a separate, private product; nothing here is server code.
   that creates and edits a file, one that tries an edit and a new file while another holder has the
   lease, and one whose `node` fails, each session's transcript read for the `[pc]` lines the model
   was given. `STAGE=routes` runs the routes alone, and `STAGE=port` the routes and the port.
-  `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
-  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, sessions on the stand-in that
-  keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill; the
-  pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
-  key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD by
-  default), or `--tree` for the working tree as git sees it, untracked files included;
-  `tests/containers/lib.sh` holds what they share.
+  `tests/containers/devin.sh [<commit>]`: the probe for Devin's port, the latest Devin CLI signed in
+  from the Docker volume `pc-test-devin-home`, which keeps its installs too; with no sign-in there,
+  the script installs the CLI onto the volume and prints the command that signs it in with a token
+  pasted from any browser. Its check spends one prompt: whether the account runs `devin -p`. Its
+  recorder spends one more: recording plugins whose hooks files differ in shape and place, and this
+  plugin from the commit, each installed with `devin plugins install --local`, so none reaches the
+  account's own plugins, then a session on the stand-in API that creates a file, edits it, creates
+  two the recorders' `PreToolUse` handlers refuse, one by a JSON answer and one by exit 2, prints
+  Devin's variables, and quotes its `[pc]` lines. `STAGE=check` runs the check alone, and
+  `STAGE=recorder` the recorder alone. `tests/containers/skills.sh [<commit>]`: how well an
+  open-weight model follows the skills, `opencode.sh` and `goose.sh` with `STAGE=skills`: in each
+  harness, sessions on the stand-in that keeps the wrap's writes (load the pickup skill; a small
+  piece of work, then the wrap skill; the pickup skill again), each step judged by what reached the
+  stand-in, costed from the OpenRouter key's usage, and timed; DeepSeek's pro model by default. Each
+  run takes a commit (HEAD by default), or `--tree` for the working tree as git sees it, untracked
+  files included; `tests/containers/lib.sh` holds what they share.
