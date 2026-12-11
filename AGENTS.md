@@ -22,7 +22,12 @@ installs and runs the package the same way, the `copilot` adapter's payload and 
 and keeps the plugin in Copilot CLI's `installed-plugins/`. Codex installs `plugins/program-clerk/`
 from the marketplace Claude Code reads, and takes its `.codex-plugin/plugin.json` before
 `.claude-plugin/`'s: it names `hooks/codex.json`, and the skills and `.mcp.json` are the plugin's
-own. The server is a separate, private product; nothing here is server code.
+own. Devin installs `devin/program-clerk/`, a package of its own, from a path in this repository:
+its `.devin-plugin/plugin.json` names the bridge as its MCP server, its root `hooks.json` runs its
+hooks, and its `scripts/` and `skills/` are copies, since Devin runs a plugin's `hooks.json` and
+`hooks/hooks.json` both and injects the `AGENTS.md` at its root into every session, so neither the
+repository's root nor another harness's folder can be its plugin. The server is a separate, private
+product; nothing here is server code.
 
 ## Critical rules
 
@@ -47,9 +52,13 @@ own. The server is a separate, private product; nothing here is server code.
   string each, run by a shell: `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=codex`,
   with `commandWindows` naming `%PLUGIN_ROOT%` for `cmd.exe`, and an explicit `timeout`. A handler
   that fails there lets the call through, and every answer is JSON, since a start's plain answer
-  that opens with `[` fails.
-- **The Agent Plugins package's `scripts/` and `skills/` are copies.** Change the plugin's, then run
-  `npm run agent-plugins`; `tests/test-agent-plugins.mjs` fails while a byte differs. Its adapter,
+  that opens with `[` fails. Devin drops a handler's `args` too, so its package's handlers are one
+  string each, `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=devin`, with an explicit
+  `timeout`; a handler that fails lets the call through, and a context reaches its model only as
+  JSON whose `hookEventName` names the event.
+- **The Agent Plugins package's `scripts/` and `skills/` are copies, and so are Devin's.** Change
+  the plugin's, then run `npm run packages`; `tests/test-agent-plugins.mjs` and
+  `tests/test-devin.mjs` fail while a byte differs. The Agent Plugins package's adapter,
   `agent-plugins`, takes an edit's targets from the standard's `file.modify` profile alone, since it
   can't know a client's tool names, and the standard says a client should send that profile, not
   that it must: before the package's root `hooks.json` serves another client, run that client's
@@ -298,8 +307,10 @@ own. The server is a separate, private product; nothing here is server code.
   `hooks/hooks.json`: Goose's manifest and hooks for the repository as its plugin.
 - `agent-plugins/program-clerk/`: the Agent Plugins package, its `plugin.json`, `hooks.json`,
   `mcp.json` (the bridge as a stdio server), and Copilot CLI's `com.github.copilot/hooks/hooks.json`
-  written by hand, and its `scripts/` and `skills/` made by `agent-plugins/copy.mjs`.
+  written by hand, and its `scripts/` and `skills/` made by `copy-packages.mjs`.
   `.github/plugin/marketplace.json`: Copilot CLI's marketplace, naming the package.
+- `devin/program-clerk/`: Devin's package, its `.devin-plugin/plugin.json` and `hooks.json` written
+  by hand, and its `scripts/` and `skills/` made by `copy-packages.mjs`.
 - `plugins/program-clerk/`: the plugin. `skills/` holds one folder per skill; `scripts/hooks/` holds
   one file per hook; `opencode.mjs` is OpenCode's entry, its logic in `scripts/lib/opencode.mjs`;
   `scripts/digest.mjs` is `/pickup`'s script, `scripts/wrap.mjs` `/wrap`'s writes (the data model's
@@ -363,7 +374,8 @@ own. The server is a separate, private product; nothing here is server code.
 
 - `npm test`: every test file.
 - `npm run lint` / `npm run lint:fix`: Prettier.
-- `npm run agent-plugins`: the Agent Plugins package's copies of the plugin's scripts and skills.
+- `npm run packages`: the Agent Plugins package's and Devin's copies of the plugin's scripts and
+  skills.
 - `claude plugin validate .` and `claude plugin validate plugins/program-clerk`: the manifests.
 - `tests/containers/build.sh`: the test images. `tests/containers/smoke.sh [<commit>]`: the plugin
   installed from a commit in a fresh container, and a Claude Code session with no sign-in against a
@@ -474,10 +486,10 @@ own. The server is a separate, private product; nothing here is server code.
   plugin from the commit, each installed with `devin plugins install --local`, so none reaches the
   account's own plugins, then a session on the stand-in API that creates a file, edits it, creates
   two the recorders' `PreToolUse` handlers refuse, one by a JSON answer and one by exit 2, prints
-  Devin's variables, and quotes its `[pc]` lines. Its port spends three: the repository's root
-  installed as Devin's plugin, its bridge on the stand-in, in a session that creates and edits a
-  file, one that tries an edit and a new file while another holder has the lease, and one whose
-  `node` fails. `STAGE=check`, `STAGE=recorder`, or `STAGE=port` runs that one alone.
+  Devin's variables, and quotes its `[pc]` lines. Its port spends three: Devin's package installed
+  from the commit, its bridge on the stand-in, in a session that creates and edits a file, one that
+  tries an edit and a new file while another holder has the lease, and one whose `node` fails.
+  `STAGE=check`, `STAGE=recorder`, or `STAGE=port` runs that one alone.
   `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
   `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, sessions on the stand-in that
   keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill; the

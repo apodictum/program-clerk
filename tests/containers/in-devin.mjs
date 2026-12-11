@@ -9,7 +9,7 @@
 // which one recorder refuses by a JSON answer, and refused.txt, which the other refuses by exit 2,
 // prints Devin's variables, and quotes its `[pc]` lines. Two handlers name their script by the
 // plugin-root variables, which shows whether a command expands them. The port, three prompts: the
-// repository's root installed as Devin's plugin, its bridge on the stand-in API, in a session that
+// package `devin/program-clerk/` from the commit, its bridge on the stand-in API, in a session that
 // creates and edits a file and quotes its `[pc]` lines, one that tries an edit and a new file while
 // another holder has the lease, and one whose `node` fails. STAGE=check, STAGE=recorder, or
 // STAGE=port runs that one alone.
@@ -268,6 +268,20 @@ const install = folder =>
   console.log(
     `  install ${folder}: ${cut(attempt(['plugins', 'install', '--local', '-y', '--process-model', 'in-process', folder]), 600)}`
   );
+// The volume keeps a run's installs, which `plugins list` in a later container doesn't show, so each
+// part starts and ends by removing, by path, every source the stage installs.
+const removeAll = () => {
+  const sources = [
+    ...RECORDERS,
+    join(HOME, 'program-clerk', 'plugins', 'program-clerk'),
+    join(HOME, 'program-clerk', 'devin', 'program-clerk'),
+    join(HOME, 'program-clerk')
+  ];
+  const removed = sources.filter(source =>
+    attempt(['plugins', 'remove', '--process-model', 'in-process', source]).startsWith('✓')
+  );
+  console.log(`  removed ${removed.length} installed plugin(s)`);
+};
 const tree = STAGES.includes('check') && STAGES.length === 1 ? '' : pluginTree(process.env.REF);
 saveKey('fake-key');
 
@@ -278,6 +292,7 @@ if (STAGES.includes('check')) {
 
 if (STAGES.includes('recorder')) {
   console.log('\n==== the recorder: one prompt, on the stand-in API');
+  removeAll();
   pointMcpAt(tree, `${api.base}/mcp`);
   for (const folder of [...RECORDERS, join(tree, 'plugins', 'program-clerk')]) install(folder);
   console.log(`  plugins list:\n${attempt(['plugins', 'list', '--process-model', 'in-process'])}`);
@@ -298,18 +313,19 @@ if (STAGES.includes('recorder')) {
   showCalls();
   showStarts();
   exported();
-  for (const name of ['pcdump-claude', 'pcdump-top', 'pcdump-devin', 'program-clerk'])
-    attempt(['plugins', 'remove', '--process-model', 'in-process', name]);
+  removeAll();
 }
 
 if (STAGES.includes('port')) {
   console.log('\n==== the port: three prompts, on the stand-in API');
-  const manifest = join(tree, '.devin-plugin', 'plugin.json');
+  removeAll();
+  const devin = join(tree, 'devin', 'program-clerk');
+  const manifest = join(devin, '.devin-plugin', 'plugin.json');
   const plugin = JSON.parse(readFileSync(manifest, 'utf8'));
   const bridge = plugin.mcpServers['program-clerk'];
   bridge.args = bridge.args.map(arg => (arg.startsWith('https://') ? `${api.base}/mcp` : arg));
   writeFileSync(manifest, JSON.stringify(plugin, null, 2));
-  install(tree);
+  install(devin);
   const info = attempt(['plugins', 'info', '--process-model', 'in-process', 'program-clerk']);
   console.log(`  plugins info program-clerk:\n${cut(info, 3000)}`);
   for (const name of [GATE_FILE, BLOCKED, REFUSED, SECOND]) rmSync(join(cwd, name), {force: true});
@@ -342,5 +358,6 @@ if (STAGES.includes('port')) {
   await devinSession('Devin, a node that fails', NO_NODE_PROMPT, [], {PATH: pathWithFailingNode()});
   files();
   showFailingNodeStarts();
+  removeAll();
 }
 await api.close();

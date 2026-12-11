@@ -25,8 +25,13 @@ const delaysOf = (env = process.env) => {
     .map(Number);
 };
 
-// The Agent Plugins package keeps its version in its own manifest, and has no `.claude-plugin/`.
-const MANIFESTS = ['../../.claude-plugin/plugin.json', '../../plugin.json'];
+// The Agent Plugins package and Devin's keep the version in a manifest of their own, and have no
+// `.claude-plugin/`.
+const MANIFESTS = [
+  '../../.claude-plugin/plugin.json',
+  '../../.devin-plugin/plugin.json',
+  '../../plugin.json'
+];
 
 const versionOf = () => {
   for (const path of MANIFESTS) {

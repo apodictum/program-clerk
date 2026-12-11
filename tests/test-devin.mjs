@@ -1,12 +1,18 @@
-// Devin's port: its adapter, its session names, and the real hooks run with the payloads the Devin
-// CLI 3000.17.16 sent its probe (tests/containers/devin.sh).
+// Devin's port: its adapter, its session names, its package in `devin/program-clerk/`, and the real
+// hooks run from the package with the payloads the Devin CLI 3000.17.16 sent its probe
+// (tests/containers/devin.sh).
 
+import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {holderOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const PLUGIN = join(ROOT, 'plugins/program-clerk');
+const PACKAGE = join(ROOT, 'devin/program-clerk');
 const DEVIN = ['--harness=devin'];
 // Session names the probe's sessions had, and one that shares the first one's first word.
 const S1 = 'cliff-unicorn';
@@ -83,6 +89,65 @@ test("Devin's sessions: a name whole, since two names can share their first eigh
     '28c2fc5b',
     'a UUID keeps its head'
   );
+});
+
+const filesOf = dir =>
+  readdirSync(dir, {recursive: true})
+    .filter(name => statSync(join(dir, name)).isFile())
+    .map(name => name.replace(/\\/g, '/'))
+    .sort();
+
+test("Devin's package names the bridge; its hooks are its own, one string each", t => {
+  const manifest = JSON.parse(readFileSync(join(PACKAGE, '.devin-plugin/plugin.json'), 'utf8'));
+  t.matchString(manifest.description, /^Connects Devin /);
+  t.notOk('skills' in manifest, "the package's own skills/, Devin's default");
+  const bridge = manifest.mcpServers['program-clerk'];
+  t.equal(bridge.command, 'node');
+  const [script, ...rest] = bridge.args;
+  t.ok(existsSync(script.replace('${PLUGIN_ROOT}', PACKAGE)), "the bridge, in the package's copy");
+  t.deepEqual(rest, ['--harness=devin', '--toolset', 'https://api.programclerk.dev/mcp']);
+  t.deepEqual(
+    readdirSync(PACKAGE).sort(),
+    ['.devin-plugin', 'hooks.json', 'scripts', 'skills'],
+    'no AGENTS.md, which Devin injects as a rule, and no hooks/hooks.json, which it also runs'
+  );
+
+  const {hooks, ...others} = JSON.parse(readFileSync(join(PACKAGE, 'hooks.json'), 'utf8'));
+  t.deepEqual(others, {});
+  t.deepEqual(Object.keys(hooks).sort(), [
+    'PostToolUse',
+    'PreToolUse',
+    'SessionEnd',
+    'SessionStart'
+  ]);
+  t.deepEqual(
+    hooks.PreToolUse.map(group => group.matcher),
+    [harnessOf(DEVIN).editTools.join('|')],
+    'the gate matches the tools the adapter names'
+  );
+  const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
+  for (const {type, command, timeout, ...rest} of handlers) {
+    t.deepEqual(rest, {}, 'no other field: Devin drops a handler with `args`');
+    t.equal(type, 'command');
+    t.equal(timeout, 5, 'an explicit timeout');
+    const name = /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)" --harness=devin$/.exec(
+      command
+    )?.[1];
+    t.ok(name && existsSync(join(PACKAGE, 'scripts/hooks', name)), command);
+  }
+});
+
+test("Devin's package's scripts and skills are the plugin's, byte for byte", t => {
+  for (const folder of ['scripts', 'skills']) {
+    const source = filesOf(join(PLUGIN, folder));
+    t.deepEqual(filesOf(join(PACKAGE, folder)), source, `${folder}: run npm run packages`);
+    const differ = source.filter(
+      name =>
+        existsSync(join(PACKAGE, folder, name)) &&
+        !readFileSync(join(PLUGIN, folder, name)).equals(readFileSync(join(PACKAGE, folder, name)))
+    );
+    t.deepEqual(differ, [], `${folder}: run npm run packages`);
+  }
 });
 
 test("the plugin's hooks with Devin's payloads: the start's context, a second session refused", async t => {

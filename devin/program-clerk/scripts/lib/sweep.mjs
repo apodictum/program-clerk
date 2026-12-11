@@ -1,0 +1,614 @@
+// The sweep's control: every count, stage, pass, floor, and round, kept in a state file, so the
+// agent's loop is `begin`, the sub-agents the plan names, `next`, until the plan says done. The
+// judgment lives in the sub-agents; every count here is a fresh read, never a remembered one.
+//
+// Stages, in data-flow order, since an earlier one fills a later one's queue:
+//   0 one-shots: cleanup-lint ∥ embed-pending ∥ expire-logs ∥ gc-tags, then check-edges
+//   1 enrichBackfill ∥ enrichStale ∥ enrichOversized
+//   2 newTag, alone, since it mints the tags the next stage judges against
+//   3 tagSuggestion ∥ edgeType
+//   4 duplicate
+//   5 compactionCandidate
+//   6 report, last, so a backlog report is judged against the queue the sweep left
+// When `next` ends the sweep, embed-pending runs again, so the closing lint reads the passes' writes
+// embedded.
+//
+// Stale enrichment is sharded, a few notes an agent: the stale suggestions filed before `begin`,
+// a note that goes stale mid-sweep waiting for the next sweep, and the folders whose summary the
+// lint marks stale, which no suggestion names, read when the plan is made. A note an enrichment
+// agent left unjudged (the enrichment harness's report names it) goes to no later pass, and is
+// listed as skipped. A kind whose whole pending set is what the last pass released back (the triage
+// harness's report names them) is floored at once, its items listed as skipped.
+
+import {randomBytes} from 'node:crypto';
+import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {dirname, join, resolve} from 'node:path';
+import {allowanceOf} from './allowance.mjs';
+import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './common.mjs';
+import {piecesSince} from './folder-pieces.mjs';
+import {request} from './http.mjs';
+import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
+import {usageSince} from './usage.mjs';
+
+export const STAGES = [
+  ['enrichBackfill', 'enrichStale', 'enrichOversized'],
+  ['newTag'],
+  ['tagSuggestion', 'edgeType'],
+  ['duplicate'],
+  ['compactionCandidate'],
+  ['report']
+];
+export const ALL_KINDS = STAGES.flat();
+const ALIASES = {
+  coverage: 'enrichBackfill',
+  enrichment: 'enrichBackfill',
+  agentEnrichmentStale: 'enrichStale',
+  oversizedSummaries: 'enrichOversized',
+  inefficiencyDetected: 'report',
+  infrastructureUpgrade: 'report'
+};
+// The reference file under the skill each kind's agents follow.
+export const PASS_FOR = {
+  enrichBackfill: 'enrich',
+  enrichStale: 'enrich',
+  enrichOversized: 'enrich',
+  newTag: 'tags',
+  tagSuggestion: 'tags',
+  edgeType: 'edges',
+  duplicate: 'duplicates',
+  compactionCandidate: 'compact',
+  report: 'reports'
+};
+// The passes a harness runs, whose report file names each decision; the reports pass runs none.
+const HARNESSED = new Set(['enrich', 'tags', 'edges', 'duplicates']);
+
+const PER_AGENT = {enrichStale: 4, enrichOversized: 1};
+// A folder's summary says what its note holds and its span, which a few new pieces rarely change.
+const FOLDER_WAIT_MS = 7 * 86400000;
+const FOLDER_SHARE = 0.25;
+// One sweep at a time in an account: a lease on one name, renewed at each step and lapsing an hour
+// after the last, so a sweep whose session closed holds the next one off for that long at most.
+const SWEEP_LEASE = 'sweep:account';
+const SWEEP_LEASE_S = 3600;
+const MAX_STALE_AGENTS = 6;
+// Seconds, measured on sweep agents: to an agent's first action, a stale note, a triage item.
+const AGENT_START_S = 45;
+const PER_ITEM_S = {enrichStale: 52, enrichOversized: 52, triage: 5};
+
+export const USAGE = `usage:
+  sweep.mjs begin [--state=FILE] [--include=k,k] [--exclude=k,k] [--max-passes=N] [--max-rounds=N] [--dry-run]
+  sweep.mjs next [--state=FILE]
+kinds: ${ALL_KINDS.join(' | ')}`;
+
+/** The command and its options; a TypeError names what is wrong with them. */
+export const optionsOf = argv => {
+  const [command, ...rest] = argv;
+  if (!['begin', 'next'].includes(command)) throw new TypeError(USAGE);
+  const opts = {state: null, include: null, exclude: [], maxPasses: 5, maxRounds: 5, dryRun: false};
+  for (const arg of rest) {
+    const at = arg.indexOf('=');
+    const [flag, value] = at < 0 ? [arg, null] : [arg.slice(0, at), arg.slice(at + 1)];
+    const kinds = () => (value ?? '').split(',').map(k => ALIASES[k.trim()] ?? k.trim());
+    const count = () => {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 1) throw new TypeError(`${flag} takes a whole number`);
+      return n;
+    };
+    if (flag === '--state') opts.state = value;
+    else if (flag === '--include') opts.include = kinds();
+    else if (flag === '--exclude') opts.exclude = kinds();
+    else if (flag === '--max-passes') opts.maxPasses = count();
+    else if (flag === '--max-rounds') opts.maxRounds = count();
+    else if (flag === '--dry-run') opts.dryRun = true;
+    else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
+  }
+  for (const k of [...(opts.include ?? []), ...opts.exclude]) {
+    if (!ALL_KINDS.includes(k)) throw new TypeError(`unknown kind: ${k}\n${USAGE}`);
+  }
+  return {command, opts};
+};
+
+const jsonOf = text => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
+export const run = async (
+  argv,
+  {env = process.env, out = text => console.log(text), now = () => new Date()} = {}
+) => {
+  const {command, opts} = optionsOf(argv);
+  const conn = connectionOf(env);
+  if (conn === null) throw new Error(NO_KEY);
+
+  // A route the server may predate answers 404, which skips that one-shot instead of the sweep.
+  const api = async (method, path, {optional = false} = {}) => {
+    const answer = await request(conn, path, {method, env});
+    if (answer === null) throw new Error(`no answer on ${method} ${path}`);
+    if (optional && answer.status === 404) return {skipped: 'routeAbsent', route: path};
+    if (answer.status >= 300) {
+      throw new Error(`${answer.status} on ${method} ${path}: ${answer.text.slice(0, 300)}`);
+    }
+    return jsonOf(answer.text);
+  };
+
+  const holder = holderOf(sessionOf(env) || 'manual');
+
+  /** The account's sweep lease, taken or renewed with `token`; its token, or an Error saying whose. */
+  const takeLease = async token => {
+    const answer = await request(conn, '/leases/claim', {
+      method: 'POST',
+      body: {resource: SWEEP_LEASE, holder, ttlSeconds: SWEEP_LEASE_S, claimToken: token},
+      env
+    });
+    if (answer === null) throw new Error('no answer on POST /leases/claim');
+    const body = jsonOf(answer.text);
+    if (answer.status < 300) return body.claimToken;
+    const current = body?.details?.current;
+    if (answer.status !== 409 || !current) {
+      throw new Error(`${answer.status} on POST /leases/claim: ${answer.text.slice(0, 300)}`);
+    }
+    const who = current.person?.name
+      ? `${current.holder} (${current.person.name})`
+      : current.holder;
+    throw new Error(
+      `another sweep runs in this account: ${who}, since ${current.claimedAt}, its last step at ${current.renewedAt}; if it stopped, its lease lapses at ${current.expiresAt}`
+    );
+  };
+
+  // A release that fails leaves the lease to lapse within the hour.
+  const dropLease = token =>
+    request(conn, '/leases/release', {
+      method: 'POST',
+      body: {resource: SWEEP_LEASE, holder, claimToken: token},
+      env
+    });
+
+  // A stale folder summary waits a week from its writing, unless a quarter of the folder's pieces
+  // changed since; one with no date is due. Null when due, else what it waits for.
+  const waitingOf = async folder => {
+    const {frontmatter} = await api('GET', `/sections/${folder.recordId}/fm?fields=-body`);
+    const written = Date.parse(frontmatter?.agent?.derived_at);
+    if (Number.isNaN(written) || written + FOLDER_WAIT_MS <= now().getTime()) return null;
+    const since = new Date(written).toISOString();
+    const rows = await piecesSince(path => api('GET', path), folder.folder, since, 'filePath');
+    if (rows.length >= FOLDER_SHARE * folder.pieces) return null;
+    const due = new Date(written + FOLDER_WAIT_MS).toISOString().slice(0, 10);
+    return {folder: folder.folder, changed: rows.length, pieces: folder.pieces, due};
+  };
+
+  const measure = async () => {
+    const [lint, summary] = await Promise.all([
+      api('GET', '/system/lint'),
+      api('GET', '/suggestions/summary')
+    ]);
+    const by = summary.byKind ?? {};
+    const enrichment = lint.coverage?.enrichment;
+    const stale = (enrichment?.folders ?? []).filter(folder => folder.stale);
+    const waits = await Promise.all(stale.map(waitingOf));
+    const staleFolders = stale.filter((_, i) => waits[i] === null);
+    return {
+      counts: {
+        enrichBackfill: enrichment?.unenriched ?? 0,
+        enrichStale: (by.agentEnrichmentStale ?? 0) + staleFolders.length,
+        newTag: by.newTag ?? 0,
+        tagSuggestion: by.tagSuggestion ?? 0,
+        edgeType: by.edgeType ?? 0,
+        duplicate: by.duplicate ?? 0,
+        compactionCandidate: by.compactionCandidate ?? 0,
+        report: (by.inefficiencyDetected ?? 0) + (by.infrastructureUpgrade ?? 0),
+        enrichOversized: lint.checks?.oversizedSummaries?.count ?? 0
+      },
+      lists: {
+        backfill: enrichment?.unenrichedRecords ?? [],
+        staleFolders: staleFolders.map(({recordId, folder}) => ({recordId, folder})),
+        // by record id, which the enrichment reads as the folder a `_about.md` composes
+        oversized: (lint.checks?.oversizedSummaries?.samples ?? []).map(item => item.id),
+        waiting: waits.filter(Boolean)
+      }
+    };
+  };
+
+  // The lint read fresh at the end, so a sweep never reads done over a failing check; an advisory
+  // check counts toward neither, and its lists say what splitting before `begin` left.
+  const closingLint = async () => {
+    const lint = await api('GET', '/system/lint');
+    const failing = Object.fromEntries(
+      Object.entries(lint.checks ?? {})
+        .filter(([, check]) => check?.count > 0 && !check.advisory)
+        .map(([name, {count, samples}]) => [name, {count, samples}])
+    );
+    return {
+      lint: {ok: lint.ok, totalIssues: lint.totalIssues, failing},
+      sizeBound: (lint.checks?.sizeBound?.samples ?? []).map(
+        ({filePath, role, bytes, bound, remedy}) => ({filePath, role, bytes, bound, remedy})
+      ),
+      ungroupedPieces: (lint.checks?.ungroupedPieces?.samples ?? []).map(
+        ({filePath, role, ungrouped}) => ({filePath, role, ungrouped})
+      ),
+      smallSplits: (lint.checks?.smallSplits?.samples ?? []).map(
+        ({filePath, role, bytes, bound}) => ({filePath, role, bytes, bound})
+      )
+    };
+  };
+
+  // The last pass's reports, one a holder, or that the holder left none; a report older than the
+  // sweep is another sweep's.
+  const passReportsOf = (state, kind) =>
+    (state.holders?.[kind] ?? []).map(holder => {
+      const report = jsonOf(readText(reportPathFor(holder, env)));
+      return report?.resolvedAt >= state.started ? {holder, ...report} : {holder, missing: true};
+    });
+
+  const reportsOf = (state, kind) => passReportsOf(state, kind).filter(report => !report.missing);
+
+  // Ids the last pass released back; an empty set leaves the floor to the counts.
+  const reopenedBy = (state, kind) =>
+    new Set(reportsOf(state, kind).flatMap(report => report.reopened ?? []));
+
+  // The record ids of the notes an enrichment agent of `kind` left unjudged in this sweep.
+  const skippedIn = (state, kind) => new Set((state.skipped[kind] ?? []).map(n => n.recordId));
+
+  // Paged by the items a page holds, never by the limit asked: the server caps a page.
+  const pendingItems = async kind => {
+    const items = [];
+    for (let offset = 0; ;) {
+      const page = await api(
+        'GET',
+        `/suggestions?kind=${kind}&status=pending&limit=100&offset=${offset}`
+      );
+      if (!page.items.length) break;
+      for (const {id, payload, created} of page.items) items.push({id, payload, created});
+      offset += page.items.length;
+      if (offset >= page.total) break;
+    }
+    return items;
+  };
+
+  const actionSet = () => (opts.include ?? ALL_KINDS).filter(k => !opts.exclude.includes(k));
+
+  // The nonce keeps two sweeps of one day apart: their holders name worksheet and report files.
+  const holderFor = (state, kind, i) =>
+    `sweep-${state.started.slice(0, 10)}-${state.nonce}${kind}-r${state.round}p${state.passes[kind]}${i > 0 ? `-${i}` : ''}`;
+
+  // The driver makes and removes each agent's folder, so no agent ever removes anything.
+  const scratchFor = (state, holder) => join(dirname(state.file), `scratch-${fileSafe(holder)}`);
+
+  const shard = (state, entry, spec, records) => {
+    const {kind} = entry;
+    const label = kind.replace('enrich_', '');
+    const per = PER_AGENT[kind];
+    const dir = dirname(state.file);
+    for (let i = 0; i < records.length && entry.agents.length < MAX_STALE_AGENTS; i += per) {
+      const part = records.slice(i, i + per);
+      const file = join(
+        dir,
+        `sweep-${label}-r${state.round}p${state.passes[kind]}-${entry.agents.length}.txt`
+      );
+      writeFileSync(file, part.join('\n') + '\n');
+      entry.agents.push({
+        ...spec,
+        recordsFile: file,
+        records: part.length,
+        holder: holderFor(state, kind, entry.agents.length)
+      });
+    }
+  };
+
+  const buildDispatch = async (state, kind, count, lists) => {
+    state.passes[kind] = (state.passes[kind] ?? 0) + 1;
+    const entry = {kind, count, pass: PASS_FOR[kind], agents: []};
+    if (kind === 'enrichBackfill') {
+      const skipped = skippedIn(state, kind);
+      const worklist = lists.backfill.filter(r => !skipped.has(r.recordId));
+      // A list leaves the skipped notes out, where a limit would take them again.
+      if ((count > 100 || skipped.size > 0) && worklist.length) {
+        const chunkSize = 50;
+        const maxAgents = 4;
+        const dir = dirname(state.file);
+        for (let i = 0; i < worklist.length && entry.agents.length < maxAgents; i += chunkSize) {
+          const chunk = worklist.slice(i, i + chunkSize);
+          const n = entry.agents.length;
+          const file = join(dir, `sweep-chunk-r${state.round}p${state.passes[kind]}-${n}.txt`);
+          writeFileSync(file, chunk.map(r => r.filePath).join('\n') + '\n');
+          entry.agents.push({
+            mode: 'backfill',
+            recordsFile: file,
+            records: chunk.length,
+            holder: holderFor(state, kind, n)
+          });
+        }
+      } else if (skipped.size === 0) {
+        entry.agents.push({mode: 'backfill', limit: 100, holder: holderFor(state, kind, 0)});
+      }
+    } else if (kind === 'enrichStale') {
+      const skipped = skippedIn(state, kind);
+      const frozen = (await pendingItems('agentEnrichmentStale')).filter(
+        item => item.created <= state.started && !skipped.has(item.payload.recordId)
+      );
+      const named = new Set(frozen.map(item => item.payload.recordId));
+      shard(state, entry, {mode: 'stale'}, [
+        ...frozen.map(item => item.payload.filePath),
+        ...lists.staleFolders
+          .filter(f => !named.has(f.recordId) && !skipped.has(f.recordId))
+          .map(f => f.folder)
+      ]);
+    } else if (kind === 'enrichOversized') {
+      const skipped = skippedIn(state, kind);
+      shard(
+        state,
+        entry,
+        {mode: 'refresh', outline: true},
+        lists.oversized.filter(id => !skipped.has(id))
+      );
+    } else if (kind === 'compactionCandidate') {
+      const pending = await api(
+        'GET',
+        '/suggestions?kind=compactionCandidate&status=pending&limit=100'
+      );
+      entry.candidates = pending.items.map(item => item.payload);
+    } else {
+      const shards = Math.min(4, Math.ceil(count / 100));
+      for (let i = 0; i < shards; ++i) {
+        entry.agents.push({triageKind: kind, holder: holderFor(state, kind, i), limit: 100});
+      }
+    }
+    return entry;
+  };
+
+  const agentSeconds = (kind, agent, count) => {
+    if (kind in PER_ITEM_S) return AGENT_START_S + agent.records * PER_ITEM_S[kind];
+    if (agent.triageKind) return AGENT_START_S + Math.min(count, agent.limit) * PER_ITEM_S.triage;
+    return null;
+  };
+
+  const estimateSeconds = dispatch => {
+    const seconds = dispatch.flatMap(entry =>
+      entry.agents.map(agent => agentSeconds(entry.kind, agent, entry.count))
+    );
+    return seconds.length > 0 && seconds.every(s => s !== null) ? Math.max(...seconds) : null;
+  };
+
+  const drainable = (state, counts) =>
+    actionSet().filter(
+      kind => counts[kind] > 0 && (!(kind in state.floors) || counts[kind] > state.floors[kind])
+    );
+
+  // Advances through the stages; a plan, or null when the round is complete.
+  const plan = async (state, counts, lists) => {
+    while (state.stage < STAGES.length) {
+      const active = STAGES[state.stage].filter(
+        kind =>
+          actionSet().includes(kind) &&
+          counts[kind] > 0 &&
+          !(kind in state.floors && counts[kind] <= state.floors[kind]) &&
+          (state.passes[kind] ?? 0) < state.maxPasses
+      );
+      if (active.length > 0) {
+        const dispatch = [];
+        state.holders = {};
+        for (const kind of active) {
+          const entry = await buildDispatch(state, kind, counts[kind], lists);
+          if (entry.agents.length === 0 && !entry.candidates) {
+            state.floors[kind] = counts[kind];
+            continue;
+          }
+          for (const agent of entry.agents) {
+            agent.scratch = scratchFor(state, agent.holder);
+            mkdirSync(agent.scratch, {recursive: true, mode: 0o700});
+          }
+          dispatch.push(entry);
+          state.holders[kind] = entry.agents.map(agent => agent.holder).filter(Boolean);
+        }
+        if (dispatch.length > 0) {
+          state.pending = dispatch.map(entry => entry.kind);
+          return {
+            status: 'dispatch',
+            round: state.round,
+            stage: state.stage + 1,
+            estimateSeconds: estimateSeconds(dispatch),
+            dispatch
+          };
+        }
+      }
+      ++state.stage;
+    }
+    return null;
+  };
+
+  const residueOf = counts =>
+    Object.fromEntries(ALL_KINDS.filter(k => counts[k] > 0).map(k => [k, counts[k]]));
+
+  const doneOf = (state, counts, reason) => ({
+    status: 'done',
+    reason,
+    rounds: state.trail,
+    floors: state.floors,
+    skipped: state.skipped ?? {},
+    passReports: state.passReports ?? {},
+    residue: residueOf(counts),
+    oneShots: state.oneShots
+  });
+
+  const allowanceNow = async () =>
+    allowanceOf(await api('GET', '/system/status', {optional: true}));
+
+  // A bucket at or under its live reserve ends the sweep; the next one starts from the residue.
+  const allowanceStop = async (state, counts) => {
+    const allowance = await allowanceNow();
+    if (allowance === null || allowance.low.length === 0) return null;
+    state.trail.at(-1).after = {...counts};
+    return {...doneOf(state, counts, 'allowance'), allowance};
+  };
+
+  const endOfRound = (state, counts) => {
+    const round = state.trail.at(-1);
+    round.after = {...counts};
+    const noChange = ALL_KINDS.every(k => round.before[k] === round.after[k]);
+    const residue = drainable(state, counts);
+    if (residue.length === 0 || state.round >= state.maxRounds || noChange) {
+      return doneOf(
+        state,
+        counts,
+        residue.length === 0 ? 'converged' : noChange ? 'noChangeRound' : 'maxRounds'
+      );
+    }
+    ++state.round;
+    state.stage = 0;
+    state.passes = {};
+    state.trail.push({round: state.round, before: {...counts}});
+    return null;
+  };
+
+  const elapsed = state => Math.round((now().getTime() - Date.parse(state.started)) / 1000);
+  const emit = value => out(JSON.stringify(value, null, 2));
+  const save = state => writeFileSync(state.file, JSON.stringify(state, null, 2) + '\n');
+
+  if (command === 'begin') {
+    const {counts, lists} = await measure();
+    const allowance = await allowanceNow();
+    if (opts.dryRun) {
+      const {items} = await api('GET', `/leases?resource=${encodeURIComponent(SWEEP_LEASE)}`);
+      const running = items.find(lease => lease.holder !== holder);
+      emit({
+        dryRun: true,
+        ...(running ? {running} : {}),
+        allowance,
+        actionSet: actionSet(),
+        counts,
+        wouldRun: actionSet().filter(k => counts[k] > 0),
+        waitingFolders: lists.waiting,
+        ...(await closingLint())
+      });
+      return;
+    }
+    if (allowance !== null && allowance.low.length > 0) {
+      emit({status: 'done', reason: 'allowance', allowance, residue: residueOf(counts)});
+      return;
+    }
+    const file = resolve(opts.state ?? join(readySweepDir(env), 'state.json'));
+    // This session's earlier sweep left its token, so beginning again keeps its own lease.
+    const leaseToken = await takeLease(jsonOf(readText(file))?.leaseToken);
+    const oneShots = {};
+    // expire-logs is a one-shot, not a kind to triage: a log's expiry is settled policy, with
+    // nothing to judge, and nothing else drains it.
+    [oneShots.cleanupLint, oneShots.embedPending, oneShots.expireLogs, oneShots.gcTags] =
+      await Promise.all([
+        api('POST', '/maintenance/cleanup-lint'),
+        api('POST', '/maintenance/embed-pending'),
+        api('POST', '/maintenance/expire-logs', {optional: true}),
+        api('POST', '/maintenance/gc-tags', {optional: true})
+      ]);
+    // After the others, since expiring logs moves paths the stored links point at.
+    oneShots.checkEdges = await api('POST', '/maintenance/check-edges', {optional: true});
+    const state = {
+      file,
+      started: now().toISOString(),
+      nonce: `${randomBytes(3).toString('hex')}-`,
+      include: opts.include,
+      exclude: opts.exclude,
+      maxPasses: opts.maxPasses,
+      maxRounds: opts.maxRounds,
+      round: 1,
+      stage: 0,
+      passes: {},
+      floors: {},
+      holders: {},
+      skipped: {},
+      pending: [],
+      oneShots: oneShots,
+      leaseToken: leaseToken,
+      trail: [{round: 1, before: {...counts}}]
+    };
+    let result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
+    let waiting = lists.waiting;
+    if (!result) {
+      const fresh = await measure();
+      waiting = fresh.lists.waiting;
+      result = (await plan(state, fresh.counts, fresh.lists)) ?? endOfRound(state, fresh.counts);
+    }
+    if (result.status === 'done') {
+      Object.assign(result, {waitingFolders: waiting}, await closingLint());
+      await dropLease(leaseToken);
+    }
+    save(state);
+    emit({state: file, elapsedSeconds: elapsed(state), ...result});
+    return;
+  }
+
+  const file = resolve(opts.state ?? join(sweepDir(env), 'state.json'));
+  const state = JSON.parse(readFileSync(file, 'utf8'));
+  state.leaseToken = await takeLease(state.leaseToken);
+  // The last plan's agents have returned.
+  for (const holder of Object.values(state.holders ?? {}).flat()) {
+    rmSync(scratchFor(state, holder), {recursive: true, force: true});
+  }
+  opts.include = state.include;
+  opts.exclude = state.exclude;
+  const {counts, lists} = await measure();
+  // For each kind the last plan dispatched: a pending set the pass released back whole is a floor
+  // now, its items named; a count that stopped dropping is a stuck floor; a count above one reopens.
+  state.skipped ??= {};
+  // Each decision by name from the harness's own file, since an agent's reply can drop it.
+  state.passReports ??= {};
+  for (const kind of state.pending ?? []) {
+    if (HARNESSED.has(PASS_FOR[kind])) {
+      state.passReports[kind] = [...(state.passReports[kind] ?? []), ...passReportsOf(state, kind)];
+    }
+  }
+  const floored = {};
+  for (const kind of state.pending ?? []) {
+    if (PASS_FOR[kind] === 'enrich') {
+      const known = skippedIn(state, kind);
+      const fresh = reportsOf(state, kind)
+        .flatMap(report => report.skipped ?? [])
+        .filter(note => !known.has(note.recordId));
+      if (fresh.length > 0) state.skipped[kind] = [...(state.skipped[kind] ?? []), ...fresh];
+    }
+    const before = state.trail.at(-1).before[kind];
+    const last = state.lastCounts?.[kind] ?? before;
+    if (counts[kind] > 0) {
+      const reopened = reopenedBy(state, kind);
+      if (reopened.size > 0) {
+        const pending = await pendingItems(kind);
+        if (pending.length > 0 && pending.every(item => reopened.has(item.id))) {
+          state.floors[kind] = counts[kind];
+          state.skipped[kind] = pending;
+          floored[kind] = pending;
+          continue;
+        }
+      }
+    }
+    if (counts[kind] > 0 && counts[kind] >= last) state.floors[kind] = counts[kind];
+    else if (kind in state.floors && counts[kind] > state.floors[kind]) delete state.floors[kind];
+  }
+  state.lastCounts = {...counts};
+  state.pending = [];
+  let result = (await allowanceStop(state, counts)) ?? (await plan(state, counts, lists));
+  if (!result) {
+    result = endOfRound(state, counts);
+    if (!result) result = await plan(state, counts, lists);
+    // the next round had nothing to dispatch
+    if (!result) result = endOfRound(state, counts);
+  }
+  if (result.status === 'dispatch' && Object.keys(floored).length > 0) result.skipped = floored;
+  if (result.status === 'done') {
+    const usage = usageSince(state.started, env);
+    // The notes the passes wrote last may still wait for the server's own embed pass.
+    const embedAtClose = await api('POST', '/maintenance/embed-pending').catch(error => ({
+      error: error.message
+    }));
+    Object.assign(
+      result,
+      {waitingFolders: lists.waiting, embedAtClose},
+      await closingLint(),
+      usage === null ? {} : {usage}
+    );
+    await dropLease(state.leaseToken);
+  }
+  save(state);
+  emit({state: file, elapsedSeconds: elapsed(state), ...result});
+};

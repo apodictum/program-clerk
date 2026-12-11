@@ -213,13 +213,14 @@ const files = dir =>
     return statSync(path).isDirectory() ? files(path) : [path];
   });
 // What a user reads: the plugin, the marketplaces and manifests, Goose's hooks, the Agent Plugins
-// package, and the documents; the tests are left out.
+// package and Devin's, and the documents; the tests are left out.
 const shipped = () => [
   ...files(join(ROOT, 'plugins')),
   ...files(join(ROOT, '.claude-plugin')),
   ...files(join(ROOT, '.goose-plugin')),
   ...files(join(ROOT, 'hooks')),
   ...files(join(ROOT, 'agent-plugins')),
+  ...files(join(ROOT, 'devin')),
   ...files(join(ROOT, '.github')),
   ...readdirSync(ROOT)
     .filter(name => name.endsWith('.md'))

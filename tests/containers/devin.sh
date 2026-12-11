@@ -6,7 +6,7 @@
 # checkout, whose root hooks.json is Antigravity's, each installed on this machine alone, then a
 # session that creates a file, edits it, creates two that the recorders refuse, one by a JSON answer
 # and one by exit 2, prints Devin's variables, and quotes its `[pc]` lines. The port, three prompts:
-# the repository's root installed as Devin's plugin, its bridge on the stand-in API, in a session
+# Devin's package, devin/program-clerk, from the commit, its bridge on the stand-in API, in a session
 # that creates and edits a file, one that tries an edit and a new file while another holder has the
 # lease, and one whose `node` fails. The service's name points at the container itself, so nothing
 # reaches the real one.

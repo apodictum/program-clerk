@@ -356,8 +356,8 @@ const CODEX = {
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 
-// Devin runs a plugin's root `hooks.json`, each command one string run with `${PLUGIN_ROOT}`, since
-// it drops a handler's `args`. Its payload is Claude Code's but for `cwd`, which comes in
+// Devin runs the root `hooks.json` of its package, `devin/program-clerk/`, each command one string
+// run with `${PLUGIN_ROOT}`, since it drops a handler's `args`. Its payload is Claude Code's but for `cwd`, which comes in
 // `DEVIN_PROJECT_DIR`, and an edit is `write` or `edit`, its absolute `file_path` the target. Context
 // reaches the model only as JSON whose `hookEventName` names the event; exit 2 refuses, and a
 // handler that fails lets the call through. It runs no headersHelper, so its MCP tools are the

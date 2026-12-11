@@ -143,13 +143,13 @@ const filesOf = dir =>
 test("the package's scripts and skills are the plugin's, byte for byte", t => {
   for (const folder of ['scripts', 'skills']) {
     const source = filesOf(join(PLUGIN, folder));
-    t.deepEqual(filesOf(join(PACKAGE, folder)), source, `${folder}: run npm run agent-plugins`);
+    t.deepEqual(filesOf(join(PACKAGE, folder)), source, `${folder}: run npm run packages`);
     const differ = source.filter(
       name =>
         existsSync(join(PACKAGE, folder, name)) &&
         !readFileSync(join(PLUGIN, folder, name)).equals(readFileSync(join(PACKAGE, folder, name)))
     );
-    t.deepEqual(differ, [], `${folder}: run npm run agent-plugins`);
+    t.deepEqual(differ, [], `${folder}: run npm run packages`);
   }
 });
 
