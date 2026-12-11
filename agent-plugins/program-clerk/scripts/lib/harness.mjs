@@ -60,7 +60,10 @@ const CLAUDE_CODE = {
               }),
           hookSpecificOutput: {hookEventName: event, additionalContext: text}
         }),
-  deny: message => ({stdout: '', stderr: message, exitCode: 2})
+  deny: message => ({stdout: '', stderr: message, exitCode: 2}),
+  // A prompt the hook blocks reaches no model, and the person sees the reason; the prompt can still
+  // reach the session's transcript.
+  blockPrompt: message => JSON.stringify({decision: 'block', reason: message})
 };
 
 // Antigravity runs a plugin's hooks in the plugin's own folder, so the workspace comes from the

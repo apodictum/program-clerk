@@ -203,6 +203,11 @@ export const tell = (event, text, display, harness = harnessOf()) => {
   if (harness !== null) process.stdout.write(harness.context(event, text, display));
 };
 
+/** Blocks the prompt a prompt hook reads, where the harness can. */
+export const blockPrompt = (message, harness = harnessOf()) => {
+  if (harness?.blockPrompt) process.stdout.write(harness.blockPrompt(message));
+};
+
 /** Refuses the tool call the hook gates, in the harness's form. */
 export const refuse = (message, harness = harnessOf()) => {
   if (harness === null) return;

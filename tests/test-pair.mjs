@@ -317,7 +317,12 @@ test('/pc pair over SSH names the address, and /pc pair with the code finishes',
     const {verifier} = JSON.parse(readFileSync(pairingFile(s.env), 'utf8'));
 
     r = await runHook('pair.mjs', {prompt: `/pc pair ${OLD}`, session_id: 'deadbeef-0001'}, s.env);
-    t.ok(hookAnswer(r).shown.includes("not this pairing's code"), 'a key is refused');
+    // A blocked prompt reaches no model; the person sees the reason.
+    const blocked = JSON.parse(r.stdout || '{}');
+    t.equal(blocked.decision, 'block', 'a key blocks the prompt');
+    t.ok(blocked.reason?.includes("not this pairing's code"), 'and says why');
+    t.equal(blocked.hookSpecificOutput, undefined, 'giving the model no context');
+    t.notOk(r.stdout.includes(OLD), 'nor the key');
     t.equal(s.sent('/pairings/claim').length, 0, 'and never sent');
 
     r = await runHook(
