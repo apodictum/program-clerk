@@ -93,6 +93,11 @@ test("the hook records a project's models and files a review for a newer version
   t.equal(filed[0].frontmatter.section, 'inbox');
   t.matchString(filed[0].body, /projects\/repo\/feedback\.md/);
   t.matchString(filed[0].body, /claude-opus-5-5/, 'naming the versions it ran before');
+  t.matchString(
+    filed[0].body,
+    /propose its rewording or its retirement with `propose_rule`/,
+    "a rule changes or retires by the person's acceptance, never by an agent's edit"
+  );
   t.equal(modelsOf(stored).at(-1), 'claude-opus-6-0', 'and records it');
 
   const quiet = server.requests.length;

@@ -73,8 +73,7 @@ An Inbox item waits for triage: a stranger's thread, a CVE on an advisory, an it
 brought in, or what a `/wrap` filed. Read each, with its `source` when it has one, then `move` it
 into the Backlog or Active, or archive it as `rejected` with a trail saying why. Name each decision,
 and leave in place an item you can't judge, saying why. An item that asks the person to act, such as
-a line for their instructions or a rule to retire from `feedback.md`, stays until the person acts on
-it.
+a line for their instructions, stays until the person acts on it.
 
 ## Rules
 

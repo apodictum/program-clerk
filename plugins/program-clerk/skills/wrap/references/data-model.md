@@ -19,7 +19,9 @@ Nothing is deleted by retirement.
   why and how to apply it. Every session starts with each rule's heading and first paragraph.
 - **Stays out:** a preference about one artifact, which becomes a decision or a change in the work.
 - **Retires:** a rule a decision absorbed, or one about finished work. Only a person writes this
-  note: an agent files the rule in the project's Inbox for its retirement, and the person decides.
+  note: an agent proposes the rule's retirement with `propose_rule` and its `retire`, naming the
+  reason and the note that absorbed it, and the person's acceptance moves the rule to
+  `projects/<project>/archive/feedback/`.
 
 ## Learnings: lessons about the code and the tools (current, by subject)
 

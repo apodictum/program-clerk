@@ -55,8 +55,12 @@ Then put each thing worth keeping where the next session reads it:
 - A fact about the stack that the repository's manifests and config do not record (an external tool
   or service, a platform, a constraint and its reason) goes to `stack.md` in place of the fact it
   changes: the stack says what the project uses now, never a dated entry or a copy of a manifest.
-- A feedback rule that a decision of this session absorbed, or that concerns finished work, is filed
-  in the project's Inbox with the `queue` skill, titled with the rule's heading, for its retirement.
+- A feedback rule that a decision of this session absorbed, or that concerns finished work, is
+  proposed for retirement: read its section with `read_section`, then call `propose_rule` with its
+  heading, its text as `body`, its `hash` as `baseHash`, and `retire: {reason, absorbedBy}`, the
+  reason in a sentence and `absorbedBy` the note that holds its content now, such as the decision.
+  Once the person accepts it, the rule moves to the project's `archive/feedback/`. The report says
+  it waits on the proposals page, as a new rule does.
 - Work that waits goes on the queue, with the `queue` skill.
 - A pattern that holds across projects goes to a note under `topics/`. Check its neighbors with
   `propose` first, and extend a note that covers it rather than writing a near copy.

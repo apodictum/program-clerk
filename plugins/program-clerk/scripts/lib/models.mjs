@@ -43,7 +43,7 @@ const reviewItem = (project, name, seen, day) => ({
   section: 'inbox',
   body: `Filed by Program Clerk's plugin at the first session in ${project} on ${name}, ${day}, a newer model than the project ran before (${seen.filter(other => familyOf(other)?.family === familyOf(name).family).join(', ')}). Rules written for one model can work against the next.
 
-Review the rules in \`projects/${project}/feedback.md\`: keep a rule, reword it, or retire it by removing it. Archive this item once the review is done.
+Review the rules in \`projects/${project}/feedback.md\`: keep a rule, or propose its rewording or its retirement with \`propose_rule\`, which the person accepts on the proposals page. Archive this item once the review is done.
 `
 });
 
