@@ -38,7 +38,7 @@ your checkouts with `git`.
 ### In Grok Build
 
 Grok Build's terminal agent, `grok`, loads the plugins Claude Code installed, this one among them,
-so it needs no install of its own. Four things differ there:
+so it needs no install of its own. What differs there:
 
 - `grok` runs a repository's plugin hooks only once you trust its folder: type `/hooks-trust`, or
   start `grok --trust`. Until then, a session there has no lease, no edit gate, and no brief, and
@@ -102,7 +102,7 @@ need Node.js 22 or later and git on your `PATH`, as in Claude Code.
 4. Start a session. Its `[pc]` lines go to the model, not to your screen: ask the agent what they
    say.
 
-Five things differ there:
+What differs there:
 
 - OpenCode 2 runs the plugin in its shared background service, so a setting in your environment,
   such as `PROGRAM_CLERK_KEY`, reaches it only when that service starts: run
@@ -146,7 +146,7 @@ for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
    on this machine, since Goose takes the answer at `127.0.0.1`, and sign in. When the page says the
    authorization went through, press Enter in Goose, which then says the extension is ready.
 
-Three things differ there:
+What differs there:
 
 - The `[pc]` lines reach you and never Goose's model, so start each session with `/pickup`, or ask
   Goose to load the `program-clerk:pickup` skill, which tells the model where the project stands and
@@ -173,8 +173,8 @@ and Node.js 22 or later and git on your `PATH`.
    `kiro-cli powers install` again, which says it updated the Power. To remove it, run
    `kiro-cli powers uninstall program-clerk`.
 
-2. Give the machine its key. A machine where Claude Code, OpenCode, or Goose already has it needs
-   nothing more. Otherwise, run the pairing in a terminal of your own:
+2. Give the machine its key. A machine where another agent already has it needs nothing more.
+   Otherwise, run the pairing in a terminal of your own:
 
    ```bash
    node ~/program-clerk/plugins/program-clerk/scripts/key.mjs pair
@@ -186,7 +186,7 @@ and Node.js 22 or later and git on your `PATH`.
 3. Start a session with `kiro-cli chat`. Its `[pc]` lines go to the model, not to your screen: ask
    the agent what they say.
 
-Three things differ there:
+What differs there:
 
 - Kiro has no session end, so a session's lease lapses within 20 minutes of quiet.
 - The Power's hooks run in every session, and its MCP tools and skills load when the conversation
@@ -208,8 +208,8 @@ includes it. You need Node.js 22 or later and git on your `PATH`.
 
    To update it, run `copilot plugin update program-clerk`.
 
-2. Give the machine its key. A machine where Claude Code, OpenCode, Goose, or Kiro already has it
-   needs nothing more. Otherwise, run the pairing in a terminal of your own:
+2. Give the machine its key. A machine where another agent already has it needs nothing more.
+   Otherwise, run the pairing in a terminal of your own:
 
    ```bash
    node ~/.copilot/installed-plugins/program-clerk/program-clerk/scripts/key.mjs pair
@@ -222,7 +222,7 @@ includes it. You need Node.js 22 or later and git on your `PATH`.
 3. Start a session with `copilot`. Its `[pc]` lines go to the model, not to your screen: ask the
    agent what they say.
 
-Three things differ there:
+What differs there:
 
 - A `copilot -p` run ends its session after each prompt, so it releases its lease and records its
   end each time.
@@ -240,8 +240,8 @@ steps were checked in VS Code 1.150.
    **Plugins**, and install `program-clerk`. A plugin that Copilot CLI installed is already there:
    VS Code finds it.
 
-2. Give the machine its key. A machine where Claude Code, OpenCode, Goose, Kiro, or Copilot CLI
-   already has it is ready. Otherwise, run the pairing in a terminal of your own:
+2. Give the machine its key. A machine where another agent already has it is ready. Otherwise, run
+   the pairing in a terminal of your own:
 
    ```bash
    node ~/.copilot/installed-plugins/program-clerk/program-clerk/scripts/key.mjs pair
@@ -253,7 +253,7 @@ steps were checked in VS Code 1.150.
 3. Run **Chat: Open Chat**, and pick **Copilot** in the chat's session target if it shows another
    harness. The session's `[pc]` lines go to the model alone: ask the agent what they say.
 
-Two things differ there:
+What differs there:
 
 - `/sweep` needs Claude Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
@@ -332,8 +332,8 @@ differs there:
 - **The `handoff` skill** sends work in a repository to the session that holds its lease, or takes
   in the work others sent to its own: it files a handoff with its patch and tells the holder, and it
   applies, checks, and resolves the handoffs that arrive.
-- These three skills have no command: the agent loads each when the work needs it, or when you ask
-  in your own words, such as "what's queued?" or "check the handoffs".
+- These skills have no command: the agent loads each when the work needs it, or when you ask in your
+  own words, such as "what's queued?" or "check the handoffs".
 - **On `/sweep`** (or `/program-clerk:sweep`), the agent runs the account's maintenance: it splits
   notes past their size bound, runs the server's one-shot cleanups, and drains the review queues
   with the plugin's own sub-agents. Its summary says what the sweep cost in tokens.
@@ -381,12 +381,12 @@ draw and leaves the Fixed mark to you, or archives an item whose ticket closed.
 `/pickup` waits 30 seconds for a forge. A busy repository's first collection, or one after a long
 gap, can take longer; the digest then says so, and `/pc collect` reads it once with no time limit,
 which can take a few minutes. Later collections read only the threads that moved since the last one,
-and the comments of the 15 most-commented among them: a day's movement took 19 to 21 seconds on
-repositories with 1,300 and 22,000 open threads, measured once each. A reaction alone moves no
-thread, so `/pickup` doesn't report it, and a thread deleted or moved to another repository stays
-among the open ones until `/pc collect` reads them whole again; the digest names `/pc collect` when
-that read is over 30 days old. To fit, `/pickup` reads a repository's forks and watchers as counts
-on GitLab and Forgejo, and leaves GitHub's to the fleet sweep, which names who forked or watched.
+and the comments of the 15 most-commented among them, so a day's movement fits in `/pickup`'s wait
+even on a busy repository. A reaction alone moves no thread, so `/pickup` doesn't report it, and a
+thread deleted or moved to another repository stays among the open ones until `/pc collect` reads
+them whole again; the digest names `/pc collect` when that read is over 30 days old. To fit,
+`/pickup` reads a repository's forks and watchers as counts on GitLab and Forgejo, and leaves
+GitHub's to the fleet sweep, which names who forked or watched.
 
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
 says so and shows the last stored view. A new issue, pull request, or discussion a person opened,
@@ -547,7 +547,7 @@ a checkout, it names the projects whose Inbox waits.
 | `/pc lint`             | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
 | `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
 | `/pc collect`          | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
-| `/pc pair [code]`      | This machine paired with a key from the Keys page, as in step 2 of the install, run by a hook when you type it.                                                                                                                                     |
+| `/pc pair [code]`      | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
 
 ## Leases
 
@@ -600,8 +600,8 @@ a new key needs no restart.
 
 ### Give a machine its key
 
-To give a machine its key without copying one, pair it: in Claude Code, type `/pc pair`, as in step
-2 of the install. Outside a session, run `node "<the plugin's folder>/scripts/key.mjs" pair` in a
+To give a machine its key without copying one, pair it: in Claude Code, type `/pc pair`, as in
+[Install](#install). Outside a session, run `node "<the plugin's folder>/scripts/key.mjs" pair` in a
 terminal of your own: in Antigravity, which has no `/pc pair`, and before a session starts on a
 machine that shares its key with others (see [Several machines](#several-machines)). It works the
 same way, and the code the page shows goes at its prompt, or later into `key.mjs pair <code>`. A
