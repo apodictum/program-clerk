@@ -122,6 +122,12 @@ own. The server is a separate, private product; nothing here is server code.
   `none`, and `wait` or `mend` never; an answer without them goes by `lib/http.mjs`'s lists of
   codes. A 500 is final whatever it says: a route that fails every time would hold a script for the
   whole window.
+- **A bulk pass leaves the account's live reserve to live work.** Before a script starts a run of
+  many reads or writes, it reads `GET /system/status`'s `allowance` (`lib/allowance.mjs`), and stops
+  with what is left when a bucket's `available` is at or under `liveReserve` of its `capacity`: the
+  sweep's driver at `begin` and at each `next`, ending with reason `allowance`, and `retire.mjs all`
+  before its lease. The server sets the share; a script holds no copy of it. A skill that runs such
+  a pass through the tools says the same with `status`.
 - **A git that does not answer never reads as "none".** The folder answers first where it can: no
   `.git` above a folder means no checkout, a `.git` folder names the project, and a config with no
   origin URL and no include means no remote. `checkout.mjs`'s `git` takes an exit status as git's
@@ -312,7 +318,8 @@ own. The server is a separate, private product; nothing here is server code.
   grok's where `GROK_HOOK_EVENT` is in a hook's environment and the hooks file names none: the
   payload in the shape the hooks read, the tools that edit, the lease's life, the person's steps for
   a key and for the MCP tools' sign-in, and the context and refusal in the harness's form),
-  `http.mjs` (a hook's `call` and a script's `request`, with their retries), `renew.mjs` (the key's
+  `http.mjs` (a hook's `call` and a script's `request`, with their retries), `allowance.mjs` (the
+  account's allowance, and the buckets a bulk pass leaves to live work), `renew.mjs` (the key's
   renewal), `pair.mjs` (a machine paired through the Keys page), `checkout.mjs` (a checkout's top,
   remote, keys, identity, and the mark of its state that tells the session record whether a session
   changed it), `end-line.mjs` (the session record's end line, kept on the machine until the server

@@ -4,6 +4,7 @@
 // `apply` takes the mechanical steps, leaving every judgment to an agent.
 
 import {readFileSync, writeFileSync} from 'node:fs';
+import {allowanceOf, lowLine} from './allowance.mjs';
 import {FRAME_FILES, NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {logOf} from './wrap.mjs';
@@ -547,6 +548,11 @@ export const run = async (
     return;
   }
   if (command === 'all') {
+    const allowance = allowanceOf(await api('GET', '/system/status'));
+    if (allowance !== null && allowance.low.length > 0) {
+      out(`allowance: ${lowLine(allowance)}; the retirement waits for it to refill`);
+      return;
+    }
     const rows = await retireAll({api, text, holder, today: localDay(now()), now});
     if (opts.out) writeFileSync(opts.out, JSON.stringify(rows, null, 2) + '\n');
     for (const row of rows) out(rowLine(row));

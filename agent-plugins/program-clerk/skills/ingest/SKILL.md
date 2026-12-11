@@ -20,6 +20,10 @@ filed some.
 
 ## 1. List the ready notes
 
+An account's day allowance is for live work first. Call `status`: when its `allowance` shows a
+bucket whose `available` is at or under `liveReserve` times its `capacity`, ingest nothing, and
+report what is left of that bucket and that the ingest waits for it to refill.
+
 Call `raw_inbox`. It returns `ready` and `drafts`, each a list of `{path, title, updated}`, and
 lists a note another session holds under `held`. Work on `ready` alone: skip the drafts and every
 `held` note. When `ready` is empty, say "no ready notes; N drafts waiting" and go to step 5.
@@ -36,7 +40,8 @@ your holder, the `claimToken`, and a new `ttlSeconds`.
 
 Take one note end to end before you start the next: its derived notes written, the source rewritten,
 the source moved. A failure midway leaves the earlier notes archived and the rest in the inbox, so
-running `/ingest` again resumes.
+running `/ingest` again resumes. Before each note after the first, call `status` again; when a
+bucket is that low, stop there, release the batches (step 4), and report the notes left.
 
 1. **Read** the note with `read_file` and `includeEtag`, and keep its etag for step 7.
 2. **Extract** its concepts and put each where it belongs:

@@ -54,6 +54,10 @@ Name a note's file in kebab-case, and start a dated note's name with its date:
 - **A queue item:** the queue skill's script, never a hand write.
 - **A rule in `feedback.md`:** `propose_rule`; the person accepts it.
 
+The account's day allowance is for live work first. Before a long run of reads or writes, such as
+rewriting many notes, call `status`, and leave the run for later when its `allowance` shows a bucket
+whose `available` is at or under `liveReserve` times its `capacity`.
+
 Before the first write of a session, read `references/summaries.md`, beside this file: every write
 keeps its note's summary true in the same call. Before you write a note's frontmatter, links, or
 tags, read `references/format.md`.

@@ -402,6 +402,37 @@ test('the command line plans a project and prints its counts; a usage error is a
   }
 });
 
+test('the whole retirement waits while a bucket is at its live reserve, taking no lease', async t => {
+  const bucket = available => ({available, capacity: 18000, perDay: 6000});
+  const server = await fakeServer({
+    'GET /system/status': {
+      body: {ok: true, allowance: {liveReserve: 0.25, requests: bucket(9000), writes: bucket(4500)}}
+    }
+  });
+  const dir = scratch();
+  const env = {
+    PROGRAM_CLERK_URL: server.base,
+    PROGRAM_CLERK_KEY: 'test-key',
+    XDG_STATE_HOME: join(dir, 'state'),
+    XDG_CACHE_HOME: join(dir, 'cache')
+  };
+  try {
+    const lines = [];
+    await run(['all'], {env, out: line => lines.push(line)});
+    t.deepEqual(lines, [
+      'allowance: writes 4,500 of 18,000 left, at or under the 25% this account keeps for live work; the retirement waits for it to refill'
+    ]);
+    t.deepEqual(
+      server.requests.map(r => r.path),
+      ['/system/status'],
+      'nothing read or written past the status'
+    );
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
+
 test("every project's pass runs under the sweep's lease, skipping a project with no lessons or decisions", async t => {
   const server = await fakeServer({
     'GET /notes/projects/': {body: {files: ['a/', 'b/', 'readme.md']}},

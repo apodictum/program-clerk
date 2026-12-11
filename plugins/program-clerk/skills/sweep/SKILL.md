@@ -66,8 +66,11 @@ each claims its own batch under its holder, so their batches never overlap.
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin --dry-run` with the person's options.
    One sweep runs at a time in an account: when its `running` names another, report whose it is,
    since when, and when its lease lapses, and stop. When the person asked for `--dry-run`, report
-   its counts and lists and stop. Otherwise read its `sizeBound` and `ungroupedPieces`, then
-   dispatch one `program-clerk:sweep-tools` agent per note, all in one message:
+   its counts and lists and stop. When its `allowance.low` names a bucket, the account's day
+   allowance is down to the share it keeps for live work: report that bucket's `available` of its
+   `capacity`, and stop, since the sweep waits for it to refill. Otherwise read its `sizeBound` and
+   `ungroupedPieces`, then dispatch one `program-clerk:sweep-tools` agent per note, all in one
+   message:
    - A note past its bound (`remedy` exactly `split`): read its `##` headings with their sizes, name
      topics, and `split` it with `topics`. A decisions note splits with no topics, one note a
      decision.
@@ -102,7 +105,8 @@ each claims its own batch under its holder, so their batches never overlap.
 1. **`begin`.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin` with the person's
    options. It takes the account's sweep lease, runs the one-shots, and prints the first plan, with
    `state`, the state file's path. When another sweep took the lease since step 0, it exits 1 with a
-   line saying whose: report that line and stop.
+   line saying whose: report that line and stop. When the allowance got that low since step 0, it
+   prints `done` at once: go to the report.
 
 2. **Dispatch** every agent entry of the plan's `dispatch` list in one message, one Agent call each,
    `subagent_type: "program-clerk:sweep"`, or `"program-clerk:sweep-tools"` for the `reports` pass,
@@ -128,15 +132,17 @@ each claims its own batch under its holder, so their batches never overlap.
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`. It takes the account's sweep lease
    the driver gave back, plans each project with lessons or decisions by the data model
    (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`), writes its marks, and prints a
-   line a project and a total. It moves no decision. When another sweep holds the lease, report the
-   line it exits with.
+   line a project and a total. It moves no decision. When another sweep holds the lease, or the
+   allowance is that low, report the line it prints.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its
    `before` and `after`; `floors`; `skipped`; `residue`; `oneShots`; `passReports`) or a retirement
    line; a count from anywhere else, an agent's report or your own reading, says whose it is.
-   - `reason` (`converged`, `noChangeRound`, or `maxRounds`), `rounds`, `floors`, `residue`, and
-     `skipped`: what is left, and why.
+   - `reason` (`converged`, `noChangeRound`, `maxRounds`, or `allowance`), `rounds`, `floors`,
+     `residue`, and `skipped`: what is left, and why. For `allowance`, give each bucket
+     `allowance.low` names, its `available` of its `capacity`, and say the next sweep starts from
+     the residue once it refills.
    - What needs the person: each merge candidate by both paths, which the person's session merges on
      the person's word by the steps of `references/duplicates.md` § Merge, given by its full path;
      each item left pending, with why, and a triage report's skipped items by its `evidence` rows,

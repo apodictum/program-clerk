@@ -23,6 +23,7 @@
 import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
+import {allowanceOf} from './allowance.mjs';
 import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {request} from './http.mjs';
@@ -432,6 +433,17 @@ export const run = async (
     oneShots: state.oneShots
   });
 
+  const allowanceNow = async () =>
+    allowanceOf(await api('GET', '/system/status', {optional: true}));
+
+  // A bucket at or under its live reserve ends the sweep; the next one starts from the residue.
+  const allowanceStop = async (state, counts) => {
+    const allowance = await allowanceNow();
+    if (allowance === null || allowance.low.length === 0) return null;
+    state.trail.at(-1).after = {...counts};
+    return {...doneOf(state, counts, 'allowance'), allowance};
+  };
+
   const endOfRound = (state, counts) => {
     const round = state.trail.at(-1);
     round.after = {...counts};
@@ -457,18 +469,24 @@ export const run = async (
 
   if (command === 'begin') {
     const {counts, lists} = await measure();
+    const allowance = await allowanceNow();
     if (opts.dryRun) {
       const {items} = await api('GET', `/leases?resource=${encodeURIComponent(SWEEP_LEASE)}`);
       const running = items.find(lease => lease.holder !== holder);
       emit({
         dryRun: true,
         ...(running ? {running} : {}),
+        allowance,
         actionSet: actionSet(),
         counts,
         wouldRun: actionSet().filter(k => counts[k] > 0),
         waitingFolders: lists.waiting,
         ...(await closingLint())
       });
+      return;
+    }
+    if (allowance !== null && allowance.low.length > 0) {
+      emit({status: 'done', reason: 'allowance', allowance, residue: residueOf(counts)});
       return;
     }
     const file = resolve(opts.state ?? join(readySweepDir(env), 'state.json'));
@@ -569,7 +587,7 @@ export const run = async (
   }
   state.lastCounts = {...counts};
   state.pending = [];
-  let result = await plan(state, counts, lists);
+  let result = (await allowanceStop(state, counts)) ?? (await plan(state, counts, lists));
   if (!result) {
     result = endOfRound(state, counts);
     if (!result) result = await plan(state, counts, lists);

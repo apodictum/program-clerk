@@ -28,7 +28,8 @@ const setUp = async () => {
     pending: {},
     failing: false,
     summaries: {},
-    written: {}
+    written: {},
+    allowance: null
   };
   const server = await fakeServer({
     'GET /system/lint': () => ({
@@ -57,6 +58,7 @@ const setUp = async () => {
       }
     }),
     'GET /suggestions/summary': () => ({body: {byKind: world.by}}),
+    'GET /system/status': () => ({body: {ok: true, allowance: world.allowance}}),
     'POST /maintenance/cleanup-lint': {body: {removed: 0}},
     'POST /maintenance/embed-pending': () =>
       world.embedFails
@@ -451,6 +453,43 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
     world.by = {};
     t.match(await sweep(['next']), {status: 'done'});
     t.notOk(lease(), 'released when done');
+  } finally {
+    await done();
+  }
+});
+
+test("a sweep leaves each bucket's live reserve to live work: begin starts nothing, next ends with the residue", async t => {
+  const {env, server, world, sweep, done} = await setUp();
+  const bucket = available => ({available, capacity: 180, perDay: 60});
+  const posts = () => server.requests.filter(r => r.method === 'POST');
+  try {
+    world.by = {newTag: 150, edgeType: 2};
+    world.allowance = {liveReserve: 0.25, requests: bucket(45), writes: bucket(46)};
+    const dry = await sweep(['begin', '--dry-run']);
+    t.deepEqual(
+      dry.allowance.low,
+      ['requests'],
+      'a bucket at its reserve is low, one above it not'
+    );
+
+    const stopped = await sweep(['begin']);
+    t.match(stopped, {status: 'done', reason: 'allowance', residue: {newTag: 150, edgeType: 2}});
+    t.deepEqual(stopped.allowance.low, ['requests']);
+    t.equal(posts().length, 0, 'no lease and no one-shot');
+    t.notOk(existsSync(sweepDir(env)), 'no state');
+
+    world.allowance = {liveReserve: 0.25, requests: bucket(46), writes: null};
+    t.match(await sweep(['begin']), {status: 'dispatch'}, 'a bucket not read yet is never low');
+
+    world.by = {newTag: 100, edgeType: 2};
+    world.allowance = {liveReserve: 0.25, requests: bucket(120), writes: bucket(30)};
+    const plan = await sweep(['next']);
+    t.match(plan, {status: 'done', reason: 'allowance', residue: {newTag: 100, edgeType: 2}});
+    t.deepEqual(plan.allowance.low, ['writes']);
+    t.deepEqual(plan.rounds.at(-1).after, {...plan.rounds.at(-1).before, newTag: 100});
+    t.deepEqual(plan.embedAtClose, {embedded: 0}, 'the passes before it are embedded');
+    t.match(plan.lint, {ok: true});
+    t.notOk(server.leases.get('sweep:account'), 'the lease is given back');
   } finally {
     await done();
   }
