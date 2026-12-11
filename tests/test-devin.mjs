@@ -1,0 +1,170 @@
+// Devin's port: its adapter, its session names, its manifest and hooks file at the repository's root,
+// and the real hooks run with the payloads the Devin CLI 3000.17.16 sent its probe
+// (tests/containers/devin.sh).
+
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import test from 'tape-six';
+import {holderOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const PLUGIN = join(ROOT, 'plugins/program-clerk');
+const DEVIN = ['--harness=devin'];
+// Session names the probe's sessions had, and one that shares the first one's first word.
+const S1 = 'cliff-unicorn';
+const S2 = 'legendary-citizen';
+const S3 = 'legendary-mango';
+
+const toolCall = (sessionId, tool_name, tool_input) => ({
+  hook_event_name: 'PreToolUse',
+  tool_name,
+  tool_input,
+  tool_use_id: 'call-26aed8bc-e760-4113-b12f-5a12c769a475',
+  session_id: sessionId,
+  prompt_id: '43d64c26-ec5a-416b-8241-eec0a9da4b1f'
+});
+
+test("Devin's adapter: a write's or an edit's file, the folder from its variable, JSON answers", t => {
+  const devin = harnessOf(DEVIN);
+  t.equal(devin.name, 'devin');
+  const cwd = resolve('/w');
+  const write = toolCall(S1, 'write', {content: 'hi\n', file_path: join(cwd, 'note.txt')});
+  const saved = process.env.DEVIN_PROJECT_DIR;
+  try {
+    process.env.DEVIN_PROJECT_DIR = cwd;
+    t.deepEqual(
+      devin.payload(write),
+      {...write, cwd, editTargets: [join(cwd, 'note.txt')]},
+      "the payload names no folder, and Devin's variable does"
+    );
+    t.deepEqual(
+      devin.payload(
+        toolCall(S1, 'edit', {file_path: 'sub/a.md', old_string: 'hi', new_string: 'bye'})
+      ).editTargets,
+      [join(cwd, 'sub/a.md')],
+      'a relative path from the folder'
+    );
+    t.deepEqual(
+      devin.payload(toolCall(S1, 'exec', {command: 'echo hi > a.md'})).editTargets,
+      [],
+      'a shell call is no edit'
+    );
+    t.deepEqual(
+      devin.payload(toolCall(S1, 'read', {file_path: join(cwd, 'a.md')})).editTargets,
+      [],
+      'a read is no edit'
+    );
+    delete process.env.DEVIN_PROJECT_DIR;
+    t.equal(devin.payload({}).cwd, '', 'no folder is text');
+  } finally {
+    if (saved === undefined) delete process.env.DEVIN_PROJECT_DIR;
+    else process.env.DEVIN_PROJECT_DIR = saved;
+  }
+  t.deepEqual(devin.editTools, ['write', 'edit']);
+  t.equal(
+    devin.context('SessionStart', '[pc] a line\n'),
+    '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"[pc] a line\\n"}}',
+    'a plain answer never reaches the model'
+  );
+  t.equal(devin.context('PreToolUse', 'news'), '', 'a pre-tool hook answers only a refusal');
+  t.deepEqual(devin.deny('blocked'), {stdout: '', stderr: 'blocked', exitCode: 2});
+  t.deepEqual(
+    [devin.toolsReadKeyFile, devin.renewsKey, devin.backgroundHooks, devin.pairsByPrompt],
+    [true, true, false, false],
+    'the tools are the bridge, which reads the key file; no background hook; no /pc pair'
+  );
+  t.equal(devin.lease.ttlSeconds, undefined, 'released at session end');
+});
+
+test("Devin's sessions: a name whole, since two names can share their first eight characters", t => {
+  t.deepEqual([sessionTagOf(S1), sessionTagOf(S2), sessionTagOf(S3)], [S1, S2, S3]);
+  t.equal(S2.slice(0, 8), S3.slice(0, 8));
+  t.notEqual(holderOf(S2), holderOf(S3));
+  t.equal(
+    sessionTagOf('28c2fc5b-d435-4761-bf90-2306039c8e46'),
+    '28c2fc5b',
+    'a UUID keeps its head'
+  );
+});
+
+test("Devin's manifest at the root names the plugin's skills and the bridge; its hooks are its own", t => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, '.devin-plugin/plugin.json'), 'utf8'));
+  t.matchString(manifest.description, /^Connects Devin /);
+  const skills = join(ROOT, manifest.skills);
+  t.ok(
+    readdirSync(skills).every(name => existsSync(join(skills, name, 'SKILL.md'))),
+    'each folder a skill'
+  );
+  const bridge = manifest.mcpServers['program-clerk'];
+  t.equal(bridge.command, 'node');
+  const [script, ...rest] = bridge.args;
+  t.ok(existsSync(script.replace('${PLUGIN_ROOT}', ROOT)), 'the bridge, from the root');
+  t.deepEqual(rest, ['--harness=devin', '--toolset', 'https://api.programclerk.dev/mcp']);
+
+  const {hooks, ...others} = JSON.parse(readFileSync(join(ROOT, 'hooks.json'), 'utf8'));
+  t.deepEqual(others, {});
+  t.deepEqual(Object.keys(hooks).sort(), [
+    'PostToolUse',
+    'PreToolUse',
+    'SessionEnd',
+    'SessionStart'
+  ]);
+  t.deepEqual(
+    hooks.PreToolUse.map(group => group.matcher),
+    [harnessOf(DEVIN).editTools.join('|')],
+    'the gate matches the tools the adapter names'
+  );
+  const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
+  for (const {type, command, timeout, ...rest} of handlers) {
+    t.deepEqual(rest, {}, 'no other field: Devin drops a handler with `args`');
+    t.equal(type, 'command');
+    t.equal(timeout, 5, 'an explicit timeout');
+    const name =
+      /^node "\$\{PLUGIN_ROOT\}\/plugins\/program-clerk\/scripts\/hooks\/([a-z-]+\.mjs)" --harness=devin$/.exec(
+        command
+      )?.[1];
+    t.ok(name && existsSync(join(PLUGIN, 'scripts/hooks', name)), command);
+  }
+});
+
+test("the plugin's hooks with Devin's payloads: the start's context, a second session refused", async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
+  try {
+    const env = hookEnv(home, server.base, {DEVIN_PROJECT_DIR: repo});
+    const start = {hook_event_name: 'SessionStart', source: 'startup', session_id: S1};
+    let r = await runHook('lease-claim.mjs', start, env, DEVIN);
+    const claim = server.requests.find(q => q.path === '/leases/claim');
+    const {resource} = claim.json;
+    t.equal(server.holderOf(resource), `${host}/${S1}`, 'the first session claims its checkout');
+    t.matchString(
+      JSON.parse(r.stdout).hookSpecificOutput.additionalContext,
+      /^\[pc\] lease: .*claimed \(cwd\)/
+    );
+    t.equal(claim.json.ttlSeconds, undefined, 'the server default, released at session end');
+    t.matchString(claim.agent, /^program-clerk-plugin\/\d+\.\d+\.\d+ \(devin\)$/);
+
+    const write = session =>
+      toolCall(session, 'write', {content: 'hi\n', file_path: join(repo, 'a.md')});
+    r = await runHook('lease-gate.mjs', write(S2), env, DEVIN);
+    t.deepEqual([r.code, r.stdout], [2, ''], 'refused by exit 2');
+    t.matchString(r.stderr, new RegExp(`^Edit blocked: .* is held by ${host}/${S1}\\.`));
+    r = await runHook('lease-gate.mjs', write(S1), env, DEVIN);
+    t.deepEqual([r.code, r.stdout, r.stderr], [0, '', ''], "the holder's own edit: no opinion");
+
+    r = await runHook(
+      'lease-release.mjs',
+      {hook_event_name: 'SessionEnd', reason: 'other', session_id: S1},
+      env,
+      DEVIN
+    );
+    t.equal(server.holderOf(resource), '', 'SessionEnd releases it');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});

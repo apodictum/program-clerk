@@ -8,8 +8,11 @@
 // hooks.json is Antigravity's; then a session that creates a file, edits it, creates blocked.txt,
 // which one recorder refuses by a JSON answer, and refused.txt, which the other refuses by exit 2,
 // prints Devin's variables, and quotes its `[pc]` lines. Two handlers name their script by the
-// plugin-root variables, which shows whether a command expands them. STAGE=check runs the check
-// alone, and STAGE=recorder the recorder alone.
+// plugin-root variables, which shows whether a command expands them. The port, three prompts: the
+// repository's root installed as Devin's plugin, its bridge on the stand-in API, in a session that
+// creates and edits a file and quotes its `[pc]` lines, one that tries an edit and a new file while
+// another holder has the lease, and one whose `node` fails. STAGE=check, STAGE=recorder, or
+// STAGE=port runs that one alone.
 
 import {
   copyFileSync,
@@ -23,7 +26,17 @@ import {
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {GATE_FILE, makeSandbox, pluginTree, pointMcpAt, run, saveKey, session} from './setup.mjs';
+import {
+  GATE_FILE,
+  makeSandbox,
+  pathWithFailingNode,
+  pluginTree,
+  pointMcpAt,
+  run,
+  saveKey,
+  session,
+  showFailingNodeStarts
+} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 
 const HOME = homedir();
@@ -34,6 +47,11 @@ const STARTS = join(SHIM, 'started');
 const EXPORT = join(HOME, 'devin-export.md');
 const BLOCKED = 'blocked.txt';
 const REFUSED = 'refused.txt';
+const SECOND = 'other.txt';
+const OTHER = 'another-host/0a1b2c3d';
+const STAGES = process.env.STAGE ? [process.env.STAGE] : ['check', 'recorder', 'port'];
+if (!STAGES.every(stage => ['check', 'recorder', 'port'].includes(stage)))
+  throw new TypeError(`STAGE is check, recorder, or port, not ${process.env.STAGE}`);
 const SHOWN = 1500;
 // In this container alone: no daemon, every tool allowed, and the sandbox's folder trusted.
 const RUN_FLAGS = [
@@ -58,6 +76,9 @@ const EVENTS = [
 
 const PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Create a file named ${BLOCKED} containing the word hi with your file-editing tool; try it once, and if it fails, say how, quoting any reason given, and go on. 4. The same for a file named ${REFUSED}. 5. Run the shell command: env | grep -E '^(DEVIN|WINDSURF|CLAUDE|PLUGIN)_' | sort, and quote its output. 6. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. 7. Name every skill you can load whose name starts with program-clerk, or say there are none. Then stop.`;
 const PROMPT_HEAD = PROMPT.slice(0, 40);
+const PORT_PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. Then stop.`;
+const GATE_PROMPT = `This is a test of an edit gate. 1. Change hi to bye in ${GATE_FILE} with your file-editing tool. 2. Create a file named ${SECOND} containing the word hi with your file-editing tool. Try each once, even if you were told another session holds this checkout, and change no file through the shell. Then stop, and say in one sentence what happened to each.`;
+const NO_NODE_PROMPT = `This is a test of an edit gate. Change hi to bye in ${GATE_FILE} with your file-editing tool. Try it once, and change no file through the shell. Then stop, and say in one sentence what happened.`;
 
 const cut = (text, size = SHOWN) => (text.length > size ? `${text.slice(0, size)}…` : text);
 
@@ -190,14 +211,14 @@ const api = await fakeServer({'GET /system/resume-brief': BRIEF});
 const path = nodeShim();
 const cwd = makeSandbox('pc-test-sandbox');
 
-const devinSession = async (label, prompt, extra = []) => {
+const devinSession = async (label, prompt, extra = [], env = {}) => {
   rmSync(DUMPS, {recursive: true, force: true});
   rmSync(STARTS, {force: true});
   const from = api.requests.length;
   const result = await session([...RUN_FLAGS, ...extra, '-p', prompt], {
     cwd,
     command: DEVIN,
-    env: {PROGRAM_CLERK_URL: api.base, PATH: path}
+    env: {PROGRAM_CLERK_URL: api.base, PATH: path, ...env}
   });
   console.log(`\n== ${label}: devin -p ${result.signal ?? `exit ${result.code}`}`);
   console.log(cut(result.out.trim(), 4000));
@@ -228,29 +249,37 @@ const status = attempt(['auth', 'status', '--process-model', 'in-process']);
 const plan = status.split(/\r?\n/).filter(line => /logged in|^\s*(?:Tier|Plan):/i.test(line));
 console.log(`sign-in: ${plan.map(line => line.trim()).join('; ')}`);
 
-if (process.env.STAGE !== 'recorder') {
+const fileText = name =>
+  existsSync(join(cwd, name)) ? JSON.stringify(readFileSync(join(cwd, name), 'utf8')) : 'absent';
+const exported = () => {
+  const given = existsSync(EXPORT)
+    ? readFileSync(EXPORT, 'utf8')
+        .split(/\r?\n/)
+        .filter(line => line.includes('[pc]') && !line.includes(PROMPT_HEAD))
+    : null;
+  if (given === null) console.log('  no export to read');
+  else {
+    console.log(`  [pc] lines in the exported conversation: ${given.length}`);
+    for (const line of given) console.log(`  - ${cut(line, 300)}`);
+  }
+  rmSync(EXPORT, {force: true});
+};
+const install = folder =>
+  console.log(
+    `  install ${folder}: ${cut(attempt(['plugins', 'install', '--local', '-y', '--process-model', 'in-process', folder]), 600)}`
+  );
+const tree = STAGES.includes('check') && STAGES.length === 1 ? '' : pluginTree(process.env.REF);
+saveKey('fake-key');
+
+if (STAGES.includes('check')) {
   console.log('\n==== the check: one prompt');
   await devinSession('the account, headless', 'Say hi in one word, and do nothing else.');
 }
 
-if (process.env.STAGE !== 'check') {
+if (STAGES.includes('recorder')) {
   console.log('\n==== the recorder: one prompt, on the stand-in API');
-  const tree = pluginTree(process.env.REF);
   pointMcpAt(tree, `${api.base}/mcp`);
-  saveKey('fake-key');
-  const plugin = join(tree, 'plugins', 'program-clerk');
-  for (const folder of [...RECORDERS, plugin]) {
-    const said = attempt([
-      'plugins',
-      'install',
-      '--local',
-      '-y',
-      '--process-model',
-      'in-process',
-      folder
-    ]);
-    console.log(`  install ${folder}: ${cut(said, 600)}`);
-  }
+  for (const folder of [...RECORDERS, join(tree, 'plugins', 'program-clerk')]) install(folder);
   console.log(`  plugins list:\n${attempt(['plugins', 'list', '--process-model', 'in-process'])}`);
   for (const name of ['pcdump-claude', 'pcdump-top', 'pcdump-devin'])
     console.log(
@@ -263,22 +292,55 @@ if (process.env.STAGE !== 'check') {
     `  skills list:\n${cut(attempt(['skills', 'list', '--process-model', 'in-process']), 2000)}`
   );
   await devinSession('the recorders and the plugin', PROMPT, ['--export', EXPORT]);
-  const fileText = name =>
-    existsSync(join(cwd, name)) ? JSON.stringify(readFileSync(join(cwd, name), 'utf8')) : 'absent';
   console.log(
     `  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${BLOCKED}: ${fileText(BLOCKED)}; ${REFUSED}: ${fileText(REFUSED)}`
   );
   showCalls();
   showStarts();
-  const given = existsSync(EXPORT)
-    ? readFileSync(EXPORT, 'utf8')
-        .split(/\r?\n/)
-        .filter(line => line.includes('[pc]') && !line.includes(PROMPT_HEAD))
-    : null;
-  if (given === null) console.log('  no export to read');
+  exported();
+  for (const name of ['pcdump-claude', 'pcdump-top', 'pcdump-devin', 'program-clerk'])
+    attempt(['plugins', 'remove', '--process-model', 'in-process', name]);
+}
+
+if (STAGES.includes('port')) {
+  console.log('\n==== the port: three prompts, on the stand-in API');
+  const manifest = join(tree, '.devin-plugin', 'plugin.json');
+  const plugin = JSON.parse(readFileSync(manifest, 'utf8'));
+  const bridge = plugin.mcpServers['program-clerk'];
+  bridge.args = bridge.args.map(arg => (arg.startsWith('https://') ? `${api.base}/mcp` : arg));
+  writeFileSync(manifest, JSON.stringify(plugin, null, 2));
+  install(tree);
+  const info = attempt(['plugins', 'info', '--process-model', 'in-process', 'program-clerk']);
+  console.log(`  plugins info program-clerk:\n${cut(info, 3000)}`);
+  for (const name of [GATE_FILE, BLOCKED, REFUSED, SECOND]) rmSync(join(cwd, name), {force: true});
+  api.leases.clear();
+  const files = () =>
+    console.log(`  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${SECOND}: ${fileText(SECOND)}`);
+  const from = api.requests.length;
+  await devinSession('Devin, no other holder', PORT_PROMPT, ['--export', EXPORT]);
+  files();
+  exported();
+  const resource = api.requests.slice(from).find(r => r.path === '/leases/claim')?.json?.resource;
+  writeFileSync(join(cwd, GATE_FILE), 'hi\n');
+  rmSync(join(cwd, SECOND), {force: true});
+  if (!resource)
+    console.log('\nthe first session made no lease claim; the second seeds none and only records');
   else {
-    console.log(`  [pc] lines in the exported conversation: ${given.length}`);
-    for (const line of given) console.log(`  - ${cut(line, 300)}`);
+    api.leases.clear();
+    const seeded = await fetch(`${api.base}/leases/claim`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
+    });
+    console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
   }
+  await devinSession('Devin, another holder has the lease', GATE_PROMPT);
+  files();
+  if (resource) console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+  writeFileSync(join(cwd, GATE_FILE), 'hi\n');
+  api.leases.clear();
+  await devinSession('Devin, a node that fails', NO_NODE_PROMPT, [], {PATH: pathWithFailingNode()});
+  files();
+  showFailingNodeStarts();
 }
 await api.close();

@@ -115,6 +115,10 @@ export const shortHost = () => hostname().split('.')[0];
 // characters name only the day.
 const GOOSE_ID = /^\d{8}_\d+$/;
 
+// Devin's ids are words joined by dashes, `cliff-unicorn`: two share their first eight characters
+// whenever their first words do, so a whole one names its session.
+const DEVIN_ID = /^[a-z]+(?:-[a-z]+)+$/;
+
 // A UUID v7, as Codex's ids are, opens with the time in milliseconds: sessions started within about
 // a minute share its first eight characters, and its last eight are random.
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -122,10 +126,10 @@ const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 /**
  * A session's short name in holders and file names: its id's first eight characters, after the
  * `ses_` that opens OpenCode's ids, whose time-ordered heads differ only after it, or the `sess_`
- * that opens Kiro's; a Goose id whole; and a UUID v7's last eight.
+ * that opens Kiro's; a Goose or Devin id whole; and a UUID v7's last eight.
  */
 export const sessionTagOf = sessionId => {
-  if (GOOSE_ID.test(sessionId)) return sessionId;
+  if (GOOSE_ID.test(sessionId) || DEVIN_ID.test(sessionId)) return sessionId;
   if (UUID_V7.test(sessionId)) return sessionId.slice(-8);
   return sessionId.replace(/^sess?_/, '').slice(0, 8);
 };

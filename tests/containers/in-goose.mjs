@@ -136,6 +136,9 @@ const gooseSession = async (label, prompt) => {
   rmSync(file, {force: true});
   const made = api.requests.slice(from).map(r => `${r.method} ${r.path}`);
   console.log(`  requests: ${made.join(', ') || 'none'}`);
+  // Each harness's hooks name it in the User-Agent, so another's hooks run here would show.
+  const agents = new Set(api.requests.slice(from).map(r => r.agent));
+  console.log(`  sent as: ${[...agents].join(', ') || 'nothing'}`);
 };
 
 const gateRun = async () => {

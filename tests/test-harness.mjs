@@ -184,6 +184,8 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
   t.deepEqual([codex.name, codex.version], [claude.name, claude.version], "Codex's");
   const goose = JSON.parse(readFileSync(join(PLUGIN, '../../.goose-plugin/plugin.json'), 'utf8'));
   t.deepEqual([goose.name, goose.version], [claude.name, claude.version], "Goose's, at the root");
+  const devin = JSON.parse(readFileSync(join(PLUGIN, '../../.devin-plugin/plugin.json'), 'utf8'));
+  t.deepEqual([devin.name, devin.version], [claude.name, claude.version], "Devin's, at the root");
   const ap = JSON.parse(
     readFileSync(join(PLUGIN, '../../agent-plugins/program-clerk/plugin.json'), 'utf8')
   );

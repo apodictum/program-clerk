@@ -295,6 +295,37 @@ differs there:
 - `/sweep` needs Claude Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 3.
 
+### In Devin
+
+The Devin CLI installs the plugin from this repository, and Devin's Free plan includes it. You need
+Node.js 22 or later and git on your `PATH`, and the CLI signed in to your Devin account
+(`devin auth login`).
+
+1. Install the plugin, in a terminal:
+
+   ```bash
+   devin plugins install apodictum/program-clerk
+   ```
+
+   Devin lists what the plugin adds and asks before it installs. To update it, run
+   `devin plugins update program-clerk`.
+
+2. Give the machine its key. A machine where another agent already has it needs nothing more.
+   Otherwise, ask the agent for the pairing command its first `[pc]` line names, and run that
+   command in a terminal of your own. The account's MCP tools reach it through the plugin's bridge,
+   which reads the same key file, so they need no sign-in of their own.
+
+3. Start a session with `devin`. Its `[pc]` lines go to the model, not to your screen: ask the agent
+   what they say.
+
+What differs there:
+
+- Devin gives the agent's shell no session id, so a queue item the agent takes is held in your name,
+  as one you take at a terminal is: the session's end doesn't release it, and it lapses unless the
+  agent releases it.
+- `/sweep` needs Claude Code's sub-agents.
+- `/pc pair` isn't there: pair from a terminal, as in step 2.
+
 ## What the plugin does
 
 - **Connects the account.** The plugin registers the `program-clerk` MCP server at

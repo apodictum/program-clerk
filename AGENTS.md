@@ -22,7 +22,10 @@ installs and runs the package the same way, the `copilot` adapter's payload and 
 and keeps the plugin in Copilot CLI's `installed-plugins/`. Codex installs `plugins/program-clerk/`
 from the marketplace Claude Code reads, and takes its `.codex-plugin/plugin.json` before
 `.claude-plugin/`'s: it names `hooks/codex.json`, and the skills and `.mcp.json` are the plugin's
-own. The server is a separate, private product; nothing here is server code.
+own. Devin installs the repository whole, as Goose does, since it reads a plugin's hooks only from
+its root `hooks.json`: `.devin-plugin/plugin.json` at the root names the plugin's skills and the
+bridge as its MCP server, and `hooks.json` at the root, which no other harness reads, runs its
+hooks. The server is a separate, private product; nothing here is server code.
 
 ## Critical rules
 
@@ -47,7 +50,11 @@ own. The server is a separate, private product; nothing here is server code.
   string each, run by a shell: `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=codex`,
   with `commandWindows` naming `%PLUGIN_ROOT%` for `cmd.exe`, and an explicit `timeout`. A handler
   that fails there lets the call through, and every answer is JSON, since a start's plain answer
-  that opens with `[` fails.
+  that opens with `[` fails. Devin drops a handler's `args` too, so its handlers in the root
+  `hooks.json` are one string each,
+  `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=devin`, with an
+  explicit `timeout`; a handler that fails lets the call through, and a context reaches its model
+  only as JSON whose `hookEventName` names the event.
 - **The Agent Plugins package's `scripts/` and `skills/` are copies.** Change the plugin's, then run
   `npm run agent-plugins`; `tests/test-agent-plugins.mjs` fails while a byte differs. Its adapter,
   `agent-plugins`, takes an edit's targets from the standard's `file.modify` profile alone, since it
@@ -59,7 +66,8 @@ own. The server is a separate, private product; nothing here is server code.
   shows an edit going through when the hooks' `node` fails, as Kiro's does.
 - **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
   none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
-  `process.cwd()` or `git -C ''` would read as the session's checkout.
+  `process.cwd()` or `git -C ''` would read as the session's checkout. Devin's payload names no
+  folder, so its adapter takes the one Devin sets for each hook in `DEVIN_PROJECT_DIR`.
 - **grok runs Claude Code's hooks file, so its adapter is chosen by the environment.** `harnessOf`
   takes grok's adapter when a hook's environment has `GROK_HOOK_EVENT` and the hooks file passes no
   `--harness=`. It is Claude Code's, with grok's edit tools (`write`, `search_replace`), and a start
@@ -264,7 +272,9 @@ own. The server is a separate, private product; nothing here is server code.
   script and the hooks compute one holder; `opencode.mjs` sets OpenCode 1's. A harness's port adds
   its variable there. A holder names a session by `sessionTagOf`, whose comment says how an id is
   cut where its first eight characters would name two sessions alike, such as OpenCode's `ses_`
-  prefix and a UUID v7's time, as Codex's ids are.
+  prefix and a UUID v7's time, as Codex's ids are. Devin gives the agent's shell no session id, so a
+  script there runs as a person's at a terminal: an item `queue.mjs take` claims is held in the
+  person's name, and lapses where a session's would be released.
 - **Goose runs `hooks/hooks.json` at the repository's root,** each command
   `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=goose` through
   `sh -c`, with an explicit `timeout`; its manifest's version is held equal to the others. No hook's
@@ -292,7 +302,8 @@ own. The server is a separate, private product; nothing here is server code.
 ## Layout
 
 - `.claude-plugin/marketplace.json`: the marketplace. `.goose-plugin/plugin.json` and
-  `hooks/hooks.json`: Goose's manifest and hooks for the repository as its plugin.
+  `hooks/hooks.json`: Goose's manifest and hooks for the repository as its plugin;
+  `.devin-plugin/plugin.json` and `hooks.json`: Devin's.
 - `agent-plugins/program-clerk/`: the Agent Plugins package, its `plugin.json`, `hooks.json`,
   `mcp.json` (the bridge as a stdio server), and Copilot CLI's `com.github.copilot/hooks/hooks.json`
   written by hand, and its `scripts/` and `skills/` made by `agent-plugins/copy.mjs`.
@@ -471,11 +482,14 @@ own. The server is a separate, private product; nothing here is server code.
   plugin from the commit, each installed with `devin plugins install --local`, so none reaches the
   account's own plugins, then a session on the stand-in API that creates a file, edits it, creates
   two the recorders' `PreToolUse` handlers refuse, one by a JSON answer and one by exit 2, prints
-  Devin's variables, and quotes its `[pc]` lines. `STAGE=check` runs the check alone, and
-  `STAGE=recorder` the recorder alone. `tests/containers/skills.sh [<commit>]`: how well an
-  open-weight model follows the skills, `opencode.sh` and `goose.sh` with `STAGE=skills`: in each
-  harness, sessions on the stand-in that keeps the wrap's writes (load the pickup skill; a small
-  piece of work, then the wrap skill; the pickup skill again), each step judged by what reached the
-  stand-in, costed from the OpenRouter key's usage, and timed; DeepSeek's pro model by default. Each
-  run takes a commit (HEAD by default), or `--tree` for the working tree as git sees it, untracked
-  files included; `tests/containers/lib.sh` holds what they share.
+  Devin's variables, and quotes its `[pc]` lines. Its port spends three: the repository's root
+  installed as Devin's plugin, its bridge on the stand-in, in a session that creates and edits a
+  file, one that tries an edit and a new file while another holder has the lease, and one whose
+  `node` fails. `STAGE=check`, `STAGE=recorder`, or `STAGE=port` runs that one alone.
+  `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
+  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, sessions on the stand-in that
+  keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill; the
+  pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
+  key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD by
+  default), or `--tree` for the working tree as git sees it, untracked files included;
+  `tests/containers/lib.sh` holds what they share.

@@ -356,6 +356,39 @@ const CODEX = {
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 
+// Devin reads a plugin's hooks from its root `hooks.json` alone, so its plugin is the repository's
+// root, as Goose's is, and that file is its own: each command one string run with `${PLUGIN_ROOT}`,
+// since Devin drops a handler's `args`. Its payload is Claude Code's but for `cwd`, which comes in
+// `DEVIN_PROJECT_DIR`, and an edit is `write` or `edit`, its absolute `file_path` the target. Context
+// reaches the model only as JSON whose `hookEventName` names the event; exit 2 refuses, and a
+// handler that fails lets the call through. It runs no headersHelper, so its MCP tools are the
+// bridge, which reads the key file. The agent's shell carries no session id.
+const DEVIN = {
+  name: 'devin',
+  toolsReadKeyFile: true,
+  toolsWithoutKey: 'have no key',
+  toolsSignIn: '',
+  pairsByPrompt: false,
+  conversation: 'session',
+  renewsKey: true,
+  backgroundHooks: false,
+  startWaitsForTool: false,
+  startReachesModel: true,
+  editTools: ['write', 'edit'],
+  lease: {renewEvery: 900, end: 'released at session end'},
+  payload: raw => {
+    const cwd = textOf(raw.cwd) || textOf(process.env.DEVIN_PROJECT_DIR);
+    const edits = DEVIN.editTools.includes(raw.tool_name);
+    return {
+      ...raw,
+      cwd,
+      editTargets: edits ? targetsIn([textOf(raw.tool_input?.file_path)], cwd) : []
+    };
+  },
+  context: CODEX.context,
+  deny: message => ({stdout: '', stderr: message, exitCode: 2})
+};
+
 // By the name the hooks file gives; OpenCode 1 and 2 share one name, which the User-Agent carries.
 const ADAPTERS = {
   [CLAUDE_CODE.name]: CLAUDE_CODE,
@@ -366,7 +399,8 @@ const ADAPTERS = {
   [GOOSE.name]: GOOSE,
   [AGENT_PLUGINS.name]: AGENT_PLUGINS,
   [COPILOT.name]: COPILOT,
-  [CODEX.name]: CODEX
+  [CODEX.name]: CODEX,
+  [DEVIN.name]: DEVIN
 };
 
 /**
