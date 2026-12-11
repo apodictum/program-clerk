@@ -98,23 +98,23 @@ own. The server is a separate, private product; nothing here is server code.
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`): `/pc pair`
   where the person can type it (Claude Code), else `node "<plugin>/scripts/key.mjs" pair`
-  (`KEY_SCRIPT`) in a terminal of their own; and where the MCP tools read the key file (Claude Code,
-  OpenCode 1, grok) that they have no key either, else how they sign in apart (`toolsSignIn`). The
-  one block is the edit gate's refusal of a lease another holder has: exit 2 on Claude Code, and on
-  Antigravity, which ignores a non-zero exit, a `deny` answer with exit 0; there the gate prints
+  (`KEY_SCRIPT`) in a terminal of their own; and where the MCP tools read the key file
+  (`toolsReadKeyFile`) that they have no key either, else how they sign in apart (`toolsSignIn`).
+  The one block is the edit gate's refusal of a lease another holder has: exit 2 on Claude Code, and
+  on Antigravity, which ignores a non-zero exit, a `deny` answer with exit 0; there the gate prints
   nothing to allow, since it reads `{}` as a refusal. A hook's calls stop by `HOOK_BUDGET_MS`, under
-  its 5 s timeout, with four exceptions: `digest-prepare.mjs` runs in the background at a fresh
-  start, and `digest.mjs` runs on the prompt `/pickup`, each with a 60 s timeout, since a collection
-  from a forge takes seconds: it stops at `COLLECT_CAP_MS`, and a busy repository past it is read
-  once with `/pc collect`, the digest script's `--wait`, which the agent runs with no cap;
-  `key-renew.mjs` runs in the background at every start with a 30 s timeout, since a renewal cut
-  after the account system took it leaves the key file on the replaced secret, and on Antigravity,
-  which has no background hook, under 5 s, starting the same renewal in a process of its own; and
-  `pair.mjs` runs on the prompt `/pc pair` with a 60 s timeout, since a pairing's claim waits up to
-  30 s. Every other prompt leaves `digest.mjs` and `pair.mjs` before their modules load. Claude Code
-  cuts every SessionEnd hook at 1.5 seconds, whatever its `timeout`, and prints the cut as a
-  failure, so an end hook's calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver
-  on the machine before it calls (`pending-release/`, `pending-end/`), for a session start to send.
+  its 5 s timeout, except for these: `digest-prepare.mjs` runs in the background at a fresh start,
+  and `digest.mjs` runs on the prompt `/pickup`, each with a 60 s timeout, since a collection from a
+  forge takes seconds: it stops at `COLLECT_CAP_MS`, and a busy repository past it is read once with
+  `/pc collect`, the digest script's `--wait`, which the agent runs with no cap; `key-renew.mjs`
+  runs in the background at every start with a 30 s timeout, since a renewal cut after the account
+  system took it leaves the key file on the replaced secret, and on Antigravity, which has no
+  background hook, under 5 s, starting the same renewal in a process of its own; and `pair.mjs` runs
+  on the prompt `/pc pair` with a 60 s timeout, since a pairing's claim waits up to 30 s. Every
+  other prompt leaves `digest.mjs` and `pair.mjs` before their modules load. Claude Code cuts every
+  SessionEnd hook at 1.5 seconds, whatever its `timeout`, and prints the cut as a failure, so an end
+  hook's calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine
+  before it calls (`pending-release/`, `pending-end/`), for a session start to send.
 - **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
   call's outage mark stands. A script's `request` waits until the outage's first failure, which the
   mark holds for every process, plus its window: 90 s run alone, 3 s under a hook. Both send a 502,
@@ -152,24 +152,24 @@ own. The server is a separate, private product; nothing here is server code.
   (`docs.programclerk.dev/setup/other-agents/`, from `apodictum/web`), so a change is made in both.
 - **An address has one form, and every side computes it alike:** `addressOf` here, the server's
   `src/records/project-identity.ts`, and claude-config's lease gate for shell commands, which keys a
-  lease by it. A change is made in all three, and the two test lists of forms hold it.
-- **The lease key has two forms, and both sides must compute the same one.** Repository mode:
-  `repo:<remote>`; checkout mode: `repo:<remote>@<host>:<path>`; no remote: `repo:<host>:<path>`.
-  `<remote>` is `addressOf` over `git remote get-url origin`, `<host>` is the short host name,
-  `<path>` is the checkout's real path with forward slashes. The handoff address is `repo:<remote>`
-  in both modes. In repository mode a linked worktree is outside the lease (`outsideLease`): no hook
-  claims it, and the gate lets its edits through.
+  lease by it. A change is made in each, and their tests' lists of forms hold it.
+- **The lease key's form follows the mode, and both sides must compute the same one.** Repository
+  mode: `repo:<remote>`; checkout mode: `repo:<remote>@<host>:<path>`; no remote:
+  `repo:<host>:<path>`. `<remote>` is `addressOf` over `git remote get-url origin`, `<host>` is the
+  short host name, `<path>` is the checkout's real path with forward slashes. The handoff address is
+  `repo:<remote>` in both modes. In repository mode a linked worktree is outside the lease
+  (`outsideLease`): no hook claims it, and the gate lets its edits through.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`**, the version read from
   `.claude-plugin/plugin.json`, or in the Agent Plugins package from its own `plugin.json`: bump
   every manifest's version with a release (`tests/test-harness.mjs` holds them equal), and the
   server counts calls by it. A hook of another harness than Claude Code names it after the version,
   `program-clerk-plugin/<version> (antigravity)`, since the server's update notice gives Claude
   Code's command to the plain form alone.
-- **A session's lease lives as long as its harness says.** Claude Code, Goose, Copilot CLI, and
-  Codex release it at session end, so a claim takes the server's default (a `copilot -p` run ends
-  its session, and releases, after each prompt); Antigravity, OpenCode, and the Agent Plugins
-  standard have no session-end event, so their claims and renewals send `ttlSeconds: 1200`, renewed
-  every 5 minutes. A renewal without `ttlSeconds` resets the lease to the default.
+- **A session's lease lives as long as its harness says,** by its adapter's `lease` (`harness.mjs`).
+  A harness with a session-end event releases it then, so a claim takes the server's default (a
+  `copilot -p` run ends its session, and releases, after each prompt); one without, such as
+  Antigravity, sends `ttlSeconds: 1200` with its claims and renewals, renewed every 5 minutes. A
+  renewal without `ttlSeconds` resets the lease to the default.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`), read
   only where a line needs the link; any other answer leaves the page named with no link, never an
   address guessed from the API's. The route takes no key, so a refused key's line still links.
@@ -235,23 +235,20 @@ own. The server is a separate, private product; nothing here is server code.
   `state`, and the claim proves the code with the verifier of the address's challenge. The new key
   is saved before the old one is recalled, and the old one is recalled only when this machine
   renewed it (`renewedHere`): a key never renewed here may be another machine's too.
-- **Two processes outlive their hooks: `/pc pair`'s listener, and Antigravity's renewal.** On
-  Antigravity, which has no background hook (`backgroundHooks`), `key-renew.mjs` starts itself again
-  detached with `--detached`, no output kept, and ends with the renewal's 25 s budget. For the
-  listener, Claude Code shows a hook's output only once it ends, so `hooks/pair.mjs` ends at once
-  with the address, and leaves `scripts/pair-listener.mjs` running in a process of its own for the
-  browser's hand-over. Its output goes to the hook alone, for its port, so Claude Code waits on none
-  of it. It ends at the hand-over, within a second of its pairing being replaced or finished, or
-  after `PAIRING_WAIT_MS`. The person's typing runs `/pc pair`, and the agent never does.
-- **A script learns its session from `sessionOf`:** `CLAUDE_CODE_SESSION_ID`, Antigravity's
-  `ANTIGRAVITY_CONVERSATION_ID`, the id its hooks see as `conversationId`, or `OPENCODE_SESSION_ID`,
-  which OpenCode 2 sets and `opencode.mjs` sets on OpenCode 1, Kiro's `KIRO_SESSION_ID`, Copilot
-  CLI's `COPILOT_AGENT_SESSION_ID`, the `sessionId` its hooks see, Codex's `CODEX_SESSION_ID`, or
-  Goose's `AGENT_SESSION_ID`, so a script and the hooks compute one holder. A holder names a session
-  by `sessionTagOf`, its id's first eight characters after the `ses_` that opens OpenCode's ids,
-  whose time-ordered heads differ only after it, or the `sess_` that opens Kiro's; a Goose id
-  (`20261207_3`, the day and a counter) is taken whole, and a UUID v7, as Codex's ids are, by its
-  last eight, since its first eight are the time.
+- **`/pc pair`'s listener and Antigravity's renewal outlive their hooks.** On Antigravity, which has
+  no background hook (`backgroundHooks`), `key-renew.mjs` starts itself again detached with
+  `--detached`, no output kept, and ends with the renewal's 25 s budget. For the listener, Claude
+  Code shows a hook's output only once it ends, so `hooks/pair.mjs` ends at once with the address,
+  and leaves `scripts/pair-listener.mjs` running in a process of its own for the browser's
+  hand-over. Its output goes to the hook alone, for its port, so Claude Code waits on none of it. It
+  ends at the hand-over, within a second of its pairing being replaced or finished, or after
+  `PAIRING_WAIT_MS`. The person's typing runs `/pc pair`, and the agent never does.
+- **A script learns its session from `sessionOf` (`common.mjs`),** which reads the variable each
+  harness gives the agent's shell, the one whose value its hooks see as the session's id, so a
+  script and the hooks compute one holder; `opencode.mjs` sets OpenCode 1's. A harness's port adds
+  its variable there. A holder names a session by `sessionTagOf`, whose comment says how an id is
+  cut where its first eight characters would name two sessions alike, such as OpenCode's `ses_`
+  prefix and a UUID v7's time, as Codex's ids are.
 - **Goose runs `hooks/hooks.json` at the repository's root,** each command
   `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=goose` through
   `sh -c`, with an explicit `timeout`; its manifest's version is held equal to the others. No hook's
@@ -266,16 +263,14 @@ own. The server is a separate, private product; nothing here is server code.
   runs no hook until the person trusts the plugin's hooks, and says nothing, so `session-mark.mjs`
   leaves a mark before anything can fail (`markStarted`), and the digest of a Codex session with
   none says that Codex ran none of the hooks, and how to trust them.
-- **claude-config reads six of the plugin's files from the installed copy.** Its scripts import
-  `scripts/lib/queue.mjs`, `common.mjs`, `http.mjs`, `queue-cli.mjs`, and `github.mjs`, and run
-  `scripts/sweep/enrich.mjs`; `tests/test-claude-config.mjs` pins the exports and command lines they
-  take. Change one of those together with claude-config's readers and its own test of these files,
-  before the release that carries it.
+- **claude-config reads some of the plugin's files from the installed copy:** its scripts import
+  modules of `scripts/lib/` and run `scripts/sweep/enrich.mjs`, and `tests/test-claude-config.mjs`
+  pins each file, export, and command line they take. Change one of those together with
+  claude-config's readers and its own test of these files, before the release that carries it.
 
 ## Code style
 
-- Prettier: 100 characters, single quotes, no bracket spacing, no trailing commas, arrow parens
-  "avoid" (`.prettierrc`).
+- Prettier, as `.prettierrc` sets it, such as the 100-character line and single quotes.
 - ES modules, `.mjs`. No comments that narrate the code; a comment is a short note of why.
 
 ## Layout
@@ -296,51 +291,49 @@ own. The server is a separate, private product; nothing here is server code.
   (`set`, `show`, `remove`, and `pair`, in `lib/key-cli.mjs`), `scripts/forge.mjs` the person's
   forge tokens (`token set`, `show`, and `remove`, in `lib/forge-cli.mjs`, kept by
   `lib/forge-tokens.mjs`), `scripts/pair-listener.mjs` the listener `/pc pair` leaves running,
-  `scripts/mcp-bridge.mjs` the MCP server of OpenCode 1, grok, and the Agent Plugins package
-  (`lib/mcp-bridge.mjs`, its address from `lib/skill-tools.mjs`, grok's through the launcher
-  `lib/bridge-launcher.mjs` writes), and `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s
-  and `/pc lint`'s (logic in `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs`
-  `/pc trackers`'s scan of the checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/`
-  holds what they share: `common.mjs` (settings, paths, the holder id, and a hook's payload and
-  answers), `harness.mjs` (one adapter a harness, named by the hooks file's `--harness=`, Claude
-  Code's by default, Antigravity's, OpenCode 1's and 2's, which `opencode.mjs` names, Goose's, the
-  Agent Plugins standard's, Copilot CLI's, Codex's, and grok's, chosen by `GROK_HOOK_EVENT` in a
-  hook's environment where the hooks file names none: the payload in the shape the hooks read, the
-  tools that edit, the lease's life, the person's steps for a key and for the MCP tools' sign-in,
-  and the context and refusal in the harness's form), `http.mjs` (a hook's `call` and a script's
-  `request`, with their retries), `renew.mjs` (the key's renewal), `pair.mjs` (a machine paired
-  through the Keys page), `checkout.mjs` (a checkout's top, remote, keys, identity, and the mark of
-  its state that tells the session record whether a session changed it), `end-line.mjs` (the session
-  record's end line, kept on the machine until the server has it), `lease.mjs` (the mode, tokens,
-  claims, releases, and the lines), `project.mjs` (the checkout's project: found, kept, and
-  recorded), `brief.mjs` (the session-start lines), `models.mjs` (a project's models, and the review
-  of its rules a newer one files), `notices.mjs`, `transcript.mjs`, and `/pickup`'s:
-  `digest-run.mjs` (what it gathers and does), `digest.mjs` (its text), `style.mjs`, `queue.mjs`
-  (the project's queue and trackers), `drift.mjs` (a checkout against its baseline, and the
-  baseline's write), `github.mjs` (a repository collected from GitHub, and the digest's, runs', and
-  baseline's shapes every forge shares, a baseline at `data/<kind>.json`), `gitlab.mjs` (a project
-  collected from GitLab through `glab`, in GitHub's snapshot shape, a merge request keyed `!<n>`
-  beside an issue's `<n>`), `forgejo.mjs` (a repository collected from Forgejo with `fetch` and the
-  person's saved token, or from Gitea 28 and later through `gt`, in the same shape, the two flavors
-  sharing one collector and its paged reader), `forges/` (one module a forge behind one interface,
-  `repoOf`, `signedInAt`, `signIn`, `collect`, and the digest's words for it: GitHub's, for
-  github.com, GitHub Enterprise Cloud on `*.ghe.com`, and Enterprise Server, GitLab's, for
-  gitlab.com and a self-managed instance, Forgejo's, for Codeberg and a self-hosted instance, and
-  Gitea's, for gitea.com and a self-hosted instance; `remote.mjs` reads a remote's host and whole
-  path, and `index.mjs`'s `placeRemote` finds the forge by the address, else by a tracker's `host`,
-  else by the person's saved Forgejo token or `gh`, `glab`, or `gt` login, every CLI call naming its
-  host), and the scripts' logic: `wrap.mjs`, `queue-cli.mjs`, `retire.mjs` (the data model's
-  retirement: a project's plan and its mechanical steps), and `/sweep`'s `sweep.mjs` (the driver),
-  `triage.mjs` with `triage-view.mjs` (the review passes' harness), `tag-distance.mjs`, `enrich.mjs`
-  with `worksheet-view.mjs` (the summaries' harness), `folder-pieces.mjs` (a split note's pieces
-  written since a time), `compact.mjs` (a folder's compaction), `sweep-files.mjs` (the session's
-  working folder), and `usage.mjs` (the tokens a sweep cost, from Claude Code's transcripts). A
-  script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from `lib/` and
-  calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds
-  `/sweep`'s agents: `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`)
-  and starts the others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the
-  few MCP tools the reports pass and the note splits and trims call. An agent's `tools` are named
-  one by one, never by a wildcard: every schema is read again at each of its calls.
+  `scripts/mcp-bridge.mjs` the MCP server of a harness whose tools reach the account through it,
+  such as grok's and the Agent Plugins package's (`lib/mcp-bridge.mjs`, its address from
+  `lib/skill-tools.mjs`, grok's through the launcher `lib/bridge-launcher.mjs` writes), and
+  `scripts/check.mjs` and `scripts/lint.mjs` `/pc check`'s and `/pc lint`'s (logic in
+  `lib/check.mjs` and `lib/hygiene.mjs`), and `scripts/key-scan.mjs` `/pc trackers`'s scan of the
+  checkout's issue keys (`lib/key-scan.mjs`, git alone); `scripts/lib/` holds what they share:
+  `common.mjs` (settings, paths, the holder id, and a hook's payload and answers), `harness.mjs`
+  (one adapter a harness, named by the hooks file's `--harness=`, Claude Code's by default, and
+  grok's where `GROK_HOOK_EVENT` is in a hook's environment and the hooks file names none: the
+  payload in the shape the hooks read, the tools that edit, the lease's life, the person's steps for
+  a key and for the MCP tools' sign-in, and the context and refusal in the harness's form),
+  `http.mjs` (a hook's `call` and a script's `request`, with their retries), `renew.mjs` (the key's
+  renewal), `pair.mjs` (a machine paired through the Keys page), `checkout.mjs` (a checkout's top,
+  remote, keys, identity, and the mark of its state that tells the session record whether a session
+  changed it), `end-line.mjs` (the session record's end line, kept on the machine until the server
+  has it), `lease.mjs` (the mode, tokens, claims, releases, and the lines), `project.mjs` (the
+  checkout's project: found, kept, and recorded), `brief.mjs` (the session-start lines),
+  `models.mjs` (a project's models, and the review of its rules a newer one files), `notices.mjs`,
+  `transcript.mjs`, and `/pickup`'s: `digest-run.mjs` (what it gathers and does), `digest.mjs` (its
+  text), `style.mjs`, `queue.mjs` (the project's queue and trackers), `drift.mjs` (a checkout
+  against its baseline, and the baseline's write), `github.mjs` (a repository collected from GitHub,
+  and the digest's, runs', and baseline's shapes every forge shares, a baseline at
+  `data/<kind>.json`), `gitlab.mjs` (a project collected from GitLab through `glab`, in GitHub's
+  snapshot shape, a merge request keyed `!<n>` beside an issue's `<n>`), `forgejo.mjs` (a repository
+  collected from Forgejo with `fetch` and the person's saved token, or from Gitea 28 and later
+  through `gt`, in the same shape, both flavors sharing one collector and its paged reader),
+  `forges/` (one module a forge, behind the interface `index.mjs` defines, each naming the hosts it
+  reads, such as GitHub's github.com, GitHub Enterprise Cloud on `*.ghe.com`, and Enterprise Server;
+  `remote.mjs` reads a remote's host and whole path, and `index.mjs`'s `placeRemote` finds the forge
+  by the address, else by a tracker's `host`, else by the person's saved Forgejo token or `gh`,
+  `glab`, or `gt` login, every CLI call naming its host), and the scripts' logic: `wrap.mjs`,
+  `queue-cli.mjs`, `retire.mjs` (the data model's retirement: a project's plan and its mechanical
+  steps), and `/sweep`'s `sweep.mjs` (the driver), `triage.mjs` with `triage-view.mjs` (the review
+  passes' harness), `tag-distance.mjs`, `enrich.mjs` with `worksheet-view.mjs` (the summaries'
+  harness), `folder-pieces.mjs` (a split note's pieces written since a time), `compact.mjs` (a
+  folder's compaction), `sweep-files.mjs` (the session's working folder), and `usage.mjs` (the
+  tokens a sweep cost, from Claude Code's transcripts). A script under `scripts/` or
+  `scripts/sweep/` is a thin entry that imports its logic from `lib/` and calls it, with no
+  `import.meta.main` guard, which Node 22 lacks before 22.18. `agents/` holds `/sweep`'s agents:
+  `sweep-lead.md`, which runs the skill in a context of its own (`context: fork`) and starts the
+  others, `sweep.md` for the passes a script drives, and `sweep-tools.md`, with the few MCP tools
+  the reports pass and the note splits and trims call. An agent's `tools` are named one by one,
+  never by a wildcard: every schema is read again at each of its calls.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules. `tests/containers/` holds the container tests' images (a fresh
   Ubuntu with Node, git, and `gh`, then one per harness) and their scripts; `npm test` doesn't run
@@ -355,30 +348,30 @@ own. The server is a separate, private product; nothing here is server code.
 - `tests/containers/build.sh`: the test images. `tests/containers/smoke.sh [<commit>]`: the plugin
   installed from a commit in a fresh container, and a Claude Code session with no sign-in against a
   stand-in API, which prints the requests the hooks made, then a second session with no key, which
-  prints its `[pc]` line. `tests/containers/signed.sh [<commit>]`: three signed-in sessions on the
+  prints its `[pc]` line. `tests/containers/signed.sh [<commit>]`: signed-in sessions on the
   stand-in, which show the edit gate allow the session's own edit, refuse one while another holder
   has the lease, and fail open with the API unreachable; it signs in with the token in
-  `~/.config/program-clerk-test/claude-token`. `tests/containers/account.sh [<commit>]`: one
-  signed-in session against the real server in the throwaway project `pc-test-sandbox`, its key
-  saved from `~/.config/program-clerk-test/key` through stdin with `key.mjs set` and kept out of the
-  session's environment; it leaves a session record under that project, which the run's checker
-  deletes. `tests/containers/wrap.sh [--stand-in] [<commit>]`: `/pickup`, a small piece of work with
-  `/wrap`, and `/pickup` again, each session given only the tools its skill needs; on the real
-  server it leaves the wrap's log, its line, the baseline note, and the session records under
+  `~/.config/program-clerk-test/claude-token`. `tests/containers/account.sh [<commit>]`: a signed-in
+  session against the real server in the throwaway project `pc-test-sandbox`, its key saved from
+  `~/.config/program-clerk-test/key` through stdin with `key.mjs set` and kept out of the session's
+  environment; it leaves a session record under that project, which the run's checker deletes.
+  `tests/containers/wrap.sh [--stand-in] [<commit>]`: `/pickup`, a small piece of work with `/wrap`,
+  and `/pickup` again, each session given only the tools its skill needs; on the real server it
+  leaves the wrap's log, its line, the baseline note, and the session records under
   `pc-test-sandbox`, and `--stand-in` runs it on the stand-in API with a made-up key, the stand-in
   keeping the wrap's writes for the second `/pickup` to read (`tests/containers/stand-in.mjs`, which
   `tests/test-stand-in.mjs` runs the plugin's scripts against), and checks that commands outside the
   wrap's rules are refused. `tests/containers/tools.sh [<commit>]`: the MCP tools on a stand-in MCP
-  server in the container, one session calling a tool twice while the key is renewed between the
+  server in the container, a session calling a tool twice while the key is renewed between the
   calls, which shows whether a key saved mid-session reaches the tools through Claude Code's retry
-  after a refused call. `tests/containers/pair.sh [<commit>]`: `/pc pair` in three sessions on the
+  after a refused call. `tests/containers/pair.sh [<commit>]`: `/pc pair` in sessions on the
   stand-in, the first with a display and a stand-in browser, whose listener takes the Keys page's
   hand-over after the session has ended, then one over SSH that shows the address and one that
   finishes the pairing with the code typed back. `tests/containers/agy.sh [<commit>]`: `signed.sh`'s
-  three sessions in Antigravity's CLI, the plugin installed without `mcp_config.json`, since a
-  headless run can't sign in to its MCP server, then one whose made-up key renews in a process that
-  outlives the session, the container given a made-up machine ID for it.
-  `tests/containers/agy-account.sh [<commit>]`: one Antigravity session against the real server in
+  sessions in Antigravity's CLI, the plugin installed without `mcp_config.json`, since a headless
+  run can't sign in to its MCP server, then one whose made-up key renews in a process that outlives
+  the session, the container given a made-up machine ID for it.
+  `tests/containers/agy-account.sh [<commit>]`: an Antigravity session against the real server in
   `pc-test-sandbox`, the hooks' key saved from `~/.config/program-clerk-test/key` with
   `scripts/key.mjs set`; it releases its lease at the end. The stages on the real server stop before
   saving the key when the container has a machine ID (`refuseRenewal`), since a session there would
@@ -386,13 +379,13 @@ own. The server is a separate, private product; nothing here is server code.
   `tests/containers/agy-skills.sh [<commit>]`: `/pickup` and the queue skill's list in Antigravity
   on the stand-in, the skills' scripts run by `node` from the path the skill names; `node` runs any
   code, so the agent under test has a shell there, and the stage lifts Docker's seccomp filter for
-  `agy`'s command sandbox: keep it on the stand-in. All three run as the Google sign-in in the
-  Docker volume `pc-test-agy-home`, made once with an interactive `agy` in the image, read none of
-  its files themselves, and take the plugin out of it when they end.
-  `tests/containers/grok.sh [<commit>]`: one headless session of Grok Build's `grok` on the
-  stand-in, the plugin installed by Claude Code, which `grok` loads, and a recording hook in Claude
-  Code's user settings (`dump-hook.mjs`), which answers in each form a harness may read as context;
-  the session creates a file and edits it, then quotes every `[pc]` line it was given, and the stage
+  `agy`'s command sandbox: keep it on the stand-in. Antigravity's stages run as the Google sign-in
+  in the Docker volume `pc-test-agy-home`, made once with an interactive `agy` in the image, read
+  none of its files themselves, and take the plugin out of it when they end.
+  `tests/containers/grok.sh [<commit>]`: a headless session of Grok Build's `grok` on the stand-in,
+  the plugin installed by Claude Code, which `grok` loads, and a recording hook in Claude Code's
+  user settings (`dump-hook.mjs`), which answers in each form a harness may read as context; the
+  session creates a file and edits it, then quotes every `[pc]` line it was given, and the stage
   prints the reply, the file, the requests the plugin's hooks made, each hook's payload, and the
   requests a stand-in MCP endpoint got, which the plugin's `.mcp.json` names, with the key saved in
   the key file, which show whether `grok` runs the plugin's `headersHelper`, and deletes its
@@ -401,7 +394,7 @@ own. The server is a separate, private product; nothing here is server code.
   `tests/containers/opencode.sh [<commit>]`: in `pc-test-base`, once for OpenCode 1 and once for
   OpenCode 2, the latest release of that version, fetched on the host into
   `~/.cache/program-clerk/opencode/` (one release a version) and mounted read-only, the plugin added
-  from a Git spec of the commit as a person adds it from GitHub, and two headless sessions on the
+  from a Git spec of the commit as a person adds it from GitHub, and headless sessions on the
   stand-in with a model on OpenRouter (`MODEL`, DeepSeek's flash by default): the first creates a
   file and edits it, then quotes every `[pc]` line it was given and names the Program Clerk skills
   it can load; the second tries the edit while another holder has the lease. It prints each
@@ -414,7 +407,7 @@ own. The server is a separate, private product; nothing here is server code.
   release that carries the CLI for the host, fetched on the host into
   `~/.cache/program-clerk/goose/` (resumed when stopped, one release kept) and mounted read-only,
   the plugin installed with `goose plugin install` from a Git clone of the commit, a recording
-  plugin beside it whose hooks keep each payload and print a banner, and two headless `goose run`
+  plugin beside it whose hooks keep each payload and print a banner, and headless `goose run`
   sessions on the stand-in with DeepSeek's flash model on OpenRouter: the first writes and edits a
   file, prints `AGENT_SESSION_ID`, and quotes its `[pc]` lines and skills; the second tries the edit
   while another holder has the lease. It prints each session's output, the requests, and each
@@ -422,20 +415,20 @@ own. The server is a separate, private product; nothing here is server code.
   `tests/containers/kiro.sh [<commit>]`: the latest `kiro-cli` signed in from the Docker volume
   `pc-test-kiro-home` (made once with `kiro-cli login --use-device-flow` in the image), the Agent
   Plugins package installed as a Power from the commit, its bridge on a stand-in MCP endpoint, a
-  recording Power beside it that keeps each tool call's payload, and three headless V3 sessions on
-  the stand-in API: the first writes a file, edits it in place, prints `KIRO_SESSION_ID`, and quotes
-  its `[pc]` lines; the second tries an edit and a write while another holder has the lease; the
-  third tries an edit with a `node` on its `PATH` that exits 1. It prints each session's output, the
+  recording Power beside it that keeps each tool call's payload, and headless V3 sessions on the
+  stand-in API: the first writes a file, edits it in place, prints `KIRO_SESSION_ID`, and quotes its
+  `[pc]` lines; the second tries an edit and a write while another holder has the lease; the third
+  tries an edit with a `node` on its `PATH` that exits 1. It prints each session's output, the
   files, the requests, each tool call's profile, and `kiro-cli whoami` around them; it spends three
   prompts of the account's credits, and `STAGE=node-fails` runs the third session alone, for one.
   `tests/containers/copilot.sh [<commit>]`: the latest Copilot CLI from npm, its sign-in read from
   the Docker volume `pc-test-copilot-home` (made once with `copilot login --device-code` in the
   image) and copied into a fresh `COPILOT_HOME` each run, the plugin installed from the commit by
-  its marketplace as a person adds it, the package's bridge on a stand-in MCP endpoint, and three
-  headless sessions on the Auto model and the stand-in API: the first writes a file, edits it,
-  prints `COPILOT_AGENT_SESSION_ID`, and quotes its `[pc]` lines; the second tries an edit and a new
-  file while another holder has the lease; the third, run from Copilot's native binary, tries an
-  edit with a `node` on its `PATH` that exits 1. It prints each session's output, the files, and the
+  its marketplace as a person adds it, the package's bridge on a stand-in MCP endpoint, and headless
+  sessions on the Auto model and the stand-in API: the first writes a file, edits it, prints
+  `COPILOT_AGENT_SESSION_ID`, and quotes its `[pc]` lines; the second tries an edit and a new file
+  while another holder has the lease; the third, run from Copilot's native binary, tries an edit
+  with a `node` on its `PATH` that exits 1. It prints each session's output, the files, and the
   requests; it spends three prompts of the account's Copilot allowance, and `STAGE=node-fails` runs
   the third session alone, for one. The probe that read Copilot's hooks before the port is in git's
   history. `tests/containers/codex.sh [<commit>]`: the probe for Codex's port, the latest Codex CLI
@@ -454,9 +447,9 @@ own. The server is a separate, private product; nothing here is server code.
   lease, and one whose `node` fails, each session's transcript read for the `[pc]` lines the model
   was given. `STAGE=routes` runs the routes alone, and `STAGE=port` the routes and the port.
   `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
-  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
-  that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;
-  the pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
+  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, sessions on the stand-in that
+  keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill; the
+  pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
   key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD by
   default), or `--tree` for the working tree as git sees it, untracked files included;
   `tests/containers/lib.sh` holds what they share.
