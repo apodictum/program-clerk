@@ -67,6 +67,11 @@ kind, the role, and your holder id. The `Ring back:` line in the body is how the
 With no such session, or no way to message one, say in your report that the handoff waits for a
 session there; its `/pickup` lists it. Record first, then ring.
 
+In Claude Code, Remote Control carries the ring to the person's sessions on their other machines:
+with `/remote-control` on in both sessions, `ListAgents` lists the other machine's sessions too, and
+the same line reaches them, starting a turn in an idle one. It reaches only the person's own
+account, never a teammate's session, and a line to a machine that is off arrives when it reconnects.
+
 ## 5. Wait, rework, discuss
 
 - **Wait:** `handoff_get` and `handoff_events` show the status. Don't poll unless you are blocked;

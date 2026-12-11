@@ -504,12 +504,16 @@ It is addressed to the repository, so it waits for your next session to hold the
 starts tomorrow included. To send one, the agent does the work in a worktree on a branch of its own,
 files the handoff, attaches the patch with the plugin's `scripts/handoff.mjs`, and records the
 checks it ran. Then it sends a line to each session on the same machine that works in the target's
-project; with none, the next `/pickup` there lists the handoff. When the target project's rules say
-it takes pull requests, the agent opens one and files the handoff with its address instead of a
-patch. The holder applies the patch, runs the repository's checks, and resolves the handoff as done,
-or returns it for rework with a note. Ask the agent to check the handoffs, and it lists what waits
-in both directions: what arrived for the project, and what it sent that another session hasn't
-resolved.
+project; with none, the next `/pickup` there lists the handoff. In Claude Code, Remote Control
+carries that line to your sessions on your other machines too: turn it on with `/remote-control` in
+each session, and the line starts a turn in an idle one. It needs a claude.ai sign-in, not an API
+key, and Claude Code 2.1.225 or later; on a Team or Enterprise plan, an Owner turns Remote Control
+on first. It reaches only your own account's sessions, never a teammate's, and a line to a machine
+that's off arrives when it reconnects. When the target project's rules say it takes pull requests,
+the agent opens one and files the handoff with its address instead of a patch. The holder applies
+the patch, runs the repository's checks, and resolves the handoff as done, or returns it for rework
+with a note. Ask the agent to check the handoffs, and it lists what waits in both directions: what
+arrived for the project, and what it sent that another session hasn't resolved.
 
 ## /sweep
 
