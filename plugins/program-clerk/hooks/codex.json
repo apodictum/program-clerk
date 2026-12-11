@@ -5,30 +5,35 @@
         "hooks": [
           {
             "type": "command",
+            "statusMessage": "Program Clerk: claim this checkout for the session",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/lease-claim.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\lease-claim.mjs\" --harness=codex",
             "timeout": 5
           },
           {
             "type": "command",
+            "statusMessage": "Program Clerk: tell the session where the project stands",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/brief.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\brief.mjs\" --harness=codex",
             "timeout": 5
           },
           {
             "type": "command",
+            "statusMessage": "Program Clerk: give the session the project's rules",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/rules.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\rules.mjs\" --harness=codex",
             "timeout": 5
           },
           {
             "type": "command",
+            "statusMessage": "Program Clerk: note the session's start",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/session-mark.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\session-mark.mjs\" --harness=codex",
             "timeout": 5
           },
           {
             "type": "command",
+            "statusMessage": "Program Clerk: renew the key when it's due",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/key-renew.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\key-renew.mjs\" --harness=codex",
             "timeout": 5
@@ -42,6 +47,7 @@
         "hooks": [
           {
             "type": "command",
+            "statusMessage": "Program Clerk: check the checkout is this session's before an edit",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/lease-gate.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\lease-gate.mjs\" --harness=codex",
             "timeout": 5
@@ -54,6 +60,7 @@
         "hooks": [
           {
             "type": "command",
+            "statusMessage": "Program Clerk: keep the checkout's claim, and pass on news",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/after-tool.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\after-tool.mjs\" --harness=codex",
             "timeout": 5
@@ -66,15 +73,17 @@
         "hooks": [
           {
             "type": "command",
+            "statusMessage": "Program Clerk: release the checkout at the session's end",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/lease-release.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\lease-release.mjs\" --harness=codex",
-            "timeout": 5
+            "timeout": 3
           },
           {
             "type": "command",
+            "statusMessage": "Program Clerk: record the session",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/session-record.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\session-record.mjs\" --harness=codex",
-            "timeout": 5
+            "timeout": 3
           }
         ]
       }

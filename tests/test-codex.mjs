@@ -124,9 +124,23 @@ test("Codex's manifest names its hooks file, whose commands are one string each"
     'the gate matches the tools the adapter names'
   );
   const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
-  for (const {type, command, commandWindows, timeout, ...rest} of handlers) {
+  // Codex's /hooks review lists each handler by its statusMessage, and as "Unnamed hook" with none.
+  const names = handlers.map(handler => handler.statusMessage);
+  t.ok(
+    names.every(name => typeof name === 'string' && name.startsWith('Program Clerk: ')),
+    'each named for the review'
+  );
+  t.equal(new Set(names).size, names.length, 'no two alike');
+  // Codex clamps a SessionEnd hook past 3 s, and its /hooks review lists that as an issue.
+  t.deepEqual(
+    hooks.SessionEnd.flatMap(group => group.hooks.map(hook => hook.timeout)),
+    [3, 3],
+    "the end's hooks within Codex's cap"
+  );
+  for (const {type, command, commandWindows, timeout, statusMessage, ...rest} of handlers) {
     t.deepEqual(rest, {}, 'no other field');
-    t.deepEqual([type, timeout], ['command', 5]);
+    t.equal(type, 'command');
+    t.ok(timeout === 5 || timeout === 3, 'an explicit timeout');
     const script =
       /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)" --harness=codex$/.exec(
         command

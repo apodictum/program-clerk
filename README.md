@@ -273,10 +273,11 @@ git on your `PATH`.
    Codex refreshes the marketplace when it starts. To refresh it at once, run
    `codex plugin marketplace upgrade program-clerk`.
 
-2. Trust the plugin's hooks: start `codex`, type `/hooks`, and trust the hooks `program-clerk`
-   lists. Until you do, Codex runs none of them, and says nothing about it: the session holds no
-   lease, its edits pass no gate, and it gets no `[pc]` lines. The pickup skill's digest says so.
-   Codex asks again after each update that changes a file of the plugin.
+2. Trust the plugin's hooks: start `codex`, type `/hooks`, and turn on each hook whose name starts
+   with `Program Clerk:`, each marked `new`. Until you do, Codex runs none of them, and says nothing
+   about it: the session holds no lease, its edits pass no gate, and it gets no `[pc]` lines. The
+   pickup skill's digest says so. Codex asks again after each update that changes a file of the
+   plugin.
 
 3. Give the machine its key. A machine where another agent already has it needs nothing more.
    Otherwise, ask the agent for the pairing command its first `[pc]` line names, and run that
