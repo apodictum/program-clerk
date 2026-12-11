@@ -278,6 +278,16 @@ const patchedPaths = patch =>
         .filter(Boolean)
     : [];
 
+// Each path once, a relative one from the session's folder; none without a folder to resolve it.
+const targetsIn = (paths, cwd) => [
+  ...new Set(
+    paths
+      .filter(Boolean)
+      .map(path => (isAbsolute(path) ? path : cwd && resolve(cwd, path)))
+      .filter(Boolean)
+  )
+];
+
 const COPILOT = {
   name: 'copilot',
   toolsReadKeyFile: true,
@@ -296,15 +306,12 @@ const COPILOT = {
     const tool = textOf(raw.toolName);
     const paths =
       tool === 'apply_patch' ? patchedPaths(raw.toolArgs) : [textOf(raw.toolArgs?.path)];
-    const targets = COPILOT.editTools.includes(tool)
-      ? paths.filter(Boolean).map(path => (isAbsolute(path) ? path : cwd && resolve(cwd, path)))
-      : [];
     return {
       session_id: textOf(raw.sessionId),
       cwd,
       tool_name: tool,
       ...(typeof raw.reason === 'string' ? {reason: raw.reason} : {}),
-      editTargets: [...new Set(targets.filter(Boolean))]
+      editTargets: COPILOT.editTools.includes(tool) ? targetsIn(paths, cwd) : []
     };
   },
   context: (event, text) =>
