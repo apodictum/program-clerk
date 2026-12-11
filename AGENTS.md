@@ -428,10 +428,21 @@ product; nothing here is server code.
   edit with a `node` on its `PATH` that exits 1. It prints each session's output, the files, and the
   requests; it spends three prompts of the account's Copilot allowance, and `STAGE=node-fails` runs
   the third session alone, for one. The probe that read Copilot's hooks before the port is in git's
-  history. `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the
-  skills, `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the
-  stand-in that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap
-  skill; the pickup skill again), each step judged by what reached the stand-in, costed from the
-  OpenRouter key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD
-  by default), or `--tree` for the working tree as git sees it, untracked files included;
+  history. `tests/containers/codex.sh [<commit>]`: the probe for Codex's port, the latest Codex CLI
+  from npm, a recording plugin whose hooks keep each payload, and a `node` on the `PATH` that notes
+  each start, so a handler whose `args` Codex dropped shows as a bare start. Its routes need no
+  sign-in: each install's `codex exec` runs on a made-up API key, which fails at the model and
+  spends nothing, and shows the hooks and skills Codex runs for this repository added as a
+  marketplace, its hooks untrusted and then past the trust check, for the Agent Plugins package as
+  shipped, and for the package under the Agent Plugins schema Codex reads. Its session spends one
+  prompt of the ChatGPT account signed in on the Docker volume `pc-test-codex-home`, made once with
+  `codex login --device-auth` in the image after device code sign-in is turned on in the account's
+  security settings: the recorder alone, in a session that creates a file, edits it, and creates one
+  the recorder's `PreToolUse` handler fails on. `STAGE=routes` runs the routes alone.
+  `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
+  `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
+  that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;
+  the pickup skill again), each step judged by what reached the stand-in, costed from the OpenRouter
+  key's usage, and timed; DeepSeek's pro model by default. Each run takes a commit (HEAD by
+  default), or `--tree` for the working tree as git sees it, untracked files included;
   `tests/containers/lib.sh` holds what they share.
