@@ -7,7 +7,8 @@ What a note written by hand carries: its frontmatter, its links, its tags, and i
 
 ## Frontmatter
 
-Every note has `title`, `type`, `status`, `created`, and `updated`; the server sets the last two.
+Every note has `title`, `type`, `status`, `created`, and `updated`; the server sets `created` and
+`updated`.
 
 - **`type`** is one of `permanent` (a topic note: there is no `topic` type), `project`, `design`,
   `research`, `plan`, `query`, `log`, `state`, `queue-item`, `idea`, `bug-report`, `fleeting`,
@@ -45,9 +46,9 @@ existing tag fits.
 Declare what the note relates to, and how, in its frontmatter's `edges:` map, each target written as
 a wikilink would name it: `edges: {"topics/auth-flow": "derived-from"}`. The types are `supersedes`,
 `revises`, `derived-from`, `basis-for`, `cites`, `applies-to`, `contradicts`, and `related-to`;
-`${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/edges.md` § Judgment: seven types and one alias says
-when each applies. Write with `strictEdges: true`, so a target that names no note refuses the write.
-List a note related with no stronger claim in `related:`.
+`${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/edges.md` § Judgment says when each applies. Write
+with `strictEdges: true`, so a target that names no note refuses the write. List a note related with
+no stronger claim in `related:`.
 
 ## Trackers
 

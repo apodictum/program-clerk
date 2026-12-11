@@ -18,7 +18,7 @@ with its `folderPath` as the folder. `/sweep compact` runs this pass alone.
 The server's compaction scan files a `compactionCandidate` suggestion for each folder whose cold
 pieces, those past their type's hot window, pass a count threshold. Its payload names `folderPath`,
 `pieceCount`, `totalBytes`, `oldestCreated`, and `newestCreated`. `run_scans` refreshes the
-candidates; it runs the other three maintenance scans as well. Since the scan counts only cold
+candidates; it runs the server's other maintenance scans as well. Since the scan counts only cold
 pieces, a folder of 93 notes with 30 cold ones falls below the threshold after one pass of 20.
 
 To decline a candidate, when the folder's count is meant to be high, find its id with
@@ -47,7 +47,7 @@ links into them, writes the summary note, and moves each original. You write the
    A pass takes 20 pieces at most, since repeated passes beat one long summary; the plan's
    `truncatedToCap` says when the cap cut the selection. `--holder=<holder>` names the lease's
    holder; leave it out, and the script names one. The script keeps the plan in the session's
-   working folder, named by the folder, and prints two paths: the plan's, and the summary file's.
+   working folder, named by the folder, and prints the plan's path and the summary file's.
 
 2. **Write the summary** by Summary quality below, as Markdown, to the summary file `plan` printed.
 
@@ -124,7 +124,7 @@ exactly which links will break. Leave them broken unless the person asked you to
 
 This pass stays with the agent that runs the sweep, never a pass's agent, because one bad summary
 costs a lot: a botched pass moves the originals out of what a session reads at its start. A prompt
-that hands it to another agent must carry three things:
+that hands it to another agent must carry these:
 
 - the Summary quality section, word for word;
 - a conservative cut: when in doubt, keep, since a later pass beats compacting too much;

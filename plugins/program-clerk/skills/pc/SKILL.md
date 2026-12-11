@@ -84,7 +84,7 @@ the person's call.
 
 ## /pc lint
 
-The account has two lints with different jobs. Run both, and report them apart.
+The account's lints have different jobs. Run each, and report them apart.
 
 **The integrity lint** is the `lint` tool. It looks for faults in the account's index: embeddings
 missing, stale, or orphaned, other orphaned rows, and summaries past their size bound. Its

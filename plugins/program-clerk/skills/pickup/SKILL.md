@@ -77,10 +77,10 @@ line.
 
 ## What it changes
 
-The digest reads, and does two things besides. It files each new thread a person opened on GitHub,
-GitLab, Forgejo, or Gitea, and each CVE that lands on a GitHub advisory, as a one-line item on the
-project's queue when no open item mirrors it, in the section the project's tracker for that forge
-names for intake, or in the Inbox for a thread a stranger opened (anyone but the repository's
-owners, members, and collaborators, or the GitLab project's members) and for every CVE. Then it
-advances the forge's baseline, so the next pickup reports only what moved after it. It leaves the
-drift baseline to `/wrap`.
+The digest reads, and writes besides. It files each new thread a person opened on GitHub, GitLab,
+Forgejo, or Gitea, and each CVE that lands on a GitHub advisory, as a one-line item on the project's
+queue when no open item mirrors it, in the section the project's tracker for that forge names for
+intake, or in the Inbox for a thread a stranger opened (anyone but the repository's owners, members,
+and collaborators, or the GitLab project's members) and for every CVE. Then it advances the forge's
+baseline, so the next pickup reports only what moved after it. It leaves the drift baseline to
+`/wrap`.

@@ -33,9 +33,9 @@ Call `handoff_create` with:
 - `from`: `{host, session, repo}`, your host, your session prefix, and your project's `repo` from
   `who`. With `repo`, a returned handoff shows in your project's next `/pickup`.
 - `body`: what to do and why, the worktree's path and branch (the attachment replaces `ref`), the
-  checks you ran, and a `Ring back: <your session name>` line when you will ring (§ 4). Name no
-  command that applies the work or removes your worktree or branch: the owner follows
-  `references/receive.md`, and steps of your own can contradict it.
+  checks you ran, and a `Ring back: <your session name>` line when you will ring (§ Ring the
+  holder). Name no command that applies the work or removes your worktree or branch: the owner
+  follows `references/receive.md`, and steps of your own can contradict it.
 - `touches`: `[{kind, key, operation}]`, every file or symbol the work changes, `kind` one of
   `file`, `symbol`, `schema`, `config`, or `api`, and `operation` one of `add`, `extend`, `modify`,
   `replace`, `remove`, or `rename`. The owner's inbox reports an overlap with another handoff only

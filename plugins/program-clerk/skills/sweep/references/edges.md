@@ -74,7 +74,7 @@ A pass that stops before `resolve` gives its batch back with
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" release edgeType --holder=<holder>`, or
 `--worksheet=<worksheet>` in place of `--holder`. It reopens what the claim still holds.
 
-## Judgment: seven types and one alias
+## Judgment
 
 Each type is defined by its established equivalent, which is what its description means. `resolve`
 refuses any other name.
