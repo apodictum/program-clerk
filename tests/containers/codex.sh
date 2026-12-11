@@ -20,6 +20,7 @@ if docker volume inspect "$volume" > /dev/null 2>&1; then
 elif [[ ${STAGE:-} != routes ]]; then
   echo "no sign-in volume $volume: turn on device code sign-in in your ChatGPT account's security settings, then sign Codex in once, in a terminal of your own:" >&2
   echo "  docker run -it --rm -v $volume:/home/tester/codex-signin -e CODEX_HOME=/home/tester/codex-signin pc-test-codex bash -c 'npm install -g --prefix ~/.local @openai/codex && codex login -c cli_auth_credentials_store=file --device-auth'" >&2
+  echo "then turn device code sign-in off again: the volume keeps its sign-in, and the setting lets anyone who sends you a code ask you to approve their machine." >&2
   echo "or run STAGE=routes $0 for the part that needs none." >&2
   exit 1
 fi

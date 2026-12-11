@@ -447,12 +447,12 @@ own. The server is a separate, private product; nothing here is server code.
   shipped, and for the package under the Agent Plugins schema Codex reads. Its recorder spends one
   prompt of the ChatGPT account signed in on the Docker volume `pc-test-codex-home`, made once with
   `codex login --device-auth` in the image after device code sign-in is turned on in the account's
-  security settings: the recorder alone, in a session that creates a file, edits it, and creates one
-  the recorder's `PreToolUse` handler fails on. Its port spends three: the plugin from this
-  repository past the trust check, on the stand-in API, in a session that creates and edits a file,
-  one that tries an edit and a new file while another holder has the lease, and one whose `node`
-  fails, each session's transcript read for the `[pc]` lines the model was given. `STAGE=routes`
-  runs the routes alone, and `STAGE=port` the routes and the port.
+  security settings, and turned off again after: the recorder alone, in a session that creates a
+  file, edits it, and creates one the recorder's `PreToolUse` handler fails on. Its port spends
+  three: the plugin from this repository past the trust check, on the stand-in API, in a session
+  that creates and edits a file, one that tries an edit and a new file while another holder has the
+  lease, and one whose `node` fails, each session's transcript read for the `[pc]` lines the model
+  was given. `STAGE=routes` runs the routes alone, and `STAGE=port` the routes and the port.
   `tests/containers/skills.sh [<commit>]`: how well an open-weight model follows the skills,
   `opencode.sh` and `goose.sh` with `STAGE=skills`: in each harness, three sessions on the stand-in
   that keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill;
