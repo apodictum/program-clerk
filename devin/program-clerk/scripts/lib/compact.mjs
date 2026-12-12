@@ -7,6 +7,7 @@ import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
 import {FRAME_FILES, NO_KEY, connectionOf, fileSafe} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
+import {pool} from './pool.mjs';
 import {sweepDir} from './sweep-files.mjs';
 
 // Repeated passes read better than one summary of everything.
@@ -132,19 +133,6 @@ const groupsOf = selected => {
   const groups = {};
   for (const piece of selected) (groups[keyOf(piece)] ??= []).push(piece.filePath);
   return groups;
-};
-
-const pool = async (jobs, width = 6) => {
-  const results = new Array(jobs.length);
-  let next = 0;
-  const work = async () => {
-    while (next < jobs.length) {
-      const i = next++;
-      results[i] = await jobs[i]();
-    }
-  };
-  await Promise.all(Array.from({length: Math.min(width, jobs.length)}, work));
-  return results;
 };
 
 const writeJson = (path, value) => {

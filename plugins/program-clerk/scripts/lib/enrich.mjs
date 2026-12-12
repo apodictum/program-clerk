@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {NO_KEY, connectionOf, fileSafe, readText, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
+import {pool} from './pool.mjs';
 import {reportPathFor, sweepDir} from './sweep-files.mjs';
 import {
   PAGE_CHARS,
@@ -122,19 +123,6 @@ const optionsOf = argv => {
     throw new TypeError(`${command} needs --worksheet`);
   }
   return {command, opts};
-};
-
-const pool = async (jobs, width = 6) => {
-  const results = new Array(jobs.length);
-  let next = 0;
-  const work = async () => {
-    while (next < jobs.length) {
-      const i = next++;
-      results[i] = await jobs[i]();
-    }
-  };
-  await Promise.all(Array.from({length: Math.min(width, jobs.length)}, work));
-  return results;
 };
 
 const splitDoc = text => {

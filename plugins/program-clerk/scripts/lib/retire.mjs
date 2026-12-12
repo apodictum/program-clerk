@@ -6,6 +6,7 @@ import {allowanceOf, lowLine} from './allowance.mjs';
 import {FRAME_FILES, NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {topOf} from './checkout.mjs';
 import {jsonOf, request} from './http.mjs';
+import {pool} from './pool.mjs';
 import {namedProject} from './project.mjs';
 import {logOf} from './wrap.mjs';
 
@@ -431,36 +432,32 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
   try {
     const {files} = await api('GET', `/notes/projects/`);
     const names = files.filter(file => file.endsWith('/')).map(file => file.slice(0, -1));
-    const rows = [];
-    let next = 0;
-    const worker = async () => {
-      while (next < names.length) {
-        const project = names[next++];
-        try {
-          const read = await gather({api, text, project, today, links: false});
-          if (!read.lessons.length && !read.decisions.length && !read.stack.notes.length) continue;
-          const plan = planOf(read);
-          const report = await apply({api, plan, holder, now: now()});
-          rows.push({
-            project,
-            first: plan.first,
-            activeDays: plan.activeDays,
-            lessons: plan.lessons.total,
-            stale: plan.lessons.stale.length,
-            due: plan.lessons.due.length,
-            decisions: plan.decisions.total,
-            held: report.held,
-            use: plan.use,
-            stack: plan.stack.dated,
-            stackLog: plan.stack.log,
-            marks: report.marks
-          });
-        } catch (error) {
-          rows.push({project, error: error.message});
-        }
+    const read = project => async () => {
+      try {
+        const found = await gather({api, text, project, today, links: false});
+        if (!found.lessons.length && !found.decisions.length && !found.stack.notes.length)
+          return null;
+        const plan = planOf(found);
+        const report = await apply({api, plan, holder, now: now()});
+        return {
+          project,
+          first: plan.first,
+          activeDays: plan.activeDays,
+          lessons: plan.lessons.total,
+          stale: plan.lessons.stale.length,
+          due: plan.lessons.due.length,
+          decisions: plan.decisions.total,
+          held: report.held,
+          use: plan.use,
+          stack: plan.stack.dated,
+          stackLog: plan.stack.log,
+          marks: report.marks
+        };
+      } catch (error) {
+        return {project, error: error.message};
       }
     };
-    await Promise.all(Array.from({length: POOL}, worker));
+    const rows = (await pool(names.map(read), POOL)).filter(Boolean);
     return rows.sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : 0));
   } finally {
     await api('POST', '/leases/release', {resource: SWEEP_LEASE, holder, claimToken: token}).catch(

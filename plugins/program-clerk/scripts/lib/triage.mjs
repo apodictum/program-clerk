@@ -5,6 +5,7 @@ import {STATUS_CODES} from 'node:http';
 import {dirname} from 'node:path';
 import {NO_KEY, connectionOf, removeSpent} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
+import {pool} from './pool.mjs';
 import {reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
 import {renderTriageIndex, renderTriageItem} from './triage-view.mjs';
@@ -86,19 +87,6 @@ export const optionsOf = argv => {
   if (command === 'show' && !opts.worksheet)
     throw new TypeError(`show needs --worksheet\n${USAGE}`);
   return {command, kind, opts};
-};
-
-const pool = async (jobs, width = 6) => {
-  const results = new Array(jobs.length);
-  let next = 0;
-  const work = async () => {
-    while (next < jobs.length) {
-      const i = next++;
-      results[i] = await jobs[i]();
-    }
-  };
-  await Promise.all(Array.from({length: Math.min(width, jobs.length)}, work));
-  return results;
 };
 
 const brief = (context, id) => {
