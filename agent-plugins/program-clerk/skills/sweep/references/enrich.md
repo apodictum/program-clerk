@@ -5,11 +5,7 @@ three levels above this file's folder, before you run a command or open a path t
 
 This pass writes a namespaced `agent:` block into each note's frontmatter: a summary of one or two
 sentences, three to five key concepts, proposed tags and related notes, edge types for the body's
-wikilinks, and a complexity label. The block lives in the note's Markdown, which stays the source of
-truth, and the server indexes it: the summary is embedded as its own vector, and search scores a
-note by the better of its best chunk and its summary. The server stamps each block with the hash of
-the body it was derived from. When the body changes, the hash drifts and the server files an
-`agentEnrichmentStale` suggestion, which settles by itself once the block is refreshed.
+wikilinks, and a complexity label.
 
 A pass runs in one mode:
 
@@ -27,16 +23,11 @@ records file without `--limit` is taken whole, up to 200 notes.
 
 ## Which notes take a block
 
-The server decides. The `lint` tool's `coverage.enrichment` counts the notes that take a block
-(today the `permanent`, `project`, `design`, `research`, and `query` notes) and lists those without
-one in `unenrichedRecords`; its folder list names each atomized folder and whether it has a summary.
-`prepare` takes its worklist from there. Never build the list yourself: a list of your own drifts
-from the server's.
+The server decides, and `prepare` takes its worklist from there. Never build the list yourself.
 
 ## Steps
 
-The harness pulls the worklist, leases the notes, gathers each note's context, checks your file,
-makes the writes, and releases the lease. You write the enrichment.
+You write the enrichment; the harness does the rest.
 
 1. **Prepare.** Lease a batch and write its worksheet:
 
@@ -103,13 +94,8 @@ sections below say when.
 
 ### Leases
 
-`prepare` leases its worklist's notes as one batch (`note:<path>`, under the holder) for ten minutes
-plus two a note, from half an hour to four hours, and keeps only what it got. A note another pass
-holds is listed under `unclaimed`, with its holder under `held`, and left out of `items`, so two
-passes never enrich one note twice. The worksheet's `claim` carries the batch's token. `apply`
-releases it after its writes, and its report says `claim: "released"`, or `"lapsed"` when the time
-ran out first. A refused enrichments file (exit 3) keeps the batch, so you can fix the file and
-apply again.
+`prepare` leases its notes. One another pass holds is listed under `unclaimed` and left out of
+`items`. A refused enrichments file (exit 3) keeps the lease, so fix the file and apply again.
 
 ### What the worksheet holds
 
@@ -122,13 +108,10 @@ the coverage counts, and `needsABody`, the notes whose body is empty, which the 
 
 ### Read every item whole
 
-Read every item with `show`, never through a cut of your own. A summary is judged from what you read
-and goes out stamped current, so a view cut short (a prefix, a slice, a line range) yields a wrong
-summary the server can't tell from a right one. Added chunks and pieces come in body order, so on an
-appended note a cut of each chunk's head misses exactly the newest entries and shows everything that
-agrees with the old summary. `show --item=<n>` prints the item whole: its summary, its links, and
-every chunk, piece, or line of its body. Past 24,000 characters it prints a page and names the
-`--from` of the next. Read every page before you judge the item.
+Read every item with `show`, every page of it, before you judge it, and never through a cut of your
+own: on an appended note a cut misses exactly the newest entries, and the summary goes out stamped
+current all the same. Past 24,000 characters `show` prints a page and names the `--from` of the
+next.
 
 ## Kinds of item
 
@@ -145,8 +128,7 @@ past 120,000 characters, five pages of `show`, comes as an outline instead, in e
 When the server has an enrichment baseline for a note and its body changed by at most the threshold
 since, the item carries `delta` in place of `body`: `addedChunks` (the text of every chunk not there
 at the last enrichment, each prefixed with its heading path), the count and bytes of removed chunks,
-and `changedFraction`. Rolling notes (queues, decision logs, archives) usually arrive this way.
-Judge a delta item as a revision of `currentAgent`:
+and `changedFraction`. Judge a delta item as a revision of `currentAgent`:
 
 - Keep the summary when the added chunks are more entries of the kind it already describes, the
   usual case for a rolling note. Revise it only when the added text opens a subject or a section it
@@ -165,8 +147,7 @@ Judge a delta item as a revision of `currentAgent`:
   is open) against the newest added text, which on an appended note is the end of the last chunk.
   Write a revision from what you read. Never patch the old summary by substituting into its text:
   that keeps every claim the substitution doesn't touch.
-- Keep `currentAgent.related_proposed`. A delta item carries no `relatedCandidates`, since an append
-  rarely moves a note's neighbors and the neighbor query is the slow part of `prepare`.
+- Keep `currentAgent.related_proposed`. A delta item carries no `relatedCandidates`.
 - Take `tags_suggested` and `edge_classifications` from the added text only. `bodyWikilinks` still
   lists every link in the whole body, so `apply` checks the keys as before.
 - Removed chunks come as a count, never as text. When `removedBytes` is large next to `addedBytes`,
@@ -178,8 +159,6 @@ bound. Restate it as an outline item says, and never answer `summaryHolds` for i
 
 ### Refresh items (`refresh`)
 
-A summary whose hash reads current can still describe an older note, since a write can stamp the
-block current whatever the edit did. `resume_bundle` marks such a note `summaryPossiblyStale`.
 `refresh` takes the listed notes as given, with no queue filtering them, each item with
 `currentAgent` and the whole body (`read: "full"`). Judge it as a stale item read in full: write the
 summary from the note as it stands, covering its newest entries, and drop a "newest", "next", or
@@ -190,23 +169,19 @@ it says `no`.
 ### Outline items (`read: "outline"`)
 
 `refresh` with `--outline` serves the summaries past their size bound, and a body past 120,000
-characters arrives the same way in any mode, so a shard's notes fit one agent's reading. The notes
-that carry one are the long rolling notes, megabytes of body, so an item carries `outline` in place
-of the body: `bodyBytes`, and the headings to level 2, each cut to 160 characters. Restate
-`currentAgent.summary`, or write the first one, in the rolling form under the bound, from the
-outline: what the note holds and its span, never a clause per entry. Never answer `summaryHolds` for
-one, since the note was never read whole.
+characters arrives the same way in any mode, so a shard's notes fit one agent's reading. An item
+carries `outline` in place of the body: `bodyBytes`, and the headings to level 2, each cut to 160
+characters. Restate `currentAgent.summary`, or write the first one, in the rolling form under the
+bound, from the outline: what the note holds and its span, never a clause per entry. Never answer
+`summaryHolds` for one, since the note was never read whole.
 
 ### Folder items (`folder` set)
 
 A note kept as an atomized folder carries its summary on the folder's `_about.md`, judged against
-the note the folder composes, so a new piece makes it stale. The `lint` tool lists each folder.
-`prepare` adds a folder without a summary to the `backfill` worklist (`--type=meta` narrows to
-folders), and a stale one to `stale`. A sweep's driver hands a stale folder to this pass only once
-its summary is a week old, or once a quarter of the folder's pieces changed since it, since a
-folder's summary says what the note holds and its span, which a few new pieces rarely change. Its
-item is the `_about.md` record with `folder` (the composed note's path), `pieces`, and `folderHash`.
-It reads one of two ways:
+the note the folder composes, so a new piece makes it stale. `prepare` adds a folder without a
+summary to the `backfill` worklist (`--type=meta` narrows to folders), and a stale one to `stale`.
+Its item is the `_about.md` record with `folder` (the composed note's path), `pieces`, and
+`folderHash`. It reads one of two ways:
 
 - The composed note whole: `read: "full"`, with `body`.
 - When stale with a summary, the pieces written since that summary, when they come to at most the
@@ -215,10 +190,7 @@ It reads one of two ways:
 
 Summarize the folder's note as a whole, in the rolling form a decisions or learnings note takes:
 what it holds and its span. Judge a folder delta as a delta item: a revision of `currentAgent` for
-what the new pieces add, or `{"summaryHolds": true}`. A folder item has no `relatedCandidates`,
-since the text of `_about.md` itself is a stub. `apply` writes the block onto `_about.md` with
-`folderHash` as its `derived_from_hash`, and confirms a summary that holds by writing it again with
-that hash.
+what the new pieces add, or `{"summaryHolds": true}`. A folder item has no `relatedCandidates`.
 
 ## What `apply` checks and writes
 
@@ -226,13 +198,6 @@ that hash.
 under 10 characters, an empty `key_concepts`, a bad `complexity`, an `edge_classifications` key that
 is not one of the item's `bodyWikilinks`, an edge type outside the eight below, or a `summaryHolds`
 on an item `show` marks `summaryHolds: no` or has not printed every page of.
-
-It writes each block as JSON, never as Markdown text, since a summary's prose can break a YAML
-parse. It sends `derived_from_hash: "auto"`, and the server stamps the hash of the body it writes,
-with `derived_at`. Each write is conditional on the note's etag, with one retry on a 412. It goes to
-the note's current path, read by its record id, since a write to a path the note has left would
-create a stray note there. A stale item needs no resolve of its own: the next reindex settles its
-suggestion as `hash-matched`.
 
 `apply` exits 0 when all went well, 1 when some writes failed (listed in the report's `failures`),
 and 3 when it refused the file before any write. Run it in a call of its own: a non-zero exit
@@ -252,11 +217,6 @@ agent:
     '[[some-note]]': derived-from
   complexity: prose # prose | code-heavy | tabular | mixed | hub | log-entry
 ```
-
-The pass never touches the top-level frontmatter a person writes (`title`, `tags`, `related`,
-`status`, `type`, `priority`, `edges`): it writes only inside its `agent:` namespace. The harness
-sends only that key, the server merges it over the stored frontmatter, and each write replaces the
-`agent` map whole.
 
 ## Field guide
 
@@ -278,24 +238,18 @@ sends only that key, the server merges it over the stored frontmatter, and each 
 - **`related_proposed`**: judge each entry of the item's `relatedCandidates`, and propose only real
   semantic kin. Leave out an ambiguous one.
 - **`edge_classifications`**: classify only the item's `bodyWikilinks`, and only where the sentence
-  around the link states the relation. The server's default for a link is `cites`, and this field is
-  an advisory prior for the `edges` pass, never the edge itself. The value is one of eight: `cites`,
-  `supersedes`, `revises`, `derived-from`, `basis-for`, `applies-to`, `contradicts`, or
-  `related-to`. The type table in `edges.md`, beside this file, says when to pick each. Forward
-  derivation ("promoted to [[target]]", "generalized to [[target]]") is `basis-for`, an alias stored
-  as `derived-from` with the edge reversed. `extends` is not a type: "extends [[X]]", adding to X
-  without replacing it, is `revises`, and "builds on" or "based on" is `derived-from`. Most
-  `derived-from` and `applies-to` types accepted on a prior alone failed a later check against the
-  notes, so classify nothing the text doesn't state. `apply` refuses any other value. The server
-  checks a note you write yourself too, but it still accepts a few retired names, so write only
-  these eight. The `edges` pass reads each classification as its link's prior, so a wrong one
-  misleads it.
+  around the link states the relation. The value is one of eight: `cites`, `supersedes`, `revises`,
+  `derived-from`, `basis-for`, `applies-to`, `contradicts`, or `related-to`. The type table in
+  `edges.md`, beside this file, says when to pick each. Forward derivation ("promoted to
+  [[target]]", "generalized to [[target]]") is `basis-for`, an alias stored as `derived-from` with
+  the edge reversed. `extends` is not a type: "extends [[X]]", adding to X without replacing it, is
+  `revises`, and "builds on" or "based on" is `derived-from`. Classify nothing the text doesn't
+  state. `apply` refuses any other value.
 - **`complexity`**: `prose`, `code-heavy`, `tabular`, `mixed`, `hub` (a note that is mostly
   wikilinks), or `log-entry`.
 
 **Empty bodies are reported, never enriched.** The harness leaves them out and lists them under
-`needsABody`: a block on a stub means nothing and has to be stripped later. Whether to write content
-or leave the note empty is the person's call.
+`needsABody`. Whether to write content or leave the note empty is the person's call.
 
 ## Report
 
@@ -330,22 +284,3 @@ prompt: |
   you can't judge. Write the enrichments file in <scratch>, and remove no file or folder. Apply.
   Return the apply report and at most five lines on skips and failures.
 ```
-
-The sweep's driver splits a large worklist into disjoint shards, one records file an agent, and
-names each agent's holder, so two agents of one sweep never take the same note, and every lease
-names the sweep and its shard. Agents writing at once are safe: each write is conditional on its
-note's etag.
-
-## When to run this pass
-
-- Notes without a summary block have piled up: the `lint` tool's `coverage.enrichment` counts them.
-- Notes changed enough that their summaries no longer match: `agentEnrichmentStale` items are
-  pending, or the `lint` tool's `coverage.enrichment.folders` marks a folder `stale`, for which the
-  server files no suggestion.
-- A summary grew past its bound: the `lint` tool counts it under `oversizedSummaries`.
-- `resume_bundle` marks a summary `summaryPossiblyStale`: refresh that note with `--refresh` and
-  `--records`.
-
-A new note is better born enriched. When you write a note with `write_file`, put its `agent:` block
-in the same call's `frontmatter`, by the block shape and the field guide above, with
-`derived_from_hash: "auto"`, and the note never waits for this pass.

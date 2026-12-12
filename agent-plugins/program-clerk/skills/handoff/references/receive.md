@@ -22,8 +22,7 @@ of your context:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" fetch <id>
 ```
 
-It prints the file's path, under the plugin's cache folder, after checking the file against the
-sha256 the server names. A handoff with a `url` or `branch` ref and no patch is read where it
+It prints the file's path. A handoff with a `url` or `branch` ref and no patch is read where it
 points.
 
 ## 3. Apply it, checked first

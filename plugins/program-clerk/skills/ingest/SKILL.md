@@ -20,9 +20,9 @@ filed some.
 
 ## 1. List the ready notes
 
-An account's day allowance is for live work first. Call `status`: when its `allowance` shows a
-bucket whose `available` is at or under `liveReserve` times its `capacity`, ingest nothing, and
-report what is left of that bucket and that the ingest waits for it to refill.
+Call `status`: when its `allowance` shows a bucket whose `available` is at or under `liveReserve`
+times its `capacity`, ingest nothing, and report what is left of that bucket and that the ingest
+waits for it to refill.
 
 Call `raw_inbox`. It returns `ready` and `drafts`, each a list of `{path, title, updated}`, and
 lists a note another session holds under `held`. Work on `ready` alone: skip the drafts and every
@@ -31,17 +31,16 @@ lists a note another session holds under `held`. Work on `ready` alone: skip the
 ## 2. Lease them as one batch
 
 Call `lease_claim` once, with `resources` holding `note:<path>` for each ready note, your holder
-(`<host>/<session>`), and `ttlSeconds: 1800`, since a batch with no TTL holds for four hours. Keep
-the `claimToken`. Work on the notes the answer lists under `claimed`; a note under `held` is another
-session's to compile, so skip it. When the run outlasts the TTL, renew the batch with `lease_renew`,
-your holder, the `claimToken`, and a new `ttlSeconds`.
+(`<host>/<session>`), and `ttlSeconds: 1800`. Keep the `claimToken`. Work on the notes the answer
+lists under `claimed`; a note under `held` is another session's to compile, so skip it. When the run
+outlasts the TTL, renew the batch with `lease_renew`, your holder, the `claimToken`, and a new
+`ttlSeconds`.
 
 ## 3. Compile each note
 
 Take one note end to end before you start the next: its derived notes written, the source rewritten,
-the source moved. A failure midway leaves the earlier notes archived and the rest in the inbox, so
-running `/ingest` again resumes. Before each note after the first, call `status` again; when a
-bucket is that low, stop there, release the batches (step 4), and report the notes left.
+the source moved. Before each note after the first, call `status` again; when a bucket is that low,
+stop there, release the batches (step 4), and report the notes left.
 
 1. **Read** the note with `read_file` and `includeEtag`, and keep its etag for step 7.
 2. **Extract** its concepts and put each where it belongs:
@@ -70,9 +69,7 @@ bucket is that low, stop there, release the batches (step 4), and report the not
 6. **Enrich at capture.** A new topic note, or one you rewrite, carries its `agent:` block in the
    same `write_file` or `supersede` call's `frontmatter`. Follow the block's shape and the field
    guide in `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/enrich.md`. Set
-   `derived_from_hash: "auto"`, and the server stamps the hash of the body it writes. `complexity`
-   is one of `prose`, `code-heavy`, `tabular`, `mixed`, `hub`, or `log-entry`; the server refuses
-   any other word.
+   `derived_from_hash: "auto"`.
 7. **Archive the source,** in this order:
    - Write it back with `write_file` and the etag from step 1 as `expectedEtag`. Send the
      frontmatter `{ready: "__unset__", processed: true}` and the body as read, with a last line

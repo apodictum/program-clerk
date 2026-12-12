@@ -18,7 +18,7 @@ levels above this file's folder, before you run a command or open a path that ho
 A sweep drains the queues the server fills as notes change. The driver,
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs"`, owns every count, stage, and round and keeps
 them in a state file; you dispatch the sub-agents each plan names, run `next`, and repeat until the
-plan says done. The judgment is the sub-agents'.
+plan says done.
 
 You run in a context of your own, apart from the person's session, which waits for your report and
 reads nothing else of the sweep. You edit no note yourself. Never call an advisor tool during a
@@ -39,26 +39,8 @@ A pass maps to the driver's kinds: `enrich` is
 `edges` is `--include=edgeType`, `duplicates` is `--include=duplicate`, `compact` is
 `--include=compactionCandidate`, and `reports` is `--include=report`.
 
-## What a sweep does
-
-| Stage                        | Work                                                                                                                                                                                                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Before `begin`               | Split each note past its size bound, and regroup appended pieces (step 0 below).                                                                                                                                                                                                               |
-| One-shots                    | `begin` runs them itself: orphaned embeddings removed, missing ones embedded, expired session logs removed, unused tags removed, and stored links checked against the notes.                                                                                                                   |
-| Summaries                    | The `enrich` pass: a summary block written for a note with none, refreshed where it no longer matches its note, and restated from the headings where it grew past its bound. A folder's summary is refreshed once it is a week old, or once a quarter of the folder's pieces changed since it. |
-| New tags                     | The `tags` pass: an unknown tag becomes canonical, an alias, or a typo fixed.                                                                                                                                                                                                                  |
-| Tag suggestions ∥ link types | The `tags` pass accepts or rejects a suggested tag; the `edges` pass types a link that reads only as a citation.                                                                                                                                                                               |
-| Duplicates                   | The `duplicates` pass: reject, relate, or flag a merge for the person.                                                                                                                                                                                                                         |
-| Compaction                   | The `compact` pass, yours, not a sub-agent's: a folder's oldest pieces summarized into one note, the pieces archived.                                                                                                                                                                          |
-| Reports                      | The `reports` pass, last, so a backlog report is judged against the queue the sweep left.                                                                                                                                                                                                      |
-| Retirement                   | After the driver is done, `retire.mjs all` (step 4 below): each project's lessons start their clocks and go stale by the data model, all by a script, no agent; decisions' moves wait until search can rank the archive with live notes.                                                       |
-
 A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
 suggestion, which asks a person about one note.
-
-The stages run in this order because an earlier one fills a later one's queue, and `newTag` runs
-alone because it changes the tags the next stage judges against. Agents of one kind run together:
-each claims its own batch under its holder, so their batches never overlap.
 
 ## Procedure
 
@@ -125,8 +107,7 @@ each claims its own batch under its holder, so their batches never overlap.
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" next`. It measures again, floors a kind
    whose count stopped dropping, moves through the stages and rounds, and prints the next plan or
    `{"status": "done"}`. A kind whose whole pending set is what the last pass released back is
-   floored at once, its items listed under `skipped` for the person to triage. Two rounds is the
-   usual end.
+   floored at once, its items listed under `skipped` for the person to triage.
 
 4. **Retirement,** once the driver is done, or alone for `/sweep retire`, and never for `--dry-run`:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`. It takes the account's sweep lease
@@ -152,8 +133,8 @@ each claims its own batch under its holder, so their batches never overlap.
      there marked `missing` left none, so its decisions are unknown; from the `reports` pass's
      agents, which run no harness; from your compactions; and from the one-shots: each folder
      compacted, by name; each log `expireLogs` removed, by path and age; each tag `gcTags` removed,
-     by name; each note `checkEdges` repaired, when it says `repaired: true`. A removal stated only
-     as a count is one nobody can trace later.
+     by name; each note `checkEdges` repaired, when it says `repaired: true`. Never state a removal
+     as a count alone.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
      were not embedded before the lint.
@@ -176,6 +157,3 @@ each claims its own batch under its holder, so their batches never overlap.
      marks ages as if unused, and a stack that reads as a log, with its way out: "Tell the project's
      agent: rewrite the stack as a current view, by the data model."
    - Last, this line as written: "Nothing in this report is a task until you pick it."
-
-A floored kind isn't a failure: some items need the person, and the agents leave anything ambiguous
-for them. The summary names that residue so the person can triage it or leave it for the next sweep.

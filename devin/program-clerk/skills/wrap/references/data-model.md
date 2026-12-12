@@ -59,9 +59,7 @@ Titled "<project> — Tech stack in use".
   at 4.x because …"). It points at the manifests for the rest. A project whose manifests say it all
   needs no stack note.
 - **Stays out:** a copy of the manifests' dependencies and versions, which goes stale beside them;
-  and any history: dates, "updated" entries, test counts, commit lists. Version control holds what
-  changed and when, a session's log holds its story, and a decision holds its reasons; Program Clerk
-  keeps no change history of its own.
+  and any history: dates, "updated" entries, test counts, commit lists.
 - **Retires:** a fact is replaced in place when the stack changes. A stack written as a log (the
   retirement pass flags one with five or more dated entries, "Updated <day>" lines or headings that
   name a day) is archived whole once, and a current view written in its place, by the project's own
@@ -79,22 +77,9 @@ once, and a note that replaces one supersedes it.
 
 ## Marks
 
-A project's marks are data, a JSON line each in
-`projects/<project>/data/notes/marks/<YYYY-MM>.jsonl`:
-`{kind, note, heading or commit, day, at, holder}`, the kind `used` (a lesson, by its note and
-heading), `implemented` (a decision, by its note and commit), `stale` (a lesson past its first
-window), `start` (the day the first retirement pass ran), or `backfill` (the day the existing
-decisions moved). `/wrap` writes `used` and `implemented` from its log's header;
-`scripts/sweep/retire.mjs` plans a project's retirement from the marks and the session records, and
-writes `start` and `stale`. `/sweep` runs it for every project as its last step, and `/sweep retire`
-runs it alone.
-
-The first pass starts an existing lesson's clock at the day its heading names, and spreads the
-undated ones over the first 90 active days, so they never all come due together. The one-time move
-of the existing decisions older than 30 days that no current view cites by number and no live note
-links to waits, as every decision's move does, until search can rank the archive with live notes, so
-a retired decision still answers "why?"; until then the pass lists them and moves none. Until a pass
-runs, marks accumulate and nothing retires by itself.
+`/wrap` writes the `used` and `implemented` marks from its log's header. `/sweep` plans every
+project's retirement from them as its last step, and `/sweep retire` runs that alone. No decision
+moves until search can rank the archive with live notes: the pass lists those due.
 
 ## Symptoms
 

@@ -18,11 +18,10 @@ levels above this file's folder, before you run a command or open a path that ho
 A handoff asks the session that holds a repository's lease to take a change, a check, or a question.
 It is addressed to the repository's role, `repo:<remote>`, never to a session, so it waits for
 whoever holds the lease next, a session that starts tomorrow included. Nobody resolves a handoff but
-the session that claimed it, and no maintenance pass settles one.
+the session that claimed it.
 
-The plugin's hooks claim the checkout a session starts in, gate the Edit, Write, MultiEdit, and
-NotebookEdit tools on it, and fail open, so a refused edit always means a real, current lease of
-someone else's. They gate no shell command: hand off a change you would make with one, too.
+A refused edit always means a real, current lease of someone else's. The hooks gate no shell
+command: hand off a change you would make with one, too.
 
 ## Who you are to a checkout
 

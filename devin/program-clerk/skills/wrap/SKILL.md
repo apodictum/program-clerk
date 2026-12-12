@@ -12,15 +12,13 @@ description:
 Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
 levels above this file's folder, before you run a command or open a path that holds it.
 
-A wrap keeps what only this session can write: what it learned, and the story of what it did. Do the
-three steps in order.
+Do the three steps in order.
 
 ## 1. Save what the session learned
 
-Before adding to a note, read what it already holds, so nothing is written twice, and read no more
-than that write needs: a long-lived project's notes pass a tool result's limit. Call `resume_bundle`
-for the project with `logs: 0`: it gives each note's summary, its size (`bodyBytes`), and whether it
-is split into pieces (`composed`). Then, before each write:
+Before adding to a note, read what it already holds, and no more than that write needs. Call
+`resume_bundle` for the project with `logs: 0`: it gives each note's summary, its size
+(`bodyBytes`), and whether it is split into pieces (`composed`). Then, before each write:
 
 - A note that is not split: read it whole with `read_file`.
 - A split note: list its folder, `projects/<project>/<note>/`, with `list_folder`, and read the
@@ -44,13 +42,12 @@ Then put each thing worth keeping where the next session reads it:
   and name the two in the report.
 - The wrap's report says a proposed rule waits for the person on the account's proposals page,
   `https://app.programclerk.dev/ui/proposals`, or, for a server `PROGRAM_CLERK_URL` names, the same
-  path on the app its `GET /system/app` answers with; never on the API's own address, where a
-  sign-in can't finish.
+  path on the app its `GET /system/app` answers with; never on the API's own address.
 - A rule the person meant for every project, or a way of working not tied to this one, goes where
   every session reads it: in Claude Code, a line in the person's `~/.claude/CLAUDE.md`. File the
   line in the project's Inbox with the `queue` skill, titled with the rule, with its full text and
-  the person's words in the body. The report names it and asks nothing. It is written or dropped on
-  the person's word in a later session; a topic note can hold the long form.
+  the person's words in the body. The report names it, and it is written or dropped on the person's
+  word in a later session; a topic note can hold the long form.
 - A decision and its reasons go to `projects/<project>/decisions.md`, appended as a section of its
   own. A decision whose work this session shipped gets an `implemented:` line in the log's header
   (step 2), with the commit.
@@ -75,15 +72,14 @@ Then put each thing worth keeping where the next session reads it:
   note.
 - What the wrap notices and does not do itself (a lesson it judged wrong, a stack fact it could not
   check, a note past its size bound) goes in the project's Inbox with the `queue` skill, so the next
-  `/pickup` shows it. The person can exit as soon as the wrap reports.
+  `/pickup` shows it.
 
 What each note holds, and how its entries retire, is the data model in `references/data-model.md`,
 beside this file; a rule of the person's own, in the project's `feedback.md` or their instructions,
 replaces any part of it.
 
 Write with `append`, `replace`, or `replace_section`, which change only what they name, and keep the
-note's summary true in the same write with its `agent` patch, so no later sweep has to read the note
-again. Before the first write, read how once:
+note's summary true in the same write with its `agent` patch. Before the first write, read how once:
 `${CLAUDE_PLUGIN_ROOT}/skills/notes/references/summaries.md`. A note it says to give a summary gets
 one before the log.
 
@@ -104,8 +100,7 @@ Write a `used:` line for each lesson step 1 marks, and an `implemented:` line fo
 none when there are none. A note path starts with `projects/`, such as
 `projects/<project>/learnings/tools.md ## A trap with the runner`. In a subject's piece that keeps
 its lessons as bullets under one heading, name the bullet by `- ` and its opening words as written,
-20 characters or more: `projects/<project>/learnings/python.md - Three offsets meet when`. The
-script appends them to each project's month of marks, which the retirement pass reads.
+20 characters or more: `projects/<project>/learnings/python.md - Three offsets meet when`.
 
 The body says what was done, the decisions made, and the key files touched. End it with a `## Open`
 section, one bullet per unanswered question or pending item, and a `## Next` section naming the next
@@ -120,10 +115,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" <file> --slug <a-short-slug>
 ```
 
 The script adds the project's name and the date to the title, so leave both out of it. It writes the
-marks, the log, adds its line to the project's month of sessions, and records the checkout's state,
-printing a line for each. With `--project <name>`, it logs to another project and records no state.
-When a step fails, the steps before it landed: run the script again only when the marks, the log, or
-its line failed, since a mark written twice says nothing new. When only the state failed, run
+marks, the log, the log's line, and the checkout's state, in that order, and prints a line for each.
+With `--project <name>`, it logs to another project and records no state. When a step fails, the
+steps before it landed: run the script again only when the marks, the log, or its line failed, since
+a mark written twice says nothing new. When only the state failed, run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" baseline`, which records the state alone; if that
 fails too, say so, since the next `/pickup` then shows this session's commits as moved. A line
 starting `npm: cannot get the latest data` after the state's line means npm's registry did not
@@ -145,7 +140,7 @@ retire, or something noticed. The report asks nothing.
   so, never because the conversation paused.
 - Skip the wrap when the session produced nothing worth keeping.
 - Queue items move when their work ships, not at the wrap.
-- When the session also runs `/sweep`, wrap first: the wrap's writes are the sweep's intake.
+- When the session also runs `/sweep`, wrap first.
 
 ## Saving before the wrap
 

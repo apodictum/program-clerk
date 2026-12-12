@@ -7,15 +7,9 @@ The server reads each wikilink in a note's body. A link with a cue ("derived fro
 typed edge at once (`derived-from`); the rest become `cites`. This pass triages each default that
 waits in the `edgeType` queue: pick a more specific type, or confirm that `cites` is right.
 
-The decision lands in the source note's frontmatter `edges:` map, since the Markdown stays the
-source of truth. The server writes it during the batch resolve, keyed by the note's record id, so a
-note that moved since the filing still gets the write at its current path. The worksheet marks such
-a note with `pathMoved`, for your information.
-
 ## Steps
 
-The harness lists and claims the batch, builds each item's context, fetches the source note's
-`agent.edge_classifications` as a prior, makes the writes, and reports. You make the judgment.
+You make the judgment; the harness does the rest.
 
 1. **Prepare.** Claim a batch and write its worksheet:
 
@@ -25,7 +19,7 @@ The harness lists and claims the batch, builds each item's context, fetches the 
 
    A sweep's agent takes the holder and the limit from its prompt. Run alone, leave out `--holder`,
    and the script names one. The limit runs from 1 to 100, 25 when left out. The script prints the
-   worksheet's path, a file it names by the holder, so agents beside you never write the same file.
+   worksheet's path.
 
 2. **Judge.** Read every item whole through the harness, every page of it:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
@@ -44,10 +38,9 @@ The harness lists and claims the batch, builds each item's context, fetches the 
 
 Each worksheet item carries the link's `snippet` (about 120 characters on each side), the `from` and
 `to` note briefs (title and summary), a `prior` when the source note's `agent.edge_classifications`
-covers this target, and its `evidence`, a `structural` fact the link asserts; `resolve`'s report
-counts the items you judged and skipped by it. When the snippet and the briefs aren't enough, a
-sweep's agent, which has no tool that reads a note, answers by Judgment's rule for doubt; run alone,
-read the bodies with `read_piece` and the record id.
+covers this target. When the snippet and the briefs aren't enough, a sweep's agent, which has no
+tool that reads a note, answers by Judgment's rule for doubt; run alone, read the bodies with
+`read_piece` and the record id.
 
 The decisions map holds one value per item id:
 
@@ -61,10 +54,7 @@ The decisions map holds one value per item id:
   report's `reopened[]`.
 
 `resolve` checks the whole decisions file before the first write, and exits 3 on an unknown id or
-type, so a bad file changes nothing. Then it resolves the batch in one call: the server pins the
-type in the note's `edges:` for each accept and settles the suggestion as `fm-override`. It prints a
-JSON report and leaves it beside the worksheet, named by the holder. A sweep reads that file: a kind
-whose pending set is only your skips stops at once, without another dispatch.
+type, so a bad file changes nothing.
 
 `resolve` exits 0 when all went well, 1 when some writes failed (listed in the report's
 `failures[]`), and 3 when it refused the decisions file before any write. Run it in a call of its
@@ -76,26 +66,24 @@ A pass that stops before `resolve` gives its batch back with
 
 ## Judgment
 
-Each type is defined by its established equivalent, which is what its description means. `resolve`
-refuses any other name.
+`resolve` refuses any type but these.
 
 | Type           | When to choose                                                                                                                                                                                                                                                                                                                         |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cites`        | The default: the source only refers to the target. **Answer `reject` or `cites`.**                                                                                                                                                                                                                                                     |
-| `derived-from` | The source builds on the target or is grounded in it: its material or idea came from there. PROV-O `wasDerivedFrom`, DCMI `source`, schema.org `isBasedOn`.                                                                                                                                                                            |
+| `derived-from` | The source builds on the target or is grounded in it: its material or idea came from there.                                                                                                                                                                                                                                            |
 | `basis-for`    | Forward derivation: the _target_ was derived from the source ("promoted, generalized, captured, extracted, or distilled to [[target]]"), the origin note recording where its material went. An alias, stored as `derived-from` with the edge reversed, so pick it by the direction the prose reads, not the direction it is stored in. |
-| `supersedes`   | The source replaces the target, which is no longer current. DCMI `replaces`, IANA `predecessor-version`.                                                                                                                                                                                                                               |
-| `revises`      | The source amends, refines, clarifies, or extends the target without replacing it; both still apply. PROV-O `wasRevisionOf`, CiTO `updates` and `corrects`. "extends [[X]]" lands here, not in `derived-from`.                                                                                                                         |
-| `applies-to`   | The source is about the target: its content applies to the target's subject or domain. schema.org `about`.                                                                                                                                                                                                                             |
-| `contradicts`  | The source disagrees with the target: their claims cannot both hold. CiTO `disagreesWith` and `disputes`. Symmetric: the server mirrors it.                                                                                                                                                                                            |
+| `supersedes`   | The source replaces the target, which is no longer current.                                                                                                                                                                                                                                                                            |
+| `revises`      | The source amends, refines, clarifies, or extends the target without replacing it; both still apply. "extends [[X]]" lands here, not in `derived-from`.                                                                                                                                                                                |
+| `applies-to`   | The source is about the target: its content applies to the target's subject or domain.                                                                                                                                                                                                                                                 |
+| `contradicts`  | The source disagrees with the target: their claims cannot both hold. Symmetric.                                                                                                                                                                                                                                                        |
 | `related-to`   | A loose link of ideas, stronger than `cites`, where nothing specific fits. Symmetric.                                                                                                                                                                                                                                                  |
 
 Don't force a type to clear the queue: a default `cites` that fits nothing else stays `cites`, a
 reject.
 
-**A `prior` on the worksheet is a prior, not a verdict.** Most types accepted on a prior alone
-failed a later check against the notes. Accept a specific type only when the sentence around the
-link states the relation; a prior with no such sentence is a `reject`.
+**A `prior` on the worksheet is a prior, not a verdict.** Accept a specific type only when the
+sentence around the link states the relation; a prior with no such sentence is a `reject`.
 
 ## Sub-agent prompt
 
@@ -114,11 +102,3 @@ prompt: |
   it. Answer "skip" for an item you can't judge.
   Return the harness's JSON report and at most five lines on skips and failures.
 ```
-
-## When to run this pass
-
-- Default `cites` links have piled up that deserve a more specific type: the session's `[pc]` lines
-  count pending suggestions, or a sweep shows `edgeType` items pending.
-
-To add an edge, add a wikilink to the body. To remove one, delete the wikilink, or its entry in the
-frontmatter `edges:`. Other suggestion kinds have their own passes: `tags` and `duplicates`.

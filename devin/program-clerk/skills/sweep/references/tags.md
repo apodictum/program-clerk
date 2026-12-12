@@ -16,8 +16,7 @@ sweep runs it alone, a stage before `tagSuggestion`.
 
 ## Steps
 
-The harness lists and claims the batch, gathers the context and the taxonomy, makes the writes, and
-reports. You make the judgment.
+You make the judgment; the harness does the rest.
 
 1. **Prepare.** Claim a batch and write its worksheet:
 
@@ -27,8 +26,7 @@ reports. You make the judgment.
 
    `<kind>` is `newTag` or `tagSuggestion`. A sweep's agent takes the holder and the limit from its
    prompt. Run alone, leave out `--holder`, and the script names one. The limit runs from 1 to 100,
-   25 when left out. The script prints the worksheet's path, a file it names by the holder, so
-   agents beside you never write the same file.
+   25 when left out. The script prints the worksheet's path.
 
 2. **Judge.** Read every item whole through the harness, every page of it:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
@@ -49,16 +47,10 @@ reports. You make the judgment.
 The worksheet carries what the judgment needs. For `newTag`: each tag's note briefs, its `taxonomy`
 status, and its `neighbors`, the nearest canonical tags, closest first. For `tagSuggestion`: each
 item's `inTaxonomy`, `canonical`, and `companionVerdict`. On both, `pathMoved` marks a note that
-moved since the suggestion was filed, and `evidence` says how the finding was made: a `newTag` is a
-`structural` fact, `asserted`; a `tagSuggestion` is an `agent`'s or a `vector`'s proposal, never
-asserted. `resolve`'s report counts the items you judged and skipped by it.
+moved since the suggestion was filed.
 
-`resolve` checks the whole decisions file before the first write, so a bad file changes nothing.
-Then it adds the taxonomy entries and aliases, strips rejected tags from each note's `tags:` on the
-server (no read and rewrite of the note), resolves the batch in one call, and reopens each claimed
-item you left pending. It prints a JSON report, whose `reopened[]` names the items it reopened, and
-leaves the report beside the worksheet, named by the holder. A sweep reads that file: a kind whose
-pending set is only your skips stops at once, without another dispatch.
+`resolve` checks the whole decisions file before the first write, so a bad file changes nothing. It
+reopens each claimed item you left pending, and names it in the report's `reopened[]`.
 
 `resolve` exits 0 when all went well, 1 when some writes failed (listed in the report's
 `failures[]`), and 3 when it refused the decisions file before any write. Run it in a call of its
@@ -101,9 +93,7 @@ A tag is lowercase letters, digits, and hyphens; an alias is lowercase. Use the 
 `neighbors` to make the alias-or-new call, and check both meanings before you alias: an alias that
 loses specificity (`indexer-design` → `indexing`) is wrong.
 
-`neighbors` comes from the server's nearest-tag lookup: the candidate scored against the embedding
-of every tag's name and description, merged with exact, alias, and word matches, best first, ten at
-most. Each entry carries:
+`neighbors` lists the nearest canonical tags, best first. Each entry carries:
 
 - `score`: the lookup's score; 1 is an identical vector.
 - `matched`: how the entry got in: `exact`, `alias`, `name`, or `embedding`.
@@ -128,11 +118,8 @@ typos and markers. A wrong reject strips the tag from every note that carries it
 lost.
 
 **`origin: proposed` items** carry a tag that came from `agent.tags_suggested` and is not in the
-note's `tags:`. Such an item is the companion of a `tagSuggestion` whose tag is outside the
-taxonomy: it puts that tag's taxonomy question in this queue, where it can be answered, and without
-it the suggestion could never be accepted. Judge it as above. The strip a reject makes changes
-nothing here, since removing an absent tag is a no-op. A reject means the companion `tagSuggestion`
-is rejected too, in the next stage of the same sweep.
+note's `tags:`: the taxonomy question of a `tagSuggestion`. Judge it as above. A reject means that
+`tagSuggestion` is rejected too, in the next stage of the sweep.
 
 ## Judgment: `tagSuggestion`, per note and tag
 
@@ -151,10 +138,8 @@ is rejected too, in the next stage of the same sweep.
 | `"pending"`        | The companion is still open, likely being triaged beside you.                    | Defer is right here; the next pass sees the companion resolved.                                                                                               |
 | `null`             | No rejected or pending companion exists.                                         | Judge on `inTaxonomy` and `canonical`. An accepted companion needs no row of its own: the acceptance put the tag in the taxonomy, where those fields show it. |
 
-`companionNewTags` carries the rows behind the verdict (`suggestionId`, `resolvedBy`, `resolvedAt`)
-when you want to see who settled one. When the worksheet says `companionScanTruncated: true`, the
-join stopped at its page limit and a verdict may be missing: read `null` there as unknown, not
-absent.
+When the worksheet says `companionScanTruncated: true`, the join stopped at its page limit and a
+verdict may be missing: read `null` there as unknown, not absent.
 
 **Lean toward accept.** `agent.tags_suggested` was written under instructions to suggest only tags
 that are clearly relevant, so reject only a clear misframing. The harness keeps the taxonomy first:
@@ -179,12 +164,6 @@ prompt: |
   Return the harness's JSON report and at most five lines on skips and failures.
 ```
 
-## When to run this pass
+## Outside this pass
 
-- The session's `[pc]` lines count pending suggestions, or a sweep shows `newTag` or `tagSuggestion`
-  items pending.
-- A tag added to a note was refused as unknown.
-- The taxonomy is due for curation.
-
-Renaming or deleting an existing canonical is a taxonomy migration, outside this pass. Other
-suggestion kinds have their own passes: `edges` and `duplicates`.
+Renaming or deleting an existing canonical is a taxonomy migration.

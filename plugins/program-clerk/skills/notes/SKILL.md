@@ -44,8 +44,7 @@ Name a note's file in kebab-case, and start a dated note's name with its date:
 
 - **A change to part of a note:** `append`, `replace`, `replace_section`, `insert_item`,
   `remove_item`, `move_item`, or `patch_fm` for one frontmatter key, each with the `agent` patch
-  that keeps the note's summary true. Each changes only what it names, and none can lose the rest of
-  the note.
+  that keeps the note's summary true.
 - **A new note, or one rewritten whole:** `write_file`. For a note that exists, read it first with
   `read_file` and `includeEtag`, and pass the etag as `expectedEtag`, so a newer edit isn't
   overwritten.
@@ -67,10 +66,9 @@ tags, read `references/format.md`.
 
 A project that works its Backlog from a plan under `projects/<project>/plans/` re-clusters it at a
 cluster boundary, on a new direction, or when the person asks. The new plan replaces the old one
-with `supersede`, at the same path, so earlier orders stay in the archive and links reach the
-current plan. It carries only what is open: its rules for continuing, the rulings in force with what
-would reopen each, the arcs not yet done in their clusters, the open questions, and a state line for
-each live arc. Arc and question numbers continue from the old plan.
+with `supersede`, at the same path. It carries only what is open: its rules for continuing, the
+rulings in force with what would reopen each, the arcs not yet done in their clusters, the open
+questions, and a state line for each live arc. Arc and question numbers continue from the old plan.
 
 ## Reading before you repeat a summary
 

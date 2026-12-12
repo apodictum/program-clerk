@@ -1,8 +1,7 @@
 # Keeping a note's summary true
 
-A note's summary, in its `agent:` block, is what search ranks it by and what each session's brief
-reads. Keep it true in the same write that changes the note, with the write's `agent` patch, so no
-later sweep has to read the note again.
+Keep a note's summary, in its `agent:` block, true in the same write that changes the note, with the
+write's `agent` patch.
 
 - Send `agent: {}` when every statement of the summary still holds after the write, as on an append
   of more entries of the kind it describes.

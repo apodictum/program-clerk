@@ -8,25 +8,20 @@ passed:
 
 - **`inefficiencyDetected`**: a signal to tune and stay. An account on the hosted service gets two
   signals of this kind, `edgeFanoutHigh` (the outbound edges of one note) and `reviewBacklogHigh`
-  (the pending suggestions); its size and note count are the service's to watch. Judge any other
-  signal of this kind the same way.
+  (the pending suggestions); judge any other signal the same way.
 - **`infrastructureUpgrade`**: a signal to migrate: the notes have outgrown the server that keeps
-  them. **Never resolve this kind.** Leave it pending and surface it: whether to migrate is always
-  the person's decision.
+  them. **Never resolve this kind.** Leave it pending and surface it: whether to migrate is the
+  person's decision.
 
 A report's payload is `{signal, current, threshold, recommendation}`. On `edgeFanoutHigh` it adds
 `top`, the notes with the most outbound edges, and the suggestion's `subjectId` names the hub note.
 
 **A resolution acknowledges the level it saw.** Accepting or rejecting a report records the observed
-level, and the same signal is filed again only when the metric reaches 1.25 times that level. A
-rejected by-design condition therefore stays rejected through later scans, and an accepted one stays
-quiet while its remediation waits on the queue. `run_scans` names each signal it held back in its
-`upgrade` summary's `suppressed`.
+level, and the same signal is filed again only when the metric reaches 1.25 times that level.
 
 ## Steps
 
-The queue is small, with none to two items as a rule, so this pass calls the tools directly; it has
-no harness.
+This pass has no harness: call the tools directly.
 
 1. **Claim or list.**
    - In a sweep, claim with `claim_suggestions` once for each kind: `kind`, your `holder` and

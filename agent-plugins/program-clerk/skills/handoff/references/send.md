@@ -13,9 +13,8 @@ Make a linked worktree of the repository on a branch of its own, and do the work
 git -C <repository> worktree add <a folder outside it> -b <topic>
 ```
 
-Commit there, and run the repository's checks there. In a repository-keyed account the gate never
-blocks a linked worktree, since its remote is the held checkout's; in a checkout-keyed one the
-worktree has a key of its own, which nobody holds, so the gate lets its edits through.
+Commit there, and run the repository's checks there. The gate lets a linked worktree's edits
+through.
 
 ## 2. File it
 
@@ -49,12 +48,11 @@ For anything the owner applies, attach the branch's commits as one patch:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" attach <id> --from <worktree> --base <the target's main branch>
 ```
 
-The script makes the patch with `git format-patch --base`, which keeps the commits' messages and
-authors and records what the patch applies to, uploads it, and checks that the server holds the same
-bytes. Past the server's 10 MB cap it refuses: name a branch in `ref` instead. When the server
-refuses the patch for what looks like a secret, the script prints what it found; tell the person,
-and send it again only on their word, through `handoff_put_artifact` with `allowSecret`. A binary
-change or a bundle goes through `handoff_put_artifact` with `ext: "bundle"` and base64 too.
+The script checks that the server holds the same bytes. Past the server's 10 MB cap it refuses: name
+a branch in `ref` instead. When the server refuses the patch for what looks like a secret, the
+script prints what it found; tell the person, and send it again only on their word, through
+`handoff_put_artifact` with `allowSecret`. A binary change or a bundle goes through
+`handoff_put_artifact` with `ext: "bundle"` and base64 too.
 
 Then record each check you ran: `handoff_verify` with `check`, `sha` (the commit the check ran on),
 `exit`, and `by` (your holder id). A pass recorded before the patch changed reads `stale`.

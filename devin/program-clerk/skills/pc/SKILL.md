@@ -84,7 +84,7 @@ the person's call.
 
 ## /pc lint
 
-The account's lints have different jobs. Run each, and report them apart.
+Run both, and report them apart.
 
 **The integrity lint** is the `lint` tool. It looks for faults in the account's index: embeddings
 missing, stale, or orphaned, other orphaned rows, and summaries past their size bound. Its
@@ -125,8 +125,7 @@ from the checkout, with a ten-minute timeout:
 node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs" --wait
 ```
 
-It prints the whole digest, as `/pickup` does, reads the open threads whole, dropping any deleted or
-moved, and writes the forge's baseline, so later `/pickup`s read only what moved. Reply with the
+It prints the whole digest, as `/pickup` does, and writes the forge's baseline. Reply with the
 Outside section's lines, and say how long it took. When it runs out of the ten minutes, say so: the
 repository is too busy for even this read, and nothing changed.
 
@@ -214,10 +213,9 @@ named, use the checkout's.
    ```
 
    Its body holds what the frontmatter can't, such as "Discussions are tickets labeled
-   `discussion`." Show the person the note and write it once they confirm it. Program Clerk reads
-   what you write; it looks up nothing about the tool itself. Anyone in the account can edit the
-   note later, so an agent shows its command to the person and waits for a yes before each first run
-   in a session.
+   `discussion`." Show the person the note and write it once they confirm it. Anyone in the account
+   can edit the note later, so an agent shows its command to the person and waits for a yes before
+   each first run in a session.
 
 4. **Write** with `patch_fm` on the queue's folder note. `list_pieces` with
    `filePrefix: "projects/<project>/queue/_about.md"` gives its `recordId`. Add an entry with the op
