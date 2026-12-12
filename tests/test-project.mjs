@@ -139,76 +139,60 @@ test('a first /wrap records the address, and stops while another repository hold
     t.matchString(r.stdout, /^log: projects\/shop\//, 'the person said the same project');
   }));
 
-test("a session's end records a new project, and one that could not waits for the next start", async t =>
+const ends = server =>
+  server.requests
+    .filter(r => r.method === 'POST' && r.path.startsWith('/data/'))
+    .map(r => r.path.split('/')[3]);
+const pendingIn = home => readdirSync(join(home, 'state', 'program-clerk', 'pending-end')).length;
+
+test("a session's end adds no project: its line waits until someone adds one", async t =>
   using(async ({home, server, env}) => {
     const repo = makeRepo(join(home, 'shop'), 'git@github.com:acme/shop.git');
-    const end = session_id => ({session_id, cwd: repo, reason: 'other'});
-    const lines = () =>
-      server.requests
-        .filter(r => r.method === 'POST' && r.path.startsWith('/data/'))
-        .map(r => r.path.split('/')[3]);
-    // An end sends its line within its budget, or, when a slow runner's git took the budget, keeps
-    // it on the machine for the next start: read it where it went.
-    const pending = join(home, 'state', 'program-clerk', 'pending-end');
-    const kept = () =>
-      existsSync(pending)
-        ? readdirSync(pending).map(name => JSON.parse(readFileSync(join(pending, name), 'utf8')))
-        : [];
-    await runHook('session-record.mjs', end('deadbeef-0001'), env);
-    t.ok(
-      server.projects.get('github.com/acme/shop') === 'shop' ||
-        kept().some(k => k.project === 'shop' && k.known === false),
-      'the end recorded it, or its line waits for the next start to'
-    );
+    const end = session_id =>
+      runHook('session-record.mjs', {session_id, cwd: repo, reason: 'other'}, env);
+    const start = session_id => runHook('session-mark.mjs', {session_id, cwd: repo}, env);
+    await end('deadbeef-0001');
+    await end('aaaabbbb-0002');
+    t.deepEqual([ends(server), pendingIn(home)], [[], 2]);
+    const before = asked(server, '/projects/find');
+    await start('deadbeef-0003');
+    t.equal(asked(server, '/projects/find') - before, 1, 'one question for both lines');
+    t.deepEqual([ends(server), pendingIn(home)], [[], 2], 'and a start adds none either');
+    t.equal(server.projects.size, 0);
+
+    server.projects.set('github.com/acme/shop', 'shop');
+    await start('deadbeef-0004');
     t.deepEqual(
-      [...lines(), ...kept().map(k => k.project)],
-      ['shop'],
-      "the line under the project's name"
+      [ends(server), pendingIn(home)],
+      [['shop', 'shop'], 0],
+      'the next start sends them'
     );
-
-    const other = makeRepo(join(home, 'app'), 'git@github.com:acme/app.git');
-    const record = server.routes['POST /projects/record'];
-    server.routes['POST /projects/record'] = {status: 500, body: {}};
-    const sentBefore = lines().length;
-    await runHook('session-record.mjs', {...end('deadbeef-0002'), cwd: other}, env);
-    t.equal(lines().length, sentBefore, 'no line under a name that is not recorded');
-    t.match(
-      kept().find(k => k.project === 'app'),
-      {project: 'app', identity: 'github.com/acme/app', known: false}
-    );
-
-    server.routes['POST /projects/record'] = record;
-    await runHook('session-mark.mjs', {session_id: 'deadbeef-0003', cwd: repo}, env);
-    t.deepEqual(lines().sort(), ['app', 'shop'], 'the next start sends what waited');
-    t.equal(server.projects.get('github.com/acme/shop'), 'shop', 'shop recorded by then');
-    t.deepEqual(readdirSync(pending), []);
   }));
 
 test("an undecided project's end waits on the machine, others go by it, and the person's word sends it", async t =>
   using(async ({home, server, env}) => {
-    const lines = () =>
-      server.requests
-        .filter(r => r.method === 'POST' && r.path.startsWith('/data/'))
-        .map(r => r.path.split('/')[3]);
-    const pending = () => readdirSync(join(home, 'state', 'program-clerk', 'pending-end')).length;
     server.projects.set('github.com/oldco/shop', 'shop');
+    server.projects.set('github.com/acme/app', 'app');
     const moved = makeRepo(join(home, 'shop'), 'git@github.com:newco/shop.git');
     const other = makeRepo(join(home, 'app'), 'git@github.com:acme/app.git');
     const start = id => runHook('session-mark.mjs', {session_id: id, cwd: moved}, env);
     await runHook('session-record.mjs', {session_id: 'aaaa0001', cwd: moved, reason: 'other'}, env);
     t.notOk(server.projects.has('github.com/newco/shop'), 'closing a session decides nothing');
-    t.deepEqual([lines(), pending()], [[], 1]);
+    t.deepEqual([ends(server), pendingIn(home)], [[], 1]);
 
-    const record = server.routes['POST /projects/record'];
-    server.routes['POST /projects/record'] = {status: 500, body: {}};
+    const month = new Date().toISOString().slice(0, 7);
+    const path = `POST /data/projects/app/data/sessions/${month}.jsonl`;
+    server.routes[path] = {status: 500, body: {}};
     await runHook('session-record.mjs', {session_id: 'bbbb0002', cwd: other, reason: 'other'}, env);
-    server.routes['POST /projects/record'] = record;
+    t.equal(pendingIn(home), 2, 'a line the server did not take waits too');
+    delete server.routes[path];
+    server.requests.length = 0;
     await start('cccc0003');
-    t.deepEqual([lines(), pending()], [['app'], 1], 'the other project is not held up');
+    t.deepEqual([ends(server), pendingIn(home)], [['app'], 1], 'the other project is not held up');
 
     server.projects.set('github.com/newco/shop', 'shop');
     await start('dddd0004');
-    t.deepEqual([lines(), pending()], [['app', 'shop'], 0]);
+    t.deepEqual([ends(server), pendingIn(home)], [['app', 'shop'], 0]);
   }));
 
 test('the question names both repositories and what each answer calls', t => {

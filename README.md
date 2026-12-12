@@ -359,7 +359,9 @@ What differs there:
 - **At session end**, it releases the session's leases, records what the session did for the next
   session's brief (its commits, the notes it wrote, and whether it changed the checkout). Claude
   Code stops these steps after 1.5 seconds, so the plugin keeps what it must send on the machine
-  first, and the next session start on that machine sends what didn't reach the server.
+  first, and the next session start on that machine sends what didn't reach the server. Opening or
+  ending a session in a repository never adds it to the account: `/pickup` and `/wrap` do, and until
+  then its records wait on your machine, for 30 days at most.
 - **On `/pickup`** (or `/program-clerk:pickup`), it shows a digest of the project: how the last
   session finished, what is upcoming and open, drift in the checkout since its recorded baseline,
   the project's GitHub threads, and the notes changed since the last session. At a fresh start it

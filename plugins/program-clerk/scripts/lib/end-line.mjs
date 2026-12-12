@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {connectionTag, fileSafe, readText, stateDir} from './common.mjs';
 import {call, jsonOf} from './http.mjs';
 import {PROJECT} from './checkout.mjs';
-import {findProject, isUndecided, recordProject} from './project.mjs';
+import {findProject} from './project.mjs';
 
 export const pendingEndDir = (env = process.env) => join(stateDir(env), 'pending-end');
 
@@ -42,10 +42,9 @@ export const keepEnd = (conn, project, line, env = process.env) => {
   }
 };
 
-/** Appends the line to its month file, and drops the kept `file` once the server has it. */
+// Ending a session adds no project to the account: the line waits in `file` until the person does.
 export const sendEnd = async (conn, project, line, file, deadline, env = process.env) => {
-  const recorded = await recordProject(conn, project, askOf(conn, deadline, env), env);
-  if (recorded === null || !landed(await post(conn, recorded.name, line, deadline, env))) return;
+  if (!project.known || !landed(await post(conn, project.name, line, deadline, env))) return;
   if (file) rmSync(file, {force: true});
 };
 
@@ -56,14 +55,12 @@ const holds = (text, line) =>
     return kept?.kind === 'end' && kept.holder === line.holder && kept.ended === line.ended;
   });
 
-/** The project a kept line goes to now, or null with `waits` true while the person has not said. */
-const goesTo = async (conn, {project, identity, known}, ask, env) => {
+// The project a kept line goes to now, null with `waits` true while the account has none for it.
+const goesTo = async ({project, identity, known}, find) => {
   // A line an older plugin kept has a name alone.
   if (known !== false) return {name: project};
-  const found = await findProject(conn, {identity, from: 'origin'}, ask, env);
-  if (found === null) return {name: null};
-  if (isUndecided(found)) return {name: null, waits: true};
-  return {name: (await recordProject(conn, found, ask, env))?.name ?? null};
+  const found = await find(identity);
+  return found?.known ? {name: found.name} : {name: null, waits: found !== null};
 };
 
 // A line the month file holds already landed before its hook was cut, and is not sent again.
@@ -75,7 +72,7 @@ const deliver = async (conn, name, line, deadline, env) => {
 };
 
 // Each is taken by a rename, so two starts never send one twice. The first that cannot be told
-// landed goes back with those after it; one whose project is undecided goes back alone.
+// landed goes back with those after it; one whose project the account lacks goes back alone.
 export const sendPendingEnds = async (conn, deadline, env = process.env) => {
   const dir = pendingEndDir(env);
   const prefix = `${connectionTag(conn)}-`;
@@ -85,6 +82,14 @@ export const sendPendingEnds = async (conn, deadline, env = process.env) => {
   } catch {
     return;
   }
+  const finds = new Map();
+  const find = identity => {
+    if (!finds.has(identity)) {
+      const who = {identity, from: 'origin'};
+      finds.set(identity, findProject(conn, who, askOf(conn, deadline, env), env));
+    }
+    return finds.get(identity);
+  };
   for (const name of names) {
     const file = join(dir, name);
     const taken = `${file}.${process.pid}`;
@@ -97,7 +102,7 @@ export const sendPendingEnds = async (conn, deadline, env = process.env) => {
     let done = true;
     let waits = false;
     if (PROJECT.test(kept?.project ?? '') && typeof kept.line?.ended === 'string') {
-      const to = await goesTo(conn, kept, askOf(conn, deadline, env), env);
+      const to = await goesTo(kept, find);
       waits = to.waits === true;
       done = to.name !== null && (await deliver(conn, to.name, kept.line, deadline, env));
     }

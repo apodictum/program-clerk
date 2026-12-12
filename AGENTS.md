@@ -160,9 +160,10 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 - **A project comes from the server, through `lib/project.mjs` alone.** `identityOf`
   (`checkout.mjs`) says what a checkout is found by: the first line of `.program-clerk/project`, the
   address of its origin, or its folder's name. Out of reach with nothing kept, there is no project,
-  and the folder's name never stands in. The address is recorded before a first write
-  (`recordProject`), and never while the project is undecided: only the person says whether this is
-  the same project.
+  and the folder's name never stands in. The address is recorded before the first write of a command
+  the person runs (`recordProject`), never by a hook, whose records wait on the machine until the
+  account has the project, and never while the project is undecided: only the person says whether
+  this is the same project.
 - **An address has one form, and every side computes it alike:** `addressOf` here, the server's
   `src/records/project-identity.ts`, and claude-config's lease gate for shell commands. Change it in
   each; their tests' lists of forms hold it.

@@ -15,7 +15,7 @@ import {
   scratch
 } from './helpers.mjs';
 import {SESSION_END_BUDGET_MS} from '../plugins/program-clerk/scripts/lib/common.mjs';
-import {markOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
+import {markOf, remoteOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
 import {keepEnd, pendingEndDir} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
 import {ADVICE, noticeLines} from '../plugins/program-clerk/scripts/lib/notices.mjs';
 import {readTranscript} from '../plugins/program-clerk/scripts/lib/transcript.mjs';
@@ -289,6 +289,7 @@ test('an end line the server did not take waits on the machine for the next star
   });
   const server = await fakeServer({...routesOf(month), ...routesOf('2026-10')});
   const env = hookEnv(home, server.base);
+  server.projects.set(remoteOf(repo), 'vs-demo');
   const end = session_id =>
     runHook('session-record.mjs', {session_id, cwd: repo, reason: 'prompt_input_exit'}, env);
   const start = (session_id, startEnv = env) =>
@@ -419,6 +420,8 @@ test('the session record says whether the session changed the checkout', async t
     [`POST /data/projects/vs-other/data/sessions/${month}.jsonl`]: {body: {}}
   });
   const env = hookEnv(home, server.base);
+  server.projects.set(remoteOf(repo), 'vs-demo');
+  server.projects.set(remoteOf(other), 'vs-other');
   const marks = join(home, 'cache', 'program-clerk', 'marks');
   const start = (session_id, source = 'startup', cwd = repo) =>
     runHook('session-mark.mjs', {session_id, cwd, source}, env);
@@ -490,6 +493,7 @@ test(
       [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: {body: {}}
     });
     const env = hookEnv(home, server.base);
+    server.projects.set(remoteOf(repo), 'vs-demo');
     const end = async (session_id, late) => {
       await runHook('session-mark.mjs', {session_id, cwd: repo, source: 'startup'}, env);
       const slow = {...env, PATH: `${lateGit(home, late)}${delimiter}${process.env.PATH}`};
@@ -557,6 +561,7 @@ test('with no transcript path, the session record reads the transcript where Cla
     [`POST /data/projects/site.example.com/data/sessions/${month}.jsonl`]: {body: {}}
   });
   const env = hookEnv(home, server.base, {CLAUDE_CONFIG_DIR: config});
+  server.projects.set(remoteOf(repo), 'site.example.com');
   await runHook(
     'session-record.mjs',
     {session_id: 'feedface-0000', cwd: repo, reason: 'prompt_input_exit'},
