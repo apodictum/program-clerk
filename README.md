@@ -348,9 +348,9 @@ What differs there:
   session your team's rules, your own, and the project's (see
   [Your rules and your team's](#your-rules-and-your-teams)), and notes the state of the checkout. In
   the background, it renews the key in the key file when it is due, and records the session's model
-  as the project's: the first session on a newer version of a model family the project ran files an
-  item in its Inbox to review its feedback rules, when it has any, since rules written for one model
-  can work against the next.
+  as the project's, once the account has the project: the first session on a newer version of a
+  model family the project ran files an item in its Inbox to review its feedback rules, when it has
+  any, since rules written for one model can work against the next.
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.

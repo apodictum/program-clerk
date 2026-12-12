@@ -1,6 +1,7 @@
 import test from 'tape-six';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {remoteOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 import {
   familyOf,
@@ -63,6 +64,10 @@ test("the hook records a project's models and files a review for a newer version
   const start = (model, extra = {}) =>
     runHook('model-seen.mjs', {session_id: 'aaaa1111beef', cwd: repo, model, ...extra}, env);
   const writes = () => server.requests.filter(q => q.method !== 'GET').length;
+
+  await start('claude-opus-5-5');
+  t.equal(writes(), 0, 'a repository the account has no project for stays out of it');
+  server.projects.set(remoteOf(repo), 'repo');
 
   let r = await start('claude-opus-5-5[1m]');
   t.deepEqual([r.code, r.stdout], [0, ''], 'silent');

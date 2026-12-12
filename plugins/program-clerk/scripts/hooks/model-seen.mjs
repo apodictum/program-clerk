@@ -4,7 +4,7 @@ import {existsSync} from 'node:fs';
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
 import {call} from '../lib/http.mjs';
 import {identityOf, topOf} from '../lib/checkout.mjs';
-import {findProject, recordProject} from '../lib/project.mjs';
+import {findProject} from '../lib/project.mjs';
 import {recordModel} from '../lib/models.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
@@ -21,9 +21,9 @@ const main = async () => {
   const top = topOf(cwd, deadline);
   if (!top) return;
   const ask = (path, opts) => call(conn, path, {...opts, deadline});
-  const found = await findProject(conn, identityOf(top, deadline), ask);
-  const project = found && (await recordProject(conn, found, ask));
-  if (project) await recordModel(ask, project.name, payload.model);
+  const project = await findProject(conn, identityOf(top, deadline), ask);
+  // Opening a repository adds no project to the account.
+  if (project?.known) await recordModel(ask, project.name, payload.model);
 };
 
 await main().catch(() => {});
