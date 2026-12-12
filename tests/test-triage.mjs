@@ -383,7 +383,7 @@ test("prepare duplicate with --scan: the scan line on stderr, each note's head",
   }
 });
 
-test('show: an index, then an item whole a page at a time, with no key and no call', async t => {
+test('show: the list, then the items whole, a page a call, with no key and no call', async t => {
   const {dir, server, triage, lines, done} = await setUp();
   const head = 'line of the body\n'.repeat(2000);
   const note = (id, path, extra = {}) => ({recordId: id, filePath: path, title: id, ...extra});
@@ -410,27 +410,31 @@ test('show: an index, then an item whole a page at a time, with no key and no ca
     t.equal(await triage(['show', `--worksheet=${ws}`], noKey), 0);
     t.deepEqual(lines, [
       '1. d1 · a.md ~ b.md · distance 0.04 · vector, unasserted\n2. d2 · c.md ~ d.md · distance 0.1 · vector, unasserted',
-      `--- 2 items; read each with show --worksheet=${ws} --item=N ---`
+      `--- page 1 of 3; the next, in a call of its own: show --worksheet=${ws} --page=2 ---`
     ]);
 
-    lines.length = 0;
-    t.equal(await triage(['show', `--worksheet=${ws}`, '--item=1'], noKey), 0);
     const whole = renderTriageItem('duplicate', items[0], 1, 2);
     t.ok(whole.startsWith('item 1 of 2: d1\nevidence: vector, unasserted\n'));
     t.ok(whole.includes(`--- a: the body's opening ---\n${head}`), 'a note opening as text, whole');
     t.ok(whole.includes('"summary": "A, in full."'));
     const next = whole.lastIndexOf('\n', 24000 - 1) + 1;
-    t.deepEqual(lines, [
-      whole.slice(0, next),
-      `--- continued: show --worksheet=${ws} --item=1 --from=${next} (${next} of ${whole.length} characters shown) ---`
-    ]);
+    lines.length = 0;
+    t.equal(await triage(['show', `--worksheet=${ws}`, '--page=2'], noKey), 0);
+    t.equal(lines[0], whole.slice(0, next));
 
     lines.length = 0;
-    t.equal(await triage(['show', `--worksheet=${ws}`, '--item=1', `--from=${next}`], noKey), 0);
-    t.deepEqual(lines, [whole.slice(next)], 'the last page names no next');
-    t.ok(whole.endsWith('--- end of item 1 ---'));
+    t.equal(await triage(['show', `--worksheet=${ws}`, '--page=3'], noKey), 0);
+    t.equal(
+      lines.join('\n'),
+      [
+        '--- item 1, continued ---',
+        whole.slice(next),
+        renderTriageItem('duplicate', items[1], 2, 2),
+        '--- page 3 of 3, the last ---'
+      ].join('\n')
+    );
 
-    await t.rejects(triage(['show', `--worksheet=${ws}`, '--item=3'], noKey), TypeError);
+    await t.rejects(triage(['show', `--worksheet=${ws}`, '--page=4'], noKey), TypeError);
     t.equal(server.requests.length, 0);
   } finally {
     await done();

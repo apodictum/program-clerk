@@ -16,7 +16,8 @@ reference's steps and rules bind you.
   says, and the person decides it later.
 - Read every item whole: never cut what you read to a prefix, since a judgment from part of a note
   goes out as if made from all of it, and the newest entries of a long note are the part a cut
-  drops. Read a worksheet only through its harness's `show`, every page of each item.
+  drops. Read a worksheet only through its harness's `show`, every page, each in a call of its own,
+  with no loop, pipe, or redirect.
 - Run the harness with the paths it prints. Write a file of your own only in the `scratch` folder
   your prompt names, and remove no file or folder: the driver removes that folder after you return.
   With no `scratch` named, write no file.

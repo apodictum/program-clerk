@@ -2,7 +2,7 @@
 // notes.
 
 import {randomBytes} from 'node:crypto';
-import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
@@ -15,8 +15,8 @@ import {
   holdsRefusal,
   renderIndex,
   renderItem,
-  showWorksheet,
-  unshownFrom
+  pagesOf,
+  showPage
 } from './worksheet-view.mjs';
 
 const COMMANDS = ['prepare', 'apply', 'release', 'show'];
@@ -37,7 +37,7 @@ export const USAGE = `Usage:
   enrich.mjs prepare [--limit=N] [--stale | --refresh [--outline]] [--full-threshold=F] [--type=T] [--records=FILE] [--holder=H] [--out=FILE]
   enrich.mjs apply --worksheet=FILE --enrichments=FILE [--dry-run]
   enrich.mjs release --worksheet=FILE
-  enrich.mjs show --worksheet=FILE [--item=N [--from=C]]`;
+  enrich.mjs show --worksheet=FILE [--page=P]`;
 
 export class ApiError extends Error {
   constructor(status, code, message) {
@@ -80,8 +80,7 @@ const optionsOf = argv => {
     worksheet: null,
     enrichments: null,
     dryRun: false,
-    item: null,
-    from: 0
+    page: 1
   };
   for (const arg of rest) {
     const at = arg.indexOf('=');
@@ -98,8 +97,7 @@ const optionsOf = argv => {
     else if (flag === '--worksheet') opts.worksheet = value;
     else if (flag === '--enrichments') opts.enrichments = value;
     else if (flag === '--dry-run') opts.dryRun = true;
-    else if (flag === '--item') opts.item = +value;
-    else if (flag === '--from') opts.from = +value;
+    else if (flag === '--page') opts.page = +value;
     else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
   }
   if (
@@ -180,24 +178,22 @@ const NOTE = 'note:';
 // Past `OUTLINE_PAST` a body is read by its headings, so a shard's notes fit one agent's context.
 const OUTLINE_PAST = 5 * PAGE_CHARS;
 
-// A line a page `show` printed, appended, so `show`s run side by side lose none.
+// The number of each page `show` printed, a line each, appended, so `show`s run side by side lose
+// none.
 const shownFileOf = worksheet => `${worksheet}.shown`;
 
-/** The `[from, end)` ranges `show` printed of each item's text, by the item's path. */
-const shownOf = worksheet => {
-  const shown = new Map();
-  for (const line of readText(shownFileOf(worksheet)).split(/\r?\n/)) {
-    const [path, from, end] = line.split('\t');
-    if (end === undefined) continue;
-    if (!shown.has(path)) shown.set(path, []);
-    shown.get(path).push([+from, +end]);
-  }
-  return shown;
+const shownOf = worksheet => new Set(readText(shownFileOf(worksheet)).split(/\r?\n/));
+
+// What `show` pages: the list, then each item.
+const textsOf = worksheet => {
+  const items = worksheet.items ?? [];
+  return [renderIndex(worksheet), ...items.map((item, i) => renderItem(item, i + 1, items.length))];
 };
 
 /** The writes and confirmations an enrichments map asks for; the first fault refuses them all. */
 const jobsOf = (worksheet, enrichments, worksheetPath) => {
   const shown = shownOf(worksheetPath);
+  const pages = pagesOf(textsOf(worksheet));
   const byPath = new Map(worksheet.items.map(item => [item.filePath, item]));
   const unknown = Object.keys(enrichments).filter(key => !byPath.has(key));
   if (unknown.length) {
@@ -216,11 +212,12 @@ const jobsOf = (worksheet, enrichments, worksheetPath) => {
       if (refusal)
         err(`summaryHolds cannot answer it: ${refusal}; write the summary as the enrichment`);
       const n = worksheet.items.indexOf(item) + 1;
-      const length = renderItem(item, n, worksheet.items.length).length;
-      const from = unshownFrom(length, shown.get(path) ?? []);
-      if (from !== null) {
+      const unread = pages.findIndex(
+        (parts, i) => parts.some(part => part.n === n) && !shown.has(String(i + 1))
+      );
+      if (unread >= 0) {
         err(
-          `summaryHolds needs every page of the item read: show --worksheet=${worksheetPath} --item=${n}${from ? ` --from=${from}` : ''}`
+          `summaryHolds needs every page of the item read: show --worksheet=${worksheetPath} --page=${unread + 1}`
         );
       }
       jobs.push({item, confirm: true});
@@ -272,25 +269,9 @@ const jobsOf = (worksheet, enrichments, worksheetPath) => {
 };
 
 const show = (opts, out) => {
-  const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
-  const items = worksheet.items ?? [];
-  const page = showWorksheet(
-    {
-      path: opts.worksheet,
-      items,
-      item: opts.item,
-      from: opts.from,
-      index: () => renderIndex(worksheet),
-      render: renderItem
-    },
-    out
-  );
-  if (page !== null) {
-    appendFileSync(
-      shownFileOf(opts.worksheet),
-      [items[opts.item - 1].filePath, opts.from, opts.from + page.length].join('\t') + '\n'
-    );
-  }
+  const texts = textsOf(JSON.parse(readFileSync(opts.worksheet, 'utf8')));
+  showPage({path: opts.worksheet, texts, page: opts.page}, out);
+  appendFileSync(shownFileOf(opts.worksheet), `${opts.page}\n`);
   return 0;
 };
 
@@ -615,6 +596,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       mkdirSync(dir, {recursive: true, mode: 0o700});
       file = join(dir, `enrich-${fileSafe(holder)}.json`);
     }
+    rmSync(shownFileOf(file), {force: true});
     writeFileSync(file, JSON.stringify(worksheet, null, 2) + '\n');
     out(
       `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}${outlines ? `, ${outlines} read as an outline` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`

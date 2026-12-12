@@ -25,11 +25,13 @@ main session.
    add `--scan`, or `--scan=<distance>` for a cosine distance other than 0.1: the server scans
    before the claim. The script prints the worksheet's path.
 
-2. **Judge.** Read every pair whole through the harness, every page of it:
+2. **Judge.** Read every page through the harness, before you judge:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
-   pairs, and `--item=<n>` prints one, a page at a time. Write the decisions map as JSON to a file
-   in a folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you
-   make with `mktemp -d`.
+   pairs, then prints as many whole pairs as fit one page, and each page names the next, which
+   `--page=<p>` prints. Run each `show` as a call of its own, with no loop, pipe, or redirect: two
+   pages pass the Bash tool's output limit, and their output comes back cut. Write the decisions map
+   as JSON to a file in a folder of your own: in a sweep, the `scratch` folder your prompt names;
+   run alone, one you make with `mktemp -d`.
 
 3. **Resolve:**
 

@@ -40,14 +40,16 @@ You write the enrichment; the harness does the rest.
    `--holder`, and the script names one, and write a records list of your own in the folder step 3
    names. The script prints the worksheet's path and its counts.
 
-2. **Read** each item whole, through the harness:
+2. **Read** every page, through the harness:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" show --worksheet=<worksheet>
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" show --worksheet=<worksheet> --item=<n>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" show --worksheet=<worksheet> --page=<p>
    ```
 
-   The first prints a line per item; the second prints item `<n>` whole, a page at a time.
+   The first prints a line per item, then as many whole items as fit one page. Each page names the
+   next. Run each `show` as a call of its own, with no loop, pipe, or redirect: two pages pass the
+   Bash tool's output limit, and their output comes back cut.
 
 3. **Judge.** Write the enrichments map as JSON to a file in a folder of your own (in a sweep, the
    `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), starting from the
@@ -108,10 +110,9 @@ the coverage counts, and `needsABody`, the notes whose body is empty, which the 
 
 ### Read every item whole
 
-Read every item with `show`, every page of it, before you judge it, and never through a cut of your
-own: on an appended note a cut misses exactly the newest entries, and the summary goes out stamped
-current all the same. Past 24,000 characters `show` prints a page and names the `--from` of the
-next.
+Read every page that holds an item before you judge it, and never through a cut of your own: on an
+appended note a cut misses exactly the newest entries, and the summary goes out stamped current all
+the same.
 
 ## Kinds of item
 
@@ -278,8 +279,8 @@ description: Enrich <count> notes, mode <mode>
 prompt: |
   Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/enrich.md. Run its steps in mode <mode>:
   prepare with that mode's options, --holder=<holder>, and --records=<recordsFile>. Keep the
-  worksheet where the script puts it. Read every item whole with show --item=N, every page of it,
-  never through a cut of your own. Write the enrichment for every item by the field guide, whose
+  worksheet where the script puts it. Read every page with show, each in a call of its own, with no
+  loop, pipe, or redirect. Write the enrichment for every item by the field guide, whose
   rules bind you, and judge each kind of item as its section says. Answer null only for a note
   you can't judge. Write the enrichments file in <scratch>, and remove no file or folder. Apply.
   Return the apply report and at most five lines on skips and failures.

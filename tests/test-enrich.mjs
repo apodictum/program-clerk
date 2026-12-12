@@ -300,8 +300,11 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       ['projects/a/one.md', 'projects/a/two.md']
     );
 
+    await enrich(['show', `--worksheet=${limited}`]);
+    t.ok(existsSync(`${limited}.shown`));
     lines.length = 0;
     t.equal(await enrich(['prepare', '--type=meta', '--holder=h3', `--out=${limited}`]), 0);
+    t.notOk(existsSync(`${limited}.shown`), 'no page of the new worksheet counts as read');
     t.deepEqual(
       json(limited).items.map(item => item.filePath),
       ['projects/p/log/_about.md'],
@@ -598,35 +601,47 @@ test('prepare --refresh --outline: the listed notes as given, each by its headin
   }
 });
 
-test('show: an index, then an item a page at a time, with no key and no call', async t => {
+test('show: the list and the items that fit, then a page a call, with no key and no call', async t => {
   const {server, enrich, lines, file, done} = await setUp();
-  const long = {filePath: 'a.md', read: 'full', body: 'line of text\n'.repeat(2500)};
-  const ws = file('ws.json', {items: [long, {filePath: 'b.md', read: 'full', body: 'short'}]});
+  const body = 'line of text\n'.repeat(2500);
+  const items = ['One.', 'Two.', body, 'Four.'].map((text, i) => ({
+    filePath: `${i + 1}.md`,
+    read: 'full',
+    body: text
+  }));
+  const ws = file('ws.json', {items});
+  const texts = items.map((item, i) => renderItem(item, i + 1, 4));
   const noKey = {PROGRAM_CLERK_KEY: '', PROGRAM_CLERK_URL: ''};
-  try {
-    t.equal(await enrich(['show', `--worksheet=${ws}`], noKey), 0);
-    t.deepEqual(lines, [
-      '1. a.md · read: full · 32500 characters of body\n2. b.md · read: full · 5 characters of body',
-      `--- 2 items; read each with show --worksheet=${ws} --item=N ---`
-    ]);
-
+  const show = async (...more) => {
     lines.length = 0;
-    t.equal(await enrich(['show', `--worksheet=${ws}`, '--item=1'], noKey), 0);
-    t.equal(lines.length, 2);
-    const whole = renderItem(long, 1, 2);
-    const next = whole.lastIndexOf('\n', 24000 - 1) + 1;
-    t.equal(lines[0], whole.slice(0, next));
+    t.equal(await enrich(['show', `--worksheet=${ws}`, ...more], noKey), 0);
+    return lines.join('\n');
+  };
+  const rest = p =>
+    `--- page ${p - 1} of 3; the next, in a call of its own: show --worksheet=${ws} --page=${p} ---`;
+  try {
+    const index =
+      '1. 1.md · read: full · 4 characters of body\n2. 2.md · read: full · 4 characters of body\n' +
+      '3. 3.md · read: full · 32500 characters of body\n4. 4.md · read: full · 5 characters of body';
+    t.equal(await show(), [index, texts[0], texts[1], rest(2)].join('\n'));
+
+    const cut = texts[2].lastIndexOf('\n', 24000 - 1) + 1;
+    t.equal(await show('--page=2'), [texts[2].slice(0, cut), rest(3)].join('\n'));
     t.equal(
-      lines[1],
-      `--- continued: show --worksheet=${ws} --item=1 --from=${next} (${next} of ${whole.length} characters shown) ---`
+      await show('--page=3'),
+      [
+        '--- item 3, continued ---',
+        texts[2].slice(cut),
+        texts[3],
+        '--- page 3 of 3, the last ---'
+      ].join('\n')
     );
 
-    lines.length = 0;
-    t.equal(await enrich(['show', `--worksheet=${ws}`, '--item=1', `--from=${next}`], noKey), 0);
-    t.deepEqual(lines, [whole.slice(next)], 'the last page names no next');
-
-    await t.rejects(enrich(['show', `--worksheet=${ws}`, '--item=3']), TypeError);
-    await t.rejects(enrich(['show', `--worksheet=${ws}`, '--item=1', '--from=-1']), TypeError);
+    for (const page of ['0', '4', '1.5', 'x']) {
+      const e = await t.rejects(enrich(['show', `--worksheet=${ws}`, `--page=${page}`]), TypeError);
+      t.equal(e.message, '--page must be 1..3');
+    }
+    await t.rejects(enrich(['show', `--worksheet=${ws}`, '--item=1']), TypeError);
     t.equal(server.requests.length, 0);
   } finally {
     await done();
@@ -718,7 +733,7 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
   const ws = file('ws.json', WORKSHEET);
   const enrichments = file('enr.json', {enrichments: ENRICHMENTS});
   try {
-    for (const n of [2, 4]) await enrich(['show', `--worksheet=${ws}`, `--item=${n}`]);
+    await enrich(['show', `--worksheet=${ws}`]);
     lines.length = 0;
     t.equal(await enrich(['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`]), 1);
     t.ok(existsSync(enrichments), 'an apply with a failure keeps its input for the run again');
@@ -941,8 +956,6 @@ test('apply confirms a summary only once show printed every page of its item', a
   };
   server.routes['POST /sections/r2/summary-checked'] = {body: {ok: true}};
   const ws = file('ws.json', {mode: 'refresh', claim: null, items: [short, long]});
-  const whole = renderItem(long, 2, 2);
-  const next = whole.lastIndexOf('\n', 24000 - 1) + 1;
   const show = (...more) => enrich(['show', `--worksheet=${ws}`, ...more]);
   const apply = () =>
     enrich([
@@ -950,22 +963,22 @@ test('apply confirms a summary only once show printed every page of its item', a
       `--worksheet=${ws}`,
       `--enrichments=${file('enr.json', {[long.filePath]: {summaryHolds: true}})}`
     ]);
-  const refused = async (from, message) => {
+  const refused = async (page, message) => {
     const e = await t.rejects(apply());
     t.equal(e.exitCode, 3);
     t.equal(
       e.message,
-      `projects/a/two.md: summaryHolds needs every page of the item read: show --worksheet=${ws} --item=2${from} — nothing written`,
+      `projects/a/two.md: summaryHolds needs every page of the item read: show --worksheet=${ws} --page=${page} — nothing written`,
       message
     );
   };
   try {
-    await refused('', 'nothing shown');
-    await show('--item=1');
-    await refused('', "another item's page is not this one's");
-    await show('--item=2');
-    await refused(` --from=${next}`, 'the first page alone names the next');
-    await show('--item=2', `--from=${next}`);
+    await refused(2, 'nothing shown');
+    await show();
+    await refused(2, "the list and another item's page are not this one's");
+    await show('--page=2');
+    await refused(3, 'the first page alone names the next');
+    await show('--page=3');
     lines.length = 0;
     t.equal(await apply(), 0, 'every page shown');
     t.deepEqual(JSON.parse(lines.at(-1)).confirmed, ['projects/a/two.md']);

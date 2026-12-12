@@ -8,7 +8,7 @@ import {jsonOf, request} from './http.mjs';
 import {reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
 import {renderTriageIndex, renderTriageItem} from './triage-view.mjs';
-import {showWorksheet} from './worksheet-view.mjs';
+import {showPage} from './worksheet-view.mjs';
 
 export const KINDS = ['newTag', 'tagSuggestion', 'edgeType', 'duplicate'];
 const EDGE_TYPES = [
@@ -26,7 +26,7 @@ export const USAGE = `usage:
   triage.mjs prepare <kind> [--limit=N] [--claim] [--holder=H] [--ttl=S] [--scan[=DIST]] [--out=FILE]
   triage.mjs resolve <kind> --worksheet=FILE --decisions=FILE [--label=L] [--dry-run]
   triage.mjs release <kind> --holder=H | --worksheet=FILE
-  triage.mjs show --worksheet=FILE [--item=N [--from=C]]
+  triage.mjs show --worksheet=FILE [--page=P]
 kinds: ${KINDS.join(' | ')}`;
 
 export class ApiError extends Error {
@@ -62,8 +62,7 @@ export const optionsOf = argv => {
     decisions: null,
     label: null,
     dryRun: false,
-    item: null,
-    from: 0
+    page: 1
   };
   for (const arg of rest) {
     const at = arg.indexOf('=');
@@ -78,8 +77,7 @@ export const optionsOf = argv => {
     else if (flag === '--decisions') opts.decisions = value;
     else if (flag === '--label') opts.label = value;
     else if (flag === '--dry-run') opts.dryRun = true;
-    else if (flag === '--item') opts.item = +value;
-    else if (flag === '--from') opts.from = +value;
+    else if (flag === '--page') opts.page = +value;
     else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
   }
   if (!Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > 100) {
@@ -161,17 +159,12 @@ const evidenceOf = item => item.payload?.evidence ?? AGENT_JUDGED;
 
 const show = (opts, out) => {
   const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
-  showWorksheet(
-    {
-      path: opts.worksheet,
-      items: worksheet.items ?? [],
-      item: opts.item,
-      from: opts.from,
-      index: () => renderTriageIndex(worksheet),
-      render: (item, n, total) => renderTriageItem(worksheet.kind, item, n, total)
-    },
-    out
-  );
+  const items = worksheet.items ?? [];
+  const texts = [
+    renderTriageIndex(worksheet),
+    ...items.map((item, i) => renderTriageItem(worksheet.kind, item, i + 1, items.length))
+  ];
+  showPage({path: opts.worksheet, texts, page: opts.page}, out);
   return 0;
 };
 

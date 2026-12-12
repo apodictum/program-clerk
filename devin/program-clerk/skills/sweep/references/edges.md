@@ -21,11 +21,13 @@ You make the judgment; the harness does the rest.
    and the script names one. The limit runs from 1 to 100, 25 when left out. The script prints the
    worksheet's path.
 
-2. **Judge.** Read every item whole through the harness, every page of it:
+2. **Judge.** Read every page through the harness, before you judge:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
-   items, and `--item=<n>` prints one, a page at a time. Write the decisions map as JSON to a file
-   in a folder of your own: in a sweep, the `scratch` folder your prompt names; run alone, one you
-   make with `mktemp -d`.
+   items, then prints as many whole items as fit one page, and each page names the next, which
+   `--page=<p>` prints. Run each `show` as a call of its own, with no loop, pipe, or redirect: two
+   pages pass the Bash tool's output limit, and their output comes back cut. Write the decisions map
+   as JSON to a file in a folder of your own: in a sweep, the `scratch` folder your prompt names;
+   run alone, one you make with `mktemp -d`.
 
 3. **Resolve:**
 

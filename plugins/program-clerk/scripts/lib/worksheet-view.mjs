@@ -89,45 +89,54 @@ export const renderItem = (item, n, total) => {
   return out.join('\n');
 };
 
-// Returns the page printed, null for the index.
-export const showWorksheet = ({path, items, item, from, index, render}, out) => {
-  if (item === null) {
-    out(index());
-    out(`--- ${items.length} items; read each with show --worksheet=${path} --item=N ---`);
-    return null;
-  }
-  if (!Number.isInteger(item) || item < 1 || item > items.length) {
-    throw new TypeError(`--item must be 1..${items.length}`);
-  }
-  if (!Number.isInteger(from) || from < 0) throw new TypeError('--from must be a whole number');
-  const {page, next, total} = pageOf(render(items[item - 1], item, items.length), from);
-  out(page);
-  if (next !== null) {
-    out(
-      `--- continued: show --worksheet=${path} --item=${item} --from=${next} (${next} of ${total} characters shown) ---`
-    );
-  }
-  return page;
-};
-
-/** The first character of a text `length` long that no `[from, end)` range covers, or null. */
-export const unshownFrom = (length, ranges) => {
-  let reached = 0;
-  for (const [from, end] of [...ranges].sort((a, b) => a[0] - b[0])) {
-    if (from > reached) break;
-    reached = Math.max(reached, end);
-  }
-  return reached < length ? reached : null;
-};
-
 const isHighSurrogate = code => code >= 0xd800 && code <= 0xdbff;
 
 // Ends at the last line break inside `size` characters, or, for a longer line, at `size`, never
 // inside a surrogate pair. `next` is null after the last page.
 export const pageOf = (text, from = 0, size = PAGE_CHARS) => {
-  if (from + size >= text.length) return {page: text.slice(from), next: null, total: text.length};
+  if (from + size >= text.length) return {page: text.slice(from), next: null};
   const lineEnd = text.lastIndexOf('\n', from + size - 1);
   let end = lineEnd >= from ? lineEnd + 1 : from + size;
   if (end === from + size && isHighSurrogate(text.charCodeAt(end - 1))) --end;
-  return {page: text.slice(from, end), next: end, total: text.length};
+  return {page: text.slice(from, end), next: end};
+};
+
+// An agent reads several short items in one call, so they share a page. A text longer than what is
+// left of a page starts its own.
+/** The pages of `texts`, each a list of `{n, from, end}`, the part it holds of `texts[n]`. */
+export const pagesOf = (texts, size = PAGE_CHARS) => {
+  const pages = [];
+  let room = 0;
+  texts.forEach((text, n) => {
+    // the line break that joins it to the one before counts
+    if (text.length < room) {
+      pages.at(-1).push({n, from: 0, end: text.length});
+      room -= text.length + 1;
+      return;
+    }
+    for (let from = 0; from !== null;) {
+      const {page, next} = pageOf(text, from, size);
+      pages.push([{n, from, end: from + page.length}]);
+      room = size - page.length;
+      from = next;
+    }
+  });
+  return pages;
+};
+
+/** Prints page `page` of `texts`, the worksheet's list of items and then each item. */
+export const showPage = ({path, texts, page}, out) => {
+  const pages = pagesOf(texts);
+  if (!Number.isInteger(page) || page < 1 || page > pages.length) {
+    throw new TypeError(`--page must be 1..${pages.length}`);
+  }
+  for (const {n, from, end} of pages[page - 1]) {
+    if (from > 0) out(`--- ${n ? `item ${n}` : 'the list'}, continued ---`);
+    out(texts[n].slice(from, end));
+  }
+  out(
+    page < pages.length
+      ? `--- page ${page} of ${pages.length}; the next, in a call of its own: show --worksheet=${path} --page=${page + 1} ---`
+      : `--- page ${page} of ${pages.length}, the last ---`
+  );
 };

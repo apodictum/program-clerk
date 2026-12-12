@@ -2,6 +2,7 @@ import test from 'tape-six';
 import {
   PAGE_CHARS,
   pageOf,
+  pagesOf,
   renderIndex,
   renderItem
 } from '../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
@@ -86,7 +87,7 @@ test('renderItem: full, folder-delta, and outline reads', t => {
   t.ok(outline.includes('--- outline of 99 bytes ---\n# A\n## B'));
 });
 
-test('renderIndex: a line an item, numbered as show --item takes them', t => {
+test('renderIndex: a line an item, numbered as the items are', t => {
   const index = renderIndex({items: [delta, {filePath: 'b.md', read: 'full', body: 'abc'}]});
   t.deepEqual(index.split(/\r?\n/), [
     '1. projects/p/plans/plan.md · read: delta · reason: possiblyStale · 2 added chunks',
@@ -97,8 +98,7 @@ test('renderIndex: a line an item, numbered as show --item takes them', t => {
 const pages = (t, text, size) => {
   const out = [];
   for (let from = 0; from !== null;) {
-    const {page, next, total} = pageOf(text, from, size);
-    t.equal(total, text.length);
+    const {page, next} = pageOf(text, from, size);
     out.push(page);
     from = next;
   }
@@ -128,6 +128,37 @@ test('pageOf: a line longer than a page is cut at the page size, never inside a 
 });
 
 test('pageOf: a text that fits is one page', t => {
-  t.deepEqual(pageOf('short', 0), {page: 'short', next: null, total: 5});
+  t.deepEqual(pageOf('short', 0), {page: 'short', next: null});
   t.equal(PAGE_CHARS, 24000);
+});
+
+test('pagesOf: whole texts share a page while they fit, and a longer one starts its own', t => {
+  const texts = ['a'.repeat(4), 'b'.repeat(5), 'c'.repeat(5), 'd'.repeat(25), 'e'.repeat(4), 'f'];
+  t.deepEqual(pagesOf(texts, 10), [
+    [
+      {n: 0, from: 0, end: 4},
+      {n: 1, from: 0, end: 5}
+    ],
+    [{n: 2, from: 0, end: 5}],
+    [{n: 3, from: 0, end: 10}],
+    [{n: 3, from: 10, end: 20}],
+    [
+      {n: 3, from: 20, end: 25},
+      {n: 4, from: 0, end: 4}
+    ],
+    [{n: 5, from: 0, end: 1}]
+  ]);
+  t.deepEqual(pagesOf(['']), [[{n: 0, from: 0, end: 0}]], 'an empty list is still a page');
+});
+
+test('pagesOf: every text comes whole, in order, and no page passes the size', t => {
+  const texts = Array.from({length: 60}, (_, i) => `${i} ${'line\n'.repeat((i * 37) % 90)}`);
+  const all = pagesOf(texts, 200);
+  const seen = texts.map(() => '');
+  for (const parts of all) {
+    const sliced = parts.map(({n, from, end}) => texts[n].slice(from, end));
+    parts.forEach(({n}, i) => (seen[n] += sliced[i]));
+    if (sliced.join('\n').length > 200) t.fail('a page past the size');
+  }
+  t.deepEqual(seen, texts);
 });
