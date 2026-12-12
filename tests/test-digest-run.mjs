@@ -767,3 +767,39 @@ test("/pickup with no name outside a checkout takes the folder's name when a pro
   );
   t.deepEqual(r.writes, []);
 });
+
+test("/pickup with another project's name reads and writes nothing of this checkout's", async t => {
+  const home = scratch();
+  const cwd = makeRepo(join(home, 'here'));
+  const server = await fakeServer({
+    ...projectRoutes,
+    'POST /notes/query': {body: {items: []}},
+    'GET /data/*': {status: 404, body: {code: 'notFound'}},
+    'PUT /data/*': {body: {}},
+    'POST /data/*': {body: {}}
+  });
+  const calls = [];
+  const gh = async args => {
+    calls.push(args.join(' '));
+    return {code: null, out: '', err: 'x', missing: true};
+  };
+  const pickup = project =>
+    digestRun({cwd, project, env: hookEnv(home, server.base), gh, outageMs: 0});
+  const writes = () =>
+    server.requests.filter(r => r.path.startsWith('/data/') && r.method !== 'GET');
+  try {
+    const {digest} = await pickup('project42');
+    t.ok(digest.startsWith('# project42\n'));
+    t.deepEqual(calls, [], "this checkout's forge is not asked");
+    t.deepEqual(writes(), [], "and nothing is stored under the other project's name");
+    t.matchString(digest, /no checkout of project42 is here/, 'so it has no drift to report');
+    t.equal(server.projects.size, 0);
+
+    server.projects.set('github.com/example/here', 'here');
+    t.ok((await pickup('here')).digest.startsWith('# here\n'));
+    t.ok(calls.length > 0, "the checkout's own name is the plain /pickup");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});

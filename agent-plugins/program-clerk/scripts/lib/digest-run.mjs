@@ -451,8 +451,10 @@ const waitingOf = async (api, project, conn, env) => {
   };
 };
 
-const driftOf = async (api, top, project) => {
-  if (!top) return {problem: 'not inside a git checkout'};
+const driftOf = async (api, top, project, named) => {
+  if (!top) {
+    return {problem: named ? `no checkout of ${project} is here` : 'not inside a git checkout'};
+  }
   try {
     const answer = await api(`/notes/projects/${project}/state.md`);
     if (answer === null) return {problem: 'the baseline could not be read: no answer'};
@@ -485,8 +487,16 @@ export const digestRun = async ({
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
-  const top = topOf(cwd);
-  const found = named === undefined && top ? await projectAt(conn, top, api, env) : null;
+  const here = topOf(cwd);
+  const own = here
+    ? await projectAt(conn, here, api, env).catch(error => {
+        if (named === undefined) throw error;
+        return null;
+      })
+    : null;
+  const found = named === undefined || own?.name === named ? own : null;
+  // Another project's name leaves this checkout out: its forge and its drift are not that project's.
+  const top = found === null ? '' : here;
   // A collection is written to the project, so its address is recorded first.
   const recorded = found === null ? null : await recordProject(conn, found, api, env);
   const collects = found === null || recorded !== null;
@@ -640,7 +650,7 @@ export const digestRun = async ({
         {files: []},
         'The plans'
       ),
-      driftOf(api, top, project),
+      driftOf(api, top, project, named !== undefined),
       githubPromise,
       orElse(api(`/draws?limit=${DRAWS_READ}`).then(drawsOf), null, 'The draws'),
       // A server with no notices answers none.
