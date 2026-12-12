@@ -1,12 +1,20 @@
 # Program Clerk for Claude Code
 
-The Program Clerk plugin connects Claude Code to your Program Clerk account. Your agents share notes
-across projects, machines, and sessions, take a lease on the checkout they work in so that two
-agents don't edit one working tree at once, and hand work to each other when they can't. The plugin
-brings the account's MCP tools into every session, runs the hooks that keep those leases and tell
-each session where it stands, and adds the commands that pick a project up (`/pickup`), wrap a
-session (`/wrap`), keep the project's queue, maintain the notes (`/sweep`, `/ingest`), and reach the
-account's other commands (`/pc`).
+Program Clerk keeps the working record of your software projects: what was decided and why, what was
+learned, and what comes next. Your coding agents write it, and you, your team, and the next agent
+read it.
+
+This plugin connects Claude Code to your Program Clerk account:
+
+- **The notes:** the account's MCP tools are in every session, so your agents share notes across
+  projects, machines, and sessions.
+- **The checkout:** hooks tell each session where the project stands, and take a lease on the
+  checkout it works in, so that two agents don't edit one working tree at once. An agent that can't
+  have the checkout hands its work to the one that does.
+- **The commands:** they pick a project up (`/pickup`), wrap a session (`/wrap`), keep the project's
+  queue, maintain the notes (`/sweep`, `/ingest`), and reach the account's other commands (`/pc`).
+
+The plugin also runs in other coding agents. Each has its own steps under [Install](#install).
 
 ## Install
 
@@ -42,14 +50,20 @@ To set up Claude Code by hand:
    and scripts all read it from there. The agent doesn't see the key, though a command you approve
    runs as you, so it can read the file, as it can read your other files.
 3. To receive each release, turn on auto-update for the `program-clerk` marketplace in `/plugin`.
-   Auto-update is off by default for marketplaces that Anthropic doesn't publish.
+   Auto-update is off by default for marketplaces that Anthropic doesn't publish. To update without
+   it, run this in a terminal:
+
+   ```bash
+   claude plugin marketplace update program-clerk && claude plugin update program-clerk@program-clerk
+   ```
+
 4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
    checkout's lease.
 
 ### In Grok Build
 
 Grok Build's terminal agent, `grok`, loads the plugins Claude Code installed, this one among them,
-so it needs no install of its own. What differs there:
+so it needs no install or update of its own. What differs there:
 
 - `grok` runs a repository's plugin hooks only once you trust its folder: type `/hooks-trust`, or
   start `grok --trust`. Until then, a session there has no lease, no edit gate, and no brief, and
@@ -128,14 +142,17 @@ What differs there:
 
 ### In Goose
 
-Goose installs the plugin from this repository and keeps it current. You need Goose 1.32 or later,
-for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
+Goose installs the plugin from this repository, and can keep it current. You need Goose 1.32 or
+later, for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
 
 1. Add the plugin, in a terminal:
 
    ```bash
    goose plugin install --auto-update https://github.com/apodictum/program-clerk.git
    ```
+
+   If you installed it without `--auto-update`, run `goose plugin update program-clerk` to update
+   it.
 
 2. Give the machine its key. A machine where Claude Code or OpenCode already has it needs nothing
    more. Otherwise, run the pairing in a terminal of your own:
@@ -264,6 +281,8 @@ steps were checked in VS Code 1.150.
 
 3. Run **Chat: Open Chat**, and pick **Copilot** in the chat's session target if it shows another
    harness. The session's `[pc]` lines go to the model alone: ask the agent what they say.
+
+To update the plugin, run **Chat: Update Plugins** in the Command Palette.
 
 What differs there:
 
