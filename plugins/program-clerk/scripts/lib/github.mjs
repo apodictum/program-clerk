@@ -357,6 +357,7 @@ const readRepo = async ({
       summary: a.summary,
       publishedAt: a.published_at ?? null,
       updatedAt: a.updated_at ?? null,
+      comments: a.comments ?? null,
       htmlUrl: a.html_url
     };
 
@@ -671,6 +672,9 @@ export const diff = (b, s, repo) => {
       if (o.state !== a.state) push('advisory.state', {...ref, from: o.state, to: a.state});
       else if (o.updatedAt !== a.updatedAt && o.cveId === a.cveId)
         push('advisory.updated', {...ref, updatedAt: a.updatedAt});
+      // A comment moves no time of its advisory's; a count one side did not read is unknown.
+      if (isCount(o.comments) && a.comments > o.comments)
+        push('advisory.comments', {...ref, delta: a.comments - o.comments, total: a.comments});
     }
   }
 
@@ -866,16 +870,18 @@ export const itemRef = e => `${e.sigil ?? '#'}${e.number}`;
 
 export const keyRef = key => (String(key).startsWith('!') ? String(key) : `#${key}`);
 
+const moreComments = n => `+${n} comment${n === 1 ? '' : 's'}`;
+
 export const eventLine = e => {
   const who = e.author ? ` by ${e.author}${e.bot ? ' (bot)' : ''}` : '';
   switch (true) {
     case e.kind.startsWith('advisory.'):
-      return `${e.kind} ${e.id}${e.cveId ? ` ${e.cveId}` : ''}${e.from ? ` ${e.from} → ${e.to}` : ''} — ${e.summary}`;
+      return `${e.kind} ${e.id}${e.cveId ? ` ${e.cveId}` : ''}${e.from ? ` ${e.from} → ${e.to}` : ''}${e.delta ? ` (${moreComments(e.delta)})` : ''} — ${e.summary}`;
     case /^(issue|pr|discussion)\./.test(e.kind): {
       const detail = e.kind.endsWith('.state')
         ? `${e.from} → ${e.to}`
         : e.kind.endsWith('.comments')
-          ? `+${e.delta} comment${e.delta === 1 ? '' : 's'}${e.lastComment ? `, last ${e.lastComment.author}${e.lastComment.excerpt ? `: "${e.lastComment.excerpt}"` : ''}` : ''}`
+          ? `${moreComments(e.delta)}${e.lastComment ? `, last ${e.lastComment.author}${e.lastComment.excerpt ? `: "${e.lastComment.excerpt}"` : ''}` : ''}`
           : e.kind.endsWith('.reactions')
             ? `${e.delta > 0 ? '+' : ''}${e.delta} reaction${Math.abs(e.delta) === 1 ? '' : 's'}`
             : (e.note ?? '');
@@ -996,6 +1002,8 @@ const briefPhrase = e => {
   if (k === 'advisory.cveAssigned') return `advisory ${e.id} got ${e.cveId}`;
   if (k === 'advisory.state') return `advisory ${e.id} ${e.from} → ${e.to}`;
   if (k === 'advisory.updated') return `advisory ${e.id} updated`;
+  if (k === 'advisory.comments')
+    return `advisory ${e.id} got ${e.delta} new comment${e.delta === 1 ? '' : 's'}`;
   if (k === 'release.new')
     return `release ${e.tag}${e.draft ? ' (draft)' : ''}${e.prerelease ? ' (prerelease)' : ''}`;
   if (k === 'release.published') return `release ${e.tag} published`;

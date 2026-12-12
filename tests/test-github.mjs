@@ -932,6 +932,46 @@ const EVENT_LINES = [
   'other.kind {"kind":"other.kind","repo":"owner/alpha","value":1}'
 ];
 
+test("a new comment on an advisory is reported, though it moves no time of the advisory's", async t => {
+  const updated_at = '2026-11-09T21:07:53Z';
+  const advisory = comments => ({
+    ghsa_id: 'GHSA-aaaa-aaaa-aaaa',
+    cve_id: null,
+    state: 'closed',
+    severity: 'low',
+    summary: 'Crash on deep input',
+    published_at: null,
+    updated_at,
+    html_url: adv('GHSA-aaaa-aaaa-aaaa'),
+    ...(comments === undefined ? {} : {comments})
+  });
+  const entryOf = async (before, after) => {
+    const routes = quietRoutes();
+    routes[`${R}/security-advisories`] = [advisory(before)];
+    const {snapshot: baseline} = await collect(ghStub(routes).gh);
+    routes[`${R}/security-advisories`] = [advisory(after)];
+    return collect(ghStub(routes).gh, {baseline});
+  };
+  const entry = await entryOf(1, 3);
+  const [event, ...rest] = entry.events;
+  t.deepEqual(rest, []);
+  t.match(event, {kind: 'advisory.comments', id: 'GHSA-aaaa-aaaa-aaaa', delta: 2, total: 3});
+  t.equal(
+    eventLine(event),
+    'advisory.comments GHSA-aaaa-aaaa-aaaa (+2 comments) — Crash on deep input'
+  );
+  t.deepEqual((await entryOf(3, 3)).events, []);
+  t.deepEqual(
+    (await entryOf(undefined, 3)).events,
+    [],
+    'a baseline that kept no count knows none is new'
+  );
+  t.matchString(
+    renderBrief(digestOf([entry], {ghUser: 'owner'})),
+    /advisory GHSA-aaaa-aaaa-aaaa got 2 new comments/
+  );
+});
+
 test('eventLine prints each kind as a stored run shows it', t => {
   t.deepEqual(EVENT_CASES.map(eventLine), EVENT_LINES);
 });
