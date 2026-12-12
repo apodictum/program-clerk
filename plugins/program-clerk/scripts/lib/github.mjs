@@ -60,7 +60,22 @@ const DISCUSSIONS_QUERY = `query($owner: String!, $name: String!, $after: String
         reactionGroups { viewerHasReacted }
         comments(first: 100) {
           totalCount
-          nodes { updatedAt body author { login } reactions { totalCount } viewerDidAuthor }
+          nodes { updatedAt body author { login } reactions { totalCount } viewerDidAuthor replies { totalCount } }
+        }
+      }
+    }
+  }
+}`;
+
+// The replies' text, for one discussion: under every comment of the list it would cost a hundred
+// times the list, out of GitHub's hourly limit.
+const DISCUSSION_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    discussion(number: $number) {
+      comments(last: 100) {
+        nodes {
+          updatedAt body author { login } viewerDidAuthor
+          replies(last: 100) { nodes { updatedAt body author { login } viewerDidAuthor } }
         }
       }
     }
@@ -458,6 +473,54 @@ const readRepo = async ({
   if (!readOpen) keepOpen(items, baseline);
   keepClosed(items, baseline, now);
 
+  const ownIn = (posts, total) =>
+    posts.some(c => c.viewerDidAuthor) ? true : posts.length < total ? null : false;
+  const discussionOf = async d => {
+    const {nodes, totalCount} = d.comments;
+    const replies = nodes.reduce((sum, c) => sum + c.replies.totalCount, 0);
+    const record = {
+      title: d.title,
+      excerpt: excerptOf(d.body),
+      closed: d.closed,
+      answered: d.isAnswered,
+      author: d.author?.login ?? null,
+      bot: isBot(d.author?.login, d.author?.__typename),
+      association: d.authorAssociation ?? null,
+      category: d.category?.name ?? null,
+      createdAt: d.createdAt,
+      updatedAt: d.updatedAt,
+      comments: totalCount,
+      replies,
+      reactions: d.reactions.totalCount,
+      commentReactions: nodes.reduce((s, c) => s + c.reactions.totalCount, 0),
+      lastComment: latestComment(nodes),
+      // viewer* is the login gh runs as.
+      ownerCommented: ownIn(nodes, totalCount + replies),
+      ownerReacted: (d.reactionGroups ?? []).some(g => g.viewerHasReacted),
+      url: d.url
+    };
+    const old = baseline?.discussions?.[d.number];
+    if (replies === 0 || !baseline) return record;
+    if (old?.updatedAt === d.updatedAt) {
+      record.lastComment = old.lastComment ?? null;
+      record.ownerCommented = old.ownerCommented ?? null;
+    } else if (scanned < scanCap) {
+      ++scanned;
+      const posts = await guard(
+        `replies:#${d.number}`,
+        async () =>
+          (
+            await graphql(DISCUSSION_QUERY, {owner, name, number: d.number})
+          ).repository.discussion.comments.nodes.flatMap(c => [c, ...c.replies.nodes]),
+        null
+      );
+      if (posts) {
+        record.lastComment = latestComment(posts);
+        record.ownerCommented = ownIn(posts, totalCount + replies);
+      }
+    }
+    return record;
+  };
   const discussions = {};
   if (meta.hasDiscussions)
     await guard(
@@ -467,31 +530,7 @@ const readRepo = async ({
         for (let page = 0; page < 5; ++page) {
           const conn = (await graphql(DISCUSSIONS_QUERY, {owner, name, after})).repository
             .discussions;
-          for (const d of conn.nodes)
-            discussions[d.number] = {
-              title: d.title,
-              excerpt: excerptOf(d.body),
-              closed: d.closed,
-              answered: d.isAnswered,
-              author: d.author?.login ?? null,
-              bot: isBot(d.author?.login, d.author?.__typename),
-              association: d.authorAssociation ?? null,
-              category: d.category?.name ?? null,
-              createdAt: d.createdAt,
-              updatedAt: d.updatedAt,
-              comments: d.comments.totalCount,
-              reactions: d.reactions.totalCount,
-              commentReactions: d.comments.nodes.reduce((s, c) => s + c.reactions.totalCount, 0),
-              lastComment: latestComment(d.comments.nodes),
-              // viewer* is the login gh runs as.
-              ownerCommented: d.comments.nodes.some(c => c.viewerDidAuthor)
-                ? true
-                : d.comments.totalCount > d.comments.nodes.length
-                  ? null
-                  : false,
-              ownerReacted: (d.reactionGroups ?? []).some(g => g.viewerHasReacted),
-              url: d.url
-            };
+          for (const d of conn.nodes) discussions[d.number] = await discussionOf(d);
           if (!conn.pageInfo.hasNextPage) break;
           after = conn.pageInfo.endCursor;
         }
@@ -721,10 +760,14 @@ export const diff = (b, s, repo) => {
       };
       const state = key.state(it),
         prevState = o ? key.state(o) : null;
-      // A review count one side did not read is unknown, so only the issue's comments compare.
-      const reviewsKnown = !o || (isCount(it.reviewComments) && isCount(o.reviewComments));
-      const comments = (it.comments ?? 0) + (reviewsKnown ? (it.reviewComments ?? 0) : 0),
-        prevComments = o ? (o.comments ?? 0) + (reviewsKnown ? o.reviewComments : 0) : 0;
+      // A count one side did not read, a pull request's reviews or a discussion's replies, is
+      // unknown, so it is left out of both.
+      const more = ['reviewComments', 'replies'].filter(
+        name => isCount(it[name]) && (!o || isCount(o[name]))
+      );
+      const totalOf = x => more.reduce((sum, name) => sum + x[name], x.comments ?? 0);
+      const comments = totalOf(it),
+        prevComments = o ? totalOf(o) : 0;
       const reactions = (it.reactions ?? 0) + (it.commentReactions ?? 0),
         prevReactions = o ? (o.reactions ?? 0) + (o.commentReactions ?? 0) : 0;
       if (!o) {

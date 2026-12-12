@@ -582,7 +582,8 @@ const movedRoutes = () => ({
                     body: 'Streaming, please.',
                     author: {login: 'quinn'},
                     reactions: {totalCount: 0},
-                    viewerDidAuthor: false
+                    viewerDidAuthor: false,
+                    replies: {totalCount: 0}
                   }
                 ]
               }
@@ -981,6 +982,67 @@ test("a new comment on an advisory is reported, though it moves no time of the a
     renderBrief(digestOf([entry], {ghUser: 'owner'})),
     /advisory GHSA-aaaa-aaaa-aaaa got 2 new comments/
   );
+});
+
+test('a reply under a discussion comment is a comment, with its author and its text', async t => {
+  const post = (login, updatedAt, body, extra = {}) => ({
+    updatedAt,
+    body,
+    author: {login},
+    reactions: {totalCount: 0},
+    viewerDidAuthor: login === 'owner',
+    ...extra
+  });
+  const opening = post('quinn', '2026-11-10T00:00:00Z', 'Streaming, please.');
+  const replies = [
+    post('owner', '2026-11-15T00:00:00Z', 'Soon.'),
+    post('rita', '2026-11-15T01:00:00Z', 'Thank you!')
+  ];
+  const collectAt = async (count, updatedAt, baseline) => {
+    const routes = quietRoutes({has_discussions: true});
+    const whole = [];
+    routes.graphql = (route, args) => {
+      const nodes = [{...opening, replies: {totalCount: count, nodes: replies.slice(0, count)}}];
+      const discussion = {
+        number: 5,
+        title: 'Roadmap',
+        url: `${WEB}/discussions/5`,
+        body: 'What comes next.',
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt,
+        closed: false,
+        isAnswered: null,
+        author: {login: 'owner', __typename: 'User'},
+        category: {name: 'Ideas'},
+        reactions: {totalCount: 0},
+        reactionGroups: [],
+        comments: {totalCount: 1, nodes}
+      };
+      const number = args.find(arg => arg.startsWith('number='));
+      if (number) whole.push(number);
+      const discussions = {pageInfo: {hasNextPage: false, endCursor: null}, nodes: [discussion]};
+      return ok({data: {repository: number ? {discussion} : {discussions}}});
+    };
+    const entry = await collect(ghStub(routes).gh, {baseline, lean: true});
+    t.deepEqual(entry.errors, []);
+    return {...entry, whole, discussion: entry.snapshot.discussions[5]};
+  };
+  const before = await collectAt(0, '2026-11-10T00:00:00Z', null);
+  const after = await collectAt(2, '2026-11-15T01:00:00Z', before.snapshot);
+  t.equal(after.events.length, 1);
+  t.match(after.events[0], {kind: 'discussion.comments', number: 5, delta: 2, total: 3});
+  t.match(after.events[0].lastComment, {author: 'rita', excerpt: 'Thank you!'});
+  t.equal(after.discussion.ownerCommented, true, 'in a reply');
+  t.deepEqual(after.whole, ['number=5'], 'the one that moved is read whole');
+
+  const quiet = await collectAt(2, '2026-11-15T01:00:00Z', after.snapshot);
+  t.deepEqual([quiet.events, quiet.whole], [[], []], 'one that did not is not');
+  t.deepEqual(quiet.discussion, after.discussion, 'and keeps what was read of it');
+
+  const uncounted = structuredClone(after.snapshot);
+  delete uncounted.discussions[5].replies;
+  const upgraded = await collectAt(2, '2026-11-15T01:00:00Z', uncounted);
+  t.deepEqual(upgraded.events, [], 'a baseline that kept no count of replies knows none is new');
 });
 
 test('eventLine prints each kind as a stored run shows it', t => {
