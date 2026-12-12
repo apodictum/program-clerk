@@ -275,7 +275,7 @@ test("the caller's key, named within a week of its expiry, says renewing stops n
   );
 });
 
-test("a trial account's session opens with the trial's day and the days left (apodictum-web D11)", t => {
+test("a trial account's session opens with the trial's day and the days left", t => {
   const trial = (start, end) => lines(plain({trial: {start, end}}));
   t.deepEqual(
     trial('2026-11-16', '2026-12-16'),

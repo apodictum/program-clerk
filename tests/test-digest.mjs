@@ -300,7 +300,7 @@ test("a project's first /wrap shows before the project has a note", t => {
   t.notOk(/holds nothing/.test(digestOf(inputs({bundle: {project: handed}}))), 'a handoff');
 });
 
-test("the account's deletion is the digest's last section, whether or not the project is held (apodictum-web D98)", t => {
+test("the account's deletion is the digest's last section, whether or not the project is held", t => {
   const deletions = ['An admin asked to delete this account.'];
   t.ok(
     digestOf(inputs({deletions})).endsWith(

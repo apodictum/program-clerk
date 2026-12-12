@@ -240,17 +240,26 @@ test('no text the plugin ships or the documents say names the old product', t =>
   t.deepEqual(found, []);
 });
 
-test('no text the plugin ships or the documents say cites an internal decision', t => {
-  // A decision (D98), a question (Q12, question 534), or an arc (arc 2, 7as-4) of the private notes.
-  const cited = /\b(?:[DQ]\d{2,4}|questions? \d{2,4}|arc \d+[a-z]?|\d+[a-z]{1,2}(?:-\d+[a-z]?)+)\b/;
-  const found = [];
-  for (const file of shipped()) {
-    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
-    lines.forEach((line, i) => {
-      if (cited.test(line)) found.push(`${relative(ROOT, file)}:${i + 1}`);
-    });
-  }
-  t.deepEqual(found, []);
+test('no shipped text, document, or test cites an internal decision or quotes a person', t => {
+  // A decision, a question, or an arc of the private notes, by its number; or a quote in italics.
+  const cited =
+    /\b(?:[DQ]\d{2,4}|questions? \d{2,4}|arc \d+[a-z]?|\d+[a-z]{1,2}(?:-\d+[a-z]?)+)\b|(?:^|[\s(])_"/;
+  // A test's data may hold such a number, so only its comments and titles are read.
+  const prose = /^\s*(?:\/\/|\/?\*|#|(?:await )?test\()/;
+  const citedIn = (file, read) =>
+    readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .map((line, i) => ({line, place: `${relative(ROOT, file)}:${i + 1}`}))
+      .filter(({line}) => read.test(line))
+      .filter(({line}) => cited.test(line))
+      .map(({place}) => place);
+  t.deepEqual(
+    [
+      ...shipped().flatMap(file => citedIn(file, /^/)),
+      ...files(join(ROOT, 'tests')).flatMap(file => citedIn(file, prose))
+    ],
+    []
+  );
 });
 
 // Claude Code drops a skill's whole frontmatter when it does not parse, silently: a `: ` inside an

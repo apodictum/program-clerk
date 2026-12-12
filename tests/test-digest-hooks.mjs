@@ -292,7 +292,7 @@ test("/pickup's waiting counts are the server's one computation, its own where t
   t.ok(older.urls.includes('/proposals?status=open'));
 });
 
-test("/pickup ends with the account's deletion an admin asked for, and says nothing of it when none waits (apodictum-web D98)", async t => {
+test("/pickup ends with the account's deletion an admin asked for, and says nothing of it when none waits", async t => {
   const deletion =
     'An admin asked to delete this account: it is deleted at 2026-12-27 14:00 UTC and is read-only until then. An admin can stop the deletion at https://accounts.apodictum.com/';
   const payload = repo => ({prompt: '/pickup', session_id: 's1', cwd: repo});
