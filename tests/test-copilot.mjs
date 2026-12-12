@@ -128,7 +128,10 @@ test("Copilot's hooks file in the package runs the plugin's hooks from the packa
     t.deepEqual([type, exec, cwd, timeoutSec], ['command', 'node', '${COPILOT_PLUGIN_ROOT}', 5]);
     const script = /^scripts\/hooks\/([a-z-]+\.mjs)$/.exec(args[0])?.[1];
     t.ok(script && existsSync(join(PACKAGE, 'scripts/hooks', script)), args[0]);
-    t.deepEqual(args.slice(1), COPILOT);
+    t.deepEqual(
+      args.slice(1).filter(arg => !arg.startsWith('--whose=')),
+      COPILOT
+    );
   }
   t.ok(existsSync(join(PACKAGE, 'scripts/hooks/lease-gate.mjs')));
   t.deepEqual(

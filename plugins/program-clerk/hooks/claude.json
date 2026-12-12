@@ -18,6 +18,18 @@
           {
             "type": "command",
             "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/account-rules.mjs", "--whose=team"],
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/account-rules.mjs", "--whose=me"],
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node",
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hooks/rules.mjs"],
             "timeout": 5
           },

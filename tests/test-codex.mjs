@@ -138,17 +138,19 @@ test("Codex's manifest names its hooks file, whose commands are one string each"
     "the end's hooks within Codex's cap"
   );
   for (const {type, command, commandWindows, timeout, statusMessage, ...rest} of handlers) {
-    t.deepEqual(rest, {}, 'no other field');
+    // The rules in full pass Codex's default cut; the hook holds them to its own bound.
+    const whole = command.includes('/account-rules.mjs');
+    t.deepEqual(rest, whole ? {additionalContextLimit: 0} : {}, 'no other field');
     t.equal(type, 'command');
     t.ok(timeout === 5 || timeout === 3, 'an explicit timeout');
-    const script =
-      /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)" --harness=codex$/.exec(
+    const [, script, args = ''] =
+      /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)"( --whose=(?:team|me))? --harness=codex$/.exec(
         command
-      )?.[1];
+      ) ?? [];
     t.ok(script && existsSync(join(PLUGIN, 'scripts/hooks', script)), command);
     t.equal(
       commandWindows,
-      `node "%PLUGIN_ROOT%\\scripts\\hooks\\${script}" --harness=codex`,
+      `node "%PLUGIN_ROOT%\\scripts\\hooks\\${script}"${args} --harness=codex`,
       "cmd.exe's form of the same"
     );
   }

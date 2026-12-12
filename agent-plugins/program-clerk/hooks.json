@@ -12,6 +12,22 @@
       },
       {
         "command": "node",
+        "args": [
+          "${PLUGIN_ROOT}/scripts/hooks/account-rules.mjs",
+          "--whose=team",
+          "--harness=agent-plugins"
+        ]
+      },
+      {
+        "command": "node",
+        "args": [
+          "${PLUGIN_ROOT}/scripts/hooks/account-rules.mjs",
+          "--whose=me",
+          "--harness=agent-plugins"
+        ]
+      },
+      {
+        "command": "node",
         "args": ["${PLUGIN_ROOT}/scripts/hooks/rules.mjs", "--harness=agent-plugins"]
       },
       {

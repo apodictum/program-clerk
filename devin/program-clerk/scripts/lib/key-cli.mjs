@@ -13,6 +13,7 @@ import {
   readText,
   saveKey
 } from './common.mjs';
+import {removeRulesFiles} from './account-rules.mjs';
 import {request} from './http.mjs';
 import {
   KEY_NOT_CODE,
@@ -193,6 +194,8 @@ export const run = async (
       return;
     }
     rmSync(file, {force: true});
+    // The rules a key's sessions read go with it, since nothing keeps them current after.
+    removeRulesFiles(env);
     out(`removed the key from ${file}`);
     return;
   }

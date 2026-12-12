@@ -505,15 +505,18 @@ const digestText = ({
   inbox = null,
   undecided = null,
   upkeep = [],
-  rules = '',
+  rules = {},
   now = new Date()
 }) => {
   const p = bundle.project;
   const also = peopleLine(p?.people, now);
-  // The project's rules come first, where the session's start gave its model none.
+  const ruled = (title, text) => titled(title, text ? text.trimEnd().split(/\r?\n/) : []);
+  // The rules come first, where the session's start gave its model none.
   const here = [
     ...(also === null ? [] : ['', also]),
-    ...titled("The project's rules", rules ? rules.trimEnd().split(/\r?\n/) : [])
+    ...ruled("The team's rules", rules.team),
+    ...ruled("The person's rules", rules.person),
+    ...ruled("The project's rules", rules.own)
   ];
   // Last, where the end of the output keeps it in view.
   const deletion = titled('This account is to be deleted', deletions);

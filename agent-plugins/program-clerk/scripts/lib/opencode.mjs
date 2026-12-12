@@ -23,7 +23,14 @@ const ROOT = unixOf(fileURLToPath(new URL('../../', import.meta.url)));
 const OPENCODE_1 = '--harness=opencode-1';
 const OPENCODE_2 = '--harness=opencode';
 const HOOK_TIMEOUT_MS = 5000;
-const START_HOOKS = ['lease-claim', 'brief', 'rules', 'session-mark'];
+const START_HOOKS = [
+  ['lease-claim'],
+  ['brief'],
+  ['account-rules', '--whose=team'],
+  ['account-rules', '--whose=me'],
+  ['rules'],
+  ['session-mark']
+];
 const EDIT_TOOLS = new Set(['edit', 'write', 'apply_patch']);
 // A session can be resumed long after OpenCode started, so the oldest is dropped past this many; a
 // dropped session runs its start again at its next event.
@@ -46,13 +53,14 @@ export const runNode = (
     timeoutMs = HOOK_TIMEOUT_MS,
     background = false,
     command = 'node',
+    args = [],
     harness = OPENCODE_2
   } = {}
 ) =>
   new Promise(done => {
     let child;
     try {
-      child = spawn(command, [script, harness], {
+      child = spawn(command, [script, ...args, harness], {
         env,
         stdio: ['pipe', background ? 'ignore' : 'pipe', 'ignore'],
         detached: background,
@@ -236,7 +244,9 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     if (known) return known.lines;
     const payload = {session_id: id, cwd};
     trace('start', {session: id, cwd});
-    const lines = Promise.all(START_HOOKS.map(name => hook(name, payload))).then(results => {
+    const lines = Promise.all(
+      START_HOOKS.map(([name, ...args]) => hook(name, payload, {args}))
+    ).then(results => {
       results.forEach(noteFailure);
       const text = results
         .map(result => result.stdout ?? '')

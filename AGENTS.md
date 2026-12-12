@@ -284,13 +284,25 @@ product; nothing here is server code.
   person sees, and prints nothing for any other event, since a `PreToolUse` hook's stdout is its
   decision. A client-opened `SessionStart` names no folder, so the lease comes with the first tool
   call. A refusal is Claude Code's, and `SessionEnd` releases the lease.
-- **`/pickup` gives the project's rules where the start's lines reached no model.** `rules.mjs`
-  leaves a mark beside the session's record (`markRulesGiven`, `lib/lease.mjs`) when its harness's
-  `startReachesModel` holds, every adapter but Goose's; the digest reads the rules into a section of
-  their own after its title for a session with no mark, and for a project `/pickup` names. Codex
-  runs no hook until the person trusts the plugin's hooks, and says nothing, so `session-mark.mjs`
-  leaves a mark before anything can fail (`markStarted`), and the digest of a Codex session with
-  none says that Codex ran none of the hooks, and how to trust them.
+- **The rules above the project reach each harness in the fullest form it takes.** The team's and
+  the person's notes (`_rules/`) come from `GET /rules/team` and `GET /rules/me`, through
+  `account-rules.mjs --whose=team` and `--whose=me`, a hook each, since Claude Code caps each hook's
+  output, and before any checkout is read, since they hold in every folder. The adapter's
+  `fullRules` says how: `file` writes Claude Code's `rules/program-clerk/<whose>.md` under its
+  configuration folder, only when the text changed, and then the short form too, since Claude Code
+  before 2.1.345 reads a file its start hook wrote only from the next session; `context` is Codex's,
+  whose handlers carry `additionalContextLimit: 0`, so the hook holds the text to `FULL_RULES_MAX`
+  itself; none is the server's short form. A server out of reach leaves the file as it was, a note
+  that is gone removes it, and so does `key.mjs remove`. A test's hook writes under the test's own
+  `CLAUDE_CONFIG_DIR` (`hookEnv`), never the tester's.
+- **`/pickup` gives the rules where the start's lines reached no model.** `rules.mjs`, and
+  `account-rules.mjs` for the rules above the project, leaves a mark beside the session's record
+  (`markRulesGiven`, `lib/lease.mjs`) when its harness's `startReachesModel` holds, every adapter
+  but Goose's; the digest reads the rules into a section of their own after its title for a session
+  with no mark, and for a project `/pickup` names. Codex runs no hook until the person trusts the
+  plugin's hooks, and says nothing, so `session-mark.mjs` leaves a mark before anything can fail
+  (`markStarted`), and the digest of a Codex session with none says that Codex ran none of the
+  hooks, and how to trust them.
 - **claude-config reads some of the plugin's files from the installed copy:** its scripts import
   modules of `scripts/lib/` and run `scripts/sweep/enrich.mjs`, and `tests/test-claude-config.mjs`
   pins each file, export, and command line they take. Change one of those together with

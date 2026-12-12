@@ -47,6 +47,8 @@ export const hookEnv = (home, base, extra = {}) => {
     ...env,
     XDG_CACHE_HOME: join(home, 'cache'),
     XDG_STATE_HOME: join(home, 'state'),
+    // A hook writes the rules above the project there, never in the tester's own folder.
+    CLAUDE_CONFIG_DIR: join(home, 'claude'),
     PROGRAM_CLERK_RETRY_DELAYS: '20 20',
     // A slow runner's git takes an end hook's second; the tests of that budget set it back.
     PROGRAM_CLERK_END_BUDGET_MS: '10000',

@@ -13,6 +13,16 @@
       },
       {
         "type": "command",
+        "command": "node ./scripts/hooks/account-rules.mjs --whose=team --harness=antigravity",
+        "timeout": 5
+      },
+      {
+        "type": "command",
+        "command": "node ./scripts/hooks/account-rules.mjs --whose=me --harness=antigravity",
+        "timeout": 5
+      },
+      {
+        "type": "command",
         "command": "node ./scripts/hooks/rules.mjs --harness=antigravity",
         "timeout": 5
       },

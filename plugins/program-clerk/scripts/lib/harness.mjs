@@ -36,6 +36,9 @@ const CLAUDE_CODE = {
   // `startReachesModel`: the start's lines reach the model, the project's rules among them, so
   // `/pickup` need not give them again.
   startReachesModel: true,
+  // `fullRules`: how a session gets the rules above the project in full, `file` by Claude Code's
+  // rules folder and `context` by the hook's own answer; with none, it gets their short form.
+  fullRules: 'file',
   editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
@@ -122,6 +125,7 @@ const GROK = {
   pairsByPrompt: false,
   backgroundHooks: false,
   startWaitsForTool: true,
+  fullRules: undefined,
   editTools: ['write', 'search_replace']
 };
 
@@ -330,7 +334,8 @@ const COPILOT = {
 // shell with `${PLUGIN_ROOT}`, since Codex drops a handler's `args`. Its payload is Claude Code's, and
 // an edit is `apply_patch`, its files named in the patch text alone. A start's plain answer that
 // opens with `[` fails there, so every answer is JSON. A handler that fails lets the call through,
-// and exit 2 refuses it. Its MCP tools sign in with OAuth.
+// and exit 2 refuses it. Its MCP tools sign in with OAuth. It cuts a hook's context at about 2,500
+// tokens unless the handler's `additionalContextLimit` says otherwise.
 const CODEX = {
   name: 'codex',
   toolsReadKeyFile: false,
@@ -342,6 +347,7 @@ const CODEX = {
   backgroundHooks: false,
   startWaitsForTool: false,
   startReachesModel: true,
+  fullRules: 'context',
   editTools: ['apply_patch'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {

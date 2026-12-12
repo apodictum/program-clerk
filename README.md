@@ -160,7 +160,7 @@ What differs there:
 
 - The `[pc]` lines reach you and never Goose's model, so start each session with `/pickup`, or ask
   Goose to load the `program-clerk:pickup` skill, which tells the model where the project stands and
-  gives it the project's rules.
+  gives it your team's rules, your own, and the project's.
 - The skills are named `program-clerk:pickup`, `program-clerk:wrap`, and so on. `/sweep` needs
   Claude Code's sub-agents.
 - When Goose names no folder as the session starts, the lease is claimed at the session's first tool
@@ -343,11 +343,13 @@ What differs there:
   release leases, and file handoffs.
 - **At session start**, it claims a lease on the checkout the session starts in, prints a brief of
   the account and the project, which opens with the trial's day and the days left while the account
-  is a trial, with any service notices and the proposed rules waiting for a person, prints the
-  project's feedback rules, and notes the state of the checkout. In the background, it renews the
-  key in the key file when it is due, and records the session's model as the project's: the first
-  session on a newer version of a model family the project ran files an item in its Inbox to review
-  its feedback rules, when it has any, since rules written for one model can work against the next.
+  is a trial, with any service notices and the proposed rules waiting for a person, gives the
+  session your team's rules, your own, and the project's (see
+  [Rules for every project](#rules-for-every-project)), and notes the state of the checkout. In the
+  background, it renews the key in the key file when it is due, and records the session's model as
+  the project's: the first session on a newer version of a model family the project ran files an
+  item in its Inbox to review its feedback rules, when it has any, since rules written for one model
+  can work against the next.
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.
@@ -596,6 +598,36 @@ a checkout, it names the projects whose Inbox waits.
 | `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
 | `/pc collect`          | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
 | `/pc pair [code]`      | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
+
+## Rules for every project
+
+A project's own rules are in its `feedback.md`. Two more notes hold the rules that apply in every
+project, and only a person writes them, in the app or by accepting an agent's proposal:
+
+- **`_rules/team.md`**: your team's rules, for every member's sessions.
+- **`_rules/people/<your ID>.md`**: your own rules, for your sessions on every machine.
+
+Each session starts with both notes, in any folder, on a machine that has your key. How much of them
+the model gets depends on the agent:
+
+| Agent                                                       | What the model gets                                                              |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Claude Code                                                 | Both notes in full, as files in `~/.claude/rules/program-clerk/`.                |
+| Codex                                                       | Both notes in full, from the session's start.                                    |
+| Antigravity, OpenCode, Kiro, GitHub Copilot, VS Code, Devin | Each rule's heading and first paragraph, from the session's start.               |
+| Grok Build                                                  | Each rule's heading and first paragraph, with the result of its first tool call. |
+| Goose                                                       | Each rule's heading and first paragraph, from `/pickup`.                         |
+
+Put the rule itself in its first paragraph, so every agent gets it. The model reads these notes in
+every session, so each rule you add makes every session cost a little more. A note longer than
+100,000 characters arrives in the short form everywhere.
+
+In Claude Code, the plugin writes the files again when a note changes, over any change you make to
+them. Claude Code loads them in every session on the machine, even with the plugin turned off. To
+remove them, run `node "<the plugin's folder>/scripts/key.mjs" remove`, which also removes your key,
+or delete `~/.claude/rules/program-clerk/` after you uninstall the plugin. A version of Claude Code
+earlier than 2.1.345 loads a changed file from the next session on, and the session that wrote it
+gets the short form.
 
 ## Leases
 

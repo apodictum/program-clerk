@@ -130,9 +130,10 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
     t.deepEqual(rest, {}, 'no other field: Devin drops a handler with `args`');
     t.equal(type, 'command');
     t.equal(timeout, 5, 'an explicit timeout');
-    const name = /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)" --harness=devin$/.exec(
-      command
-    )?.[1];
+    const name =
+      /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)"(?: --whose=(?:team|me))? --harness=devin$/.exec(
+        command
+      )?.[1];
     t.ok(name && existsSync(join(PACKAGE, 'scripts/hooks', name)), command);
   }
 });

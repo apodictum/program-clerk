@@ -64,15 +64,16 @@ export const saveSession = (sessionId, state, env = process.env) =>
 export const dropSession = (sessionId, env = process.env) =>
   rmSync(sessionFile(sessionId, env), {force: true});
 
-// Beside the session's record, and pruned with it: the session's model was given the project's rules
-// at its start, so `/pickup` need not give them again.
-const rulesMarkFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.rules`);
+// Beside the session's record, and pruned with it: the session's model was given these rules at its
+// start, the project's, or the team's or the person's own, so `/pickup` need not give them again.
+const rulesMarkFile = (sessionId, env, whose) =>
+  join(cacheDir(env), 'sessions', `${sessionId}.rules${whose === 'project' ? '' : `-${whose}`}`);
 
-export const markRulesGiven = (sessionId, env = process.env) =>
-  writeSafely(rulesMarkFile(sessionId, env), '');
+export const markRulesGiven = (sessionId, env = process.env, whose = 'project') =>
+  writeSafely(rulesMarkFile(sessionId, env, whose), '');
 
-export const rulesGiven = (sessionId, env = process.env) =>
-  existsSync(rulesMarkFile(sessionId, env));
+export const rulesGiven = (sessionId, env = process.env, whose = 'project') =>
+  existsSync(rulesMarkFile(sessionId, env, whose));
 
 // Beside it: the session's start hooks ran, which a harness that runs no hook until the person
 // trusts it, as Codex does, never says.

@@ -19,6 +19,20 @@
       {
         "type": "command",
         "exec": "node",
+        "args": ["scripts/hooks/account-rules.mjs", "--whose=team", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/account-rules.mjs", "--whose=me", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
         "args": ["scripts/hooks/rules.mjs", "--harness=copilot"],
         "cwd": "${COPILOT_PLUGIN_ROOT}",
         "timeoutSec": 5

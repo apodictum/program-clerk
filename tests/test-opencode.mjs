@@ -30,7 +30,13 @@ const recorder = (answers = {}) => {
   const calls = [];
   const run = async (script, payload, opts) => {
     const name = /([a-z-]+)\.mjs$/.exec(script)[1];
-    calls.push({name, payload, background: Boolean(opts.background), harness: opts.harness});
+    calls.push({
+      name,
+      payload,
+      background: Boolean(opts.background),
+      harness: opts.harness,
+      args: opts.args ?? []
+    });
     const answer = answers[name];
     return typeof answer === 'function' ? answer(payload) : (answer ?? {code: 0, stdout: ''});
   };
@@ -176,10 +182,12 @@ test('OpenCode 1: a session starts, its lines reach the model, and its edits pas
     event: {type: 'session.created', properties: {info: {id: CHILD, parentID: S1, directory: '/w'}}}
   });
   t.deepEqual(
-    r.calls.map(call => [call.name, call.background]),
+    r.calls.map(call => [call.name, call.background, ...call.args]),
     [
       ['lease-claim', false],
       ['brief', false],
+      ['account-rules', false, '--whose=team'],
+      ['account-rules', false, '--whose=me'],
       ['rules', false],
       ['session-mark', false],
       ['key-renew', true],

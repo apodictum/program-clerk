@@ -540,16 +540,26 @@ export const digestRun = async ({
   const who = session ?? sessionOf(env);
   if (who && who === env.CODEX_SESSION_ID && SESSION_ID.test(who) && !startRan(who, env))
     problems.add(CODEX_HOOKS_OFF);
-  const rulesPromise =
-    named === undefined && SESSION_ID.test(who) && rulesGiven(who, env)
+  const given = whose => SESSION_ID.test(who) && rulesGiven(who, env, whose);
+  const rulesOf = (had, path, label) =>
+    had
       ? Promise.resolve('')
       : orElse(
-          api(`/projects/${project}/rules`).then(answer =>
+          api(path).then(answer =>
             answer?.status === 200 ? (jsonOf(answer.text)?.text ?? '') : ''
           ),
           '',
-          "The project's rules"
+          label
         );
+  const rulesPromise = Promise.all([
+    rulesOf(given('team'), '/rules/team', "The team's rules"),
+    rulesOf(given('me'), '/rules/me', "The person's rules"),
+    rulesOf(
+      named === undefined && given('project'),
+      `/projects/${project}/rules`,
+      "The project's rules"
+    )
+  ]).then(([team, person, own]) => ({team, person, own}));
   const preparedPromise =
     session === undefined || named !== undefined
       ? Promise.resolve(null)

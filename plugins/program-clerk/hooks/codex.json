@@ -19,6 +19,22 @@
           },
           {
             "type": "command",
+            "statusMessage": "Program Clerk: give the session the team's rules",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/account-rules.mjs\" --whose=team --harness=codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\account-rules.mjs\" --whose=team --harness=codex",
+            "timeout": 5,
+            "additionalContextLimit": 0
+          },
+          {
+            "type": "command",
+            "statusMessage": "Program Clerk: give the session the person's rules",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/account-rules.mjs\" --whose=me --harness=codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\account-rules.mjs\" --whose=me --harness=codex",
+            "timeout": 5,
+            "additionalContextLimit": 0
+          },
+          {
+            "type": "command",
             "statusMessage": "Program Clerk: give the session the project's rules",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/rules.mjs\" --harness=codex",
             "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\rules.mjs\" --harness=codex",

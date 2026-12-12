@@ -167,9 +167,10 @@ test("Antigravity's hooks: one named group, run from the plugin's folder, the ad
   for (const hook of commands) {
     t.equal(hook.type, 'command');
     // A shell runs the line as written; on Windows, cmd.exe skips one with double quotes.
-    const script = /^node \.\/scripts\/hooks\/([a-z-]+\.mjs) --harness=antigravity$/.exec(
-      hook.command
-    )?.[1];
+    const script =
+      /^node \.\/scripts\/hooks\/([a-z-]+\.mjs)(?: --whose=(?:team|me))? --harness=antigravity$/.exec(
+        hook.command
+      )?.[1];
     t.ok(script && existsSync(join(PLUGIN, 'scripts/hooks', script)), hook.command);
     t.ok(hook.timeout > 0, 'an explicit timeout');
   }

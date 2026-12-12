@@ -118,7 +118,10 @@ test("the package's manifest, hooks, and MCP server, each on Agent Plugins 1.1",
     t.equal(handler.command, 'node');
     const script = /^\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)$/.exec(handler.args[0])?.[1];
     t.ok(script && existsSync(join(PACKAGE, 'scripts/hooks', script)), handler.args[0]);
-    t.deepEqual(handler.args.slice(1), AP);
+    t.deepEqual(
+      handler.args.slice(1).filter(arg => !arg.startsWith('--whose=')),
+      AP
+    );
   }
   const mcp = json('mcp.json');
   t.equal(mcp.$schema, `${SCHEMA}/mcp.schema.json`);

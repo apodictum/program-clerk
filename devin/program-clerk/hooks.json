@@ -15,6 +15,16 @@
           },
           {
             "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/account-rules.mjs\" --whose=team --harness=devin",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/account-rules.mjs\" --whose=me --harness=devin",
+            "timeout": 5
+          },
+          {
+            "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/rules.mjs\" --harness=devin",
             "timeout": 5
           },
