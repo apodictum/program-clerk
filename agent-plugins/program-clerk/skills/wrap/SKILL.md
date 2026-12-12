@@ -35,8 +35,14 @@ Then put each thing worth keeping where the next session reads it:
 - A rule the person gave for how to work on the project is proposed for
   `projects/<project>/feedback.md`, which only a person writes: call `propose_rule` with the rule's
   `## ` heading and its body, the rule itself as the first paragraph, then why and how to apply it.
-  To change a rule the note holds, read its section with `read_section` first and send its `hash` as
-  `baseHash`. The wrap's report says the rule waits for the person on the account's proposals page,
+  To rewrite a rule the note holds, read its section with `read_section` first and send its `hash`
+  as `baseHash`; to change one passage of it, send `edit` in place of `body` and `baseHash`.
+- Before any proposal, a retirement below included, list the open ones for the note:
+  `rule_proposals` with its `path` and `status: open`. A better version of one goes in with its `id`
+  as `replaces`, never as a second proposal, and one that no longer holds is closed with
+  `withdraw_proposal`. The server refuses both for another person's proposal: file yours beside it,
+  and name the two in the report.
+- The wrap's report says a proposed rule waits for the person on the account's proposals page,
   `https://app.programclerk.dev/ui/proposals`, or, for a server `PROGRAM_CLERK_URL` names, the same
   path on the app its `GET /system/app` answers with; never on the API's own address, where a
   sign-in can't finish.

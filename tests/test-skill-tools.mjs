@@ -5,7 +5,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import test from 'tape-six';
 import {SKILL_TOOLS, toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 
-// The account's tools as a Claude Code session listed them on 2026-12-09, 91 in all: a tool the
+// The account's tools as a Claude Code session listed them on 2026-12-11, 92 in all: a tool the
 // server adds later joins the list only once a skill names it and this snapshot has it.
 const SERVER_TOOLS = new Set([
   'accept_suggestion',
@@ -98,6 +98,7 @@ const SERVER_TOOLS = new Set([
   'tag_remove',
   'tag_update',
   'update_piece',
+  'withdraw_proposal',
   'write_file'
 ]);
 
@@ -105,7 +106,7 @@ const SERVER_TOOLS = new Set([
 const NOT_TOOLS = new Set([['notes/references/format.md', 'query'].join('\t')]);
 
 test("the plugin's list is every tool the skills outside /sweep name in code font", t => {
-  t.equal(SERVER_TOOLS.size, 91);
+  t.equal(SERVER_TOOLS.size, 92);
   const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
   const named = new Set();
   for (const name of readdirSync(skills, {recursive: true}).map(n => n.replaceAll('\\', '/'))) {

@@ -148,7 +148,7 @@ for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
    the tools the plugin's skills use, since Goose sends every tool it is given with each request:
 
    ```text
-   https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,search,similar,status,supersede,tag_create,write_file
+   https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,rule_proposals,search,similar,status,supersede,tag_create,withdraw_proposal,write_file
    ```
 
 4. Start a session with `goose session`. Its `[pc]` lines show on your screen before the first
@@ -532,14 +532,14 @@ agent shows you and runs only once you say yes, since anyone in the account can 
 `/wrap` ends a stretch of work: a session can wrap more than once. The agent saves what the session
 learned to the project's notes (decisions, lessons, and work for the queue) and proposes the rules
 the person gave, which the person accepts on the account's proposed rules page, since only a person
-writes a project's rules. For a rule meant for every project, it files a line for your
-`~/.claude/CLAUDE.md` in the project's Inbox, which the next `/pickup` counts, and the line is
-written on your word. Then it writes a file with the log's title, summary, and body, and the lessons
-the session relied on and the decisions whose work it shipped, and runs the plugin's `wrap.mjs` on
-it. The script marks those lessons and decisions, writes the log, adds its line to the project's
-month of sessions, and records the checkout's state in `projects/<project>/state.md`. The next
-`/pickup` shows the log's open items and next steps as written, and reports what moved in the
-checkout since.
+writes a project's rules. A better version of a proposal still waiting there replaces it. For a rule
+meant for every project, it files a line for your `~/.claude/CLAUDE.md` in the project's Inbox,
+which the next `/pickup` counts, and the line is written on your word. Then it writes a file with
+the log's title, summary, and body, and the lessons the session relied on and the decisions whose
+work it shipped, and runs the plugin's `wrap.mjs` on it. The script marks those lessons and
+decisions, writes the log, adds its line to the project's month of sessions, and records the
+checkout's state in `projects/<project>/state.md`. The next `/pickup` shows the log's open items and
+next steps as written, and reports what moved in the checkout since.
 
 ## Handoffs
 

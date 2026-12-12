@@ -41,11 +41,13 @@ export const SKILL_TOOLS = [
   'replace',
   'replace_section',
   'resume_bundle',
+  'rule_proposals',
   'search',
   'similar',
   'status',
   'supersede',
   'tag_create',
+  'withdraw_proposal',
   'write_file'
 ];
 

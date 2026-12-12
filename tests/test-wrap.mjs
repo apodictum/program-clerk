@@ -369,3 +369,23 @@ test("a skill's proposal of a whole note carries its summary, which no agent can
     );
   t.deepEqual(missing, []);
 });
+
+test('a skill that proposes a rule replaces an open proposal, never files a second one', t => {
+  const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
+  const textOf = skill =>
+    readdirSync(new URL(`${skill}/`, skills), {recursive: true})
+      .map(name => name.replaceAll('\\', '/'))
+      .filter(name => name.endsWith('.md'))
+      .map(name => readFileSync(new URL(`${skill}/${name}`, skills), 'utf8'))
+      .join('\n');
+  const proposing = readdirSync(skills)
+    .map(skill => [skill, textOf(skill)])
+    .filter(([, text]) => text.includes('`propose_rule`'));
+  t.ok(proposing.length > 0, 'some skill proposes a rule');
+  const missing = proposing.flatMap(([skill, text]) =>
+    ['`rule_proposals`', '`replaces`']
+      .filter(word => !text.includes(word))
+      .map(word => `${skill}: ${word}`)
+  );
+  t.deepEqual(missing, []);
+});

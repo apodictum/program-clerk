@@ -52,7 +52,8 @@ Name a note's file in kebab-case, and start a dated note's name with its date:
 - **A note replaced by a successor:** `supersede`, which archives the old note with its links and
   history. Never delete a note to write another in its place.
 - **A queue item:** the queue skill's script, never a hand write.
-- **A rule in `feedback.md`:** `propose_rule`; the person accepts it.
+- **A rule in `feedback.md`:** `propose_rule`; the person accepts it. A better version of a proposal
+  still open (`rule_proposals`) goes in with its `id` as `replaces`, never beside it.
 
 The account's day allowance is for live work first. Before a long run of reads or writes, such as
 rewriting many notes, call `status`, and leave the run for later when its `allowance` shows a bucket
