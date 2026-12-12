@@ -345,6 +345,7 @@ test('file: each finding goes where a person settles it, and nothing without its
       text,
       /proposed for this project, "Compare before asking": You asked twice\. at https:\/\/app\.example\.test\/ui\/proposals#p-2/
     );
+    t.ok(lines.includes(`said again, in 2 sessions: "Name the test account" (${NOTE})`), text);
     t.matchString(text, /1 finding dropped/);
     t.notOk(existsSync(plan.run), 'the pages go');
 

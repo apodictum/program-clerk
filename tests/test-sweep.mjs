@@ -174,7 +174,7 @@ test('a dry run measures and writes nothing', async t => {
     t.deepEqual(plan.wouldRun, ['enrichBackfill', 'newTag', 'compactionCandidate']);
     t.notOk(plan.actionSet.includes('duplicate'));
     t.notOk(
-      server.requests.some(r => r.method === 'POST'),
+      server.requests.some(r => r.method === 'POST' && r.path !== '/notes/query'),
       'no one-shot on a dry run'
     );
     t.notOk(existsSync(sweepDir(env)), 'no state');
@@ -415,6 +415,39 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
   }
 });
 
+test("the sweep's agents run on the model named for it, then the account's, then the person's own", async t => {
+  const {server, world, sweep, done} = await setUp();
+  const settings = models => {
+    server.routes['POST /notes/query'] = {
+      body: {items: [{path: '_admin/settings.md', frontmatter: {models}}]}
+    };
+  };
+  try {
+    world.by = {duplicate: 2};
+    t.notOk('model' in (await sweep(['begin'])), 'none of ours');
+    settings({'claude-code': {sweep: 'haiku', reflect: 'opus'}});
+    t.equal((await sweep(['begin', '--dry-run'])).model, 'haiku', 'for the notes split before it');
+    t.equal((await sweep(['begin'])).model, 'haiku');
+    t.equal((await sweep(['begin', '--model=opus'])).model, 'opus');
+    world.by = {duplicate: 1};
+    t.equal((await sweep(['next'])).model, 'opus', 'one sweep, one choice');
+    settings({codex: {sweep: 'other'}});
+    t.notOk('model' in (await sweep(['begin'])), "another harness's");
+    await t.rejects(sweep(['begin', '--model=']), TypeError);
+    await t.rejects(sweep(['begin', '--model=a b']), TypeError);
+  } finally {
+    await done();
+  }
+});
+
+test("only the sweep's lead names a model: an agent that names one overrides the person's", t => {
+  const agents = new URL('../plugins/program-clerk/agents/', import.meta.url);
+  const named = readdirSync(agents).filter(file =>
+    /^model:/m.test(readFileSync(new URL(file, agents), 'utf8').split(/^---$/m)[1])
+  );
+  t.deepEqual(named, ['sweep-lead.md']);
+});
+
 test('one sweep at a time in an account: a lease taken at begin, renewed at next, released when done', async t => {
   const {env, server, world, sweep, done} = await setUp();
   const lease = () => server.leases.get('sweep:account');
@@ -460,7 +493,7 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
 test("a sweep leaves each bucket's live reserve to live work: begin starts nothing, next ends with the residue", async t => {
   const {env, server, world, sweep, done} = await setUp();
   const bucket = available => ({available, capacity: 180, perDay: 60});
-  const posts = () => server.requests.filter(r => r.method === 'POST');
+  const posts = () => server.requests.filter(r => r.method === 'POST' && r.path !== '/notes/query');
   try {
     world.by = {newTag: 150, edgeType: 2};
     world.allowance = {liveReserve: 0.25, requests: bucket(45), writes: bucket(46)};

@@ -3,7 +3,6 @@ name: sweep
 description:
   Runs one pass of Program Clerk's /sweep, from the reference and the parameters the prompt names.
   Use for the sweep's dispatches of the enrich, tags, edges, and duplicates passes.
-model: sonnet
 effort: medium
 omitClaudeMd: true
 tools: Bash, Read, Write

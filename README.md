@@ -713,29 +713,51 @@ every agent the plugin serves. It runs only when you type it.
 - **What your team can read:** each proposal, with one sentence of yours, and for each of the
   project's rules the number of sessions it had to be repeated in.
 
-### Which model reads
+You choose the model that reads, as [Which model the agents run on](#which-model-the-agents-run-on)
+says.
 
-You choose. Name one for a run, `/pc reflect sonnet`. For the whole account, an admin adds it to the
-note `_admin/settings.md`, under the name of the agent it is for:
+## Which model the agents run on
 
-```yaml
-models:
-  claude-code:
-    reflect: opus
-```
+`/pc reflect` and `/sweep` start agents of their own, and you choose their model:
 
-With neither, the readers run on your own choice in Claude Code: the model you set for its subagents
-with `CLAUDE_CODE_SUBAGENT_MODEL`, or the one your session uses, from any provider you connected.
+1. **For one run,** name it: `/pc reflect sonnet`, or `/sweep --model=haiku`.
+2. **For the whole account,** an admin adds it to the note `_admin/settings.md`, or accepts the
+   change your agent proposes. Models go under the agent they are for, since a model's name means
+   something in one agent alone:
 
-| Choice               | What you get                                                                                                     | What it costs                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Your session's model | Nothing to set up. The results and the cost change with the model you work in.                                   | What that model costs you, for the tokens the first line names.  |
-| A stronger model     | It also finds a wish you put in different words each time, and words the rule well.                              | In our test, $0.61 for 134 messages with Claude Opus 5.5.        |
-| A cheaper model      | It finds what you repeat in much the same words, and a rule that was broken again. It can miss the subtler ones. | In our test, $0.29 for the same messages with Claude Sonnet 5.5. |
+   ```yaml
+   models:
+     claude-code:
+       reflect: opus
+       sweep: sonnet
+   ```
 
-The test ran on 2026-12-12, on one person's sessions of three days, at Anthropic's list prices. Both
-models found the rule that was broken again, and only the stronger one found the new rule. We tested
-Anthropic's models alone.
+3. **With neither,** your own choice in Claude Code counts: the model you set for its subagents with
+   `CLAUDE_CODE_SUBAGENT_MODEL`, from any provider you connected. When you set none, `/pc reflect`
+   runs on your session's model, and `/sweep` on what Claude Code calls `sonnet`.
+
+The small agent that leads a sweep stays on `sonnet`, whatever you choose for the others. It was a
+tenth to a quarter of the cost in the sweeps we measured. To move it too, set
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` beside your model: Claude Code then runs every subagent on that
+one, and names in a command or in the account's note no longer count.
+
+What to expect for `/pc reflect`:
+
+| Choice           | What you get                                                                                                     | What it costs                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| A stronger model | It also finds a wish you put in different words each time, and words the rule well.                              | $0.61 for 134 messages with Claude Opus 5.5.        |
+| A cheaper model  | It finds what you repeat in much the same words, and a rule that was broken again. It can miss the subtler ones. | $0.29 for the same messages with Claude Sonnet 5.5. |
+
+What to expect for `/sweep`:
+
+| Choice                | What you get                                                                                                            | What it costs                                                                                               |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `sonnet`, as it comes | Summaries that name what a search looks for.                                                                            | $1.09 to $3.28 a sweep with Claude Sonnet 5.5, in an account with several projects in daily use.            |
+| A stronger model      | We have not compared it.                                                                                                | About twice as much with Claude Opus 5.5, by its price.                                                     |
+| A cheaper model       | Thinner summaries: over 12 notes, Claude Haiku 5.5 missed 18 subjects where Sonnet missed 7, with as many false claims. | About a tenth of Sonnet's cost on ordinary notes, and a third on long ones. The lead's cost stays the same. |
+
+We measured these in December 2026, on one account, at Anthropic's list prices, and tested no other
+provider's models. Each run's report says what it used, by model.
 
 ## Leases
 

@@ -243,7 +243,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 
 - `plugins/program-clerk/`: the plugin. `skills/` holds one folder per skill, `scripts/hooks/` one
   file per hook, and `agents/` the agents of `/sweep`. An agent's `tools` are named one by one,
-  never by a wildcard: every schema is read again at each of its calls.
+  never by a wildcard: every schema is read again at each of its calls. It names no `model`, which
+  would override the person's own choice; a script prints the one chosen (`modelFor`), and
+  `sweep-lead`, which no call starts, is the exception.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:

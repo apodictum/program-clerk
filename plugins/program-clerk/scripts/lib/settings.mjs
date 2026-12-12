@@ -33,6 +33,7 @@ export const isTeams = (identity, listed) =>
   listed.some(entry => identity === entry || identity.startsWith(`${entry}/`));
 
 const MODEL = /^[A-Za-z0-9][\w.:/@-]*$/;
+// The person's own: their harness's choice for the agents it starts.
 const OWN = 'session';
 
 /**
@@ -42,4 +43,11 @@ const OWN = 'session';
 export const modelOf = (settings, harness, job) => {
   const name = settings?.models?.[harness]?.[job];
   return typeof name === 'string' && MODEL.test(name) && name !== OWN ? name : '';
+};
+
+/** The model a job's agents are started with: the one the person named, else the account's, else ''. */
+export const modelFor = async (ask, {harness, job, named}) => {
+  if (named === undefined) return modelOf((await readSettings(ask)) ?? {}, harness, job);
+  if (!MODEL.test(named)) throw new TypeError(`no model's name: "${named}"`);
+  return named === OWN ? '' : named;
 };

@@ -17,7 +17,9 @@ import {dirname, join, resolve} from 'node:path';
 import {allowanceOf} from './allowance.mjs';
 import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
+import {callerOf} from './harness.mjs';
 import {request} from './http.mjs';
+import {modelFor} from './settings.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {usageSince} from './usage.mjs';
 
@@ -67,7 +69,7 @@ const AGENT_START_S = 45;
 const PER_ITEM_S = {enrichStale: 52, enrichOversized: 52, triage: 5};
 
 export const USAGE = `usage:
-  sweep.mjs begin [--state=FILE] [--include=k,k] [--exclude=k,k] [--max-passes=N] [--max-rounds=N] [--dry-run]
+  sweep.mjs begin [--state=FILE] [--include=k,k] [--exclude=k,k] [--max-passes=N] [--max-rounds=N] [--model=NAME] [--dry-run]
   sweep.mjs next [--state=FILE]
 kinds: ${ALL_KINDS.join(' | ')}`;
 
@@ -89,6 +91,7 @@ export const optionsOf = argv => {
     else if (flag === '--exclude') opts.exclude = kinds();
     else if (flag === '--max-passes') opts.maxPasses = count();
     else if (flag === '--max-rounds') opts.maxRounds = count();
+    else if (flag === '--model') opts.model = value ?? '';
     else if (flag === '--dry-run') opts.dryRun = true;
     else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
   }
@@ -397,6 +400,7 @@ export const run = async (
           state.pending = dispatch.map(entry => entry.kind);
           return {
             status: 'dispatch',
+            ...named(state.model),
             round: state.round,
             stage: state.stage + 1,
             estimateSeconds: estimateSeconds(dispatch),
@@ -455,9 +459,16 @@ export const run = async (
 
   const elapsed = state => Math.round((now().getTime() - Date.parse(state.started)) / 1000);
   const emit = value => out(JSON.stringify(value, null, 2));
+  // Left out when none is chosen, so the agents run on the person's own choice, or the lead's model.
+  const named = model => (model ? {model} : {});
   const save = state => writeFileSync(state.file, JSON.stringify(state, null, 2) + '\n');
 
   if (command === 'begin') {
+    const model = await modelFor((path, o) => request(conn, path, {...o, env}), {
+      harness: callerOf([], env).name,
+      job: 'sweep',
+      named: opts.model
+    });
     const allowance = await allowanceNow();
     if (opts.dryRun) {
       const {counts, lists} = await measure();
@@ -465,6 +476,7 @@ export const run = async (
       const running = items.find(lease => lease.holder !== holder);
       emit({
         dryRun: true,
+        ...named(model),
         ...(running ? {running} : {}),
         allowance,
         actionSet: actionSet(),
@@ -501,6 +513,7 @@ export const run = async (
       nonce: `${randomBytes(3).toString('hex')}-`,
       include: opts.include,
       exclude: opts.exclude,
+      model,
       maxPasses: opts.maxPasses,
       maxRounds: opts.maxRounds,
       round: 1,

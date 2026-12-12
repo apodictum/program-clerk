@@ -47,9 +47,9 @@ Change no rule or file because of a finding.
 
 ## The model
 
-When the person asks which model to use, or to set one for everyone, the README's section "What you
-keep telling your agents" has the options. The account's choice is in the note `_admin/settings.md`,
-under this harness's name:
+When the person asks which model to use, or to set one for everyone, the README's section "Which
+model the agents run on" has the options, for `/sweep` too, whose key is `sweep`. The account's
+choice is in the note `_admin/settings.md`, under this harness's name:
 
 ```yaml
 models:

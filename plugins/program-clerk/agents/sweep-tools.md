@@ -4,7 +4,6 @@ description:
   Does the work of Program Clerk's /sweep that calls the account's tools directly. Use for the
   sweep's dispatches of the reports pass, and to split, regroup, or trim one note before the sweep
   begins.
-model: sonnet
 effort: medium
 omitClaudeMd: true
 tools:

@@ -22,7 +22,7 @@ import {appOf, jsonOf, refusalOf, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem} from './queue.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
-import {modelOf, readSettings} from './settings.mjs';
+import {modelFor} from './settings.mjs';
 import {unreadSessions} from './turns.mjs';
 import {usageSince} from './usage.mjs';
 
@@ -206,9 +206,7 @@ const start = async ({opts, env, cwd, now}) => {
     for (const [j, page] of pages.entries()) writePrivate(join(folder, `page-${j + 1}.md`), page);
     return {folder, pages: pages.length, characters: rules.length + pages.join('').length};
   });
-  const settings = opts.model ? {} : ((await readSettings(api)) ?? {});
-  const chosen = modelOf(settings, harness, 'reflect');
-  const model = opts.model || chosen;
+  const model = await modelFor(api, {harness, job: 'reflect', named: opts.model});
   writePrivate(
     join(run, 'run.json'),
     JSON.stringify({
@@ -230,7 +228,7 @@ const start = async ({opts, env, cwd, now}) => {
     waiting: waiting ? `${plural(waiting, 'older message')} left for the next run.` : '',
     open,
     model,
-    modelFrom: opts.model ? 'this command' : chosen ? "the account's settings" : "the person's own",
+    modelFrom: !model ? "the person's own" : opts.model ? 'this command' : "the account's settings",
     run,
     readers: readers.map(({folder, pages}) => ({folder, pages}))
   };
@@ -367,6 +365,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     const sessions = sessionsOf(f);
     if (note && !held) continue;
     if (held) repeated.push({whose: note.whose, heading: held.heading, sessions});
+    out(`said again, in ${plural(sessions, 'session')}: "${oneLine(f.existing)}" (${f.source})`);
     const rule = oneLine(f.rule);
     if (held && rule && note.whose !== 'team') {
       const edit = {from: firstParagraph(held.body), to: rule};
