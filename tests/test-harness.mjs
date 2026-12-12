@@ -451,3 +451,19 @@ test("every skill file that names the plugin's root says what it stands for", t 
     );
   }
 });
+
+// `npx skills add` copies a skill's folder alone, with no hook, tool, or script of the plugin.
+test('a skill copied without the plugin is kept out of listings, and says what is missing', t => {
+  for (const name of readdirSync(join(PLUGIN, 'skills'))) {
+    const text = readFileSync(join(PLUGIN, 'skills', name, 'SKILL.md'), 'utf8');
+    t.ok(/^metadata: \{internal: true\}$/m.test(text.split(/^---$/m)[1]), `${name}: internal`);
+    t.ok(
+      text
+        .replace(/\s+/g, ' ')
+        .includes(
+          "When that folder has no `scripts/key.mjs`, the plugin isn't installed and this skill can't work: say so, and that https://github.com/apodictum/program-clerk#install has the steps."
+        ),
+      `${name}: says so`
+    );
+  }
+});

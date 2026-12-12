@@ -5,12 +5,15 @@ description:
   items in Program Clerk, archives each source once its notes are written, then triages the
   project's Inbox. Use when the person types /ingest or asks to ingest ready notes or triage the
   Inbox.
+metadata: {internal: true}
 ---
 
 # /ingest
 
 Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
-levels above this file's folder, before you run a command or open a path that holds it.
+levels above this file's folder, before you run a command or open a path that holds it. When that
+folder has no `scripts/key.mjs`, the plugin isn't installed and this skill can't work: say so, and
+that https://github.com/apodictum/program-clerk#install has the steps.
 
 The raw inbox, `raw/`, holds quick captures. A person marks a note ripe with `ready: true` in its
 frontmatter; a note without it is a draft the person is still working on. An ingest compiles each

@@ -5,12 +5,15 @@ description:
   writes the session's log for the next /pickup, and records the checkout's state so the next
   /pickup reports what moved since. Use when the person types /wrap or asks to wrap up, save the
   session, or log the work, and when they ask to remember something before the wrap.
+metadata: {internal: true}
 ---
 
 # /wrap
 
 Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
-levels above this file's folder, before you run a command or open a path that holds it.
+levels above this file's folder, before you run a command or open a path that holds it. When that
+folder has no `scripts/key.mjs`, the plugin isn't installed and this skill can't work: say so, and
+that https://github.com/apodictum/program-clerk#install has the steps.
 
 Do the three steps in order.
 

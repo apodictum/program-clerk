@@ -5,12 +5,15 @@ description:
   the last session finished, what is upcoming and open, the project's GitHub, GitLab, Forgejo, or
   Gitea threads and its Linear or Jira items, and the notes changed since. Use when the person types
   /pickup or asks where the project stands.
+metadata: {internal: true}
 ---
 
 # /pickup
 
 Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
-levels above this file's folder, before you run a command or open a path that holds it.
+levels above this file's folder, before you run a command or open a path that holds it. When that
+folder has no `scripts/key.mjs`, the plugin isn't installed and this skill can't work: say so, and
+that https://github.com/apodictum/program-clerk#install has the steps.
 
 Bring the agent up to speed on the project and stop. What to work on next is the person's to say.
 

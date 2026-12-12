@@ -6,12 +6,15 @@ description:
   before writing or editing a note that no command writes, such as a topic, a design, a survey, or a
   plan.
 user-invocable: false
+metadata: {internal: true}
 ---
 
 # Notes
 
 Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
-levels above this file's folder, before you run a command or open a path that holds it.
+levels above this file's folder, before you run a command or open a path that holds it. When that
+folder has no `scripts/key.mjs`, the plugin isn't installed and this skill can't work: say so, and
+that https://github.com/apodictum/program-clerk#install has the steps.
 
 The plugin's commands write most notes: `/wrap` the project notes and the session's log, `/ingest`
 the notes it compiles from `raw/`, the queue skill the queue, and `/pc query` an answer worth

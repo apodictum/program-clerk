@@ -7,12 +7,15 @@ description:
   limit, moves the rules of a CLAUDE.md into the person's rules note, and pairs this machine with a
   key. Use when the person types /pc, /pc query, /pc check, /pc lint, /pc trackers, /pc collect, /pc
   import, or /pc pair.
+metadata: {internal: true}
 ---
 
 # /pc
 
 Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder, two
-levels above this file's folder, before you run a command or open a path that holds it.
+levels above this file's folder, before you run a command or open a path that holds it. When that
+folder has no `scripts/key.mjs`, the plugin isn't installed and this skill can't work: say so, and
+that https://github.com/apodictum/program-clerk#install has the steps.
 
 ```text
 /pc                      the account's status
