@@ -432,6 +432,7 @@ test('the tracker line names the queue, the primary, and each secondary with its
 test('the script: each command through the API with the key, its output, and no key refused', async t => {
   const dir = scratch();
   const server = await fakeServer({
+    'GET /notes/projects/': {body: {files: ['p/']}},
     'POST /notes/query': ({json}) => ({
       body: {
         items:

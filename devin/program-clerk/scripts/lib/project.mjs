@@ -168,32 +168,60 @@ const closeTo = (name, names) => {
     .map(({other}) => other);
 };
 
+// The projects with notes, null when the list is unread.
+const foldersOf = async ask => {
+  const answer = await ask('/notes/projects/');
+  if (answer?.status !== 200) return null;
+  return (jsonOf(answer.text)?.files ?? [])
+    .filter(name => name.endsWith('/'))
+    .map(name => name.slice(0, -1));
+};
+
 /** The names of the account's projects, with notes or an address alone; null when a list is unread. */
 export const projectNames = async ask => {
-  const [folder, addresses] = await Promise.all([
-    ask('/notes/projects/'),
-    ask('/projects/addresses')
-  ]);
-  if (folder?.status !== 200 || addresses?.status !== 200) return null;
-  const folders = (jsonOf(folder.text)?.files ?? []).filter(name => name.endsWith('/'));
+  const [folders, addresses] = await Promise.all([foldersOf(ask), ask('/projects/addresses')]);
+  if (folders === null || addresses?.status !== 200) return null;
   const recorded = (jsonOf(addresses.text)?.items ?? []).map(item => item.name);
-  return [...new Set([...folders.map(name => name.slice(0, -1)), ...recorded])];
+  return [...new Set([...folders, ...recorded])];
+};
+
+const missingLine = (name, names, again, lead = 'T') => {
+  if (names === null)
+    return `Nothing was found for "${name}", and the account's projects could not be listed to check it. ${again}`;
+  const close = closeTo(name, names);
+  return [
+    `${lead}his account has no project named "${name}".`,
+    again,
+    ...(close.length ? [`Close names: ${close.join(', ')}.`] : [])
+  ].join(' ');
 };
 
 // Null when one of the account's projects has it. `named` when the person typed it; else it is the
 // name of a folder with no git.
 export const missingProject = (name, names, named) => {
   if (names?.includes(name)) return null;
-  const again = named
-    ? 'Check the name, and type `/pickup` again with the right one.'
-    : 'To pick up a project here, type `/pickup` with its name.';
-  if (names === null)
-    return `Nothing was found for "${name}", and the account's projects could not be listed to check it. ${again}`;
-  const close = closeTo(name, names);
-  const missing = `his account has no project named "${name}".`;
-  return [
-    named ? `T${missing}` : `This folder is not a checkout, and t${missing}`,
-    again,
-    ...(close.length ? [`Close names: ${close.join(', ')}.`] : [])
-  ].join(' ');
+  return named
+    ? missingLine(name, names, 'Check the name, and type `/pickup` again with the right one.')
+    : missingLine(
+        name,
+        names,
+        'To pick up a project here, type `/pickup` with its name.',
+        'This folder is not a checkout, and t'
+      );
+};
+
+// The project a command was given by name: one the account has, the one of the checkout at `top`, its
+// address recorded before a write (`writes`), or a new one where the command says so (`fresh`).
+export const namedProject = async (conn, name, {top, ask, writes = false, fresh = false, env}) => {
+  if (fresh) {
+    if (PROJECT.test(name)) return name;
+    throw new Error(`no name for a project: "${name}"; use lowercase letters, digits, and hyphens`);
+  }
+  if ((await foldersOf(ask))?.includes(name)) return name;
+  const own = top ? await projectAt(conn, top, ask, env).catch(() => null) : null;
+  if (own?.name === name) return writes ? (await recordedOf(conn, own, ask, env)).name : name;
+  const names = await projectNames(ask);
+  if (names?.includes(name)) return name;
+  const again = writes ? 'Check the name, or add `--new` to start it.' : 'Check the name.';
+  throw new Error(missingLine(name, names, again));
 };

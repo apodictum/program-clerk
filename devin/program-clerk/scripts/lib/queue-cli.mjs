@@ -11,6 +11,7 @@ import {
   sessionOf,
   shortHost
 } from './common.mjs';
+import {topOf} from './checkout.mjs';
 import {jsonOf, request} from './http.mjs';
 import {
   claimBody,
@@ -23,6 +24,7 @@ import {
   tokenBody,
   tokenOf
 } from './lease.mjs';
+import {namedProject} from './project.mjs';
 import {
   archiveItem,
   fileItem,
@@ -94,10 +96,13 @@ const takenIn = async (api, project) => {
   return new Map((Array.isArray(leases) ? leases : []).map(l => [l.resource, l.holder]));
 };
 
-export const run = async (argv, {env = process.env, out = line => console.log(line)} = {}) => {
-  const opts = argsOf(argv, ['json']);
-  const [command, project, ref] = opts._;
-  if (!command || (!project && command !== 'all')) {
+export const run = async (
+  argv,
+  {env = process.env, cwd = process.cwd(), out = line => console.log(line)} = {}
+) => {
+  const opts = argsOf(argv, ['json', 'new']);
+  const [command, name, ref] = opts._;
+  if (!command || (!name && command !== 'all')) {
     throw new TypeError(
       'usage: queue.mjs list|file|move|archive|take|release|trackers <project> …, or all'
     );
@@ -107,6 +112,16 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
   const api = (path, o = {}) => request(conn, path, {...o, env});
   const priority = numberOf(opts.priority, 'priority');
   const show = value => out(JSON.stringify(value, null, 2));
+  const files = command === 'file';
+  const project =
+    name &&
+    (await namedProject(conn, name, {
+      top: topOf(cwd),
+      ask: api,
+      writes: files,
+      fresh: files && opts.new === true,
+      env
+    }));
   switch (command) {
     case 'all': {
       const items = await listAll(api, {

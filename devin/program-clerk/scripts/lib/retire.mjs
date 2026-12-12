@@ -4,7 +4,9 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {allowanceOf, lowLine} from './allowance.mjs';
 import {FRAME_FILES, NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
+import {topOf} from './checkout.mjs';
 import {jsonOf, request} from './http.mjs';
+import {namedProject} from './project.mjs';
 import {logOf} from './wrap.mjs';
 
 export const STALE_DAYS = 180;
@@ -474,7 +476,12 @@ const rowLine = row =>
 
 export const run = async (
   argv,
-  {env = process.env, out = line => console.log(line), now = () => new Date()} = {}
+  {
+    env = process.env,
+    cwd = process.cwd(),
+    out = line => console.log(line),
+    now = () => new Date()
+  } = {}
 ) => {
   const opts = argsOf(argv, ['decisions']);
   const [command, target] = opts._;
@@ -505,6 +512,10 @@ export const run = async (
     return answer.text;
   };
   const holder = holderOf(sessionOf(env) || 'manual');
+  if (command === 'plan' || command === 'archive-stack') {
+    const ask = (path, o = {}) => request(conn, path, {...o, env});
+    await namedProject(conn, target, {top: topOf(cwd), ask, env});
+  }
   if (command === 'archive-stack') {
     const {title, summary, body} = logOf(readFileSync(opts.file, 'utf8'));
     const done = await archiveStack({

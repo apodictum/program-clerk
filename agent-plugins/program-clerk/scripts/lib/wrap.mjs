@@ -16,7 +16,7 @@ import {
 } from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
-import {personOf, projectAt, recordedOf} from './project.mjs';
+import {namedProject, personOf, projectAt, recordedOf} from './project.mjs';
 import {slugOf} from './queue.mjs';
 
 // The data model's marks a header line can carry: a lesson the session used, by its note and its
@@ -84,10 +84,12 @@ export const run = async (
     versionsOf
   } = {}
 ) => {
-  const opts = argsOf(argv);
+  const opts = argsOf(argv, ['new']);
   const [file] = opts._;
   if (!file)
-    throw new TypeError('usage: wrap.mjs <file> [--slug S] [--project P], or wrap.mjs baseline');
+    throw new TypeError(
+      'usage: wrap.mjs <file> [--slug S] [--project P [--new]], or wrap.mjs baseline'
+    );
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
   const api = (path, o = {}) => request(conn, path, {...o, env});
@@ -120,7 +122,19 @@ export const run = async (
     : null;
   const {title, summary, body, marks} = logOf(readFileSync(file, 'utf8'));
   const own = found !== null && (named === undefined || named === found.name);
-  const project = own ? (await recordedOf(conn, found, api, env)).name : named;
+  const project = own
+    ? (await recordedOf(conn, found, api, env)).name
+    : await namedProject(conn, named, {
+        top,
+        ask: api,
+        writes: true,
+        fresh: opts.new === true,
+        env
+      });
+  const byProject = Map.groupBy(marks, mark => mark.note.split('/')[1]);
+  for (const name of byProject.keys()) {
+    if (name !== project) await namedProject(conn, name, {top, ask: api, env});
+  }
   const date = now();
   const at = date.toISOString().slice(0, 19) + 'Z';
   const day = localDay(date);
@@ -128,7 +142,6 @@ export const run = async (
   const bodyPath = `${sessions}/logs/${day}-${sessionTagOf(session)}-${slugOf(opts.slug ?? title)}.markdown`;
   const holder = holderOf(session);
   // Before the log: a run again after a later step failed repeats a mark, which says nothing new.
-  const byProject = Map.groupBy(marks, mark => mark.note.split('/')[1]);
   for (const [name, group] of byProject) {
     const path = `projects/${name}/data/notes/marks/${at.slice(0, 7)}.jsonl`;
     const text = group.map(mark => JSON.stringify({...mark, day, at, holder}) + '\n').join('');

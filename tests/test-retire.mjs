@@ -368,6 +368,7 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
 
 test('the command line plans a project and prints its counts; a usage error is a TypeError', async t => {
   const server = await fakeServer({
+    'GET /notes/projects/': {body: {files: ['p/']}},
     'GET /sections': {body: {items: [], total: 0}},
     'GET /notes/projects/p/learnings.md': {body: '## One lesson\n'},
     'GET /data': {body: {count: 0, items: []}}

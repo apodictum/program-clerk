@@ -17,7 +17,10 @@ const setUp = async (routes = {}) => {
   const top = makeRepo(join(dir, 'proj'));
   const file = join(dir, 'log.txt');
   writeFileSync(file, LOG);
-  const server = await fakeServer(routes);
+  const server = await fakeServer({
+    'GET /notes/projects/': {body: {files: ['other/']}},
+    ...routes
+  });
   const env = {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
@@ -132,12 +135,13 @@ test("a wrap appends each mark to its note's project's month of marks before the
       ].join('\n')
     );
     await wrap([file, '--slug', 's']);
+    const writes = server.requests.filter(r => r.method !== 'GET');
     t.deepEqual(
-      server.requests.map(r => `${r.method} ${r.path}`).slice(0, 3),
+      writes.map(r => `${r.method} ${r.path}`).slice(0, 3),
       [`POST /data/${own}`, `POST /data/${other}`, `PUT /data/${bodyPath}`],
       'the marks before the log'
     );
-    const posts = server.requests.slice(0, 2);
+    const posts = writes.slice(0, 2);
     const ownLines = posts[0].body
       .split(/\r?\n/)
       .filter(Boolean)

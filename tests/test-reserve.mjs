@@ -19,6 +19,7 @@ const note = (slug, title, recordId) => ({
 });
 
 const queueRoutes = () => ({
+  'GET /notes/projects/': {body: {files: ['p/']}},
   'POST /notes/query': ({json}) => ({
     body: {
       items:

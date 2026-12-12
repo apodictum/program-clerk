@@ -116,9 +116,11 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" <file> --slug <a-short-slug>
 
 The script adds the project's name and the date to the title, so leave both out of it. It writes the
 marks, the log, the log's line, and the checkout's state, in that order, and prints a line for each.
-With `--project <name>`, it logs to another project and records no state. When a step fails, the
-steps before it landed: run the script again only when the marks, the log, or its line failed, since
-a mark written twice says nothing new. When only the state failed, run
+With `--project <name>`, it logs to another project and records no state. It stops on a project the
+account doesn't have, in the name or in a mark's note, and names the close ones: mend the name, or
+add `--new` when the person means to start that project. When a step fails, the steps before it
+landed: run the script again only when the marks, the log, or its line failed, since a mark written
+twice says nothing new. When only the state failed, run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/wrap.mjs" baseline`, which records the state alone; if that
 fails too, say so, since the next `/pickup` then shows this session's commits as moved. A line
 starting `npm: cannot get the latest data` after the state's line means npm's registry did not

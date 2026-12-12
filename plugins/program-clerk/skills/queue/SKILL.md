@@ -39,6 +39,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
   with `mktemp -d`; the text says where the item came from. Once the item is written, `file` removes
   the file, and the folder when nothing else is in it, so remove nothing yourself; a file outside
   the system's temp folder it leaves alone. `file` starts a queue for a project that has none.
+- A command stops on a project the account doesn't have, and names the close ones: mend the name.
+  Add `--new` to `file` only when the person means to start a project by that name.
 - `--source` names a ticket the item mirrors, and nothing else: `github owner/repo#15`,
   `github owner/repo discussion#15`, `github owner/repo GHSA-xxxx-xxxx-xxxx`, `linear ENG-123`, or
   `jira VS-7`.
