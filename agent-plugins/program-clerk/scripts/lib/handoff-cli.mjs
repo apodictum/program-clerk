@@ -2,8 +2,16 @@
 
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {join, resolve} from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
+import {join, relative, resolve} from 'node:path';
 import {
   NO_KEY,
   SESSION_ID,
@@ -48,6 +56,88 @@ const who = async ({conn, path, env}) => {
     mode,
     top
   };
+};
+
+const git = (...args) =>
+  execFileSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    stdio: ['ignore', 'pipe', 'pipe']
+  }).trimEnd();
+
+// The repositories in a `modules` folder: a submodule's name can hold slashes.
+const modulesIn = folder =>
+  existsSync(folder)
+    ? readdirSync(folder, {withFileTypes: true})
+        .filter(entry => entry.isDirectory())
+        .map(({name}) => join(folder, name))
+        .flatMap(dir => (existsSync(join(dir, 'HEAD')) ? [dir] : modulesIn(dir)))
+    : [];
+
+const withNested = dir => [dir, ...modulesIn(join(dir, 'modules')).flatMap(withNested)];
+
+// The folders of the submodules a worktree has now, by the mode of their entries in its index.
+const submoduleFolders = top =>
+  git('-C', top, 'ls-files', '--stage', '-z')
+    .split('\0')
+    .filter(entry => entry.startsWith('160000 '))
+    .map(entry => join(top, entry.slice(entry.indexOf('\t') + 1)));
+
+const linkedWorktree = path => {
+  const top = resolve(path);
+  try {
+    const gitDir = git('-C', top, 'rev-parse', '--absolute-git-dir');
+    const common = resolve(top, git('-C', top, 'rev-parse', '--git-common-dir'));
+    const root = git('-C', top, 'rev-parse', '--show-toplevel');
+    const real = realpathSync.native;
+    if (real(gitDir) !== real(common) && real(root) === real(top)) return {top, gitDir, common};
+  } catch {
+    // not in a checkout
+  }
+  throw new Error(`no linked worktree is at ${path}`);
+};
+
+/**
+ * Removes a linked worktree and its branch, once nothing in it is kept nowhere else. Git refuses one
+ * with a submodule; `submodule deinit` would unregister it in the owner's checkout too, whose
+ * settings a worktree shares, so its folder is emptied here.
+ */
+const removeWorktree = path => {
+  const {top, gitDir, common} = linkedWorktree(path);
+  if (existsSync(join(gitDir, 'locked'))) throw new Error(`${path} is locked: leave it`);
+  const changes = git('-C', top, 'status', '--porcelain', '--ignore-submodules=none');
+  if (changes) {
+    throw new Error(
+      `${path} has changes, so its submitter may still be working there: leave it\n${changes}`
+    );
+  }
+  const kept = join(gitDir, 'modules');
+  for (const module of modulesIn(kept).flatMap(withNested)) {
+    // The work tree named is the module's own folder, since a branch can have dropped the real one.
+    const at = ['--git-dir', module, '--work-tree', module];
+    const only = git(...at, 'log', '--oneline', '--all', 'HEAD', '--not', '--remotes');
+    if (only) {
+      const name = relative(kept, module).replace(/\\/g, '/').replaceAll('/modules/', '/');
+      throw new Error(
+        `the submodule ${name} in ${path} holds commits that no remote it knows has: leave it, or push them, or fetch there when they are pushed\n${only}`
+      );
+    }
+  }
+  let branch = '';
+  try {
+    branch = git('-C', top, 'symbolic-ref', '--short', '--quiet', 'HEAD');
+  } catch {
+    // a detached HEAD has none
+  }
+  const commit = git('-C', top, 'rev-parse', '--short', 'HEAD');
+  for (const folder of submoduleFolders(top)) {
+    for (const name of readdirSync(folder))
+      rmSync(join(folder, name), {recursive: true, force: true});
+  }
+  rmSync(kept, {recursive: true, force: true});
+  git('-C', common, 'worktree', 'remove', top);
+  if (branch) git('-C', common, 'branch', '--quiet', '-D', branch);
+  return {removed: top, branch: branch || null, commit};
 };
 
 /** The commits on `from`'s branch past `base`, as one patch that records its base. */
@@ -109,19 +199,20 @@ const fetchArtifact = async ({conn, id, file, env}) => {
 export const run = async (argv, {env = process.env, out = line => console.log(line)} = {}) => {
   const opts = argsOf(argv, ['json']);
   const [command, arg, file] = opts._;
-  if (!['who', 'attach', 'fetch'].includes(command) || (command !== 'who' && !arg)) {
+  if (!['who', 'attach', 'fetch', 'remove'].includes(command) || (command !== 'who' && !arg)) {
     throw new TypeError(
-      'usage: handoff.mjs who [<path>] | attach <id> [--from <worktree>] [--base <branch>] [--file <patch>] | fetch <id> [<file>]'
+      'usage: handoff.mjs who [<path>] | attach <id> [--from <worktree>] [--base <branch>] [--file <patch>] | fetch <id> [<file>] | remove <worktree>'
     );
   }
-  const conn = connectionOf(env);
-  if (!conn) throw new Error(NO_KEY);
-  const result =
-    command === 'who'
-      ? await who({conn, path: arg ?? '.', env})
-      : command === 'attach'
-        ? await attach({conn, id: arg, opts, env})
-        : await fetchArtifact({conn, id: arg, file, env});
+  const resultOf = async () => {
+    if (command === 'remove') return removeWorktree(arg);
+    const conn = connectionOf(env);
+    if (!conn) throw new Error(NO_KEY);
+    if (command === 'who') return who({conn, path: arg ?? '.', env});
+    if (command === 'attach') return attach({conn, id: arg, opts, env});
+    return fetchArtifact({conn, id: arg, file, env});
+  };
+  const result = await resultOf();
   if (opts.json) {
     out(JSON.stringify(result));
     return;

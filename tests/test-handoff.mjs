@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/handoff-cli.mjs';
@@ -42,7 +42,10 @@ test("a filed body names the work and its checks, never the owner's apply or cle
     /Name no command that applies the work or removes your worktree or branch/
   );
   const receive = reference('receive.md');
-  t.ok(/`git apply`/.test(receive) && /branch -D/.test(receive), "the owner's reference says how");
+  t.ok(
+    /`git apply`/.test(receive) && /handoff\.mjs" remove <worktree>/.test(receive),
+    "the owner's reference says how"
+  );
 });
 
 test('who: the holder, the project, the role, and the lease in the account mode', async t => {
@@ -151,5 +154,153 @@ test('fetch: the patch written to a file, checked against the server sha256', as
     await t.rejects(s.handoff(['fetch', 'h1', join(s.home, 'x.patch')]), /the server names 0000/);
   } finally {
     await s.done();
+  }
+});
+
+// A repository with a submodule, and a linked worktree of it whose submodule is checked out.
+const withWorktree = () => {
+  const home = scratch();
+  const who = ['-c', 'user.name=t', '-c', 'user.email=t@example.com'];
+  const g = (dir, ...args) => git(dir, '-c', 'protocol.file.allow=always', ...who, ...args);
+  const commit = (dir, name, text) => {
+    writeFileSync(join(dir, name), text);
+    g(dir, 'add', '.');
+    g(dir, 'commit', '-q', '-m', name);
+  };
+  const lib = makeRepo(join(home, 'lib'), null);
+  commit(lib, 'a.txt', 'a');
+  const repo = makeRepo(join(home, 'repo'), null);
+  g(repo, 'submodule', '--quiet', 'add', lib, 'parts/look');
+  g(repo, 'commit', '-q', '-m', 'sub');
+  const path = join(home, 'work');
+  g(repo, 'worktree', 'add', '-q', path, '-b', 'topic');
+  g(path, 'submodule', '--quiet', 'update', '--init');
+  commit(path, 'work.txt', 'the work');
+  const said = [];
+  return {
+    home,
+    repo,
+    path,
+    look: join(path, 'parts', 'look'),
+    said,
+    g,
+    commit,
+    remove: (at = path) =>
+      run(['remove', at], {env: {XDG_STATE_HOME: home}, out: line => said.push(line)}),
+    trees: () => git(repo, 'worktree', 'list').split(/\r?\n/).length,
+    branches: () => git(repo, 'branch', '--format=%(refname:short)').split(/\r?\n/)
+  };
+};
+
+const moduleOf = w => join(w.repo, '.git', 'worktrees', 'work', 'modules', 'parts', 'look');
+
+test("remove: a worktree with a submodule goes with its branch, and the owner's checkout is as it was", async t => {
+  const w = withWorktree();
+  const settings = () => git(w.repo, 'config', '--get-regexp', '^submodule');
+  const before = [settings(), git(w.repo, 'submodule', 'status')];
+  const tip = git(w.path, 'rev-parse', 'HEAD');
+  try {
+    t.ok(before[0].includes('submodule.parts/look.url'));
+    await w.remove();
+    t.notOk(existsSync(w.path));
+    t.deepEqual([w.trees(), w.branches().includes('topic')], [1, false]);
+    t.deepEqual([settings(), git(w.repo, 'submodule', 'status')], before);
+    t.ok(existsSync(join(w.repo, 'parts', 'look', 'a.txt')));
+    t.ok(w.said.join('\n').includes(tip.slice(0, 7)), "the branch's last commit, to find it by");
+  } finally {
+    removeAll(w.home);
+  }
+});
+
+test('remove: nothing goes while something in the worktree is kept nowhere else', async t => {
+  const w = withWorktree();
+  const stays = async (expected, message) => {
+    const e = await t.rejects(w.remove());
+    t.matchString(e.message, expected, message);
+    t.ok(existsSync(join(w.look, 'a.txt')) && w.branches().includes('topic'), `${message}: kept`);
+  };
+  try {
+    writeFileSync(join(w.path, 'new.txt'), 'x');
+    await stays(/changes.*new\.txt/s, 'an untracked file');
+    rmSync(join(w.path, 'new.txt'));
+    writeFileSync(join(w.look, 'a.txt'), 'changed');
+    await stays(/changes.*parts\/look/s, 'a change in the submodule');
+    w.g(w.look, 'stash', '-q');
+    await stays(/parts\/look.*WIP/s, 'a stash in the submodule');
+    w.g(w.look, 'stash', 'drop', '-q');
+
+    w.commit(w.look, 'b.txt', 'only here');
+    w.g(w.path, 'add', 'parts/look');
+    w.g(w.path, 'commit', '-q', '-m', 'bump');
+    t.equal(git(w.path, 'status', '--porcelain'), '', 'git sees nothing to lose');
+    await stays(/parts\/look.*b\.txt/s, 'a commit the submodule has nowhere else');
+    w.g(w.look, 'push', '-q', 'origin', 'HEAD:refs/heads/kept');
+
+    w.g(w.repo, 'worktree', 'lock', w.path);
+    await stays(/locked/, 'a locked worktree');
+    w.g(w.repo, 'worktree', 'unlock', w.path);
+    await w.remove();
+    t.notOk(existsSync(w.path), 'once the commit is pushed and nothing holds it');
+  } finally {
+    removeAll(w.home);
+  }
+});
+
+test('remove: a branch that drops the submodule still keeps its commits from going unseen', async t => {
+  const w = withWorktree();
+  try {
+    w.commit(w.look, 'b.txt', 'only here');
+    w.g(w.path, 'submodule', 'deinit', '-q', '-f', 'parts/look');
+    w.g(w.repo, 'submodule', 'init', '-q');
+    w.g(w.path, 'rm', '-q', 'parts/look');
+    w.g(w.path, 'commit', '-q', '-m', 'dropped');
+    t.notOk(existsSync(w.look));
+    const e = await t.rejects(w.remove());
+    t.matchString(e.message, /parts\/look.*b\.txt/s);
+    w.g(
+      w.repo,
+      '--git-dir',
+      moduleOf(w),
+      '--work-tree',
+      moduleOf(w),
+      'push',
+      '-q',
+      'origin',
+      'HEAD:refs/heads/kept'
+    );
+    await w.remove();
+    t.deepEqual([existsSync(w.path), w.trees()], [false, 1]);
+    t.ok(existsSync(join(w.repo, 'parts', 'look', 'a.txt')));
+  } finally {
+    removeAll(w.home);
+  }
+});
+
+test('remove: a plain worktree, a detached one, and never a checkout that is no linked worktree', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'), null);
+  const env = {XDG_STATE_HOME: home};
+  const out = () => {};
+  try {
+    const path = join(home, 'plain');
+    git(repo, 'worktree', 'add', '-q', path, '-b', 'topic');
+    await run(['remove', path], {env, out});
+    t.notOk(existsSync(path) || git(repo, 'branch').includes('topic'));
+    git(repo, 'worktree', 'add', '-q', '--detach', path);
+    await run(['remove', path], {env, out});
+    t.notOk(existsSync(path));
+
+    for (const at of [repo, join(repo, '.git'), home, join(home, 'none')]) {
+      const e = await t.rejects(run(['remove', at], {env, out}));
+      t.matchString(e.message, /no linked worktree/, at);
+    }
+    t.ok(existsSync(join(repo, '.git', 'HEAD')));
+    git(repo, 'worktree', 'add', '-q', path, '-b', 'topic');
+    mkdirSync(join(path, 'deep'));
+    const e = await t.rejects(run(['remove', join(path, 'deep')], {env, out}));
+    t.matchString(e.message, /no linked worktree/, 'a folder inside one');
+    await t.rejects(run(['remove'], {env, out}), TypeError);
+  } finally {
+    removeAll(home);
   }
 });

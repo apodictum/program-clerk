@@ -58,9 +58,15 @@ who commits): resolving deletes the server's copy, and the submitter's branch ma
   rework possible.
 
 Then, when the submitter's worktree is on your host, remove it and its branch:
-`git -C <repository> worktree remove <path>`, never with `--force`, and
-`git -C <repository> branch -D <branch>`. Git refuses to remove a worktree with changes in it, and
-the submitter may still be working there: leave it, and say so in a `handoff_note`.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" remove <worktree>
+```
+
+It refuses one with changes in it, one that is locked, and one whose submodule holds commits no
+remote has: the submitter may still be working there, so leave it, and say so in a `handoff_note`.
+Never pass git `--force` for it, nor run `git submodule deinit` in it, which unregisters the
+submodule in your own checkout too.
 
 ## 5. Ring back
 
