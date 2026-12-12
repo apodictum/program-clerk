@@ -108,6 +108,7 @@ with its count, so the person runs `/ingest` in a session in each.
 ## 6. Report
 
 In a few lines: each source and the notes derived from it, each note skipped as held, the count of
-drafts still waiting, and each rule proposed, by its heading and its note, which waits for the
-person on the account's proposals page. Then each Inbox item by title and what you decided, each one
-left with why, or the projects whose Inbox waits.
+drafts still waiting, and each rule proposed: what it says in a few words, its note, and the address
+where the person accepts it, `https://app.programclerk.dev/ui/proposals#<id>`, with the `id` that
+`propose_rule` answers (with `PROGRAM_CLERK_URL` set, on that server's app). Then each Inbox item by
+title and what you decided, each one left with why, or the projects whose Inbox waits.

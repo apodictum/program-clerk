@@ -44,7 +44,7 @@ export const sectionsOf = text => {
 
 const STANDS = {
   new: 'not proposed',
-  proposed: 'proposed: it waits for you on the proposals page',
+  proposed: 'proposed: it waits for you',
   rejected: 'rejected on the proposals page',
   held: 'accepted: a session started from now on loads it, and then it can be cut',
   ready: 'accepted and loaded on this machine: ready to cut',
@@ -52,6 +52,10 @@ const STANDS = {
   twice: 'the heading stands more than once in the file',
   empty: 'no text under it'
 };
+
+// Where a person settles one proposal. The app is the one the server names, never a guess.
+const placeOf = (app, id) =>
+  app ? `at ${app}/ui/proposals#${encodeURIComponent(id)}` : "on the account's proposals page";
 
 const byHeading = sections => new Map(sections.map(s => [s.heading, s.body]));
 
@@ -114,7 +118,11 @@ const fileState = async (api, env) => {
     loaded: byHeading(sectionsOf(readText(rulesFileOf(env)) ?? '')),
     proposals: listed?.items ?? []
   };
-  const sections = found.map(s => ({...s, stands: standOf(s, against)}));
+  const sections = found.map(s => ({
+    ...s,
+    stands: standOf(s, against),
+    proposal: against.proposals.find(p => p.heading === s.heading)?.id
+  }));
   return {file: realpathSync(link), text, path, sections};
 };
 
@@ -148,14 +156,19 @@ const show = async (api, out) => {
   return 0;
 };
 
-const list = ({file, text, path, sections}, out) => {
+const list = async (conn, {file, text, path, sections}, env, out) => {
   out(`file: ${file}`);
   out(`note: ${path}`);
   if (sections.length === 0) {
     out('the file has no `## ` section to import');
     return 0;
   }
-  for (const s of sections) out(`${s.heading} (${s.to - s.from} characters): ${STANDS[s.stands]}`);
+  const waits = sections.some(s => s.stands === 'proposed');
+  const app = waits ? await appOf(conn, {env}) : null;
+  for (const s of sections) {
+    const where = s.stands === 'proposed' ? ` ${placeOf(app, s.proposal)}` : '';
+    out(`${s.heading} (${s.to - s.from} characters): ${STANDS[s.stands]}${where}`);
+  }
   const outside = text.length - sections.reduce((sum, s) => sum + s.to - s.from, 0);
   if (outside > 0) out(`outside any section: ${outside} characters, left in the file`);
   return 0;
@@ -167,12 +180,13 @@ const propose = async (api, conn, {path, sections}, pick, env, out) => {
     out('no section is left to propose');
     return 0;
   }
+  const app = await appOf(conn, {env});
   let sent = 0;
   for (const {heading, body} of picked) {
     const answer = await api('/proposals', {method: 'POST', body: {path, heading, body}});
     if (answer?.status === 201) {
       ++sent;
-      out(`proposed: ${heading}`);
+      out(`proposed: ${heading}, to accept ${placeOf(app, jsonOf(answer.text)?.id)}`);
       continue;
     }
     if (answer === null) throw new Error(`${heading}: no answer from the server`);
@@ -180,10 +194,6 @@ const propose = async (api, conn, {path, sections}, pick, env, out) => {
     if (jsonOf(answer.text)?.code === 'tooManyProposals') break;
   }
   out(`${sent} of ${picked.length} proposed`);
-  if (sent > 0) {
-    const app = await appOf(conn, {env});
-    out(`accept them on the account's proposals page${app ? `: ${app}/ui/proposals` : ''}`);
-  }
   return sent === picked.length ? 0 : 1;
 };
 
@@ -229,7 +239,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (pick.command === 'show') return show(api, out);
   const state = await fileState(api, env);
-  if (pick.command === 'import') return list(state, out);
+  if (pick.command === 'import') return list(conn, state, env, out);
   if (pick.command === 'cut') return cut(state, pick, out);
   return propose(api, conn, state, pick, env, out);
 };

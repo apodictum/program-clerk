@@ -35,7 +35,8 @@ const FILE = [
 const [LINT, SMALL, BRIEF] = sectionsOf(FILE);
 
 // The person's note with `rules`, the proposals `open` and settled, and what the calls wrote.
-const world = async ({rules = [], proposals = [], text = FILE, refuse = {}} = {}) => {
+const APP = {body: {url: 'https://app.example/'}};
+const world = async ({rules = [], proposals = [], text = FILE, refuse = {}, app = APP} = {}) => {
   const home = scratch();
   const posted = [];
   const note = rules.map(({heading, body}) => `${heading}\n\n${body}\n`).join('\n');
@@ -50,9 +51,9 @@ const world = async ({rules = [], proposals = [], text = FILE, refuse = {}} = {}
     }),
     'POST /proposals': ({json}) => {
       posted.push(json);
-      return refuse[json.heading] ?? {status: 201, body: {id: 'x', status: 'open'}};
+      return refuse[json.heading] ?? {status: 201, body: {id: `p${posted.length}`, status: 'open'}};
     },
-    'GET /system/app': {body: {url: 'https://app.example/'}}
+    'GET /system/app': app
   });
   const env = hookEnv(home, server.base);
   const file = join(env.CLAUDE_CONFIG_DIR, 'CLAUDE.md');
@@ -97,12 +98,15 @@ test('a section runs to the next heading of its level or above, and a fenced one
 test('import says where each section stands, and writes nothing', async t => {
   const w = await world({
     rules: [LINT, {heading: '## Be brief', body: 'Say it twice.'}],
-    proposals: [{path: MINE, heading: '## Commit small', status: 'open'}]
+    proposals: [{id: 'p7', path: MINE, heading: '## Commit small', status: 'open'}]
   });
   t.equal(await w.cli('import'), 0);
   const text = w.lines.join('\n');
   t.matchString(text, /## Run lint .*accepted/);
-  t.matchString(text, /## Commit small .*proposed/);
+  t.matchString(
+    text,
+    /## Commit small .*proposed: it waits for you at https:\/\/app\.example\/ui\/proposals#p7$/m
+  );
   t.matchString(text, /## Be brief .*other text/);
   t.matchString(text, /outside any section.*left/);
   t.deepEqual(w.posted, []);
@@ -122,7 +126,10 @@ test('propose sends the new sections, never one waiting, rejected, or held', asy
   });
   t.equal(await w.cli('propose', '--all'), 0);
   t.deepEqual(w.posted, [{path: MINE, heading: BRIEF.heading, body: BRIEF.body}]);
-  t.matchString(w.lines.join('\n'), /https:\/\/app\.example\/ui\/proposals/);
+  t.deepEqual(w.lines, [
+    'proposed: ## Be brief, to accept at https://app.example/ui/proposals#p1',
+    '1 of 1 proposed'
+  ]);
   w.posted.length = 0;
   t.equal(await w.cli('propose', 'Run lint'), 0, 'a rejected one by its name, with no mark');
   t.deepEqual(
@@ -219,5 +226,21 @@ test('the script exits 2 on a usage error, and says a file with no section', asy
   const none = await runScript('rules.mjs', ['import'], {env: w.env});
   t.equal(none.code, 0);
   t.matchString(none.stdout, /no `## ` section/);
+  await w.done();
+});
+
+test("a server that names no app: the proposals' page, and no address made up", async t => {
+  const w = await world({
+    proposals: [{id: 'p7', path: MINE, heading: '## Commit small', status: 'open'}],
+    app: {status: 404, body: {code: 'routeNotFound'}}
+  });
+  await w.cli('import');
+  t.matchString(
+    w.lines.join('\n'),
+    /## Commit small .*proposed: it waits for you on the account's proposals page$/m
+  );
+  t.equal(await w.cli('propose', 'Run lint'), 0);
+  t.equal(w.lines[0], "proposed: ## Run lint, to accept on the account's proposals page");
+  t.notOk(w.lines.join('\n').includes('http'));
   await w.done();
 });

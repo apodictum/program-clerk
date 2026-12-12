@@ -43,9 +43,10 @@ Then put each thing worth keeping where the next session reads it:
   as `replaces`, never as a second proposal, and one that no longer holds is closed with
   `withdraw_proposal`. The server refuses both for another person's proposal: file yours beside it,
   and name the two in the report.
-- The wrap's report says a proposed rule waits for the person on the account's proposals page,
-  `https://app.programclerk.dev/ui/proposals`, or, for a server `PROGRAM_CLERK_URL` names, the same
-  path on the app its `GET /system/app` answers with; never on the API's own address.
+- Each proposal waits for the person at an address of its own,
+  `https://app.programclerk.dev/ui/proposals#<id>`, with the `id` that `propose_rule` answers. For a
+  server `PROGRAM_CLERK_URL` names, it is the same path on the app its `GET /system/app` answers
+  with, never on the API's own address.
 - A rule the person meant for every project, or a way of working not tied to this one, is proposed
   for the person's own rules note, and one meant for the whole team for the team's:
   `node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" show` names both notes and the rules each holds.
@@ -65,8 +66,7 @@ Then put each thing worth keeping where the next session reads it:
   proposed for retirement: read its section with `read_section`, then call `propose_rule` with its
   heading, its text as `body`, its `hash` as `baseHash`, and `retire: {reason, absorbedBy}`, the
   reason in a sentence and `absorbedBy` the note that holds its content now, such as the decision.
-  Once the person accepts it, the rule moves to the project's `archive/feedback/`. The report says
-  it waits on the proposals page, as a new rule does.
+  Once the person accepts it, the rule moves to the project's `archive/feedback/`.
 - Work that waits goes on the queue, with the `queue` skill.
 - A pattern that holds across projects goes to a note under `topics/`. Check its neighbors with
   `propose` first, and extend a note that covers it rather than writing a near copy.
@@ -134,8 +134,9 @@ nothing yourself.
 ## 3. Report
 
 In a few lines: the notes touched, the marks written, the log's path, whether the state was
-recorded, each rule proposed or retired, with the note it is for, and the title of each item filed.
-The report asks nothing.
+recorded, and the title of each item filed. Each rule proposed, or proposed for retirement, gets a
+line: what it says in a few words, the note it is for, and its address, where the person accepts or
+rejects it. The report asks nothing.
 
 ## When to wrap
 

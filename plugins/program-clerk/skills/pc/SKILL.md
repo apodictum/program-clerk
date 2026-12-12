@@ -157,8 +157,8 @@ section leaves the file only once this machine loads its copy from the note.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" propose "<heading>" "<heading>"
    ```
 
-   Give the person the page it names, to accept them on, and say to type `/pc import` again in a
-   session started after that.
+   Give the person the addresses it prints, to accept each one at, and say to type `/pc import`
+   again in a session started after that.
 
 3. **Cut** the sections that read `ready to cut`. First tell the person that the text leaves the
    file, and that another machine that shares the file needs the key and this version of the plugin,
@@ -226,7 +226,8 @@ named, use the checkout's.
    `token set` yourself. A repository that isn't public is read only when an admin lists its address
    under `private_repositories:` in `projects/<project>/_admin/settings.md`, which only an admin
    writes: say so, and offer to propose that whole note with `propose_rule` (its path, an empty
-   heading, the note with its frontmatter as the body) for an admin to accept. When `rule_proposals`
+   heading, the note with its frontmatter as the body) for an admin to accept, at
+   `https://app.programclerk.dev/ui/proposals#<id>` with the `id` it answers. When `rule_proposals`
    with that `path` and `status: open` lists one already, the admin can accept only one of the two:
    propose the note with both changes and that one's `id` as `replaces`, or, when the server refuses
    since it is another person's, say that it is to be settled first. Its frontmatter carries
