@@ -65,6 +65,8 @@ const memoryApi = (files = {}, refuse = {}) => {
   return {api, calls, files};
 };
 
+const TIP_RUNS = `${R}/actions/runs?branch=main&head_sha=tip`;
+
 const quietRoutes = (meta = {}) => ({
   [R]: {
     private: false,
@@ -85,6 +87,8 @@ const quietRoutes = (meta = {}) => ({
   [`${R}/releases`]: [],
   [`${R}/dependabot/alerts?state=open`]: [],
   [`${R}/code-scanning/alerts?state=open`]: [],
+  [`${R}/git/ref/heads/main`]: {object: {sha: 'tip'}},
+  [TIP_RUNS]: {workflow_runs: []},
   [`${R}/actions/runs?branch=main`]: {workflow_runs: []},
   [`${R}/pulls?state=closed&base=main&sort=updated&direction=desc`]: [],
   [`${R}/actions/workflows`]: {total_count: 0, workflows: []}
@@ -640,12 +644,19 @@ const movedRoutes = () => ({
   [`${R}/code-scanning/alerts?state=open`]: [{rule: {severity: 'warning'}}],
   [`${R}/actions/runs?branch=main`]: {
     workflow_runs: [
-      {event: 'dynamic', name: 'Dependabot Updates', status: 'completed', conclusion: 'success'},
+      {
+        event: 'dynamic',
+        name: 'Dependabot Updates',
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-11-15T12:00:00Z'
+      },
       {
         event: 'push',
         name: 'CI',
         status: 'completed',
         conclusion: 'failure',
+        created_at: '2026-11-15T00:00:00Z',
         updated_at: '2026-11-15T00:00:00Z',
         html_url: `${WEB}/actions/runs/2`
       }
@@ -1259,6 +1270,69 @@ const ciRun = (event, conclusion, created_at, extra = {}) => ({
 });
 const closedPr = (number, merged_at, sha) => ({number, merged_at, head: {sha}});
 
+test("CI: the runs of the branch's newest commit answer, whatever the list of runs says", async t => {
+  const routes = quietRoutes();
+  const others = Array.from({length: 12}, (_, i) =>
+    ciRun('dynamic', 'success', `2026-11-16T01:00:${10 + i}Z`)
+  );
+  routes[TIP_RUNS] = {
+    workflow_runs: [...others, ciRun('push', 'failure', '2026-11-16T00:00:00Z')]
+  };
+  routes[`${R}/actions/runs?branch=main`] = {
+    workflow_runs: [ciRun('push', 'success', '2026-06-23T00:00:00Z')]
+  };
+  const {gh, calls} = ghStub(routes);
+  const entry = await collect(gh);
+  t.deepEqual(entry.errors, []);
+  t.equal(entry.snapshot.ci.conclusion, 'failure');
+  const asked = calls.map(args => args.at(-1)).filter(route => /actions|pulls\?/.test(route));
+  t.equal(asked.length, 1, 'and nothing else is asked');
+  t.matchString(asked[0], /per_page=100/, 'with room for the runs that are not CI');
+});
+
+test('CI: for a commit with no run, the list is read by time, never over a newer stored run', async t => {
+  const routes = quietRoutes();
+  routes[`${R}/actions/runs?branch=main`] = {
+    workflow_runs: [
+      ciRun('push', 'success', '2026-11-01T00:00:00Z', {head_sha: 'a'}),
+      ciRun('push', 'failure', '2026-11-10T00:00:00Z', {head_sha: 'b'})
+    ]
+  };
+  const {snapshot} = await collect(ghStub(routes).gh);
+  t.equal(snapshot.ci.conclusion, 'failure', 'out of order');
+
+  routes[`${R}/actions/runs?branch=main`].workflow_runs.pop();
+  const stale = await collect(ghStub(routes).gh, {baseline: snapshot});
+  t.deepEqual(stale.snapshot.ci, snapshot.ci, 'an older page changes nothing');
+  t.deepEqual(stale.events, []);
+});
+
+test('CI: a run in progress is no change, and its end is told against the last conclusion', async t => {
+  const collectWith = (status, conclusion, at, baseline) => {
+    const routes = quietRoutes();
+    routes[TIP_RUNS] = {workflow_runs: [ciRun('push', conclusion, at, {status})]};
+    return collect(ghStub(routes).gh, {baseline});
+  };
+  const ciEvents = entry => entry.events.filter(e => e.kind === 'ci.conclusion');
+  const passed = await collectWith('completed', 'success', '2026-11-14T00:00:00Z', null);
+  const running = await collectWith('in_progress', null, '2026-11-15T00:00:00Z', passed.snapshot);
+  t.equal(running.snapshot.ci.status, 'in_progress');
+  t.deepEqual(ciEvents(running), []);
+  const still = await collectWith('queued', null, '2026-11-15T00:01:00Z', running.snapshot);
+  t.deepEqual(ciEvents(still), []);
+  const again = await collectWith('completed', 'success', '2026-11-15T01:00:00Z', still.snapshot);
+  t.deepEqual(ciEvents(again), [], 'passed before and after');
+  const failed = await collectWith('completed', 'failure', '2026-11-15T01:00:00Z', still.snapshot);
+  t.match(ciEvents(failed)[0], {from: 'success', to: 'failure'});
+});
+
+test('CI: a repository with no commit has none', async t => {
+  const routes = quietRoutes();
+  delete routes[`${R}/git/ref/heads/main`];
+  const entry = await collect(ghStub(routes).gh);
+  t.deepEqual([entry.snapshot.ci, entry.errors], [null, []]);
+});
+
 test("CI: a pull request merged after the default branch's last run stands in for it", async t => {
   const routes = quietRoutes();
   routes[`${R}/actions/runs?branch=main`] = {
@@ -1365,7 +1439,7 @@ test("CI: the default branch's own run wins over a pull request merged before it
   t.deepEqual(entry.errors, []);
   t.equal(entry.snapshot.ci.updatedAt, '2026-11-15T00:01:00Z');
   t.equal(entry.snapshot.ci.pullRequest, undefined);
-  t.notOk(calls.some(args => /head_sha=/.test(args.at(-1))));
+  t.notOk(calls.some(args => /head_sha=merged/.test(args.at(-1))));
 
   routes[`${R}/actions/runs?branch=main`] = {workflow_runs: []};
   routes[`${R}/pulls?state=closed&base=main&sort=updated&direction=desc`] = [];

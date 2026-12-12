@@ -10,6 +10,7 @@ import {
   diff,
   excerptOf,
   keepClosed,
+  keepConclusion,
   keepOpen,
   LEAN_SCAN_CAP,
   latestComment,
@@ -292,7 +293,7 @@ const readRepo = async ({
     stars: null,
     releases,
     alerts: {},
-    ci
+    ci: keepConclusion(ci, baseline)
   };
   const events = diff(baseline, snapshot, path);
   return {

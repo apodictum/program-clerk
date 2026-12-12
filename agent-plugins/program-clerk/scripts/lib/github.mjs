@@ -294,6 +294,14 @@ const ciOf = (run, pullRequest) => ({
   ...(pullRequest ? {pullRequest} : {})
 });
 
+const concluded = ci => ci?.conclusion ?? ci?.lastConclusion ?? null;
+
+// A run in progress carries the last conclusion, which its end is compared with.
+export const keepConclusion = (ci, baseline) => {
+  const last = concluded(baseline?.ci);
+  return ci && !ci.conclusion && last !== null ? {...ci, lastConclusion: last} : ci;
+};
+
 const readRepo = async ({
   owner,
   name,
@@ -557,16 +565,35 @@ const readRepo = async ({
     codeScanning: await alertSet(`${R}/code-scanning/alerts?state=open`, a => a.rule?.severity)
   };
 
-  // The newest run on a default branch can be Dependabot's updater (`event: "dynamic"`) or a
-  // fork's, from a branch of the same name. A repository that tests pull requests alone has no run
-  // of its own, so a pull request merged since stands in.
+  // The branch's newest commit answers by its own runs: the list of a branch's runs can come back
+  // old, and Dependabot's updater and CodeQL (`event: "dynamic"`) can fill a page of it. A commit
+  // may have no run, as in a repository that tests pull requests alone, so the last commit with
+  // one, or a pull request merged since, stands in.
   const branch = encodeURIComponent(meta.defaultBranch);
+  const runsBy = async query =>
+    ((await api(`${R}/actions/runs?${query}&per_page=100`)).workflow_runs ?? []).sort((a, b) =>
+      b.created_at.localeCompare(a.created_at)
+    );
+  const branchRuns = async (query = '') =>
+    (await runsBy(`branch=${branch}${query}`)).filter(
+      r => r.event !== 'dynamic' && r.event !== 'pull_request'
+    );
+  const tipOf = async () => {
+    try {
+      return (await api(`${R}/git/ref/heads/${branch}`)).object.sha;
+    } catch (err) {
+      // An empty repository has no commit: 409, or 404.
+      if (err.status === 404 || err.status === 409) return null;
+      throw err;
+    }
+  };
   const ci = await guard(
     'ci',
     async () => {
-      const runs = (
-        (await api(`${R}/actions/runs?branch=${branch}&per_page=10`)).workflow_runs ?? []
-      ).filter(r => r.event !== 'dynamic' && r.event !== 'pull_request');
+      const tip = await tipOf();
+      const own = tip === null ? [] : await branchRuns(`&head_sha=${tip}`);
+      if (own.length > 0) return ciOf(runOfCommit(own));
+      const runs = await branchRuns();
       const head = runs[0] ?? null;
       const merged = (
         await api(`${R}/pulls?state=closed&base=${branch}&sort=updated&direction=desc&per_page=10`)
@@ -574,13 +601,14 @@ const readRepo = async ({
         .filter(p => p.merged_at && (!head || p.merged_at > head.created_at))
         .sort((a, b) => b.merged_at.localeCompare(a.merged_at));
       for (const p of merged) {
-        const prRuns =
-          (await api(`${R}/actions/runs?event=pull_request&head_sha=${p.head.sha}&per_page=20`))
-            .workflow_runs ?? [];
+        const prRuns = await runsBy(`event=pull_request&head_sha=${p.head.sha}`);
         if (prRuns.length > 0)
           return ciOf(runOfCommit(prRuns), {number: p.number, mergedAt: p.merged_at});
       }
-      if (head) return ciOf(runOfCommit(runs.filter(r => r.head_sha === head.head_sha)));
+      if (head) {
+        const last = ciOf(runOfCommit(runs.filter(r => r.head_sha === head.head_sha)));
+        return baseline?.ci?.updatedAt > last.updatedAt ? baseline.ci : last;
+      }
       // Dependabot's and code scanning's workflows are `dynamic/`; a file of ours with no run is a miss.
       const files = (await api(`${R}/actions/workflows?per_page=100`)).workflows
         .filter(w => w.state === 'active' && w.path.startsWith('.github/workflows/'))
@@ -611,7 +639,7 @@ const readRepo = async ({
     stars,
     releases,
     alerts,
-    ci
+    ci: keepConclusion(ci, baseline)
   };
   const events = diff(baseline, snapshot, repo);
   return {
@@ -820,9 +848,10 @@ export const diff = (b, s, repo) => {
     if (now?.open !== undefined && prev?.open !== undefined && now.open !== prev.open)
       push(`alerts.${kind}`, {from: prev.open, to: now.open, bySeverity: now.bySeverity});
   }
-  if (s.ci && b.ci && s.ci.conclusion !== b.ci.conclusion)
+  const was = concluded(b.ci);
+  if (s.ci?.conclusion && was !== null && s.ci.conclusion !== was)
     push('ci.conclusion', {
-      from: b.ci.conclusion,
+      from: was,
       to: s.ci.conclusion,
       name: s.ci.name,
       url: s.ci.htmlUrl
