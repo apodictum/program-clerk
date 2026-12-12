@@ -126,8 +126,8 @@ test('a session start whose git fails holds no lease, and the next tool call cla
   const claims = () => server.requests.filter(q => q.path === '/leases/claim').length;
   let r = await runHook('lease-claim.mjs', start(repo, S1), noGit);
   t.equal(r.code, 0);
-  t.matchString(r.stdout, /^\[pc\] lease: not claimed, because git did not answer: /);
-  t.matchString(r.stdout, /holds no lease yet/);
+  t.matchString(r.stdout, /^\[pc\] git is not on this machine's PATH/);
+  t.matchString(r.stdout, /holds no lease/);
   t.equal(claims(), 0, 'no claim under a key git did not give');
   r = await runHook('after-tool.mjs', after(repo, S1), env);
   t.equal(r.code, 0);

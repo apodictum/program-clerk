@@ -23,6 +23,7 @@ import {
   tell
 } from './common.mjs';
 import {pendingEndDir} from './end-line.mjs';
+import {missingGit} from './needs.mjs';
 import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 import {SETTINGS_PATH, readSettings} from './settings.mjs';
@@ -420,7 +421,9 @@ export const refusedLine = (resource, status, text) => {
 
 /** A session start whose git failed: no key to claim, until a later hook reads it. */
 export const unreadLine = error =>
-  `[pc] lease: not claimed, because ${error.message}. This session holds no lease yet: behave as holding it, as when Program Clerk is unreachable, and the next tool call tries the claim again.`;
+  missingGit(error)
+    ? "[pc] git is not on this machine's PATH, so Program Clerk can't tell which project this is: the session holds no lease, and /pickup and /wrap fail. Tell the person: install git from https://git-scm.com/downloads, then start a new session."
+    : `[pc] lease: not claimed, because ${error.message}. This session holds no lease yet: behave as holding it, as when Program Clerk is unreachable, and the next tool call tries the claim again.`;
 
 const timeLeft = (expiresAt, now) => {
   const left = Date.parse(expiresAt ?? '') - now;

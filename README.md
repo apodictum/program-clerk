@@ -10,8 +10,9 @@ account's other commands (`/pc`).
 
 ## Install
 
-You need a Program Clerk account, and Node.js and git on your `PATH`: the hooks run `node` and read
-your checkouts with `git`.
+You need a Program Clerk account, and Node.js 22 or later and git on your `PATH`: the hooks run
+`node` and read your checkouts with `git`. When a session starts with an older Node.js, or in a
+checkout with no git installed, its first lines say so and what to install.
 
 Your agent can set itself up. Paste this sentence into it: it installs the plugin by its own section
 below, or, where the plugin doesn't run, adds the account's MCP server to its own configuration, and

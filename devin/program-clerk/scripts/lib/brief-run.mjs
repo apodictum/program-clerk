@@ -1,3 +1,6 @@
+// Fails open: an unreachable server or an unreadable answer prints nothing. A missing or refused key
+// and a suspended account print a line, since every hook goes quiet with them.
+
 import {HOOK_BUDGET_MS, SESSION_ID, baseOf, connectionOf, readPayload} from './common.mjs';
 import {harnessOf} from './harness.mjs';
 import {appOf, call, jsonOf, suspendedLine} from './http.mjs';
@@ -13,6 +16,7 @@ import {
   withQueue
 } from './brief.mjs';
 import {tellStart} from './lease.mjs';
+import {oldNodeLine} from './needs.mjs';
 import {newNotices} from './notices.mjs';
 import {findProject, keepPerson, keptProject, loadFor} from './project.mjs';
 import {renewsUntilOf, saidLine} from './renew.mjs';
@@ -24,7 +28,8 @@ const tellBrief = async () => {
   const conn = connectionOf();
   if (!conn) {
     const app = await appOf({base: baseOf(), key: ''}, {deadline});
-    tellStart(payload.session_id, `${noKeyLine(app, harnessOf())}\n`);
+    const lines = [oldNodeLine(), noKeyLine(app, harnessOf())].filter(Boolean);
+    tellStart(payload.session_id, lines.join('\n') + '\n');
     return;
   }
   let who = null;
@@ -111,9 +116,11 @@ const tellBrief = async () => {
   const said = await notices;
   if (said) lines.push(said);
   await warm;
-  if (!lines.length) return;
   // A title can quote a stranger, and hook output reads as the user's words.
-  if (stop === null) lines.push(TRAILER);
+  if (lines.length && stop === null) lines.push(TRAILER);
+  const old = oldNodeLine();
+  if (old) lines.unshift(old);
+  if (!lines.length) return;
   tellStart(payload.session_id, lines.join('\n') + '\n');
 };
 

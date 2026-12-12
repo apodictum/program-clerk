@@ -1,6 +1,12 @@
-// SessionStart. Fails open: an unreachable server or an unreadable answer prints nothing. A missing
-// or refused key and a suspended account print a line, since every hook goes quiet with them.
+// The syntax and the one import are `needs.mjs`'s: the brief itself doesn't load on an old Node.js.
 
-import {run} from '../lib/brief-run.mjs';
+import {oldNodeLine} from '../lib/needs.mjs';
 
-await run();
+import('../lib/brief-run.mjs')
+  .then(brief => brief.run())
+  .catch(() => {
+    const line = oldNodeLine();
+    if (!line) return;
+    const hookSpecificOutput = {hookEventName: 'SessionStart', additionalContext: line};
+    process.stdout.write(JSON.stringify({hookSpecificOutput}));
+  });
