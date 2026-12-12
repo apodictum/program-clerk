@@ -252,6 +252,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   - `digest-run.mjs` gathers `/pickup`'s parts and `digest.mjs` writes its text. `wrap.mjs` makes
     `/wrap`'s writes, and `retire.mjs` the data model's retirement; the model is
     `skills/wrap/references/data-model.md`.
+  - `turns.mjs` is the one reader of a person's words in a transcript: a row the harness, a hook, or
+    another agent wrote, a paste, and a `!` command are none of theirs. `reflect.mjs` is
+    `/pc reflect`; no test or fixture holds a real person's transcript.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

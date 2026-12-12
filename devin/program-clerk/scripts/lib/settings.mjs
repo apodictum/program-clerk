@@ -31,3 +31,15 @@ export const teamRepositoriesOf = settings => {
 
 export const isTeams = (identity, listed) =>
   listed.some(entry => identity === entry || identity.startsWith(`${entry}/`));
+
+const MODEL = /^[A-Za-z0-9][\w.:/@-]*$/;
+const OWN = 'session';
+
+/**
+ * The model the account chose for a job on this harness, under `models`; '' for none chosen, which
+ * leaves the person's own. A model's name means something in one harness only.
+ */
+export const modelOf = (settings, harness, job) => {
+  const name = settings?.models?.[harness]?.[job];
+  return typeof name === 'string' && MODEL.test(name) && name !== OWN ? name : '';
+};

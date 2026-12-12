@@ -118,7 +118,7 @@ test("step 0 keeps a topic's title and reads its pieces back; the report's count
   t.matchString(report, /`embedAtClose`/, 'a closing embed that failed reaches the person');
 });
 
-test('each sweep agent names its tools one by one, and the reference names an agent that exists', t => {
+test('each agent names its tools one by one, and the reference names an agent that exists', t => {
   const plugin = new URL('../plugins/program-clerk/', import.meta.url);
   const textOf = path => readFileSync(new URL(path, plugin), 'utf8');
   const tools = {};
@@ -127,7 +127,8 @@ test('each sweep agent names its tools one by one, and the reference names an ag
     const list = /^tools:([^:]+?)(?=^\w+:|$(?![^]))/m.exec(head)[1];
     tools[file.replace('.md', '')] = list.split(',').map(name => name.trim());
   }
-  t.deepEqual(Object.keys(tools).sort(), ['sweep', 'sweep-lead', 'sweep-tools']);
+  t.deepEqual(Object.keys(tools).sort(), ['reflect', 'sweep', 'sweep-lead', 'sweep-tools']);
+  t.deepEqual(tools.reflect, ['Read', 'Write'], 'a reader of old sessions runs nothing');
   t.deepEqual(tools.sweep, ['Bash', 'Read', 'Write']);
   t.deepEqual(tools['sweep-lead'], ['Agent', 'Bash', 'Read', 'Write'], 'it edits no note itself');
   const skill = textOf('skills/sweep/SKILL.md').split(/^---$/m)[1];

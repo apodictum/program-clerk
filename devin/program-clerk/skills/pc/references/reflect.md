@@ -1,0 +1,64 @@
+# /pc reflect
+
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
+It finds what the person keeps telling their agents in this project, and proposes each as a rule
+they accept or reject. Typing the command is their yes to the run, so ask nothing before it.
+
+1. **Start.** From the project's checkout, with the model the person named after the command, if
+   any:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" start
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" start --model <name>
+   ```
+
+   Tell the person its `said`, and its `last`, `waiting`, and `open` when they are not empty. With
+   `status: none`, stop there. When `last` is empty, this is the project's first run here: add which
+   model reads, and that `/pc reflect <model>` picks another, with the trade-off in a sentence: a
+   stronger model finds a wish said in different words each time, and a cheaper one mostly finds a
+   repeated one.
+
+2. **Read.** Start one agent for each of `readers`, all in one message, with
+   `subagent_type: "program-clerk:reflect"`. The prompt: follow
+   `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`, with the reader's `folder`. Pass
+   `model` only when `start` printed one; with none, the agent runs on the person's own choice. When
+   the harness refuses that model, start the agent without it, and tell the person.
+
+3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each
+   `<folder>/found/findings.json`, and no page. Where two say the same, keep the better one in its
+   own file, add the other's `turns` to it, and take the other out. Two `once` findings of one wish
+   become a `new` one, with the fields `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`
+   names. Change nothing else.
+
+4. **File.** Once every reader returned:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" file <run>
+   ```
+
+   with the `run` that `start` printed. It files the rule proposals and the Inbox items, keeps the
+   counts, and removes the pages. When it says a reader did not finish, start that reader again,
+   once.
+
+Then show the person every line it printed, each proposal with its address: only they accept a rule.
+Change no rule or file because of a finding.
+
+## The model
+
+When the person asks which model to use, or to set one for everyone, the README's section "What you
+keep telling your agents" has the options. The account's choice is in the note `_admin/settings.md`,
+under this harness's name:
+
+```yaml
+models:
+  claude-code:
+    reflect: opus
+```
+
+Only an admin writes it: offer to propose the whole note with `propose_rule` (its path, an empty
+heading, the note with its frontmatter as the body, and its etag as `baseHash` when there is one),
+for an admin to accept. A new note's frontmatter carries `agent: {summary: …}`, one sentence on what
+the note holds: no agent can add a summary once the admin accepts. The value is a name the agent
+tool takes for a model, or `session` for each person's own.

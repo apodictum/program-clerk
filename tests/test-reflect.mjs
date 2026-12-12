@@ -1,0 +1,459 @@
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs';
+import {dirname, join} from 'node:path';
+import test from 'tape-six';
+import {transcriptsDirOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {READER_MAX, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
+import {modelOf} from '../plugins/program-clerk/scripts/lib/settings.mjs';
+import {turnsOf, wordsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
+
+const NOW = Date.parse('2026-12-12T12:00:00Z');
+const HOUR = 3600_000;
+const CURRENT = '6f1e2d3c-4b5a-4968-8776-655443322110';
+
+const said = (at, content, more = {}) => ({
+  type: 'user',
+  timestamp: at,
+  message: {role: 'user', content},
+  ...more
+});
+const reply = (at, text) => ({
+  type: 'assistant',
+  timestamp: at,
+  message: {role: 'assistant', content: [{type: 'text', text}]}
+});
+
+test('a person is heard in what they typed: no hook, harness, paste, command output, or other agent', t => {
+  const heard = text => wordsOf(text);
+  t.equal(heard('<system-reminder id="1">never do it</system-reminder>fix it'), 'fix it');
+  t.equal(
+    heard('look\n<pasted_content id="a1">a </pasted_content> log</pasted_content id="a1">'),
+    'look'
+  );
+  t.equal(heard('<bash-input>export KEY=abc</bash-input>'), '', 'a command they ran holds no wish');
+  t.equal(heard('<bash-stdout>KEY=abc</bash-stdout><bash-stderr></bash-stderr>'), '');
+  t.equal(
+    heard('<command-name>/wrap</command-name><command-args>and save the port rule</command-args>'),
+    'and save the port rule'
+  );
+  t.equal(
+    heard(
+      'Another Claude session sent a message:\n<agent-message from="x">never</agent-message>\nmore'
+    ),
+    ''
+  );
+  t.equal(heard('[Request interrupted by user]'), '');
+  t.equal(
+    heard(
+      'Here is a note offered by a side agent:\n\n> Heads up\n> **A title**\n\nyes, always check'
+    ),
+    'yes, always check'
+  );
+  t.equal(heard('Всегда сначала сравни с другими'), 'Всегда сначала сравни с другими');
+});
+
+test("a turn has the end of the reply before and the start of the next, and the harness's rows have none", t => {
+  const rows = [
+    reply('2026-12-01T10:00:00Z', `${'x'.repeat(900)} which port?`),
+    said('2026-12-01T10:01:00Z', 'the usual one'),
+    reply('2026-12-01T10:02:00Z', 'Using 3000.'),
+    reply('2026-12-01T10:02:30Z', 'Done.'),
+    said('2026-12-01T10:03:00Z', 'Stop hook feedback: never', {isMeta: true}),
+    said('2026-12-01T10:03:30Z', 'a summary', {isCompactSummary: true}),
+    said('2026-12-01T10:03:40Z', 'from a sub-agent', {isSidechain: true}),
+    said('2026-12-01T10:03:50Z', 'from a peer', {origin: {kind: 'peer'}}),
+    {
+      type: 'attachment',
+      timestamp: '2026-12-01T10:04:00Z',
+      attachment: {type: 'queued_command', commandMode: 'prompt', prompt: 'typed meanwhile'}
+    },
+    said('2026-12-01T10:05:00Z', [{type: 'tool_result', content: 'ok'}], {
+      toolUseResult: {
+        questions: [{question: 'Which?', options: [{label: 'A'}, {label: 'B, with C'}]}],
+        answers: {'Which?': 'B, with C'},
+        annotations: {'Which?': {notes: 'but name the account'}}
+      }
+    })
+  ];
+  const turns = turnsOf(rows);
+  t.deepEqual(
+    turns.map(turn => turn.words),
+    ['the usual one', 'typed meanwhile', 'but name the account']
+  );
+  t.ok(turns[0].before.startsWith('… ') && turns[0].before.endsWith('which port?'));
+  t.equal(turns[0].after, 'Using 3000.');
+  t.equal(turns[1].before, 'Done.');
+  t.deepEqual(
+    turnsOf(rows, '2026-12-01T10:01:00Z').map(turn => turn.words),
+    ['typed meanwhile', 'but name the account'],
+    'only what came after'
+  );
+});
+
+test("the account's model is the one under this harness, and the person's own with none", t => {
+  const settings = {
+    models: {'claude-code': {reflect: 'opus', sweep: 'session'}, codex: {reflect: 'x'}}
+  };
+  t.equal(modelOf(settings, 'claude-code', 'reflect'), 'opus');
+  t.equal(modelOf(settings, 'claude-code', 'sweep'), '', "the session's is no name to pass");
+  t.equal(modelOf(settings, 'goose', 'reflect'), '');
+  t.equal(modelOf({models: {'claude-code': {reflect: 'a; rm'}}}, 'claude-code', 'reflect'), '');
+  t.equal(modelOf({models: 'opus'}, 'claude-code', 'reflect'), '');
+  t.equal(modelOf({}, 'claude-code', 'reflect'), '');
+});
+
+const NOTE = 'projects/shop/feedback.md';
+const MINE = '_rules/people/p1.md';
+const RULES = `---
+title: shop rules
+---
+# shop
+
+## Name the test account
+
+Say which account a step uses.
+
+**Why:** two steps failed.
+`;
+
+// A checkout with sessions, an account that takes proposals, and the two commands run there.
+const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'shop'));
+  const notes = {[NOTE]: RULES, [MINE]: '## Compare first\n\nLook at others first.\n'};
+  const data = {};
+  const proposals = [];
+  const routes = {
+    'GET /rules/me': () =>
+      mine ? {body: {path: MINE, text: 'x'}} : {status: 404, body: {code: 'noPerson', details: {}}},
+    'GET /rules/team': {status: 404, body: {details: {path: '_rules/team.md'}}},
+    'GET /system/app': {body: {url: 'https://app.example.test/'}},
+    'GET /proposals': ({url}) => ({
+      body: {items: proposals.filter(p => p.path === url.searchParams.get('path'))}
+    }),
+    'POST /proposals': ({json}) => {
+      const no = refuse(json);
+      if (no) return no;
+      proposals.push({...json, id: `p-${proposals.length + 1}`});
+      return {status: 201, body: {id: proposals.at(-1).id}};
+    },
+    'POST /notes/query': ({json}) => ({
+      body: {
+        items: json.folder === '_admin' ? [{path: '_admin/settings.md', frontmatter: settings}] : []
+      }
+    }),
+    'GET /notes/projects/': {body: {files: ['shop/']}},
+    'PUT /notes/projects/shop/queue/*': {body: {}},
+    'POST /resolve': {body: {items: [{filePath: 'projects/shop/queue/_about.md'}]}}
+  };
+  for (const path of Object.keys(notes)) routes[`GET /notes/${path}`] = () => ({body: notes[path]});
+  const server = await fakeServer(routes);
+  const counts = '/data/projects/shop/data/rules-repeated.json';
+  server.routes[`GET ${counts}`] = () =>
+    data.text ? {body: data.text, headers: {etag: '"1"'}} : {status: 404, body: {}};
+  server.routes[`PUT ${counts}`] = ({body}) => {
+    data.text = body;
+    return {status: 200, body: {}};
+  };
+  const env = {
+    ...process.env,
+    XDG_CACHE_HOME: join(home, 'cache'),
+    XDG_STATE_HOME: join(home, 'state'),
+    CLAUDE_CONFIG_DIR: join(home, 'claude'),
+    CLAUDE_CODE_SESSION_ID: CURRENT,
+    PROGRAM_CLERK_URL: server.base,
+    PROGRAM_CLERK_KEY: 'test-key',
+    PROGRAM_CLERK_RETRY_DELAYS: '1 1'
+  };
+  const top = realpathSync.native(repo).replace(/\\/g, '/');
+  const session = (id, rows, {cwd = top, ago = 24 * HOUR, entrypoint = 'cli'} = {}) => {
+    const file = join(transcriptsDirOf(cwd, env), `${id}.jsonl`);
+    mkdirSync(dirname(file), {recursive: true});
+    writeFileSync(file, rows.map(row => JSON.stringify({cwd, entrypoint, ...row})).join('\n'));
+    const at = new Date(NOW - ago);
+    utimesSync(file, at, at);
+  };
+  const lines = [];
+  const call = async (argv, now = NOW) => {
+    lines.length = 0;
+    const code = await run(argv, {env, cwd: repo, now, out: line => lines.push(line)});
+    return {code, lines: [...lines]};
+  };
+  const start = async (argv = [], now = NOW) =>
+    JSON.parse((await call(['start', ...argv], now)).lines[0]);
+  const found = (plan, findings, reader = 0) =>
+    writeFileSync(
+      join(plan.readers[reader].folder, 'found', 'findings.json'),
+      JSON.stringify({findings})
+    );
+  const close = async () => {
+    await server.close();
+    removeAll(home);
+  };
+  return {home, env, server, notes, data, proposals, session, call, start, found, close};
+};
+
+const exchange = (day, words) => [
+  reply(`${day}T09:00:00Z`, 'Which lifetime do you want?'),
+  said(`${day}T09:01:00Z`, words),
+  reply(`${day}T09:02:00Z`, 'Looking.')
+];
+
+test('start: the unread messages in pages, the rules beside them, and one line on what will be read', async t => {
+  const s = await setup({settings: {models: {'claude-code': {reflect: 'opus'}}}});
+  try {
+    s.session('a', exchange('2026-12-10', 'what do others do?'));
+    s.session('b', exchange('2026-12-11', 'and what do others do here?'));
+    s.session('headless', exchange('2026-12-11', 'Reply with OK'), {entrypoint: 'sdk-cli'});
+    s.session('open', exchange('2026-12-12', 'still here'), {ago: 1000});
+    s.session(CURRENT, exchange('2026-12-12', '/pc reflect'), {ago: 0});
+    s.session('other', exchange('2026-12-11', 'elsewhere'), {
+      cwd: `${realpathSync.native(join(s.home, 'shop')).replace(/\\/g, '/')}-two`
+    });
+    for (const name of ['AGENTS.md', 'CLAUDE.md'])
+      writeFileSync(join(s.home, 'shop', name), '# Rules\n\nAlways lint.\n');
+    const plan = await s.start();
+    t.equal(plan.status, 'read');
+    t.matchString(
+      plan.said,
+      /^2 sessions since 2026-12-10, 2 messages of yours, about [\d,]+ tokens to read\.$/
+    );
+    t.equal(plan.open, '1 session still open, left for a later run');
+    t.deepEqual([plan.model, plan.modelFrom], ['opus', "the account's settings"]);
+    t.equal(plan.readers.length, 1);
+    const page = readFileSync(join(plan.readers[0].folder, 'page-1.md'), 'utf8');
+    t.ok(page.includes('## S1.1 2026-12-10T09:01Z') && page.includes('PERSON: what do others do?'));
+    t.ok(page.includes('## S2.1 2026-12-11T09:01Z'));
+    t.notOk(/elsewhere|Reply with OK|still here/.test(page));
+    const rules = readFileSync(join(plan.readers[0].folder, 'rules.md'), 'utf8');
+    t.ok(rules.includes(`# SOURCE ${NOTE}`) && rules.includes('## Name the test account'));
+    t.ok(
+      rules.includes('# SOURCE CLAUDE.md\n') &&
+        rules.includes(`# SOURCE ${MINE}`) &&
+        rules.split('Always lint.').length === 2
+    );
+    t.deepEqual((await s.start(['--model', 'sonnet'])).model, 'sonnet', "the person's word wins");
+  } finally {
+    await s.close();
+  }
+});
+
+test('file: each finding goes where a person settles it, and nothing without its quote', async t => {
+  const s = await setup();
+  try {
+    s.session('a', exchange('2026-12-10', 'what do others do? which account is it?'));
+    s.session('b', exchange('2026-12-11', 'see what others do first. which account?'));
+    const plan = await s.start();
+    t.equal(plan.model, '', 'no name of ours with none chosen');
+    const turns = ['S1.1', 'S2.1'];
+    s.found(plan, [
+      {
+        kind: 'new',
+        scope: 'this project',
+        title: 'Compare before asking',
+        about: 'You asked twice.',
+        why: 'The person asked twice.',
+        rule: 'Read what others do first.',
+        turns,
+        quote: 'see what others do first'
+      },
+      {
+        kind: 'new',
+        scope: 'every project',
+        title: 'Keep it short',
+        about: 'You asked once.',
+        rule: 'Keep it short.',
+        turns: ['S1.1'],
+        quote: 'never said this'
+      },
+      {
+        kind: 'broken',
+        source: NOTE,
+        existing: 'Name the test account',
+        about: 'x',
+        rule: 'Name the account each step uses.',
+        check: null,
+        turns,
+        quote: 'which account is it?'
+      },
+      {
+        kind: 'broken',
+        source: '~/.claude/CLAUDE.md',
+        existing: 'Always lint',
+        about: 'x',
+        rule: null,
+        check: 'a commit with no lint run',
+        turns: ['S2.1'],
+        quote: 'which account?'
+      },
+      {
+        kind: 'question',
+        about: 'Should the account be named in every message?',
+        readings: ['Always.', 'A one-off.'],
+        turns: ['S2.1'],
+        quote: 'which account?'
+      },
+      {
+        kind: 'once',
+        about: 'You want shorter steps.',
+        turns: ['S1.1'],
+        quote: 'which account is it?'
+      }
+    ]);
+    const {code, lines} = await s.call(['file', plan.run]);
+    t.equal(code, 0, lines.join('\n'));
+    t.deepEqual(
+      s.proposals.map(({path, heading, body, edit}) => ({path, heading, body, edit})),
+      [
+        {
+          path: NOTE,
+          heading: '## Name the test account',
+          body: undefined,
+          edit: {from: 'Say which account a step uses.', to: 'Name the account each step uses.'}
+        },
+        {
+          path: NOTE,
+          heading: '## Compare before asking',
+          body: 'Read what others do first.\n\n**Why:** The person asked twice. Their words on 2026-12-10: "see what others do first"',
+          edit: undefined
+        }
+      ]
+    );
+    t.deepEqual(JSON.parse(s.data.text), {
+      rules: {'## Name the test account': {sessions: 2, last: '2026-12-12'}}
+    });
+    const items = s.server.requests.filter(r => r.method === 'PUT' && r.path.includes('/queue/'));
+    t.deepEqual(
+      items.map(r => r.json.frontmatter.title),
+      [
+        'Rules that had to be said again (found 2026-12-12)',
+        'A question: Should the account be named in every message?'
+      ]
+    );
+    t.ok(items[0].json.body.includes('a commit with no lint run'));
+    t.ok(items[0].json.body.includes('(~/.claude/CLAUDE.md), in 1 session'));
+    const text = lines.join('\n');
+    t.matchString(
+      text,
+      /proposed for this project, "Compare before asking": You asked twice\. at https:\/\/app\.example\.test\/ui\/proposals#p-2/
+    );
+    t.matchString(text, /1 finding dropped/);
+    t.notOk(existsSync(plan.run), 'the pages go');
+
+    const next = await s.start([], NOW + HOUR);
+    t.equal(next.status, 'none', 'what was read is not read again');
+    t.equal(next.said, 'No message of yours to read here since the last run, on 2026-12-12.');
+
+    s.notes[NOTE] += '\n## Compare before asking\n\nRead what others do first.\n';
+    s.session('c', exchange('2026-12-12', 'fine, go on'), {ago: -24 * HOUR});
+    const third = await s.start([], NOW + 48 * HOUR);
+    t.ok(
+      readFileSync(join(third.readers[0].folder, 'rules.md'), 'utf8').includes(
+        'You want shorter steps.'
+      )
+    );
+    s.found(third, []);
+    const held = await s.call(['file', third.run], NOW + 48 * HOUR);
+    t.ok(
+      held.lines.includes('"Compare before asking" held: no repeat in 1 session'),
+      held.lines.join('\n')
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+test('a resumed run proposes nothing twice, a quote like a key stays out, and a folder not ours stays', async t => {
+  const s = await setup({
+    mine: false,
+    refuse: ({body}) =>
+      body?.includes('token abc')
+        ? {status: 422, body: {code: 'secretDetected', error: 'a key'}}
+        : null
+  });
+  try {
+    s.session('a', exchange('2026-12-10', 'always use token abc here'));
+    const plan = await s.start();
+    const finding = {
+      kind: 'new',
+      scope: 'this project',
+      title: 'Use the token',
+      about: 'You said always.',
+      rule: 'Use it.',
+      turns: ['S1.1'],
+      quote: 'always use token abc here'
+    };
+    s.found(plan, [
+      finding,
+      {...finding, scope: 'every project', title: 'Everywhere', rule: 'Use it everywhere.'}
+    ]);
+    const {lines} = await s.call(['file', plan.run]);
+    t.deepEqual(
+      s.proposals.map(p => p.body),
+      ['Use it.\n\n**Why:** The person kept having to say it.']
+    );
+    t.ok(lines.some(line => line.startsWith('for every project, and this key has no rules note')));
+
+    s.session('b', exchange('2026-12-11', 'always use token abc here'));
+    const again = await s.start([], NOW + HOUR);
+    s.found(again, [finding]);
+    await s.call(['file', again.run], NOW + HOUR);
+    t.equal(s.proposals.length, 1, 'one waits already');
+
+    mkdirSync(join(s.home, 'mine'));
+    writeFileSync(join(s.home, 'mine', 'run.json'), '{}');
+    await t.rejects(s.call(['file', join(s.home, 'mine')]), TypeError);
+    t.ok(existsSync(join(s.home, 'mine', 'run.json')));
+    await t.rejects(s.call(['file']), TypeError);
+    await t.rejects(s.call(['start', 'x']), TypeError);
+  } finally {
+    await s.close();
+  }
+});
+
+test('a run has a bound: the newest messages first, the rest by the next runs, none lost or read twice', async t => {
+  const s = await setup();
+  try {
+    const long = 'w'.repeat(1100);
+    const rows = day =>
+      Array.from({length: 400}, (_, i) => {
+        const at = new Date(Date.parse(`${day}T00:00:00Z`) + i * 60_000).toISOString();
+        return [said(at, `${day} ${i} ${long}`), reply(at.replace('.000Z', '.500Z'), 'ok')];
+      }).flat();
+    for (const day of ['2026-12-08', '2026-12-09', '2026-12-10']) s.session(day, rows(day));
+    const seen = [];
+    for (let i = 0; i < 6; ++i) {
+      const at = NOW + i * HOUR;
+      const plan = await s.start([], at);
+      if (plan.status === 'none') break;
+      t.ok(plan.readers.length <= 3);
+      for (const {folder} of plan.readers) {
+        const pages = readdirSync(folder).filter(name => name.startsWith('page-'));
+        const text = pages.map(name => readFileSync(join(folder, name), 'utf8')).join('');
+        t.ok(text.length <= READER_MAX + 2000, `${text.length}`);
+        seen.push(...[...text.matchAll(/^PERSON: (\S+ \d+)/gm)].map(match => match[1]));
+      }
+      if (i === 0) {
+        t.ok(
+          seen.some(x => x.startsWith('2026-12-10')) &&
+            !seen.some(x => x.startsWith('2026-12-08 399'))
+        );
+        t.matchString(plan.waiting, /older messages? left for the next run/);
+      }
+      for (const [j] of plan.readers.entries()) s.found(plan, [], j);
+      await s.call(['file', plan.run], at);
+    }
+    t.equal(seen.length, 1200);
+    t.equal(new Set(seen).size, 1200);
+  } finally {
+    await s.close();
+  }
+});

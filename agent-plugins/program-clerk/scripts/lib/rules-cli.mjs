@@ -54,7 +54,7 @@ const STANDS = {
 };
 
 // Where a person settles one proposal. The app is the one the server names, never a guess.
-const placeOf = (app, id) =>
+export const placeOf = (app, id) =>
   app ? `at ${app}/ui/proposals#${encodeURIComponent(id)}` : "on the account's proposals page";
 
 const byHeading = sections => new Map(sections.map(s => [s.heading, s.body]));
@@ -67,7 +67,7 @@ const readOk = async (api, path, what) => {
 };
 
 // The note's path, which the route names before there is a note, and the rules it holds.
-const noteOf = async (api, whose) => {
+export const noteOf = async (api, whose) => {
   const what = `the ${whose === 'me' ? "person's" : "team's"} rules could not be read`;
   const answer = await api(`/rules/${whose}`);
   if (answer === null) throw new Error(`${what}: no answer from the server`);

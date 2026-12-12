@@ -4,9 +4,10 @@ description:
   Program Clerk's account commands. It shows the account's status, answers a question from its
   notes, reports the checkout's drift since the last /wrap, runs the integrity and hygiene lints,
   declares where a project's work is tracked, reads a busy repository's forge once with no time
-  limit, moves the rules of a CLAUDE.md into the person's rules note, and pairs this machine with a
-  key. Use when the person types /pc, /pc query, /pc check, /pc lint, /pc trackers, /pc collect, /pc
-  import, or /pc pair.
+  limit, moves the rules of a CLAUDE.md into the person's rules note, proposes rules from what the
+  person keeps telling their agents, and pairs this machine with a key. Use when the person types
+  /pc, /pc query, /pc check, /pc lint, /pc trackers, /pc collect, /pc import, /pc reflect, or /pc
+  pair.
 metadata: {internal: true}
 ---
 
@@ -25,6 +26,7 @@ that https://github.com/apodictum/program-clerk#install has the steps.
 /pc trackers [project]   where a project's work is tracked
 /pc collect              the checkout's forge read once, whole, with no time limit
 /pc import               the person's CLAUDE.md moved into their rules note
+/pc reflect [model]      rules proposed from what the person keeps telling their agents
 /pc pair [code]          this machine paired with a key from the Keys page
 ```
 
@@ -167,6 +169,11 @@ section leaves the file only once this machine loads its copy from the note.
 
 Report every other line as it reads. A section the note holds with other text is the person's to
 settle: they say which text stands.
+
+## /pc reflect [model]
+
+Read `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect.md` and follow it. It spends the person's
+tokens, so run it only when they type it or ask for it.
 
 ## /pc trackers [project]
 

@@ -409,7 +409,8 @@ What differs there:
   and queue items, archives each source, then triages the project's Inbox.
 - **On `/pc`**, the agent shows the account's status, and with a subcommand answers a question from
   the notes (`query`), reports the checkout's drift (`check`), runs both lints (`lint`), or declares
-  where a project's work is tracked (`trackers`).
+  where a project's work is tracked (`trackers`), and proposes rules from what you keep telling your
+  agents (`reflect`).
 
 Every hook fails open: when the server is unreachable, a hook stays silent and the session goes on.
 With no key, a session starts with one `[pc]` line that says so and how to save one.
@@ -640,6 +641,7 @@ it names the projects whose Inbox waits.
 | `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
 | `/pc collect`          | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
 | `/pc import`           | The sections of your `~/.claude/CLAUDE.md` proposed as your own rules, and cut from the file once you accept them, with `scripts/rules.mjs`.                                                                                                        |
+| `/pc reflect [model]`  | Your own messages from this project's Claude Code sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                                  |
 | `/pc pair [code]`      | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
 
 ## Your rules and your team's
@@ -691,6 +693,49 @@ plugin turned off. To remove it, run `node "<the plugin's folder>/scripts/key.mj
 also removes your key, or delete `~/.claude/rules/program-clerk/` after you uninstall the plugin. A
 version of Claude Code earlier than 2.1.345 loads a changed file from the next session on, and the
 session that wrote it gets the short form.
+
+## What you keep telling your agents
+
+Type `/pc reflect` in a project's checkout, in Claude Code. It reads your own messages from that
+project's past sessions, finds what you had to say more than once, and proposes each as a rule. You
+accept or reject it on the account's proposed rules page, and the next session starts with it, in
+every agent the plugin serves. It runs only when you type it.
+
+- **Before it reads,** one line says how many sessions and messages are new since the last run, and
+  about how many tokens they take. A run has a bound: what doesn't fit waits for the next one.
+- **After,** it lists each proposal with its address, whether the rules you accepted earlier held,
+  and the tokens its readers used. A wish it can't read goes to the project's Inbox as a question to
+  you. Rules on record that you had to repeat go there as one item, with clearer words or with what
+  a check, such as a hook, would look for.
+- **What stays on your machine:** the pages it cuts from the transcripts Claude Code keeps, which it
+  removes after the run, and what it met only once. Pasted text and the commands you run with `!`
+  are left out.
+- **What your team can read:** each proposal, with one sentence of yours, and for each of the
+  project's rules the number of sessions it had to be repeated in.
+
+### Which model reads
+
+You choose. Name one for a run, `/pc reflect sonnet`. For the whole account, an admin adds it to the
+note `_admin/settings.md`, under the name of the agent it is for:
+
+```yaml
+models:
+  claude-code:
+    reflect: opus
+```
+
+With neither, the readers run on your own choice in Claude Code: the model you set for its subagents
+with `CLAUDE_CODE_SUBAGENT_MODEL`, or the one your session uses, from any provider you connected.
+
+| Choice               | What you get                                                                                                     | What it costs                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Your session's model | Nothing to set up. The results and the cost change with the model you work in.                                   | What that model costs you, for the tokens the first line names.  |
+| A stronger model     | It also finds a wish you put in different words each time, and words the rule well.                              | In our test, $0.61 for 134 messages with Claude Opus 5.5.        |
+| A cheaper model      | It finds what you repeat in much the same words, and a rule that was broken again. It can miss the subtler ones. | In our test, $0.29 for the same messages with Claude Sonnet 5.5. |
+
+The test ran on 2026-12-12, on one person's sessions of three days, at Anthropic's list prices. Both
+models found the rule that was broken again, and only the stronger one found the new rule. We tested
+Anthropic's models alone.
 
 ## Leases
 
