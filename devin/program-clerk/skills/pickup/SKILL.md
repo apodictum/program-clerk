@@ -83,4 +83,5 @@ line.
 ## What it changes
 
 The digest files each new thread a person opened, and each CVE that lands on a GitHub advisory, on
-the project's queue, and advances the forge's baseline. It leaves the drift baseline to `/wrap`.
+the project's queue, and advances the forge's baseline. It keeps on the machine which collections'
+runs it has shown. It leaves the drift baseline to `/wrap`.

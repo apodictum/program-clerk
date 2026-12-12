@@ -187,7 +187,8 @@ export const repoOfRemote = url => {
 export const baselinePath = (project, kind = 'github') =>
   `/data/projects/${project}/data/${kind}.json`;
 
-const runsPath = (project, collectedAt, kind = 'github') =>
+/** The file of the month `collectedAt` opens with, `2026-11` or a whole time. */
+export const runsPath = (project, collectedAt, kind = 'github') =>
   `/data/projects/${project}/data/${kind}-runs/${collectedAt.slice(0, 7)}.jsonl`;
 
 const isOk = answer => Boolean(answer) && answer.status >= 200 && answer.status < 300;

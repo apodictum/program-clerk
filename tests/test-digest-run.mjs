@@ -5,6 +5,7 @@ import {
   digestRun,
   githubOf,
   prepareCollection,
+  preparedDir,
   privateLine,
   takePrepared
 } from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
@@ -132,6 +133,99 @@ test('a new thread is filed, then the baseline committed and the run appended', 
   t.equal(result.problem, undefined);
   t.equal(result.repo, 'o/r');
   t.ok(result.brief.length > 0, 'what moved, in brief');
+});
+
+// Another collection moved the shared baseline past these before this /pickup ran.
+const recorded = (events, mode = 'fleet') => ({
+  collectedAt: '2026-11-16T10:00:00.000Z',
+  mode,
+  ghUser: 'me',
+  repos: [{repo: 'o/r', project: 'p', events}]
+});
+const newPr = (number, title) => ({kind: 'pr.new', repo: 'o/r', number, title, author: 'ann'});
+const MONTH = new Date().toISOString().slice(0, 7);
+const SHOWN = {month: MONTH, lines: 0, own: null, at: '2026-11-15T09:00:00.000Z'};
+
+const withRuns = (runs, {archived = [], runsFail = false} = {}) => {
+  const base = fakeApi();
+  const asked = [];
+  const api = async (path, opts = {}) => {
+    if (!opts.method && path.endsWith(`/github-runs/${MONTH}.jsonl`)) {
+      return runsFail
+        ? {status: 500, text: '{}'}
+        : {status: 200, text: runs.map(r => `${JSON.stringify(r)}\n`).join('')};
+    }
+    if (path === '/notes/query' && opts.body?.folder === 'projects/p/queue-archive') {
+      asked.push(opts.body.match.source);
+      const total = archived.includes(opts.body.match.source) ? 1 : 0;
+      return {status: 200, text: JSON.stringify({items: [], total})};
+    }
+    return base.api(path, opts);
+  };
+  return {...base, api, asked};
+};
+const snapshotWith = items => ({repo: 'o/r', ci: {conclusion: 'success'}, items});
+
+test('what another collection recorded is shown with what this one found, and its new threads filed', async t => {
+  const {api, writes, asked} = withRuns(
+    [
+      recorded([newPr(7, 'A fix'), newPr(8, 'Merged since'), newPr(9, 'Handled')]),
+      recorded([newPr(10, "A teammate's /pickup filed it")], 'cwd')
+    ],
+    {archived: ['github o/r#9']}
+  );
+  const open = {state: 'open'};
+  const result = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [],
+    api,
+    shownOf: () => SHOWN,
+    prepared: preparedOf({
+      snapshot: snapshotWith({1: open, 7: open, 8: {state: 'merged'}, 9: open, 10: open})
+    })
+  });
+  for (const title of ['A fix', 'Merged since', 'Handled', "A teammate's /pickup filed it", 'New'])
+    t.ok(result.brief.includes(title), title);
+  t.matchString(result.brief, /movement since 2026-11-15 09:00/, 'since this machine last looked');
+  t.deepEqual(result.filed, ['GitHub: o/r #7 A fix.', 'GitHub: o/r #1 New.']);
+  t.deepEqual(asked, ['github o/r#7', 'github o/r#9'], 'only a thread it would file is asked for');
+  t.equal(result.problem, undefined);
+  t.deepEqual(result.shown, {month: MONTH, lines: 2, own: '2026-11-17T10:00:00.000Z'});
+  t.ok(writes.includes('POST /data/projects/p/data/github-runs/2026-11.jsonl'));
+});
+
+test("another collection's record alone is shown, and the stored run keeps this one's events", async t => {
+  const {api, writes} = withRuns([recorded([newPr(7, 'A fix')])]);
+  const result = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [{source: 'github o/r#7'}],
+    api,
+    shownOf: () => SHOWN,
+    prepared: preparedOf({events: [], snapshot: snapshotWith({7: {state: 'open'}})})
+  });
+  t.ok(result.brief.includes('A fix'));
+  t.deepEqual(result.filed, [], 'an open item mirrors it');
+  t.notOk(
+    writes.some(w => w.includes('github-runs')),
+    'no event of its own, no run'
+  );
+});
+
+test("other collections' records that can't be read are said, and shown by the next /pickup", async t => {
+  const {api} = withRuns([], {runsFail: true});
+  const result = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [],
+    api,
+    shownOf: () => SHOWN,
+    prepared: preparedOf()
+  });
+  t.matchString(result.problem, /^What other collections recorded .* could not be read: .*500/);
+  t.ok(result.brief.includes('New'), "this one's own are shown");
+  t.equal(result.shown, undefined);
 });
 
 test("a collaborator's new thread files where the tracker says, a stranger's into the Inbox", async t => {
@@ -798,6 +892,82 @@ test("/pickup with another project's name reads and writes nothing of this check
     server.projects.set('github.com/example/here', 'here');
     t.ok((await pickup('here')).digest.startsWith('# here\n'));
     t.ok(calls.length > 0, "the checkout's own name is the plain /pickup");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('/pickup shows what another collection recorded once on a machine, and its own run never again', async t => {
+  const home = scratch();
+  const cwd = makeRepo(join(home, 'here'));
+  const collected = number => ({
+    project: 'here',
+    kind: 'github',
+    run: {
+      ...runOf({
+        ...entryOf({
+          events: [newPr(number, `Found by /pickup ${number}`)],
+          snapshot: snapshotWith({})
+        }),
+        project: 'here'
+      }),
+      collectedAt: new Date().toISOString()
+    }
+  });
+  const lines = [
+    JSON.stringify({
+      ...recorded([newPr(7, 'Before the last session')]),
+      collectedAt: `${MONTH}-01T00:00:00.000Z`
+    }),
+    JSON.stringify({
+      ...recorded([newPr(8, 'Recorded by a sweep')]),
+      collectedAt: new Date().toISOString()
+    })
+  ];
+  const runs = `/data/projects/here/data/github-runs/${MONTH}.jsonl`;
+  const state = projectState('here');
+  const ended = `${MONTH}-01T00:00:01Z`;
+  const server = await fakeServer({
+    ...projectRoutes,
+    'POST /system/resume-project': {
+      body: {
+        ...state,
+        project: {
+          ...state.project,
+          found: true,
+          changes: {since: {ended, holder: 'h/s'}, notes: [], more: 0}
+        }
+      }
+    },
+    'POST /notes/query': {body: {items: [], total: 0}},
+    'POST /resolve': {body: {items: [{filePath: 'projects/here/queue/_about.md'}]}},
+    'GET /data/*': ({url}) =>
+      url.pathname === runs
+        ? {body: lines.map(line => `${line}\n`).join('')}
+        : {status: 404, body: {code: 'notFound'}},
+    'PUT /data/*': {body: {}},
+    'POST /data/*': ({url, body}) => {
+      if (url.pathname === runs) lines.push(String(body).trim());
+      return {body: {}};
+    },
+    'PUT /notes/*': {body: {}}
+  });
+  server.projects.set('github.com/example/here', 'here');
+  const env = hookEnv(home, server.base);
+  const pickup = async number => {
+    mkdirSync(preparedDir(env), {recursive: true});
+    writeFileSync(join(preparedDir(env), 's1.json'), JSON.stringify(collected(number)));
+    return (await digestRun({cwd, session: 's1', env, outageMs: 0})).digest;
+  };
+  try {
+    const first = await pickup(20);
+    t.ok(first.includes('Recorded by a sweep') && first.includes('Found by /pickup 20'));
+    t.notOk(first.includes('Before the last session'));
+    const second = await pickup(21);
+    t.ok(second.includes('Found by /pickup 21'));
+    t.notOk(second.includes('Recorded by a sweep'), 'shown once');
+    t.notOk(second.includes('Found by /pickup 20'), 'nor its own stored run');
   } finally {
     await server.close();
     removeAll(home);

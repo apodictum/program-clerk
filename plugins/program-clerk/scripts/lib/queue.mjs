@@ -499,6 +499,15 @@ export const moveItem = async (api, project, ref, {section, priority}) => {
   return {path: note.path, section};
 };
 
+/** Whether a closed item mirrors this ticket. */
+export const wasArchived = async (api, project, source) => {
+  const answer = await api('/notes/query', {
+    method: 'POST',
+    body: {folder: closedFolderOf(project), match: {source}, limit: 1}
+  });
+  return expectJson(answer, `the closed items of ${project}`).total > 0;
+};
+
 export const archiveItem = async (api, project, ref, {reason, trail}) => {
   if (!CLOSE_REASONS.includes(reason)) {
     throw new RangeError(`a reason is one of ${CLOSE_REASONS.join(', ')}`);

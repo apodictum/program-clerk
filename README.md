@@ -454,9 +454,16 @@ and a CVE that lands on an advisory, are filed on the project's queue in the sec
 tracker names. A thread opened by anyone but the repository's owners, members, and collaborators,
 and every CVE, goes to the Inbox instead, so a stranger's words reach no session's start until a
 person triages them. The GitHub baseline then moves forward, so the next digest shows only what
-moved after it. The last CI result is the default branch's newest run, or a newer pull request's run
-when one was merged after it, as for a repository that tests pull requests alone. A repository with
-no active workflow file has no CI, and the line leaves CI out. When a workflow file has no run the
+moved after it.
+
+Every `/pickup` in the project shares that baseline, a teammate's and a fleet sweep's included. So
+the digest also shows what those found since the last `/pickup` on your machine, and files a new
+thread a sweep found, while it is still open and no item on the queue, open or closed, names it. On
+a machine's first `/pickup` in a project, it goes back to the end of the project's last session.
+
+The last CI result is the one for the default branch's newest commit. When that commit has no run,
+the newest run of the branch or of a pull request merged since stands in. A repository with no
+active workflow file has no CI, and the line leaves CI out. When a workflow file has no run the
 reader finds, or the read fails, the line says `CI unknown` and why.
 
 A private repository is read only when an admin of the account opts it in, since its threads reach

@@ -33,11 +33,12 @@ import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
+import {keepShown, mergeEvents, newRuns, shownRuns} from './forge-runs.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
 import {addressesAt, teamRulesFor} from './account-rules.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
-import {expectJson, fileItem, itemsFrom, owedFrom, queueOf} from './queue.mjs';
+import {expectJson, fileItem, itemsFrom, owedFrom, queueOf, wasArchived} from './queue.mjs';
 import {
   isUndecided,
   missingProject,
@@ -263,10 +264,44 @@ const storedForge = async (api, project, problem, kind = 'github') => {
 const stoppedLine = name =>
   `${name} could not be read in the ${COLLECT_CAP_MS / 1000} seconds /pickup waits. Run \`/pc collect\` once: it reads with no time limit, which can take a few minutes for a busy repository, and later /pickups read only what moved after it.`;
 
-const fileThreads = async (api, project, threads, kind) => {
+const isOpen = (snapshot, e) => {
+  if (e.kind.startsWith('advisory.')) return true;
+  if (e.kind.startsWith('discussion.')) return snapshot.discussions?.[e.number]?.closed === false;
+  return snapshot.items?.[`${e.sigil === '!' ? '!' : ''}${e.number}`]?.state === 'open';
+};
+
+// The events other collections recorded and this machine has not shown: all of them, those no one
+// filed, and how far they reach. A failed read is said, and read again by the next /pickup.
+const recordedByOthers = async ({api, project, kind, repo, shownOf, lastEnded}) => {
+  const none = {events: [], unfiled: [], since: null, reached: null};
+  if (shownOf === undefined) return none;
+  try {
+    const shown = shownOf(kind);
+    const from = shown === null ? await lastEnded : null;
+    const {runs, reached} = await newRuns(api, project, kind, {shown, from});
+    const eventsOf = list =>
+      mergeEvents(list.flatMap(r => r.repos.filter(x => x.repo === repo).flatMap(x => x.events)));
+    return {
+      events: eventsOf(runs),
+      // A /pickup, a run of mode `cwd`, filed its own.
+      unfiled: eventsOf(runs.filter(r => r.mode !== 'cwd')),
+      since: shown?.at ?? from,
+      reached
+    };
+  } catch (err) {
+    return {
+      ...none,
+      problem: `What other collections recorded since the last /pickup here could not be read: ${err.message}.`
+    };
+  }
+};
+
+// `recorded` threads come from another collection's run, so a person may have closed an item since.
+const fileThreads = async (api, project, recorded, threads, kind) => {
   const filed = [];
-  for (const thread of threads) {
+  for (const thread of [...recorded, ...threads]) {
     try {
+      if (recorded.includes(thread) && (await wasArchived(api, project, thread.source))) continue;
       await fileItem(api, project, thread);
     } catch (err) {
       const why = err.message.split(/\r?\n/)[0];
@@ -298,7 +333,9 @@ export const githubOf = async ({
   http,
   env,
   capMs,
-  fresh
+  fresh,
+  shownOf,
+  lastEnded = null
 }) => {
   const found = {};
   let collected;
@@ -357,7 +394,17 @@ export const githubOf = async ({
       kind
     );
   }
+  const others = await recordedByOthers({
+    api,
+    project,
+    kind,
+    repo: entry.repo,
+    shownOf,
+    lastEnded
+  });
+  const events = mergeEvents([...others.events, ...entry.events]);
   const section = intakeOf(trackers, kind);
+  const toFile = list => (section === null ? [] : threadsToFile(list, items, section, kind));
   // With the queue unread, a filing could overwrite an item's prose, so nothing is filed.
   const {filed, problem} =
     items === null
@@ -368,7 +415,8 @@ export const githubOf = async ({
       : await fileThreads(
           api,
           project,
-          section === null ? [] : threadsToFile(entry.events, items, section, kind),
+          toFile(others.unfiled.filter(e => isOpen(entry.snapshot, e))),
+          toFile(entry.events),
           kind
         );
   let failure = problem;
@@ -380,7 +428,11 @@ export const githubOf = async ({
       failure = notAdvanced(kind);
     }
   }
+  const since = others.events.length > 0 ? others.since : null;
   return {
+    ...(failure === undefined && others.reached !== null
+      ? {shown: {...others.reached, own: run.collectedAt}}
+      : {}),
     ...(kind === 'github' ? {} : {forge: kind}),
     repo: entry.repo,
     ...(entry.host ? {host: entry.host} : {}),
@@ -388,9 +440,14 @@ export const githubOf = async ({
     snapshot: entry.snapshot,
     ciError: entry.errors.find(e => e.where === 'ci')?.message,
     firstRun: entry.firstRun,
-    brief: entry.events.length > 0 ? github.renderBrief(run).trim() : '',
+    brief:
+      events.length > 0
+        ? github
+            .renderBrief({...run, ...(since ? {since} : {}), repos: [{...entry, events}]})
+            .trim()
+        : '',
     filed,
-    problem: failure
+    problem: [failure, others.problem].filter(Boolean).join(' ') || undefined
   };
 };
 
@@ -578,6 +635,11 @@ export const digestRun = async ({
     session === undefined || named !== undefined
       ? Promise.resolve(null)
       : takePrepared(session, project, {dir: preparedDir(env)}).catch(() => null);
+  const shownOf = kind => shownRuns(conn, project, kind, env);
+  const lastEnded = statePromise.then(
+    state => state.project?.changes?.since?.ended ?? null,
+    () => null
+  );
   const githubPromise = Promise.all([queuePromise, preparedPromise]).then(([queue, prepared]) =>
     !collects
       ? null
@@ -595,7 +657,9 @@ export const digestRun = async ({
             http,
             env,
             capMs: wait ? Infinity : undefined,
-            fresh: wait
+            fresh: wait,
+            shownOf,
+            lastEnded
           })
         : githubOf({
             top,
@@ -610,7 +674,9 @@ export const digestRun = async ({
             http,
             env,
             capMs: wait ? Infinity : undefined,
-            fresh: wait
+            fresh: wait,
+            shownOf,
+            lastEnded
           })
   );
   // The data model's retirement plan, read-only: the JSON reads throw past 299, the text reads
@@ -714,5 +780,13 @@ export const digestRun = async ({
     upkeep: upkeepLines(plan),
     rules: await rulesPromise
   });
+  if (githubPart?.shown) {
+    const shown = {...githubPart.shown, at: now.toISOString()};
+    try {
+      keepShown(conn, project, githubPart.forge ?? 'github', shown, env);
+    } catch {
+      // the next /pickup shows them again
+    }
+  }
   return {digest, styled: styledOf(digest), project};
 };
