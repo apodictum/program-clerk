@@ -453,14 +453,6 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const work = await claimWork(holder, [...new Set([...records.values()].map(r => r.filePath))]);
     const unclaimed = [];
 
-    const taxonomy = [];
-    for (let offset = 0; ;) {
-      const {data: page} = await api('GET', `/tags?limit=100&offset=${offset}`);
-      if (!page.items.length) break;
-      taxonomy.push(...page.items.map(t => t.tag));
-      offset += page.items.length;
-    }
-
     const needsBody = [];
     const items = [];
     await pool(
@@ -572,7 +564,6 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       claim: work.claim,
       held: work.held,
       unclaimed: unclaimed.sort(),
-      taxonomy,
       needsABody: needsBody,
       items,
       enrichmentsTemplate: Object.fromEntries(items.map(item => [item.filePath, null]))

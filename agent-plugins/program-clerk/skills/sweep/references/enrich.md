@@ -105,8 +105,8 @@ Each item carries the note's `body` (or a `delta`, below), `title`, `type`, `exi
 `existingRelated`, `bodyWikilinks` (the links in the body, the exact keys `edge_classifications` may
 use), and `relatedCandidates` (embedding neighbors at a cosine distance of 0.30 or less, minus links
 the note already has). In `stale` and `refresh` modes it also carries `currentAgent`, the block to
-revise instead of recreating. The worksheet's header carries the whole tag taxonomy (`taxonomy`),
-the coverage counts, and `needsABody`, the notes whose body is empty, which the harness leaves out.
+revise instead of recreating. The worksheet's header carries the coverage counts and `needsABody`,
+the notes whose body is empty, which the harness leaves out.
 
 ### Read every item whole
 
@@ -233,9 +233,9 @@ agent:
   the server refuses a new one.
 - **`key_concepts`**: three to five lowercase, hyphen-separated noun phrases the note hangs on. They
   are retrieval anchors and need not be taxonomy tags.
-- **`tags_suggested`**: only tags in the worksheet's `taxonomy`, or a new one clearly worth adding.
-  Skip when uncertain: a tag outside the taxonomy becomes a `newTag` item for the `tags` pass, and a
-  loose proposal is only a typo for it to reject.
+- **`tags_suggested`**: a tag the note lacks and the account likely uses, such as a name its other
+  notes carry, or a new one clearly worth adding. Skip when uncertain: an unknown tag becomes a
+  `newTag` item for the `tags` pass, and a loose proposal is only a typo for it to reject.
 - **`related_proposed`**: judge each entry of the item's `relatedCandidates`, and propose only real
   semantic kin. Leave out an ambiguous one.
 - **`edge_classifications`**: classify only the item's `bodyWikilinks`, and only where the sentence

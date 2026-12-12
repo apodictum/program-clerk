@@ -72,9 +72,6 @@ const routesOf = w => {
         }
       }
     }),
-    'GET /tags': ({url}) => ({
-      body: {items: url.searchParams.get('offset') === '0' ? [{tag: 'alpha'}, {tag: 'beta'}] : []}
-    }),
     'GET /suggestions': ({url}) => {
       const offset = Number(url.searchParams.get('offset'));
       return {body: {items: w.stale.slice(offset, offset + 100), total: w.stale.length}};
@@ -213,8 +210,6 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
         'GET /sections/r4',
         'GET /sections/ra',
         'POST /leases/claim',
-        'GET /tags?limit=100&offset=0',
-        'GET /tags?limit=100&offset=2',
         'GET /sections/r1/fm?fields=-body',
         'GET /sections/r2/fm?fields=-body',
         'GET /sections/r4/fm?fields=-body',
@@ -248,7 +243,6 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       claim: {holder: 'h1', claimToken: 'token-1', expiresAt: '2026-11-17T12:30:00.000Z'},
       held: [{resource: 'projects/b/held.md', holder: 'someone-else'}],
       unclaimed: ['projects/b/held.md'],
-      taxonomy: ['alpha', 'beta'],
       needsABody: ['projects/b/empty.md']
     });
     t.notOk('reads' in ws);
