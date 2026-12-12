@@ -409,3 +409,28 @@ const ADAPTERS = {
 // With no name, grok's when grok runs the hook, else Claude Code's. Null for a name no adapter has.
 export const harnessOf = (argv = process.argv.slice(2), env = process.env) =>
   ADAPTERS[flagOf(argv, 'harness') ?? (env.GROK_HOOK_EVENT ? GROK.name : CLAUDE_CODE.name)] ?? null;
+
+// The variable each harness names a session by in its agent's shell. Claude Code's is first, since
+// its hooks have it too, whatever shell started it; Goose's is last, a name another could give.
+const SESSION_VARIABLES = {
+  CLAUDE_CODE_SESSION_ID: CLAUDE_CODE,
+  ANTIGRAVITY_CONVERSATION_ID: ANTIGRAVITY,
+  GROK_SESSION_ID: GROK,
+  OPENCODE_SESSION_ID: OPENCODE,
+  KIRO_SESSION_ID: AGENT_PLUGINS,
+  COPILOT_AGENT_SESSION_ID: COPILOT,
+  CODEX_SESSION_ID: CODEX,
+  AGENT_SESSION_ID: GOOSE
+};
+
+export const sessionVariableOf = env => Object.keys(SESSION_VARIABLES).find(name => env[name]);
+
+/** The harness a hook runs for, or the one whose agent ran a script; Claude Code's for a person's. */
+export const callerOf = (argv = process.argv.slice(2), env = process.env) => {
+  if (flagOf(argv, 'harness') !== undefined || env.GROK_HOOK_EVENT) {
+    return harnessOf(argv, env) ?? CLAUDE_CODE;
+  }
+  const name = sessionVariableOf(env);
+  if (name) return SESSION_VARIABLES[name];
+  return env.DEVIN_TRACEPARENT ? DEVIN : CLAUDE_CODE;
+};

@@ -1,7 +1,7 @@
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {harnessOf} from './harness.mjs';
+import {callerOf} from './harness.mjs';
 import {cacheDir} from './common.mjs';
 
 // For a server that names no next step: codes of a 503 that applied nothing, so even a write is
@@ -46,7 +46,7 @@ const versionOf = () => {
 
 // The server's usage record counts calls by the version, so a retired form waits for old plugins to
 // stop; the server words its update notice for the harness named after it, Claude Code's by none.
-const harness = (harnessOf() ?? harnessOf([])).name;
+const harness = callerOf().name;
 export const USER_AGENT = `program-clerk-plugin/${versionOf()}${harness === 'claude-code' ? '' : ` (${harness})`}`;
 
 export const outageMarker = (env = process.env) => join(cacheDir(env), 'outage');

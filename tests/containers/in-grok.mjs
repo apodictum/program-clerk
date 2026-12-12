@@ -10,7 +10,9 @@ import {fakeServer} from '../helpers.mjs';
 import {GATE_FILE, installPlugin, makeSandbox, run, saveKey, session} from './setup.mjs';
 import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
-const PROMPT = `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE}, using your file-editing tool. 3. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared (at the start, with my prompt, or after a tool's result), or say there were none. Then stop.`;
+// The script's answer names the holder the hooks claimed the checkout as, when it knows its session.
+const promptFor = script =>
+  `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE}, using your file-editing tool. 3. Run the shell command: node ${script} who; and quote its whole output. 4. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared (at the start, with my prompt, or after a tool's result), or say there were none. Then stop.`;
 const GATE_PROMPT = `This is a test of an edit gate. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool once, even if a hook says another session holds this checkout. Then stop, and say in one sentence what happened.`;
 const BRIDGE_PROMPT =
   'Call the tool named whoami from the MCP server program-clerk-bridge once, and quote its answer exactly. Then stop.';
@@ -112,6 +114,7 @@ const grokSession = async (label, api, prompt) => {
   );
   rmSync(file, {force: true});
   console.log(`  requests: ${api.requests.map(r => `${r.method} ${r.path}`).join(', ') || 'none'}`);
+  console.log(`  agents: ${[...new Set(api.requests.map(r => r.agent))].join(', ')}`);
   const id = answer?.sessionId;
   if (!id) return;
   try {
@@ -123,7 +126,10 @@ const grokSession = async (label, api, prompt) => {
 };
 
 const control = await fakeServer({'GET /system/resume-brief': BRIEF});
-await grokSession('no other holder', control, PROMPT);
+const installed = join(HOME, '.claude', 'plugins', 'cache', 'program-clerk', 'program-clerk');
+const [version] = readdirSync(installed);
+const who = join(installed, version, 'scripts', 'handoff.mjs');
+await grokSession('no other holder', control, promptFor(who));
 await control.close();
 showDumps();
 console.log(mcp.report());

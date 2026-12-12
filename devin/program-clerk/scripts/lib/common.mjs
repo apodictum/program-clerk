@@ -13,7 +13,7 @@ import {
 import {homedir, hostname, tmpdir} from 'node:os';
 import {dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {harnessOf} from './harness.mjs';
+import {harnessOf, sessionVariableOf} from './harness.mjs';
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
 
@@ -62,15 +62,7 @@ const tracedSession = env => {
 };
 
 /** The session a script the agent runs is in, as its harness names it to the agent's shell; '' for none. */
-export const sessionOf = (env = process.env) =>
-  env.CLAUDE_CODE_SESSION_ID ||
-  env.ANTIGRAVITY_CONVERSATION_ID ||
-  env.OPENCODE_SESSION_ID ||
-  env.KIRO_SESSION_ID ||
-  env.COPILOT_AGENT_SESSION_ID ||
-  env.CODEX_SESSION_ID ||
-  env.AGENT_SESSION_ID ||
-  tracedSession(env);
+export const sessionOf = (env = process.env) => env[sessionVariableOf(env)] ?? tracedSession(env);
 
 // Where an earlier version kept a session's key, from the key option it retired; pruned by age.
 export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys');

@@ -5,7 +5,16 @@ import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {itemsTaken, stampFile} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {projectState} from './containers/stand-in.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  fakeServer,
+  hookEnv,
+  host,
+  makeRepo,
+  removeAll,
+  runHook,
+  runScript,
+  scratch
+} from './helpers.mjs';
 
 const S1 = '6f1e2d3c-4b5a-4968-8776-655443322110';
 const S2 = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d';
@@ -73,6 +82,32 @@ test('take reserves an item for the session, and another session is told who has
       "another session's take is refused, naming the holder"
     );
     t.equal(s.server.holderOf(ITEM), `${host}/${S1.slice(0, 8)}`, 'which keeps it');
+  } finally {
+    await s.done();
+  }
+});
+
+test("take names the agent whose shell it runs in, and claims for as long as that agent's leases last", async t => {
+  const s = await setup();
+  const take = env =>
+    runScript('queue.mjs', ['take', 'p', 'A task.'], {
+      cwd: s.dir,
+      env: hookEnv(s.dir, s.server.base, env)
+    });
+  const claim = () => s.server.requests.findLast(r => r.path === '/leases/claim');
+  try {
+    let r = await take({KIRO_SESSION_ID: S1});
+    t.equal(r.code, 0, r.stderr);
+    t.matchString(claim().agent, /^program-clerk-plugin\/\S+ \(agent-plugins\)$/);
+    t.equal(claim().json.ttlSeconds, 1200);
+    r = await take({GROK_SESSION_ID: S1});
+    t.equal(r.code, 0, r.stderr);
+    t.matchString(claim().agent, / \(grok\)$/);
+    t.equal(claim().json.holder, `${host}/${S1.slice(0, 8)}`);
+    t.notOk('ttlSeconds' in claim().json, "the server's own, where a session's end releases it");
+    r = await take({CLAUDE_CODE_SESSION_ID: S1});
+    t.equal(r.code, 0, r.stderr);
+    t.matchString(claim().agent, /^program-clerk-plugin\/\S+$/);
   } finally {
     await s.done();
   }

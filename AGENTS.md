@@ -46,7 +46,7 @@ What each harness loads:
   `tests/test-claude-config.mjs` pins each file, export, and command line it takes. Change one of
   those together with claude-config's readers and its own test, before the release that carries it.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`,** the version from the package's
-  own manifest, and a hook of another harness than Claude Code names it after,
+  own manifest, and a hook or a script of another harness than Claude Code names it after,
   `program-clerk-plugin/<version> (antigravity)`. Bump every manifest's version with a release;
   `tests/test-harness.mjs` holds them equal.
 - **The README's Install section is linked from the docs**
@@ -126,10 +126,11 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   - `PROGRAM_CLERK_OPENCODE_LOG` names a file for the glue's record of each registration, start, and
     gate.
 - **A script learns its session from `sessionOf` (`common.mjs`),** which reads the variable each
-  harness gives the agent's shell. A harness's port adds its variable there, and `sessionTagOf` says
-  how its ids are cut. Devin gives its process's trace alone, which its start hook maps to the
-  session (`markTrace`); after a `/clear` it gives none, and a script runs as a person's at a
-  terminal.
+  harness gives the agent's shell. A harness's port adds its variable to `SESSION_VARIABLES`
+  (`harness.mjs`), by which `callerOf` also names a script's harness to the server and gives its
+  claims that harness's lease, and `sessionTagOf` says how its ids are cut. Devin gives its
+  process's trace alone, which its start hook maps to the session (`markTrace`); after a `/clear` it
+  gives none, and a script runs as a person's at a terminal.
 - **What outlives a hook is a process of its own, with no output kept:** the renewal on a harness
   with no background hook (`key-renew.mjs --detached`), and the listener `/pc pair` leaves
   (`pair-listener.mjs`), which ends at the hand-over, when its pairing is replaced, or after

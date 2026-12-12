@@ -42,7 +42,8 @@ export const makeRepo = (dir, remote = `git@github.com:example/${basename(dir)}.
 /** Environment for a hook: its own state folders, the server, and the key; nothing inherited. */
 export const hookEnv = (home, base, extra = {}) => {
   const env = {...process.env};
-  for (const name of Object.keys(env)) if (/^(PROGRAM_CLERK_|XDG_)/.test(name)) delete env[name];
+  for (const name of Object.keys(env))
+    if (/^(PROGRAM_CLERK_|XDG_|DEVIN_)|_(SESSION|CONVERSATION)_ID$/.test(name)) delete env[name];
   return {
     ...env,
     XDG_CACHE_HOME: join(home, 'cache'),

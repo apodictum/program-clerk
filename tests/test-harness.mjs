@@ -2,8 +2,13 @@ import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {DEFAULT_URL, KEY_SCRIPT, hashOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
-import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {
+  DEFAULT_URL,
+  KEY_SCRIPT,
+  hashOf,
+  sessionOf
+} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {callerOf, harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const AGY = ['--harness=antigravity'];
@@ -15,6 +20,35 @@ test('the hooks file names the adapter, and none is Claude Code', t => {
   t.equal(harnessOf(['--other=1', '--harness=claude-code'])?.name, 'claude-code');
   t.equal(harnessOf(['--harness=nope']), null, 'a name no adapter has');
   t.equal(harnessOf(['--harness=']), null, 'an empty name too');
+});
+
+test("a script's harness is the one whose agent ran it, by the variable its session has there", t => {
+  const id = '53952150-f8c9-4e58-ae9a-b581a20f4bb0';
+  const names = {
+    CLAUDE_CODE_SESSION_ID: 'claude-code',
+    ANTIGRAVITY_CONVERSATION_ID: 'antigravity',
+    GROK_SESSION_ID: 'grok',
+    OPENCODE_SESSION_ID: 'opencode',
+    KIRO_SESSION_ID: 'agent-plugins',
+    COPILOT_AGENT_SESSION_ID: 'copilot',
+    CODEX_SESSION_ID: 'codex',
+    AGENT_SESSION_ID: 'goose'
+  };
+  for (const [name, harness] of Object.entries(names)) {
+    t.equal(callerOf([], {[name]: id}).name, harness, name);
+    t.equal(sessionOf({[name]: id}), id, `${name} names the session too`);
+    const inside = {CLAUDE_CODE_SESSION_ID: 'c', [name]: id};
+    t.equal(callerOf([], inside).name, 'claude-code', 'both read the same variable first');
+  }
+  t.equal(callerOf([], {DEVIN_TRACEPARENT: '00-1-2-01'}).name, 'devin');
+  t.equal(callerOf([], {}).name, 'claude-code', "a person's terminal");
+});
+
+test("a hook's harness is the one its hooks file names, whatever shell started it", t => {
+  const outer = {CLAUDE_CODE_SESSION_ID: 'c', AGENT_SESSION_ID: 'a'};
+  t.equal(callerOf(['--harness=codex'], outer).name, 'codex');
+  t.equal(callerOf([], {...outer, GROK_HOOK_EVENT: 'Stop'}).name, 'grok');
+  t.equal(callerOf(['--harness=nope'], {AGENT_SESSION_ID: 'a'}).name, 'claude-code');
 });
 
 test("Claude Code's payload gains the edit's targets, and nothing else changes", t => {

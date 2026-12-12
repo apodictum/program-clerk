@@ -25,7 +25,7 @@ import {
 } from './common.mjs';
 import {pendingEndDir} from './end-line.mjs';
 import {missingGit} from './needs.mjs';
-import {harnessOf} from './harness.mjs';
+import {callerOf, harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 import {SETTINGS_PATH, readSettings} from './settings.mjs';
 
@@ -33,8 +33,8 @@ export const MODES = ['checkout', 'repository'];
 
 // A lookup is trusted this long, so a burst of edits costs one request.
 export const LOOKUP_TTL = 10;
-// The hooks file names the harness, and the harness how long a session's lease lives.
-const POLICY = (harnessOf() ?? harnessOf([])).lease;
+// The harness says how long a session's lease lives.
+const POLICY = callerOf().lease;
 export const RENEW_EVERY = POLICY.renewEvery;
 export const LEASE_TTL = POLICY.ttlSeconds;
 // A renewal with no TTL resets the lease to the server's default.
