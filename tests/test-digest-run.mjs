@@ -13,6 +13,7 @@ import {
   takePrepared
 } from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {NO_KEY} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {projectState} from './containers/stand-in.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 test('/pickup with no key anywhere says where to make one, not to type /pickup again', async t => {
@@ -689,4 +690,84 @@ test('preparing writes one whole collection under the session, and clears what o
     await server.close();
     removeAll(home);
   }
+});
+
+// An account's projects: two with notes, and one known by its address alone.
+const projectRoutes = {
+  'GET /notes/projects/': {
+    body: {files: ['acme-billing-service/', 'project42/', 'stream-json/', '_about.md']}
+  },
+  'GET /projects/addresses': {
+    body: {count: 1, items: [{identity: 'github.com/example/fresh', name: 'fresh'}]}
+  },
+  'POST /system/resume-project': ({url}) => {
+    const name = url.searchParams.get('project');
+    const state = projectState(name);
+    return {body: {...state, project: {...state.project, found: name === 'project42'}}};
+  }
+};
+
+const pickupIn = async (folder, project, routes = projectRoutes) => {
+  const home = scratch();
+  const cwd = join(home, folder);
+  mkdirSync(cwd);
+  const server = await fakeServer(routes);
+  try {
+    const answer = await digestRun({
+      cwd,
+      project,
+      env: hookEnv(home, server.base),
+      outageMs: 0
+    }).then(
+      ({digest}) => ({digest}),
+      error => ({message: error.message})
+    );
+    const writes = server.requests.filter(
+      r => r.method !== 'GET' && !/^\/(?:system\/resume-project|notes\/query)$/.test(r.path)
+    );
+    return {...answer, writes};
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+};
+
+test('/pickup with a name is for a project the account has: another name stops, with the close ones', async t => {
+  let r = await pickupIn('srv', 'project42');
+  t.ok(r.digest?.startsWith('# project42\n'), 'in a folder with no git');
+
+  r = await pickupIn('srv', 'projct42');
+  t.equal(
+    r.message,
+    'This account has no project named "projct42". Check the name, and type `/pickup` again with the right one. Close names: project42.'
+  );
+  t.deepEqual(r.writes, [], 'and nothing is written');
+  r = await pickupIn('srv', 'json');
+  t.ok(r.message?.endsWith('Close names: stream-json.'), 'a name that shares a word');
+  r = await pickupIn('srv', 'Billing');
+  t.ok(r.message?.endsWith('Close names: acme-billing-service.'), 'a part of a longer name');
+  r = await pickupIn('srv', 'projekt-42');
+  t.ok(r.message?.endsWith('Close names: project42.'), 'a name spelled another way');
+  r = await pickupIn('srv', 'zebra');
+  t.ok(r.message?.endsWith('with the right one.'), 'none close: none named');
+
+  r = await pickupIn('srv', 'fresh');
+  t.ok(r.digest?.includes('holds nothing for this project yet'), 'known by its address, no notes');
+
+  r = await pickupIn('srv', 'projct42', {
+    ...projectRoutes,
+    'GET /projects/addresses': {status: 500, body: {}}
+  });
+  t.matchString(r.message ?? '', /^Nothing was found for "projct42", and the account's projects/);
+});
+
+test("/pickup with no name outside a checkout takes the folder's name when a project has it, else asks for one", async t => {
+  let r = await pickupIn('project42');
+  t.ok(r.digest?.startsWith('# project42\n'), 'a deployed copy with no git');
+  r = await pickupIn('project42-prod');
+  t.equal(
+    r.message,
+    'This folder is not a checkout, and this account has no project named "project42-prod". To pick up a project here, type `/pickup` with its name. Close names: project42.'
+  );
+  t.deepEqual(r.writes, []);
 });

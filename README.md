@@ -395,9 +395,16 @@ With no key, a session starts with one `[pc]` line that says so and how to save 
 
 `/pickup` brings the agent up to speed on the project the session runs in, and stops: what to work
 on next is yours to say. `/program-clerk:pickup` always reaches it, should Claude Code ever add a
-command of the same name. Under the project's name, a line says who else is on it, when anyone is:
-whose agents work in its repository now, and who saved a note or a log in it in the past week. The
-digest's sections:
+command of the same name.
+
+To pick up a project from another folder, add its name: `/pickup project42`. Any folder works, with
+or without a checkout, so an agent on a server where the project is deployed can read where the
+project stands once you [pair the machine](#keys). The name is one your account already has. When
+you mistype it, `/pickup` warns you and shows the close names, so you can type it again. Leases and
+the edit gate need a checkout, so a session in a plain folder works without them.
+
+Under the project's name, a line says who else is on it, when anyone is: whose agents work in its
+repository now, and who saved a note or a log in it in the past week. The digest's sections:
 
 - **How we finished:** the last session log's title, summary, and the path of its data file, and any
   session that ended after it with no log of its own.

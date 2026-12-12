@@ -39,7 +39,14 @@ import {forgeOf, placeRemote} from './forges/index.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
 import {expectJson, fileItem, itemsFrom, owedFrom, queueOf} from './queue.mjs';
-import {isUndecided, projectAt, questionOf, recordProject} from './project.mjs';
+import {
+  isUndecided,
+  missingProject,
+  projectAt,
+  projectNames,
+  questionOf,
+  recordProject
+} from './project.mjs';
 import {gather, planOf} from './retire.mjs';
 import {styledOf} from './style.mjs';
 
@@ -525,6 +532,16 @@ export const digestRun = async ({
       throw new Error(refusedKeyLine(await appOf(conn, {env}), conn.source));
     return expectJson(answer, `the resume state of ${project}`);
   });
+  // A name typed, or a folder's with no git, is a project the account has, so a mistyped one stops
+  // here, before anything is read or written under it.
+  if (found === null) {
+    const {project: held} = await statePromise;
+    const missing =
+      held && holdsAnything(held)
+        ? null
+        : missingProject(project, await projectNames(api), named !== undefined);
+    if (missing !== null) throw new Error(missing);
+  }
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');
   // Who holds each of the queue's items now, by the lease named after it.
   const takenPromise = orElse(

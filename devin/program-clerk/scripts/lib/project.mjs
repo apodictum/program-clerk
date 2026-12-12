@@ -8,6 +8,7 @@ import {dirname, join} from 'node:path';
 import {PROJECT, identityOf, projectNameOf} from './checkout.mjs';
 import {cacheDir, connectionTag, hashOf, pruneOlder, readText} from './common.mjs';
 import {jsonOf} from './http.mjs';
+import {editDistance, tokenDistance} from './tag-distance.mjs';
 
 const KEPT_MS = 90 * 864e5;
 
@@ -156,4 +157,60 @@ export const keepPerson = (conn, person, env = process.env) => {
 export const personOf = (conn, env = process.env) => {
   const person = readText(personFile(conn, env)).trim();
   return person ? {person} : {};
+};
+
+const CLOSE_NAMED = 5;
+// A shorter text is inside too many names to say anything.
+const PART = 3;
+
+const holds = (whole, part) => part.length >= PART && whole.includes(part);
+
+// The names one could have meant, the nearest first: half the letters or half the words shared, or
+// one inside the other, as `web` is in `apodictum-web`.
+const closeTo = (name, names) => {
+  const typed = name.toLowerCase();
+  return names
+    .map(other => ({
+      other,
+      far: Math.min(
+        editDistance(typed, other) / Math.max(typed.length, other.length),
+        tokenDistance(typed, other)
+      )
+    }))
+    .filter(({other, far}) => far <= 0.5 || holds(other, typed) || holds(typed, other))
+    .sort((a, b) => a.far - b.far || (a.other < b.other ? -1 : 1))
+    .slice(0, CLOSE_NAMED)
+    .map(({other}) => other);
+};
+
+/** The names of the account's projects, with notes or an address alone; null when a list is unread. */
+export const projectNames = async ask => {
+  const [folder, addresses] = await Promise.all([
+    ask('/notes/projects/'),
+    ask('/projects/addresses')
+  ]);
+  if (folder?.status !== 200 || addresses?.status !== 200) return null;
+  const folders = (jsonOf(folder.text)?.files ?? []).filter(name => name.endsWith('/'));
+  const recorded = (jsonOf(addresses.text)?.items ?? []).map(item => item.name);
+  return [...new Set([...folders.map(name => name.slice(0, -1)), ...recorded])];
+};
+
+/**
+ * What `/pickup` says of a `name` the server holds nothing for, or null when one of the account's
+ * projects has it. `named` when the person typed it; else it is the name of a folder with no git.
+ */
+export const missingProject = (name, names, named) => {
+  if (names?.includes(name)) return null;
+  const again = named
+    ? 'Check the name, and type `/pickup` again with the right one.'
+    : 'To pick up a project here, type `/pickup` with its name.';
+  if (names === null)
+    return `Nothing was found for "${name}", and the account's projects could not be listed to check it. ${again}`;
+  const close = closeTo(name, names);
+  const missing = `his account has no project named "${name}".`;
+  return [
+    named ? `T${missing}` : `This folder is not a checkout, and t${missing}`,
+    again,
+    ...(close.length ? [`Close names: ${close.join(', ')}.`] : [])
+  ].join(' ');
 };

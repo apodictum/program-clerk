@@ -32,9 +32,11 @@ With no such line, run the script once from the project's directory. It takes a 
 node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs"
 ```
 
-To pick up another project than the checkout's, add its name as the argument. Then tell the person
-where the project stands, in the digest's order, in a few short lines a section. Name items by
-title, and quote an open question as it was asked.
+To pick up another project than the checkout's, in any folder, with git or without, add its name as
+the argument. When the account has no project of that name, the script says so with the names close
+to it: pass that on, and wait for the person to type the right one, never picking it for them. With
+a digest, tell the person where the project stands, in the digest's order, in a few short lines a
+section. Name items by title, and quote an open question as it was asked.
 
 ## Linear, Jira, and described tools
 
