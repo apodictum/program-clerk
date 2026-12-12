@@ -23,7 +23,12 @@ import {
   scratch,
   slashed
 } from './helpers.mjs';
-import {hashOf, personKeyFileOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {
+  connectionOf,
+  hashOf,
+  personKeyFileOf
+} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {readMode} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 
 const S1 = 'aaaa1111beef';
 const S2 = 'bbbb2222beef';
@@ -54,14 +59,14 @@ const markerOf = (home, holder) =>
 /** The settings note's answer to the folder query, with `leases` set or none. */
 const settingsRoute = leases => ({
   'POST /notes/query': ({json}) =>
-    json?.folder === 'program-clerk'
+    json?.folder === '_admin'
       ? {
           body: {
-            folder: 'program-clerk',
+            folder: '_admin',
             items:
               leases === undefined
                 ? []
-                : [{path: 'program-clerk/settings.md', frontmatter: {type: 'meta', leases}}],
+                : [{path: '_admin/settings.md', frontmatter: {type: 'meta', leases}}],
             total: leases === undefined ? 0 : 1
           }
         }
@@ -245,7 +250,7 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   );
   t.matchString(
     r.stdout,
-    /Leases are keyed by checkout .*: the default, with no setting in program-clerk\/settings\.md\.$/m,
+    /Leases are keyed by checkout .*: the default, with no setting in _admin\/settings\.md\.$/m,
     'the mode and its source are said'
   );
   t.equal(server.holderOf(key), ME1, 'the server shows session 1 holding the checkout key');
@@ -506,7 +511,7 @@ test('the account setting picks the key: checkout by default, repository when se
   );
   t.matchString(
     r.stdout,
-    /Leases are keyed by repository: the account's setting in program-clerk\/settings\.md\.$/m
+    /Leases are keyed by repository: the account's setting in _admin\/settings\.md\.$/m
   );
   r = await runHook('lease-claim.mjs', start(two, S2), env);
   t.matchString(r.stdout, /SUBORDINATE/, 'a second clone is subordinate in repository mode');
@@ -614,7 +619,7 @@ test('the mode: kept for the session, the last read when unreadable, a bad value
   r = await runHook('lease-claim.mjs', start(repo, 'dddd4444beef'), env);
   t.matchString(
     r.stdout,
-    /leases: "per-branch" in program-clerk\/settings\.md is neither checkout nor repository; the last value read/,
+    /leases: "per-branch" in _admin\/settings\.md is neither checkout nor repository; the last value read/,
     'a value it does not know is said'
   );
 
@@ -685,4 +690,32 @@ test("every call names the plugin's version", async t => {
   t.deepEqual([...new Set(server.requests.map(q => q.agent))], [`program-clerk-plugin/${version}`]);
   await server.close();
   removeAll(home);
+});
+
+test("the mode comes from the account's _admin note alone, since any key can write another", async t => {
+  const home = scratch();
+  const note = path => ({path, frontmatter: {type: 'meta', leases: 'repository'}});
+  const server = await fakeServer({
+    'POST /notes/query': ({json}) => ({
+      body: {
+        items:
+          json?.folder === '_admin'
+            ? [note('_admin/other.md'), note('_admin/old/settings.md')]
+            : [note(`${json?.folder}/settings.md`)]
+      }
+    })
+  });
+  try {
+    const env = hookEnv(home, server.base);
+    const read = await readMode(connectionOf(env), Date.now() + 5000, env);
+    t.deepEqual(read, {mode: 'checkout', source: 'default'});
+    t.deepEqual(
+      server.requests.map(r => r.json?.folder),
+      ['_admin'],
+      'one read, of that folder'
+    );
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
 });

@@ -27,8 +27,10 @@ import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 
 export const MODES = ['checkout', 'repository'];
-export const SETTINGS_FOLDER = 'program-clerk';
-export const SETTINGS_PATH = 'program-clerk/settings.md';
+// The account's settings, in a folder only an admin writes: a note any key could write would let one
+// member's agent change how every member's sessions hold a checkout.
+export const SETTINGS_FOLDER = '_admin';
+export const SETTINGS_PATH = '_admin/settings.md';
 
 // A lookup is trusted this long, so a burst of edits costs one request.
 export const LOOKUP_TTL = 10;

@@ -27,7 +27,7 @@ const setup = async (routes = {}) => {
 
 const settings = leases => ({
   'POST /notes/query': {
-    body: {items: [{path: 'program-clerk/settings.md', frontmatter: {leases}}]}
+    body: {items: [{path: '_admin/settings.md', frontmatter: {leases}}]}
   }
 });
 

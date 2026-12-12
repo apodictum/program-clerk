@@ -655,8 +655,9 @@ Your account chooses what a lease covers, for every member at once:
   go through, so an agent working in a worktree never takes the repository from the session in its
   main checkout.
 
-To choose `repository`, create the note `program-clerk/settings.md` in your account with this
-frontmatter:
+To choose `repository`, an admin of your account creates the note `_admin/settings.md` in the app
+with the following content, or accepts it on the account's Proposals page when an agent proposes it.
+An agent can't write the note:
 
 ```markdown
 ---

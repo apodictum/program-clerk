@@ -175,16 +175,17 @@ product; nothing here is server code.
 - **An address has one form, and every side computes it alike:** `addressOf` here, the server's
   `src/records/project-identity.ts`, and claude-config's lease gate for shell commands, which keys a
   lease by it. A change is made in each, and their tests' lists of forms hold it.
-- **The lease key's form follows the mode, and both sides must compute the same one.** Repository
-  mode: `repo:<remote>`; checkout mode: `repo:<remote>@<host>:<path>`; no remote:
-  `repo:<host>:<path>`. `<remote>` is `addressOf` over `git remote get-url origin`, `<host>` is the
-  short host name, `<path>` is the checkout's real path with forward slashes. The handoff address is
-  `repo:<remote>` in both modes. In repository mode a linked worktree is outside the lease
-  (`outsideLease`): no hook claims it, and the gate lets its edits through. A queue item's lease is
-  `item:<project>/<item file>` (`itemResource`): `queue.mjs take` claims it for the session, which
-  keeps it in a file beside its record; `after-tool.mjs` renews it with the checkout's, and
-  `release`, `archive`, and `lease-release.mjs` let it go. Nothing stops an agent that takes no
-  item, as with a checkout.
+- **The lease key's form follows the mode, and both sides must compute the same one.** The mode is
+  `leases` in the account's `_admin/settings.md`, which only an admin writes, and no other note's
+  value counts, since any member's key can write those. Repository mode: `repo:<remote>`; checkout
+  mode: `repo:<remote>@<host>:<path>`; no remote: `repo:<host>:<path>`. `<remote>` is `addressOf`
+  over `git remote get-url origin`, `<host>` is the short host name, `<path>` is the checkout's real
+  path with forward slashes. The handoff address is `repo:<remote>` in both modes. In repository
+  mode a linked worktree is outside the lease (`outsideLease`): no hook claims it, and the gate lets
+  its edits through. A queue item's lease is `item:<project>/<item file>` (`itemResource`):
+  `queue.mjs take` claims it for the session, which keeps it in a file beside its record;
+  `after-tool.mjs` renews it with the checkout's, and `release`, `archive`, and `lease-release.mjs`
+  let it go. Nothing stops an agent that takes no item, as with a checkout.
 - **Every call sends `User-Agent: program-clerk-plugin/<version>`**, the version read from
   `.claude-plugin/plugin.json`, or in the Agent Plugins package from its own `plugin.json`: bump
   every manifest's version with a release (`tests/test-harness.mjs` holds them equal), and the
