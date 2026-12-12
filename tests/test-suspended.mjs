@@ -65,7 +65,7 @@ test("every script that calls request says a suspended account's text as one lin
     ['lint.mjs', [], 2, 1],
     ['handoff.mjs', ['fetch', 'h1'], 1, 1],
     ['handoff.mjs', ['attach', 'h1', '--file', patch], 1, 1],
-    ['sweep/sweep.mjs', ['begin'], 1, 2],
+    ['sweep/sweep.mjs', ['begin'], 1, 1],
     ['sweep/enrich.mjs', ['prepare', '--holder=h1'], 1, 1],
     ['sweep/compact.mjs', ['plan', 'projects/proj/logs/', '--holder=h1'], 1, 1],
     ['sweep/triage.mjs', ['prepare', 'newTag'], 1, 1]

@@ -723,3 +723,30 @@ test('the script runs as a process: a usage error exits 2, no key exits 1', asyn
     await done();
   }
 });
+
+test('begin counts the work once, after the cleanups, which can close or file some', async t => {
+  const {world, server, sweep, done} = await setUp();
+  try {
+    world.by = {tagSuggestion: 3};
+    server.routes['POST /maintenance/gc-tags'] = () => {
+      world.by = {tagSuggestion: 0};
+      return {body: {tags: ['old'], suggestionsRejected: 3}};
+    };
+    let plan = await sweep(['begin']);
+    t.match(plan, {status: 'done', reason: 'converged', residue: {}}, 'no agent for closed items');
+    const counted = () => server.requests.filter(r => r.path === '/suggestions/summary').length;
+    t.equal(counted(), 1);
+
+    server.routes['POST /maintenance/gc-tags'] = {body: {tags: []}};
+    server.routes['POST /maintenance/check-edges'] = () => {
+      world.by = {edgeType: 2};
+      return {body: {repaired: true}};
+    };
+    plan = await sweep(['begin']);
+    t.match(plan, {status: 'dispatch', stage: 3});
+    t.match(plan.dispatch[0], {kind: 'edgeType', count: 2}, 'work a cleanup filed');
+    t.equal(counted(), 2);
+  } finally {
+    await done();
+  }
+});

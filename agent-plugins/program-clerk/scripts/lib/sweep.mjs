@@ -458,9 +458,9 @@ export const run = async (
   const save = state => writeFileSync(state.file, JSON.stringify(state, null, 2) + '\n');
 
   if (command === 'begin') {
-    const {counts, lists} = await measure();
     const allowance = await allowanceNow();
     if (opts.dryRun) {
+      const {counts, lists} = await measure();
       const {items} = await api('GET', `/leases?resource=${encodeURIComponent(SWEEP_LEASE)}`);
       const running = items.find(lease => lease.holder !== holder);
       emit({
@@ -476,6 +476,7 @@ export const run = async (
       return;
     }
     if (allowance !== null && allowance.low.length > 0) {
+      const {counts} = await measure();
       emit({status: 'done', reason: 'allowance', allowance, residue: residueOf(counts)});
       return;
     }
@@ -494,6 +495,8 @@ export const run = async (
       ]);
     // After the others, since expiring logs moves paths the stored links point at.
     oneShots.checkEdges = await api('POST', '/maintenance/check-edges', {optional: true});
+    // After the one-shots, which can close or file what the passes drain.
+    const {counts, lists} = await measure();
     const state = {
       file,
       started: now().toISOString(),
@@ -513,15 +516,10 @@ export const run = async (
       leaseToken: leaseToken,
       trail: [{round: 1, before: {...counts}}]
     };
-    let result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
-    let waiting = lists.waiting;
-    if (!result) {
-      const fresh = await measure();
-      waiting = fresh.lists.waiting;
-      result = (await plan(state, fresh.counts, fresh.lists)) ?? endOfRound(state, fresh.counts);
-    }
+    // The round's counts have not moved, so `endOfRound` always ends it here.
+    const result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
     if (result.status === 'done') {
-      Object.assign(result, {waitingFolders: waiting}, await closingLint());
+      Object.assign(result, {waitingFolders: lists.waiting}, await closingLint());
       await dropLease(leaseToken);
     }
     save(state);
