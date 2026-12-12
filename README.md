@@ -401,6 +401,9 @@ With no key, a session starts with one `[pc]` line that says so and how to save 
 on next is yours to say. `/program-clerk:pickup` always reaches it, should Claude Code ever add a
 command of the same name.
 
+In Claude Code, it also names the session after the project, so an agent in another session can find
+this one and tell it about a handoff. A name you gave the session stays, and `/rename` changes it.
+
 To pick up a project from another folder, add its name: `/pickup project42`. Any folder works, with
 or without a checkout, so an agent on a server where the project is deployed can read where the
 project stands once you [pair the machine](#keys). The name is one your account already has. When

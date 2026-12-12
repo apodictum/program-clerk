@@ -105,6 +105,28 @@ test('/pickup shows the digest and puts it in the context behind a random tag', 
   });
 });
 
+test("/pickup names the session after its project, and never over the person's own name", async t => {
+  await withRepo(async ({home, server}) => {
+    const repo = makeRepo(join(home, 'checkout'));
+    server.projects.set('github.com/example/checkout', 'p');
+    const env = hookEnv(home, server.base);
+    const titleOf = async (payload, more = {}) => {
+      const r = await runHook(
+        'digest.mjs',
+        {prompt: '/pickup', session_id: 's1', cwd: repo, ...payload},
+        {...env, ...more}
+      );
+      return JSON.parse(r.stdout).hookSpecificOutput;
+    };
+    t.equal((await titleOf({})).sessionTitle, 'p', "the project's name, not the folder's");
+    const named = await titleOf({session_title: 'mine'});
+    t.notOk('sessionTitle' in named, 'a name the person gave stays');
+    t.ok(named.additionalContext.includes('# p\n'));
+    const grok = await titleOf({}, {GROK_HOOK_EVENT: 'UserPromptSubmit'});
+    t.notOk('sessionTitle' in grok, 'a harness that documents no title gets none');
+  });
+});
+
 test('/pickup with no key or no server says nothing, so the skill runs the script', async t => {
   await withRepo(async ({home, repo}) => {
     const payload = {prompt: '/pickup', session_id: 's1', cwd: repo};

@@ -27,6 +27,8 @@ const CLAUDE_CODE = {
   renewsKey: true,
   // `backgroundHooks`: a hook can run without holding up the session's start.
   backgroundHooks: true,
+  // `titlesSession`: a prompt hook's answer can name the session.
+  titlesSession: true,
   // `startWaitsForTool`: a start hook's output never reaches the model, so it waits for the next
   // tool's result.
   startWaitsForTool: false,
@@ -48,7 +50,8 @@ const CLAUDE_CODE = {
     };
   },
   // Claude Code reads a session-start hook's plain stdout as context. `display`, when given, is what
-  // the person sees beside it, `{plain, styled}`: only a terminal is known to draw ANSI codes.
+  // the person sees beside it, `{plain, styled}`: only a terminal is known to draw ANSI codes. Its
+  // `title`, when given, names the session, as `/rename` does.
   context: (event, text, display) =>
     event === 'SessionStart'
       ? text
@@ -59,7 +62,11 @@ const CLAUDE_CODE = {
                 systemMessage:
                   process.env.CLAUDE_CODE_ENTRYPOINT === 'cli' ? display.styled : display.plain
               }),
-          hookSpecificOutput: {hookEventName: event, additionalContext: text}
+          hookSpecificOutput: {
+            hookEventName: event,
+            additionalContext: text,
+            ...(display?.title ? {sessionTitle: display.title} : {})
+          }
         }),
   deny: message => ({stdout: '', stderr: message, exitCode: 2}),
   // A prompt the hook blocks reaches no model, and the person sees the reason; the prompt can still
@@ -119,6 +126,7 @@ const GROK = {
   toolsSignIn: '',
   pairsByPrompt: false,
   backgroundHooks: false,
+  titlesSession: false,
   startWaitsForTool: true,
   rulesFolder: false,
   contextMax: 0,

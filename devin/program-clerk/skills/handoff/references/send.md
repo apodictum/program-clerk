@@ -59,11 +59,14 @@ Then record each check you ran: `handoff_verify` with `check`, `sha` (the commit
 
 ## 4. Ring the holder
 
-When your harness can message another running session (in Claude Code, `ListAgents` and
-`SendMessage`), send every session named after the target's project one line: the handoff's id, its
-kind, the role, and your holder id. The `Ring back:` line in the body is how the owner answers you.
-With no such session, or no way to message one, say in your report that the handoff waits for a
-session there; its `/pickup` lists it. Record first, then ring.
+When your harness can message another running session, send every session that works in the target's
+project one line: the handoff's id, its kind, the role, and your holder id. The `Ring back:` line in
+the body is how the owner answers you. With no such session, or no way to message one, say in your
+report that the handoff waits for a session there; its `/pickup` lists it. Record first, then ring.
+
+In Claude Code, `ListAgents` names the sessions and `SendMessage` reaches them. `/pickup` names a
+session after its project. When none has the project's name, `claude agents --json` gives each
+session's `name` beside its folder, `cwd`: message those whose `cwd` is in the target's checkout.
 
 In Claude Code, Remote Control carries the ring to the person's sessions on their other machines:
 with `/remote-control` on in both sessions, `ListAgents` lists the other machine's sessions too, and

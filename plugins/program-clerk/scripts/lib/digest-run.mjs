@@ -714,5 +714,5 @@ export const digestRun = async ({
     upkeep: upkeepLines(plan),
     rules: await rulesPromise
   });
-  return {digest, styled: styledOf(digest)};
+  return {digest, styled: styledOf(digest), project};
 };
