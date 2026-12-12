@@ -228,6 +228,84 @@ test("other collections' records that can't be read are said, and shown by the n
   t.equal(result.shown, undefined);
 });
 
+// A project picked up by name from another folder: no checkout, so no forge is asked.
+const elsewhere = (views, {runs = [], addresses = [], ...options} = {}) => {
+  const base = withRuns(runs, options);
+  const api = async (path, opts = {}) => {
+    const kind = /^\/data\/projects\/p\/data\/([a-z]+)\.json$/.exec(path)?.[1];
+    if (!opts.method && kind !== undefined) {
+      return kind in views
+        ? {status: 200, text: JSON.stringify(views[kind])}
+        : {status: 404, text: '{}'};
+    }
+    return base.api(path, opts);
+  };
+  const read = (extra = {}) =>
+    githubOf({
+      top: '',
+      project: 'p',
+      trackers: NO_TRACKERS,
+      items: [],
+      api,
+      shownOf: () => SHOWN,
+      identitiesOf: async () => addresses,
+      ...extra
+    });
+  return {...base, read};
+};
+const viewOf = (collectedAt, extra = {}) => ({
+  ...snapshotWith({7: {state: 'open', title: 'A fix', author: 'ann'}}),
+  collectedAt,
+  ...extra
+});
+
+test('with no checkout, the stored view is shown with what others recorded, and no forge asked', async t => {
+  const {read, writes} = elsewhere(
+    {github: viewOf('2026-11-16T10:00:00Z')},
+    {runs: [recorded([newPr(7, 'A fix')])]}
+  );
+  const result = await read();
+  t.equal(result.repo, 'o/r');
+  t.equal(result.stored, true);
+  t.equal(result.snapshot.collectedAt, '2026-11-16T10:00:00Z');
+  t.matchString(result.brief, /movement since 2026-11-15 09:00\n.*new PR #7/);
+  t.deepEqual(result.filed, ['GitHub: o/r #7 A fix.']);
+  t.deepEqual(result.shown, {month: MONTH, lines: 1});
+  t.equal(result.problem, undefined);
+  t.notOk(
+    writes.some(w => w.includes('/data/')),
+    'the baseline and the runs stay as they were'
+  );
+});
+
+test("with no checkout, the newest of the forges' stored views", async t => {
+  const {read} = elsewhere({
+    github: viewOf('2026-10-01T00:00:00Z'),
+    gitlab: viewOf('2026-11-01T00:00:00Z', {repo: 'g/r', host: 'git.example.com'})
+  });
+  const result = await read({shownOf: () => ({...SHOWN, month: '2099-01'})});
+  t.deepEqual([result.forge, result.repo, result.host], ['gitlab', 'g/r', 'git.example.com']);
+});
+
+test('with no checkout and nothing stored, a project on a forge is said never read', async t => {
+  t.equal(await elsewhere({}).read(), null, 'a project with no repository has no such line');
+  t.equal(await elsewhere({}, {addresses: ['git.example.com/o/r']}).read(), null);
+  t.deepEqual(await elsewhere({}, {addresses: ['notes', 'github.com/o/r']}).read(), {
+    problem:
+      'GitHub o/r has no stored threads: /pickup in a checkout of it reads them and stores them.'
+  });
+});
+
+test('with no checkout, an unread queue files nothing and leaves the records for the next /pickup', async t => {
+  const {read, writes} = elsewhere(
+    {github: viewOf('2026-11-16T10:00:00Z')},
+    {runs: [recorded([newPr(7, 'A fix')])]}
+  );
+  const result = await read({items: null});
+  t.equal(result.repo, 'o/r');
+  t.deepEqual([result.filed, result.shown, writes], [[], undefined, []]);
+});
+
 test("a collaborator's new thread files where the tracker says, a stranger's into the Inbox", async t => {
   const {api, bodies} = fakeApi();
   const events = [

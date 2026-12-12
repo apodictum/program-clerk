@@ -407,8 +407,10 @@ this one and tell it about a handoff. A name you gave the session stays, and `/r
 To pick up a project from another folder, add its name: `/pickup project42`. Any folder works, with
 or without a checkout, so an agent on a server where the project is deployed can read where the
 project stands once you [pair the machine](#keys). The name is one your account already has. When
-you mistype it, `/pickup` warns you and shows the close names, so you can type it again. Leases and
-the edit gate need a checkout, so a session in a plain folder works without them.
+you mistype it, `/pickup` warns you and shows the close names, so you can type it again. The
+project's GitHub, GitLab, Forgejo, or Gitea threads come as last stored, with the date, since only a
+`/pickup` in a checkout reads the repository itself. Leases and the edit gate need a checkout, so a
+session in a plain folder works without them.
 
 Under the project's name, a line says who else is on it, when anyone is: whose agents work in its
 repository now, and who saved a note or a log in it in the past week. The digest's sections:

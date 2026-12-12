@@ -11,6 +11,8 @@ import {remoteOf} from './remote.mjs';
 const FORGES = [forgejo, github, gitlab, gitea];
 const BY_KIND = new Map(FORGES.map(forge => [forge.kind, forge]));
 
+export const FORGE_KINDS = FORGES.map(forge => forge.kind);
+
 /** The forge of a kind, GitHub's for one the plugin has no adapter for. */
 export const forgeOf = kind => BY_KIND.get(kind) ?? github;
 

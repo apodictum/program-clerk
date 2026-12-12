@@ -34,7 +34,7 @@ import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
 import {keepShown, mergeEvents, newRuns, shownRuns} from './forge-runs.mjs';
-import {forgeOf, placeRemote} from './forges/index.mjs';
+import {FORGE_KINDS, forgeOf, forgeOfRemote, placeRemote} from './forges/index.mjs';
 import {addressesAt, teamRulesFor} from './account-rules.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
@@ -242,24 +242,6 @@ export const takePrepared = async (
   return prepared.project === project && !failed ? prepared : null;
 };
 
-const storedForge = async (api, project, problem, kind = 'github') => {
-  try {
-    const snapshot = await github.readBaseline(api, project, kind);
-    if (snapshot === null) return {problem};
-    return {
-      problem,
-      ...(kind === 'github' ? {} : {forge: kind}),
-      repo: snapshot.repo,
-      ...(snapshot.host ? {host: snapshot.host} : {}),
-      snapshot,
-      stored: true,
-      filed: []
-    };
-  } catch {
-    return {problem};
-  }
-};
-
 // A busy repository's first collection, or one after a long gap, can need more than a hook's time.
 const stoppedLine = name =>
   `${name} could not be read in the ${COLLECT_CAP_MS / 1000} seconds /pickup waits. Run \`/pc collect\` once: it reads with no time limit, which can take a few minutes for a busy repository, and later /pickups read only what moved after it.`;
@@ -273,7 +255,7 @@ const isOpen = (snapshot, e) => {
 // The events other collections recorded and this machine has not shown: all of them, those no one
 // filed, and how far they reach. A failed read is said, and read again by the next /pickup.
 const recordedByOthers = async ({api, project, kind, repo, shownOf, lastEnded}) => {
-  const none = {events: [], unfiled: [], since: null, reached: null};
+  const none = {events: [], unfiled: [], since: null, ghUser: null, reached: null};
   if (shownOf === undefined) return none;
   try {
     const shown = shownOf(kind);
@@ -286,6 +268,7 @@ const recordedByOthers = async ({api, project, kind, repo, shownOf, lastEnded}) 
       // A /pickup, a run of mode `cwd`, filed its own.
       unfiled: eventsOf(runs.filter(r => r.mode !== 'cwd')),
       since: shown?.at ?? from,
+      ghUser: runs.at(-1)?.ghUser ?? null,
       reached
     };
   } catch (err) {
@@ -312,6 +295,80 @@ const fileThreads = async (api, project, recorded, threads, kind) => {
   return {filed};
 };
 
+const sentences = list => list.filter(Boolean).join(' ') || undefined;
+
+// The threads in `events` that no item mirrors, and that `section` takes.
+const unmirrored = ({trackers, items, kind}, events) => {
+  const section = intakeOf(trackers, kind);
+  return section === null ? [] : threadsToFile(events, items, section, kind);
+};
+
+// A project's stored view, for a forge not read now, with what other collections recorded since this
+// machine last showed it. With the queue unread, those wait for the next /pickup.
+const storedView = async (context, {snapshot, kind, problem}) => {
+  const {api, project, items} = context;
+  const view = {
+    ...(kind === 'github' ? {} : {forge: kind}),
+    repo: snapshot.repo,
+    ...(snapshot.host ? {host: snapshot.host} : {}),
+    snapshot,
+    stored: true
+  };
+  if (items === null) return {problem, ...view, filed: []};
+  const others = await recordedByOthers({...context, kind, repo: snapshot.repo});
+  const fresh = others.unfiled.filter(e => isOpen(snapshot, e));
+  const filing = await fileThreads(api, project, unmirrored({...context, kind}, fresh), [], kind);
+  const entry = {repo: snapshot.repo, events: others.events};
+  return {
+    ...(filing.problem === undefined && others.reached !== null ? {shown: others.reached} : {}),
+    ...view,
+    brief:
+      others.events.length > 0
+        ? github
+            .renderBrief({mode: 'cwd', ghUser: others.ghUser, since: others.since, repos: [entry]})
+            .trim()
+        : '',
+    filed: filing.filed,
+    problem: sentences([problem, filing.problem, others.problem])
+  };
+};
+
+const storedForge = async (context, problem, kind = 'github') => {
+  try {
+    const snapshot = await github.readBaseline(context.api, context.project, kind);
+    return snapshot === null ? {problem} : await storedView(context, {snapshot, kind, problem});
+  } catch {
+    return {problem};
+  }
+};
+
+// With no checkout there is no remote to place, so the forge is the one whose view is stored, the
+// newest of several.
+const storedElsewhere = async context => {
+  const {api, project, identitiesOf} = context;
+  try {
+    const views = await Promise.all(
+      FORGE_KINDS.map(async kind => ({
+        kind,
+        snapshot: await github.readBaseline(api, project, kind)
+      }))
+    );
+    const [newest] = views
+      .filter(({snapshot}) => snapshot !== null)
+      .sort((a, b) => (b.snapshot.collectedAt ?? '').localeCompare(a.snapshot.collectedAt ?? ''));
+    if (newest !== undefined) return await storedView(context, newest);
+    const placed = (await identitiesOf())
+      .map(address => forgeOfRemote(`https://${address}`))
+      .find(Boolean);
+    if (placed === undefined) return null;
+    return {
+      problem: `${placed.forge.name} ${placed.path} has no stored threads: /pickup in a checkout of it reads them and stores them.`
+    };
+  } catch (err) {
+    return {problem: `The stored threads of ${project} could not be read: ${err.message}.`};
+  }
+};
+
 // A private repository is read only when an admin lists it in the project's _admin settings.
 export const privateLine = (repo, project, kind = 'github', host = forgeOf(kind).host) =>
   `${forgeOf(kind).name} ${repo} is private, and no admin has opted it in, so /pickup reads nothing from it. An admin lists ${addressOf(`${host}/${repo}`)} under private_repositories: in projects/${project}/_admin/settings.md, in the app or by accepting an agent's proposal; the README shows the note.`;
@@ -335,8 +392,11 @@ export const githubOf = async ({
   capMs,
   fresh,
   shownOf,
-  lastEnded = null
+  lastEnded = null,
+  identitiesOf
 }) => {
+  const context = {api, project, trackers, items, shownOf, lastEnded, identitiesOf};
+  if (top === '') return storedElsewhere(context);
   const found = {};
   let collected;
   try {
@@ -358,12 +418,7 @@ export const githubOf = async ({
       }));
   } catch (err) {
     const {name} = forgeOf(found.kind);
-    return storedForge(
-      api,
-      project,
-      `${name} could not be read just now: ${err.message}`,
-      found.kind
-    );
+    return storedForge(context, `${name} could not be read just now: ${err.message}`, found.kind);
   }
   const kind = collected.kind ?? found.kind ?? 'github';
   const {name} = forgeOf(kind);
@@ -375,36 +430,18 @@ export const githubOf = async ({
         : privateLine(collected.private, project, kind, collected.host)
     };
   }
-  if (collected.stopped) return storedForge(api, project, stoppedLine(name), kind);
+  if (collected.stopped) return storedForge(context, stoppedLine(name), kind);
   if (collected.problem !== undefined) {
-    return storedForge(
-      api,
-      project,
-      forgeOf(kind).loginLine(collected.problem, collected.host),
-      kind
-    );
+    return storedForge(context, forgeOf(kind).loginLine(collected.problem, collected.host), kind);
   }
   const {run} = collected;
   const [entry] = run.repos;
   if (entry.error) {
-    return storedForge(
-      api,
-      project,
-      `${name} answered: ${entry.error.message ?? entry.error}`,
-      kind
-    );
+    return storedForge(context, `${name} answered: ${entry.error.message ?? entry.error}`, kind);
   }
-  const others = await recordedByOthers({
-    api,
-    project,
-    kind,
-    repo: entry.repo,
-    shownOf,
-    lastEnded
-  });
+  const others = await recordedByOthers({...context, kind, repo: entry.repo});
   const events = mergeEvents([...others.events, ...entry.events]);
-  const section = intakeOf(trackers, kind);
-  const toFile = list => (section === null ? [] : threadsToFile(list, items, section, kind));
+  const toFile = list => unmirrored({...context, kind}, list);
   // With the queue unread, a filing could overwrite an item's prose, so nothing is filed.
   const {filed, problem} =
     items === null
@@ -447,7 +484,7 @@ export const githubOf = async ({
             .trim()
         : '',
     filed,
-    problem: [failure, others.problem].filter(Boolean).join(' ') || undefined
+    problem: sentences([failure, others.problem])
   };
 };
 
@@ -659,7 +696,8 @@ export const digestRun = async ({
             capMs: wait ? Infinity : undefined,
             fresh: wait,
             shownOf,
-            lastEnded
+            lastEnded,
+            identitiesOf
           })
         : githubOf({
             top,
@@ -676,7 +714,8 @@ export const digestRun = async ({
             capMs: wait ? Infinity : undefined,
             fresh: wait,
             shownOf,
-            lastEnded
+            lastEnded,
+            identitiesOf
           })
   );
   // The data model's retirement plan, read-only: the JSON reads throw past 299, the text reads
