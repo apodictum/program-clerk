@@ -437,9 +437,12 @@ const settingsRoute = {
       : {body: {items: []}}
 };
 
-// The real hooks, each in a `node` process as OpenCode would start it.
-const realRun = (script, payload, opts) =>
-  runNode(script, payload, {...opts, command: process.execPath});
+// The real hooks, each in a `node` process as OpenCode would start it, but for the background ones:
+// they outlive the test, write into its folder while it goes, and run the machine's own `gh`.
+const realRun = async (script, payload, opts) =>
+  opts.background
+    ? {code: null, stdout: ''}
+    : runNode(script, payload, {...opts, command: process.execPath});
 
 test('the real hooks through the glue: OpenCode 1 refuses an edit in a checkout another session holds', async t => {
   const home = scratch();

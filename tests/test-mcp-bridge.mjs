@@ -8,7 +8,7 @@ import {saveKey} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {bridge} from '../plugins/program-clerk/scripts/lib/mcp-bridge.mjs';
 import {toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {answerAsMcp} from './containers/stand-in.mjs';
-import {hookEnv, removeAll, scratch} from './helpers.mjs';
+import {DEAD, hookEnv, removeAll, scratch} from './helpers.mjs';
 
 const SCRIPT = fileURLToPath(
   new URL('../plugins/program-clerk/scripts/mcp-bridge.mjs', import.meta.url)
@@ -260,15 +260,12 @@ test('an endpoint out of reach, a redirect, and a silent one each answer the req
       if (message.id === 1) res.writeHead(307, {location: elsewhere.url}).end();
       else held(res);
     });
-    const gone = await endpoint();
-    await gone.close();
     try {
-      const b = open(api.url, env, {silenceMs: 150});
-      b.send(LIST);
-      b.send(CALL);
-      const byId = Object.fromEntries((await b.close()).map(line => [line.id, line]));
+      const moved = open(api.url, env);
+      moved.send(LIST);
+      const [redirected] = await moved.close();
       t.matchString(
-        byId[1].error.message,
+        redirected.error.message,
         /^\[pc\] Program Clerk's server could not be reached \(/
       );
       t.equal(
@@ -276,12 +273,16 @@ test('an endpoint out of reach, a redirect, and a silent one each answer the req
         0,
         'the redirect is not followed, so the key goes nowhere else'
       );
+      // A bridge of its own, since a busy machine can hold up the redirect's answer this long too.
+      const b = open(api.url, env, {silenceMs: 150});
+      b.send(CALL);
+      const [silent] = await b.close();
       t.equal(
-        byId[2].error.message,
+        silent.error.message,
         "[pc] Program Clerk's server sent nothing for 0.15 s, so the bridge stopped waiting"
       );
       t.ok(await api.sent(2).closed, 'and its request is closed');
-      const off = open(gone.url, env);
+      const off = open(`${DEAD}/mcp`, env);
       off.send(LIST);
       const [line] = await off.close();
       t.matchString(line.error.message, /could not be reached \(ECONNREFUSED\)/);
