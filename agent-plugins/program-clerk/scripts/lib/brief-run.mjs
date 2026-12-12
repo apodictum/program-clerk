@@ -22,6 +22,33 @@ import {findProject, keepPerson, keptProject, loadFor} from './project.mjs';
 import {renewsUntilOf, saidLine} from './renew.mjs';
 import {storedRecord} from './stored-names.mjs';
 
+const ACTIVE_SHOWN = 100;
+
+// The server counts, so a queue of any size costs a start four small reads; null when one failed.
+const queueCounts = async (conn, project, deadline) => {
+  const folder = `projects/${project}/queue`;
+  const ask = async (match, limit) => {
+    const body = {folder, match, sort: 'sequence_key', limit};
+    const answer = await call(conn, '/notes/query', {method: 'POST', read: true, body, deadline});
+    return answer?.status === 200 ? jsonOf(answer.text) : null;
+  };
+  const answers = await Promise.all([
+    ask({section: 'active'}, ACTIVE_SHOWN),
+    ask({section: 'inbox'}, 1),
+    ask({section: 'backlog'}, 1),
+    // A list holds the empty list, so this takes each item that names what it waits on.
+    ask({section: 'backlog', blocked_by: []}, 1)
+  ]);
+  if (answers.some(answer => !Number.isInteger(answer?.total))) return null;
+  const [active, inbox, backlog, blocked] = answers;
+  return {
+    active: active.items,
+    inbox: inbox.total,
+    backlog: backlog.total,
+    blocked: blocked.total
+  };
+};
+
 const tellBrief = async () => {
   const deadline = Date.now() + HOOK_BUDGET_MS;
   const payload = readPayload();
@@ -85,13 +112,7 @@ const tellBrief = async () => {
     if (brief && typeof brief === 'object') {
       keepPerson(conn, brief.person);
       if (needsQueue(brief)) {
-        const items = await call(conn, '/notes/query', {
-          method: 'POST',
-          read: true,
-          body: {folder: `projects/${brief.project.name}/queue`, sort: 'sequence_key', limit: 500},
-          deadline
-        });
-        if (items?.status === 200) brief = withQueue(brief, jsonOf(items.text)?.items);
+        brief = withQueue(brief, await queueCounts(conn, brief.project.name, deadline));
       }
       lines.push(
         ...briefLines(brief, {

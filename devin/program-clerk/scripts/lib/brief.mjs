@@ -185,6 +185,7 @@ const projectLine = (project, log, found) => {
           )
           .join(' | ')}`
       : null,
+    queue.unread ? 'its queue could not be read' : null,
     queue.inbox > 0 ? `${queue.inbox} in the inbox to triage` : null,
     queue.backlog != null ? `${queue.ready}/${queue.backlog} backlog ready` : null,
     queue.blocked > 0 ? `${queue.blocked} blocked` : null,
@@ -208,24 +209,25 @@ const logLine = log =>
     ? `[pc] last log ${log.updated}${log.scope === 'fleet' ? ' (all projects)' : ''}: ${log.title ?? log.filePath}`
     : null;
 
-/** A queue kept one item to a note: the brief's counts come from the items' frontmatter. */
-export const withQueue = (brief, items) => {
-  const fm = (items ?? []).map(item => item?.frontmatter).filter(f => f?.section != null);
-  if (!fm.length || !brief.project) return brief;
-  const backlog = fm.filter(f => f.section === 'backlog');
-  const blocked = backlog.filter(f => (f.blocked_by ?? []).length > 0).length;
-  const active = fm.filter(f => f.section === 'active');
+// The queue of a project that keeps one item to a note: its `active` items' notes, and the count in
+// the `inbox` and the `backlog`, `blocked` of those waiting on another. Null counts are a queue not
+// read, never an empty one.
+export const withQueue = (brief, counts) => {
+  if (counts === null) return {...brief, project: {...brief.project, queue: {unread: true}}};
+  const {active, inbox, backlog, blocked} = counts;
+  if (active.length + inbox + backlog === 0) return brief;
+  const items = active.map(note => note.frontmatter);
   return {
     ...brief,
     project: {
       ...brief.project,
       queue: {
         ...brief.project.queue,
-        active: active.map(f => f.title),
-        inFlight: active.map(f => ({title: f.title, source: f.source ?? null, upstream: null})),
-        inbox: fm.filter(f => f.section === 'inbox').length,
-        backlog: backlog.length,
-        ready: backlog.length - blocked,
+        active: items.map(f => f.title),
+        inFlight: items.map(f => ({title: f.title, source: f.source ?? null, upstream: null})),
+        inbox,
+        backlog,
+        ready: backlog - blocked,
         blocked
       }
     }

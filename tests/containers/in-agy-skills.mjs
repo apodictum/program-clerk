@@ -19,7 +19,7 @@ const skill = async (label, prompt, ranScript, cwd) => {
   const api = await fakeServer({
     'GET /system/resume-brief': BRIEF,
     'POST /system/resume-project': {body: projectState(PROJECT)},
-    'POST /notes/query': {body: {items: []}}
+    'POST /notes/query': {body: {items: [], total: 0}}
   });
   const result = await session(['-p', prompt, '--settings', SETTINGS], {
     cwd,

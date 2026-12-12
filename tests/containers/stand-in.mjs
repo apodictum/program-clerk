@@ -113,7 +113,7 @@ export const wrapStandIn = project => {
       const logs = store.lines.filter(line => line.kind === 'log').map(logEntry);
       return {body: projectState(project, logs.toReversed())};
     },
-    'POST /notes/query': {body: {items: []}},
+    'POST /notes/query': {body: {items: [], total: 0}},
     [`PUT ${sessions}logs/*`]: ({url, body}) => {
       store.logs.set(url.pathname, body);
       return {body: {}};

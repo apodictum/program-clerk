@@ -519,21 +519,20 @@ test('handoffs waiting in other projects, and returned to their filer', t => {
   );
 });
 
-test('a queue kept one item to a note: the counts come from the items', t => {
+test("a queue kept one item to a note: the counts are the server's", t => {
   const brief = plain({project: {name: 'p', queue: {active: [], backlog: 0}}});
   t.ok(needsQueue(brief));
-  const merged = withQueue(brief, [
-    {frontmatter: {title: 'About.'}},
-    {frontmatter: {title: 'A.', section: 'active', source: 'github example/p#1'}},
-    {frontmatter: {title: 'B.', section: 'backlog'}},
-    {frontmatter: {title: 'C.', section: 'backlog', blocked_by: ['A.']}},
-    {frontmatter: {title: 'D.', section: 'inbox'}},
-    {frontmatter: {title: 'E.', section: 'watching'}}
-  ]);
+  const merged = withQueue(brief, {
+    active: [{frontmatter: {title: 'A.', section: 'active', source: 'github example/p#1'}}],
+    inbox: 1,
+    backlog: 619,
+    blocked: 1
+  });
   t.equal(
     lines(merged)[1],
-    '[pc] p: ACTIVE: A. (github example/p#1); 1 in the inbox to triage; 1/2 backlog ready; 1 blocked'
+    '[pc] p: ACTIVE: A. (github example/p#1); 1 in the inbox to triage; 618/619 backlog ready; 1 blocked'
   );
+  t.equal(withQueue(brief, {active: [], inbox: 0, backlog: 0, blocked: 0}), brief, 'no queue');
   t.notOk(needsQueue(plain({project: {name: 'p', queue: {active: ['X.'], backlog: 0}}})));
 });
 
@@ -682,7 +681,9 @@ test('the hook: a missing key and a refused key said, other failures silent, the
         project: {name: url.searchParams.get('project'), queue: {active: [], backlog: 0}}
       })
     }),
-    'POST /notes/query': {body: {items: [{frontmatter: {title: 'B.', section: 'backlog'}}]}},
+    'POST /notes/query': ({json}) => ({
+      body: {items: [], total: json.match.section === 'backlog' && !json.match.blocked_by ? 1 : 0}
+    }),
     'GET /data/projects/main-name/data/github.json': {
       body: {
         repo: 'example/p',
@@ -804,4 +805,38 @@ test("the hook reads the key's approval end from its last renewal here", async t
     await server.close();
     removeAll(home);
   }
+});
+
+test('the hook counts a queue of any size, reading its active items alone', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'p'));
+  const sections = {active: 1, inbox: 2, backlog: 1200, blocked: 3};
+  const asked = [];
+  const server = await fakeServer({
+    'GET /system/resume-brief': {body: plain({project: {name: 'p', queue: {active: []}}})},
+    'POST /notes/query': ({json}) => {
+      asked.push(json);
+      const total = sections[json.match?.blocked_by ? 'blocked' : json.match?.section];
+      const item = {path: 'projects/p/queue/a.md', frontmatter: {title: 'A.', section: 'active'}};
+      return {body: {items: json.match?.section === 'active' ? [item] : [], total}};
+    }
+  });
+  server.projects.set('github.com/example/p', 'p');
+  const r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
+  t.matchString(
+    r.stdout,
+    /ACTIVE: A\.; 2 in the inbox to triage; 1197\/1200 backlog ready; 3 blocked/
+  );
+  t.ok(
+    asked.every(q => q.folder === 'projects/p/queue' && q.match.section !== undefined),
+    'never the whole folder'
+  );
+  t.ok(asked.filter(q => q.match.section !== 'active').every(q => q.limit === 1));
+
+  server.routes['POST /notes/query'] = {status: 500, body: {}};
+  const failed = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
+  t.matchString(failed.stdout, /its queue could not be read/);
+  t.notOk(/backlog ready/.test(failed.stdout), 'never a count of nothing');
+  await server.close();
+  removeAll(home);
 });
