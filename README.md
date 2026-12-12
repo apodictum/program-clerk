@@ -542,9 +542,9 @@ agent shows you and runs only once you say yes, since anyone in the account can 
 `/wrap` ends a stretch of work: a session can wrap more than once. The agent saves what the session
 learned to the project's notes (decisions, lessons, and work for the queue) and proposes the rules
 the person gave, which the person accepts on the account's proposed rules page, since only a person
-writes a project's rules. A better version of a proposal still waiting there replaces it. For a rule
-meant for every project, it files a line for your `~/.claude/CLAUDE.md` in the project's Inbox,
-which the next `/pickup` counts, and the line is written on your word. Then it writes a file with
+writes a project's rules. A better version of a proposal still waiting there replaces it. A rule
+meant for every project is proposed for your own rules note, and one for the whole team for the
+team's, as in [Your rules and your team's](#your-rules-and-your-teams). Then it writes a file with
 the log's title, summary, and body, and the lessons the session relied on and the decisions whose
 work it shipped, and runs the plugin's `wrap.mjs` on it. The script marks those lessons and
 decisions, writes the log, adds its line to the project's month of sessions, and records the
@@ -589,11 +589,11 @@ pending, and the summary lists it.
 ## /ingest and /pc
 
 `/ingest` works the raw inbox: a note you mark `ready: true` is compiled into the notes it feeds,
-leased while it is read, and archived after; a draft waits. A rule a note gives for every project
-comes back in the report as a line proposed for your `~/.claude/CLAUDE.md`, written on your word.
-Then, in a project's checkout, it triages that project's Inbox, the queue items that came in: each
-one moved to the Backlog or Active, archived as rejected with why, or left for you with why. Outside
-a checkout, it names the projects whose Inbox waits.
+leased while it is read, and archived after; a draft waits. A rule a note gives for every project is
+proposed for your own rules note, and you accept it on the account's proposed rules page. Then, in a
+project's checkout, it triages that project's Inbox, the queue items that came in: each one moved to
+the Backlog or Active, archived as rejected with why, or left for you with why. Outside a checkout,
+it names the projects whose Inbox waits.
 
 `/pc` gathers the account's other commands:
 
@@ -605,6 +605,7 @@ a checkout, it names the projects whose Inbox waits.
 | `/pc lint`             | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
 | `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
 | `/pc collect`          | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
+| `/pc import`           | The sections of your `~/.claude/CLAUDE.md` proposed as your own rules, and cut from the file once you accept them, with `scripts/rules.mjs`.                                                                                                        |
 | `/pc pair [code]`      | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
 
 ## Your rules and your team's
@@ -616,6 +617,12 @@ person writes them, in the app or by accepting an agent's proposal:
   that has your key.
 - **`_rules/team.md`**: your team's rules. They apply in the repositories that your team lists, so a
   member's own project, or an open-source clone, stays free of them.
+
+To move the rules you already keep in `~/.claude/CLAUDE.md`, type `/pc import` in Claude Code. It
+lists the file's `## ` sections and proposes the ones you pick, and you accept them on the account's
+proposed rules page. In a later session, type `/pc import` again: it offers to cut from the file the
+sections that this machine now loads from your note, so no rule is loaded twice. If other machines
+share the file, pair each one and update its plugin before you cut.
 
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:

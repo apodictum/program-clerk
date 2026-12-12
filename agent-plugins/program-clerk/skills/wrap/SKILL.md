@@ -43,11 +43,11 @@ Then put each thing worth keeping where the next session reads it:
 - The wrap's report says a proposed rule waits for the person on the account's proposals page,
   `https://app.programclerk.dev/ui/proposals`, or, for a server `PROGRAM_CLERK_URL` names, the same
   path on the app its `GET /system/app` answers with; never on the API's own address.
-- A rule the person meant for every project, or a way of working not tied to this one, goes where
-  every session reads it: in Claude Code, a line in the person's `~/.claude/CLAUDE.md`. File the
-  line in the project's Inbox with the `queue` skill, titled with the rule, with its full text and
-  the person's words in the body. The report names it, and it is written or dropped on the person's
-  word in a later session; a topic note can hold the long form.
+- A rule the person meant for every project, or a way of working not tied to this one, is proposed
+  for the person's own rules note, and one meant for the whole team for the team's:
+  `node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" show` names both notes and the rules each holds.
+  Call `propose_rule` with that path, as for a project's rule. When it names no note for the person,
+  give the rule in the report instead.
 - A decision and its reasons go to `projects/<project>/decisions.md`, appended as a section of its
   own. A decision whose work this session shipped gets an `implemented:` line in the log's header
   (step 2), with the commit.
@@ -129,8 +129,8 @@ nothing yourself.
 ## 3. Report
 
 In a few lines: the notes touched, the marks written, the log's path, whether the state was
-recorded, and the title of each item filed: a line for the person's `~/.claude/CLAUDE.md`, a rule to
-retire, or something noticed. The report asks nothing.
+recorded, each rule proposed or retired, with the note it is for, and the title of each item filed.
+The report asks nothing.
 
 ## When to wrap
 

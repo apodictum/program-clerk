@@ -14,7 +14,7 @@ import {
   pruneOlder,
   sessionOf
 } from './common.mjs';
-import {jsonOf, request} from './http.mjs';
+import {jsonOf, refusalOf, request} from './http.mjs';
 import {keysOf, remoteOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
 import {projectAt} from './project.mjs';
@@ -29,15 +29,6 @@ const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
 const holderFrom = env => {
   const id = sessionOf(env);
   return SESSION_ID.test(id) ? holderOf(id) : null;
-};
-
-const refusalOf = (answer, what) => {
-  const body = jsonOf(answer.text) ?? {};
-  const found = body.details?.found;
-  const detail = Array.isArray(found) && found.length ? `; found: ${JSON.stringify(found)}` : '';
-  return new Error(
-    `${what}: HTTP ${answer.status}${body.code ? ` ${body.code}` : ''}: ${body.error ?? body.detail ?? answer.text.slice(0, 200)}${detail}`
-  );
 };
 
 /** Who this session is to the checkout at `path`, as both sides of a lease and a handoff compute it. */

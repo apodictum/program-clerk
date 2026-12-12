@@ -16,8 +16,10 @@ export const RULES_ABOVE = Object.keys(TITLES);
 
 export const FULL_RULES_MAX = 100_000;
 
-const rulesFolderOf = env =>
-  join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'rules', 'program-clerk');
+export const claudeFolderOf = (env = process.env) =>
+  env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+
+const rulesFolderOf = env => join(claudeFolderOf(env), 'rules', 'program-clerk');
 
 // Never the team's: every project on the machine loads this file.
 export const rulesFileOf = (env = process.env) => join(rulesFolderOf(env), 'me.md');

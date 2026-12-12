@@ -178,6 +178,15 @@ export const appOf = async (conn, {deadline, env = process.env} = {}) => {
   }
 };
 
+export const refusalOf = (answer, what) => {
+  const body = jsonOf(answer.text) ?? {};
+  const found = body.details?.found;
+  const detail = Array.isArray(found) && found.length ? `; found: ${JSON.stringify(found)}` : '';
+  return new Error(
+    `${what}: HTTP ${answer.status}${body.code ? ` ${body.code}` : ''}: ${body.error ?? body.detail ?? answer.text.slice(0, 200)}${detail}`
+  );
+};
+
 const RATE_WAIT_MS = 5 * 60_000;
 export const OUTAGE_WAIT_MS = 90_000;
 const STEPS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];

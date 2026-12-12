@@ -4,8 +4,9 @@ description:
   Program Clerk's account commands. It shows the account's status, answers a question from its
   notes, reports the checkout's drift since the last /wrap, runs the integrity and hygiene lints,
   declares where a project's work is tracked, reads a busy repository's forge once with no time
-  limit, and pairs this machine with a key. Use when the person types /pc, /pc query, /pc check, /pc
-  lint, /pc trackers, /pc collect, or /pc pair.
+  limit, moves the rules of a CLAUDE.md into the person's rules note, and pairs this machine with a
+  key. Use when the person types /pc, /pc query, /pc check, /pc lint, /pc trackers, /pc collect, /pc
+  import, or /pc pair.
 ---
 
 # /pc
@@ -20,6 +21,7 @@ levels above this file's folder, before you run a command or open a path that ho
 /pc lint                 the integrity lint and the hygiene lint
 /pc trackers [project]   where a project's work is tracked
 /pc collect              the checkout's forge read once, whole, with no time limit
+/pc import               the person's CLAUDE.md moved into their rules note
 /pc pair [code]          this machine paired with a key from the Keys page
 ```
 
@@ -128,6 +130,40 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs" --wait
 It prints the whole digest, as `/pickup` does, and writes the forge's baseline. Reply with the
 Outside section's lines, and say how long it took. When it runs out of the ten minutes, say so: the
 repository is too busy for even this read, and nothing changed.
+
+## /pc import
+
+Moves the `## ` sections of the person's `~/.claude/CLAUDE.md` into their rules note, which every
+session of theirs gets, in any agent. It takes two runs: only the person accepts a rule, and a
+section leaves the file only once this machine loads its copy from the note.
+
+1. **See where each section stands,** and show the person the list:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" import
+   ```
+
+   When the file has no `## ` section, offer to propose its rules one by one with `propose_rule`,
+   each under a heading the person agrees to, on the path the `note:` line names.
+
+2. **Propose** the sections that read `not proposed`, once the person says which. Advise leaving in
+   the file a section that only Claude Code or this machine can use. Then run:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" propose --all
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" propose "<heading>" "<heading>"
+   ```
+
+   Give the person the page it names, to accept them on, and say to type `/pc import` again in a
+   session started after that.
+
+3. **Cut** the sections that read `ready to cut`. First tell the person that the text leaves the
+   file, and that another machine that shares the file needs the key and this version of the plugin,
+   or it loses those rules. On their yes, run `cut` with `--all` or the headings, as for `propose`.
+   When the file it names is in a repository, say that the change waits there for a commit.
+
+Report every other line as it reads. A section the note holds with other text is the person's to
+settle: they say which text stands.
 
 ## /pc trackers [project]
 

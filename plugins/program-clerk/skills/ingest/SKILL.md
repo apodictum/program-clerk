@@ -45,10 +45,13 @@ stop there, release the batches (step 4), and report the notes left.
 1. **Read** the note with `read_file` and `includeEtag`, and keep its etag for step 7.
 2. **Extract** its concepts and put each where it belongs:
    - A pattern or fact that holds across projects goes to a topic note under `topics/`.
-   - A rule the person meant for every project, or a way of working not tied to one, goes where
-     every session reads it: in Claude Code, a line in the person's `~/.claude/CLAUDE.md`. The
-     report proposes the line, and it is written on the person's word; a topic note can hold the
-     long form.
+   - A rule the person meant for every project, or a way of working not tied to one, is proposed for
+     the person's own rules note, and one meant for the whole team for the team's:
+     `node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" show` names both notes and the rules each
+     holds. List the note's open proposals first, `rule_proposals` with that `path` and
+     `status: open`: a better version of one goes in with its `id` as `replaces`. Then call
+     `propose_rule` with the path, the rule's `## ` heading, and its body, the rule itself as the
+     first paragraph.
    - What belongs to one project goes to a note under `projects/<project>/`.
    - Work that waits goes on the project's queue, with the `queue` skill.
 
@@ -102,6 +105,6 @@ with its count, so the person runs `/ingest` in a session in each.
 ## 6. Report
 
 In a few lines: each source and the notes derived from it, each note skipped as held, the count of
-drafts still waiting, and any line proposed for the person's `~/.claude/CLAUDE.md`, word for word.
-Then each Inbox item by title and what you decided, each one left with why, or the projects whose
-Inbox waits.
+drafts still waiting, and each rule proposed, by its heading and its note, which waits for the
+person on the account's proposals page. Then each Inbox item by title and what you decided, each one
+left with why, or the projects whose Inbox waits.

@@ -1,0 +1,223 @@
+import {mkdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import test from 'tape-six';
+import {rulesFileOf} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
+import {run, sectionsOf} from '../plugins/program-clerk/scripts/lib/rules-cli.mjs';
+import {fakeServer, hookEnv, removeAll, runScript, scratch} from './helpers.mjs';
+
+const MINE = '_rules/people/p1.md';
+const FILE = [
+  '# My rules',
+  '',
+  'A word before them.',
+  '',
+  '## Run lint',
+  '',
+  'Run it before you stop.',
+  '',
+  '```md',
+  '## Not a heading',
+  '```',
+  '',
+  '## Commit small',
+  '',
+  'One change a commit.',
+  '',
+  '### Why',
+  '',
+  'A small one is read.',
+  '',
+  '## Be brief',
+  '',
+  'Say it once.',
+  ''
+].join('\n');
+const [LINT, SMALL, BRIEF] = sectionsOf(FILE);
+
+// The person's note with `rules`, the proposals `open` and settled, and what the calls wrote.
+const world = async ({rules = [], proposals = [], text = FILE, refuse = {}} = {}) => {
+  const home = scratch();
+  const posted = [];
+  const note = rules.map(({heading, body}) => `${heading}\n\n${body}\n`).join('\n');
+  const server = await fakeServer({
+    'GET /rules/me': rules.length
+      ? {body: {path: MINE, rules: rules.length, shortened: 0, omitted: 0, text: 'short'}}
+      : {status: 404, body: {code: 'notFound', details: {path: MINE}}},
+    'GET /rules/team': {status: 404, body: {code: 'notFound', details: {path: '_rules/team.md'}}},
+    [`GET /notes/${MINE}`]: {body: `---\ntitle: Ann\n---\n${note}`},
+    'GET /proposals': ({url}) => ({
+      body: {items: proposals.filter(p => p.path === url.searchParams.get('path'))}
+    }),
+    'POST /proposals': ({json}) => {
+      posted.push(json);
+      return refuse[json.heading] ?? {status: 201, body: {id: 'x', status: 'open'}};
+    },
+    'GET /system/app': {body: {url: 'https://app.example/'}}
+  });
+  const env = hookEnv(home, server.base);
+  const file = join(env.CLAUDE_CONFIG_DIR, 'CLAUDE.md');
+  mkdirSync(dirname(file), {recursive: true});
+  writeFileSync(file, text);
+  const lines = [];
+  return {
+    env,
+    file,
+    posted,
+    lines,
+    deliver: sections => {
+      mkdirSync(dirname(rulesFileOf(env)), {recursive: true});
+      writeFileSync(
+        rulesFileOf(env),
+        `# Title\n\n${sections.map(s => `${s.heading}\n\n${s.body}\n`).join('\n')}`
+      );
+    },
+    cli: async (...argv) => {
+      lines.length = 0;
+      return run(argv, {env, out: line => lines.push(line)});
+    },
+    done: async () => {
+      await server.close();
+      removeAll(home);
+    }
+  };
+};
+
+test('a section runs to the next heading of its level or above, and a fenced one is text', t => {
+  t.deepEqual(
+    sectionsOf(FILE).map(s => s.heading),
+    ['## Run lint', '## Commit small', '## Be brief']
+  );
+  t.matchString(LINT.body, /## Not a heading/);
+  t.matchString(SMALL.body, /### Why\n\nA small one is read\.$/);
+  t.equal(sectionsOf('## A\r\n\r\nOne.\r\nTwo.\r\n# B\r\n')[0].body, 'One.\nTwo.');
+  t.equal(sectionsOf('````md\n```\n## In\n````\n\n## Out\n\nx\n').length, 1, 'a longer fence');
+  t.equal(sectionsOf('```a```\n\n## Out\n\nx\n').length, 1, 'a code span opens none');
+});
+
+test('import says where each section stands, and writes nothing', async t => {
+  const w = await world({
+    rules: [LINT, {heading: '## Be brief', body: 'Say it twice.'}],
+    proposals: [{path: MINE, heading: '## Commit small', status: 'open'}]
+  });
+  t.equal(await w.cli('import'), 0);
+  const text = w.lines.join('\n');
+  t.matchString(text, /## Run lint .*accepted/);
+  t.matchString(text, /## Commit small .*proposed/);
+  t.matchString(text, /## Be brief .*other text/);
+  t.matchString(text, /outside any section.*left/);
+  t.deepEqual(w.posted, []);
+  w.deliver([LINT]);
+  await w.cli('import');
+  t.matchString(w.lines.join('\n'), /## Run lint .*ready to cut/, 'once this machine loads it');
+  t.equal(readFileSync(w.file, 'utf8'), FILE);
+  await w.done();
+});
+
+test('propose sends the new sections, never one waiting, rejected, or held', async t => {
+  const w = await world({
+    proposals: [
+      {path: MINE, heading: '## Run lint', status: 'rejected'},
+      {path: MINE, heading: '## Commit small', status: 'open'}
+    ]
+  });
+  t.equal(await w.cli('propose', '--all'), 0);
+  t.deepEqual(w.posted, [{path: MINE, heading: BRIEF.heading, body: BRIEF.body}]);
+  t.matchString(w.lines.join('\n'), /https:\/\/app\.example\/ui\/proposals/);
+  w.posted.length = 0;
+  t.equal(await w.cli('propose', 'Run lint'), 0, 'a rejected one by its name, with no mark');
+  t.deepEqual(
+    w.posted.map(p => p.heading),
+    ['## Run lint']
+  );
+  await t.rejects(w.cli('propose', 'Commit small'), 'one that waits');
+  await t.rejects(w.cli('propose', 'No such'), 'one the file lacks');
+  await t.rejects(w.cli('propose'), 'nothing chosen');
+  await w.done();
+});
+
+test('a refused proposal is said and the rest go on, until the account holds its most', async t => {
+  const refuse = {
+    [LINT.heading]: {
+      status: 400,
+      body: {code: 'secretDetected', error: 'a secret', details: {found: ['a token']}}
+    }
+  };
+  const w = await world({refuse});
+  t.equal(await w.cli('propose', '--all'), 1);
+  t.equal(w.posted.length, 3);
+  t.matchString(w.lines.join('\n'), /## Run lint: .*secretDetected.*a token/);
+  t.matchString(w.lines.join('\n'), /2 of 3/);
+  refuse[LINT.heading] = {status: 409, body: {code: 'tooManyProposals', error: 'full'}};
+  w.posted.length = 0;
+  t.equal(await w.cli('propose', '--all'), 1);
+  t.equal(w.posted.length, 1, 'none after it');
+  await w.done();
+});
+
+test('cut takes only the sections this machine loads whole from the note', async t => {
+  const w = await world({rules: [LINT, SMALL, {heading: '## Be brief', body: 'Say it twice.'}]});
+  w.deliver([LINT]);
+  t.equal(await w.cli('cut', '--all'), 0);
+  const left = readFileSync(w.file, 'utf8');
+  t.equal(left, FILE.slice(0, LINT.from) + FILE.slice(LINT.to));
+  t.matchString(w.lines.join('\n'), /1 section/);
+  await t.rejects(w.cli('cut', 'Commit small'), 'accepted, but not loaded here');
+  await t.rejects(w.cli('cut', 'Be brief'), 'the note holds other text');
+  t.equal(readFileSync(w.file, 'utf8'), left, 'a refusal cuts nothing');
+  t.equal(await w.cli('cut', '--all'), 0, 'again, with none ready');
+  t.matchString(w.lines.join('\n'), /no section is ready/);
+  await w.done();
+});
+
+test('a heading that stands twice, or has no text, is never proposed', async t => {
+  const w = await world({text: '## A\n\nOne.\n\n## A\n\nTwo.\n\n## B\n\n## C\n\nThree.\n'});
+  t.equal(await w.cli('propose', '--all'), 0);
+  t.deepEqual(
+    w.posted.map(p => p.heading),
+    ['## C']
+  );
+  await t.rejects(w.cli('propose', 'A'), 'by its name either');
+  await w.done();
+});
+
+test('a file that is a link keeps its link, and the line names the file it changed', async t => {
+  const w = await world({rules: [LINT]});
+  w.deliver([LINT]);
+  const real = join(dirname(w.file), 'real.md');
+  writeFileSync(real, FILE);
+  removeAll(w.file);
+  let linked = true;
+  try {
+    symlinkSync(real, w.file);
+  } catch {
+    linked = false;
+  }
+  if (linked) {
+    t.equal(await w.cli('cut', 'Run lint'), 0);
+    t.notOk(readFileSync(real, 'utf8').includes('## Run lint'));
+    t.matchString(w.lines.join('\n'), /real\.md/);
+  } else t.pass('no link can be made here');
+  await w.done();
+});
+
+test("show names the person's and the team's notes and the rules each holds", async t => {
+  const w = await world({rules: [LINT]});
+  t.equal(await w.cli('show'), 0);
+  t.deepEqual(w.lines, [
+    `person: ${MINE}`,
+    '  ## Run lint',
+    'team: _rules/team.md, with no rules yet'
+  ]);
+  await w.done();
+});
+
+test('the script exits 2 on a usage error, and says a file with no section', async t => {
+  const w = await world({text: '- Be brief.\n'});
+  const bad = await runScript('rules.mjs', ['nope'], {env: w.env});
+  t.equal(bad.code, 2);
+  t.matchString(bad.stderr, /usage/);
+  const none = await runScript('rules.mjs', ['import'], {env: w.env});
+  t.equal(none.code, 0);
+  t.matchString(none.stdout, /no `## ` section/);
+  await w.done();
+});
