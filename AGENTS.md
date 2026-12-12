@@ -285,17 +285,20 @@ product; nothing here is server code.
   person sees, and prints nothing for any other event, since a `PreToolUse` hook's stdout is its
   decision. A client-opened `SessionStart` names no folder, so the lease comes with the first tool
   call. A refusal is Claude Code's, and `SessionEnd` releases the lease.
-- **The rules above the project reach each harness in the fullest form it takes.** The team's and
-  the person's notes (`_rules/`) come from `GET /rules/team` and `GET /rules/me`, through
-  `account-rules.mjs --whose=team` and `--whose=me`, a hook each, since Claude Code caps each hook's
-  output, and before any checkout is read, since they hold in every folder. The adapter's
-  `fullRules` says how: `file` writes Claude Code's `rules/program-clerk/<whose>.md` under its
-  configuration folder, only when the text changed, and then the short form too, since Claude Code
-  before 2.1.345 reads a file its start hook wrote only from the next session; `context` is Codex's,
-  whose handlers carry `additionalContextLimit: 0`, so the hook holds the text to `FULL_RULES_MAX`
-  itself; none is the server's short form. A server out of reach leaves the file as it was, a note
-  that is gone removes it, and so does `key.mjs remove`. A test's hook writes under the test's own
-  `CLAUDE_CONFIG_DIR` (`hookEnv`), never the tester's.
+- **The rules above the project: the person's in every folder, the team's in its repositories
+  alone.** The notes (`_rules/`) come from `GET /rules/me` and `GET /rules/team`, through
+  `account-rules.mjs --whose=me` and `--whose=team`, a hook each, since Claude Code caps each hook's
+  output. The team's go only to a checkout whose address, or its owner's, is under
+  `team_repositories` in the account's `_admin/settings.md` (`teamRulesFor`, which the digest uses
+  too). "A project the account has" would not do: opening a session in a repository records it. So
+  the team's rules are never a file in Claude Code, whose rules folder every project loads; the
+  person's are (`rulesFolder`), written only when the text changed, and then told short too, since
+  Claude Code before 2.1.345 reads a file its start hook wrote only from the next session. The rest
+  is the hook's answer, whole within the adapter's `contextMax` and short past it, or with none.
+  Codex's handlers carry `additionalContextLimit: 0`, so the hook holds the text itself. A server
+  out of reach leaves the file as it was, a note that is gone removes it, and so does
+  `key.mjs remove`. A test's hook writes under the test's own `CLAUDE_CONFIG_DIR` (`hookEnv`), never
+  the tester's.
 - **`/pickup` gives the rules where the start's lines reached no model.** `rules.mjs`, and
   `account-rules.mjs` for the rules above the project, leaves a mark beside the session's record
   (`markRulesGiven`, `lib/lease.mjs`) when its harness's `startReachesModel` holds, every adapter

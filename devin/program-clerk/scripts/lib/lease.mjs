@@ -25,12 +25,9 @@ import {
 import {pendingEndDir} from './end-line.mjs';
 import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
+import {SETTINGS_PATH, readSettings} from './settings.mjs';
 
 export const MODES = ['checkout', 'repository'];
-// The account's settings, in a folder only an admin writes: a note any key could write would let one
-// member's agent change how every member's sessions hold a checkout.
-export const SETTINGS_FOLDER = '_admin';
-export const SETTINGS_PATH = '_admin/settings.md';
 
 // A lookup is trusted this long, so a burst of edits costs one request.
 export const LOOKUP_TTL = 10;
@@ -126,17 +123,10 @@ export const pruneSessionFiles = (conn, env = process.env, now = Date.now()) => 
 
 /** The account's lease mode: {mode, source, invalid?}. */
 export const readMode = async (conn, deadline, env = process.env) => {
-  const answer = await call(conn, '/notes/query', {
-    method: 'POST',
-    read: true,
-    body: {folder: SETTINGS_FOLDER, limit: 100},
-    deadline,
-    env
-  });
-  const items = answer?.status === 200 ? jsonOf(answer.text)?.items : undefined;
+  const settings = await readSettings((path, opts) => call(conn, path, {...opts, deadline, env}));
   let invalid;
-  if (Array.isArray(items)) {
-    const value = items.find(item => item?.path === SETTINGS_PATH)?.frontmatter?.leases;
+  if (settings !== null) {
+    const value = settings.leases;
     if (value === undefined) {
       writeSafely(lastModeFile(conn, env), 'checkout');
       return {mode: 'checkout', source: 'default'};

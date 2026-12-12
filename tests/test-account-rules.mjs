@@ -5,10 +5,21 @@ import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:f
 import {join} from 'node:path';
 import test from 'tape-six';
 import {FULL_RULES_MAX, rulesFileOf} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
+import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {rulesGiven} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {projectState} from './containers/stand-in.mjs';
-import {DEAD, fakeServer, hookEnv, removeAll, runHook, runScript, scratch} from './helpers.mjs';
+import {
+  DEAD,
+  fakeServer,
+  git,
+  hookEnv,
+  makeRepo,
+  removeAll,
+  runHook,
+  runScript,
+  scratch
+} from './helpers.mjs';
 
 const SESSION = 'aaaa1111-0000-4000-8000-000000000000';
 const MINE = '_rules/people/p1.md';
@@ -22,8 +33,27 @@ const routesOf = (body = RULE) => ({
   'GET /rules/team': {status: 404, body: {code: 'notFound', details: {path: '_rules/team.md'}}}
 });
 
-const start = (env, whose, harness) =>
-  runHook('account-rules.mjs', {session_id: SESSION, cwd: ''}, env, [
+const TEAM = '_rules/team.md';
+const TEAM_SHORT =
+  "[pc] the team's rules, 1: each a heading and its first paragraph:\n- Be kind: Be.";
+const TEAM_RULE = '## Be kind\n\nBe kind in a review.\n\n**Why:** it lasts.';
+
+// The team's note, and the account's settings naming the repositories it is for.
+const teamRoutes = (repositories, body = TEAM_RULE) => ({
+  'GET /rules/team': {body: {path: TEAM, rules: 1, shortened: 1, omitted: 0, text: TEAM_SHORT}},
+  [`GET /notes/${TEAM}`]: {body: noteOf(body)},
+  'POST /notes/query': ({json}) => ({
+    body: {
+      items:
+        json?.folder === '_admin' && repositories !== undefined
+          ? [{path: '_admin/settings.md', frontmatter: {team_repositories: repositories}}]
+          : []
+    }
+  })
+});
+
+const start = (env, whose, harness, cwd = '') =>
+  runHook('account-rules.mjs', {session_id: SESSION, cwd}, env, [
     `--whose=${whose}`,
     `--harness=${harness}`
   ]);
@@ -33,7 +63,7 @@ test("Claude Code gets the rules in full, as a file of the plugin's own in its r
   const server = await fakeServer(routesOf());
   try {
     const env = hookEnv(home, server.base);
-    const file = rulesFileOf('me', env);
+    const file = rulesFileOf(env);
     t.equal(file, join(home, 'claude', 'rules', 'program-clerk', 'me.md'));
 
     let r = await start(env, 'me', 'claude-code');
@@ -50,9 +80,8 @@ test("Claude Code gets the rules in full, as a file of the plugin's own in its r
     t.equal(r.stdout, '', 'a file already there is loaded, so nothing is paid twice');
     t.equal(readFileSync(file, 'utf8'), text);
 
-    r = await start(env, 'team', 'claude-code');
+    r = await start(env, 'team', 'claude-code', makeRepo(join(home, 'shop')));
     t.equal(r.stdout, '', 'a team with no rules');
-    t.notOk(existsSync(rulesFileOf('team', env)));
   } finally {
     await server.close();
     removeAll(home);
@@ -62,7 +91,7 @@ test("Claude Code gets the rules in full, as a file of the plugin's own in its r
 test('the file follows its note: changed, gone, or out of reach', async t => {
   const home = scratch();
   const env = hookEnv(home, null);
-  const file = rulesFileOf('me', env);
+  const file = rulesFileOf(env);
   const on = async (routes, extra = {}) => {
     const server = await fakeServer(routes);
     try {
@@ -124,22 +153,113 @@ test('Codex gets the rules in full in its start context, and every other harness
       r = await start(env, 'me', harness);
       t.equal(textOf(r.stdout).trimEnd(), SHORT, harness);
     }
-    t.notOk(existsSync(rulesFileOf('me', env)), "only Claude Code's session writes the file");
+    t.notOk(existsSync(rulesFileOf(env)), "only Claude Code's session writes the file");
   } finally {
     await server.close();
     removeAll(home);
   }
 });
 
+test("the team's rules reach a listed repository alone, in full where the hook's context takes them", async t => {
+  const home = scratch();
+  const shop = makeRepo(join(home, 'shop'), 'git@github.com:acme/shop.git');
+  const oss = makeRepo(join(home, 'oss'), 'https://github.com/koajs/compress.git');
+  const near = makeRepo(join(home, 'near'), 'https://github.com/acme-labs/shop.git');
+  const local = makeRepo(join(home, 'local'));
+  git(local, 'remote', 'remove', 'origin');
+  const plain = join(home, 'plain');
+  mkdirSync(plain);
+  const on = async (routes, cwd, harness = 'claude-code') => {
+    const server = await fakeServer({...routesOf(), ...routes});
+    try {
+      const env = hookEnv(home, server.base);
+      rmSync(env.XDG_CACHE_HOME, {recursive: true, force: true});
+      const r = await start(env, 'team', harness, cwd);
+      return {out: r.stdout, given: rulesGiven(SESSION, env, 'team')};
+    } finally {
+      await server.close();
+    }
+  };
+  try {
+    for (const list of [
+      ['github.com/acme/'],
+      ['https://github.com/acme/shop.git'],
+      ['x/y', 'GitHub.com/Acme']
+    ]) {
+      const r = await on(teamRoutes(list), shop);
+      t.ok(r.out.startsWith('[pc] ') && r.out.includes(TEAM_RULE), `in full: ${list.join(', ')}`);
+      t.ok(r.given, 'and marked given');
+    }
+    for (const [name, cwd] of Object.entries({
+      'an open-source clone': oss,
+      'an owner whose name only starts alike': near,
+      'a repository with no remote': local,
+      'a folder with no git': plain
+    })) {
+      const r = await on(teamRoutes(['github.com/acme']), cwd);
+      t.deepEqual(r, {out: '', given: false}, name);
+    }
+
+    const long = `## Long\n\n${'word '.repeat(2100)}`;
+    let r = await on(teamRoutes(['github.com/acme'], long), shop);
+    t.equal(r.out, `${TEAM_SHORT}\n`, "past Claude Code's cap on a hook's output: the short form");
+    r = await on(teamRoutes(['github.com/acme'], long), shop, 'codex');
+    t.ok(
+      JSON.parse(r.out).hookSpecificOutput.additionalContext.includes('word word'),
+      'Codex: whole'
+    );
+    r = await on(teamRoutes(['github.com/acme']), shop, 'opencode');
+    t.equal(r.out, `${TEAM_SHORT}\n`, 'elsewhere short');
+    t.notOk(
+      existsSync(join(home, 'claude', 'rules')),
+      'never a file, which every project would load'
+    );
+
+    for (const list of [undefined, [], 'github.com/acme', ['github.com', 7]]) {
+      r = await on(teamRoutes(list), oss);
+      t.matchString(
+        r.out,
+        /^\[pc\] The team's rules reach no session: .*`team_repositories` in _admin\/settings\.md/,
+        `no repository listed: ${JSON.stringify(list)}`
+      );
+    }
+    r = await on(
+      {...teamRoutes(['github.com/acme']), 'POST /notes/query': {status: 500, body: {}}},
+      shop
+    );
+    t.deepEqual(r, {out: '', given: false}, 'settings that could not be read give no rules');
+  } finally {
+    removeAll(home);
+  }
+});
+
 test("/pickup gives the rules above the project where the session's start gave its model none", async t => {
   const home = scratch();
-  const cwd = join(home, 'p');
-  mkdirSync(cwd);
+  const shop = makeRepo(join(home, 'shop'), 'git@github.com:acme/shop.git');
+  const oss = makeRepo(join(home, 'oss'), 'https://github.com/koajs/compress.git');
+  const plain = join(home, 'plain');
+  mkdirSync(plain);
   const server = await fakeServer({
     ...routesOf(),
-    'GET /rules/team': {body: {path: '_rules/team.md', text: '[pc] the team rules\n- Be kind.'}},
-    'POST /system/resume-project': {body: projectState('p')}
+    ...teamRoutes(['github.com/acme']),
+    'GET /projects/find': ({url}) => {
+      const identity = url.searchParams.get('identity');
+      return {body: {found: true, known: true, name: identity.split('/').at(-1), identity}};
+    },
+    'GET /projects/addresses': {
+      body: {
+        items: [
+          {name: 'shop', identity: 'github.com/acme/shop'},
+          {name: 'compress', identity: 'github.com/koajs/compress'}
+        ]
+      }
+    },
+    'POST /system/resume-project': ({url}) => ({
+      body: projectState(url.searchParams.get('project'))
+    })
   });
+  const team = `## The team's rules\n${TEAM_SHORT}`;
+  const mine = `## The person's rules\n${SHORT}`;
   try {
     const env = hookEnv(home, server.base, {AGENT_SESSION_ID: SESSION});
     for (const name of [
@@ -148,12 +268,23 @@ test("/pickup gives the rules above the project where the session's start gave i
       'OPENCODE_SESSION_ID'
     ])
       delete env[name];
-    let {digest} = await digestRun({cwd, env, outageMs: 0});
-    t.ok(digest.includes("## The team's rules\n[pc] the team rules\n- Be kind."));
-    t.ok(digest.includes(`## The person's rules\n${SHORT}`));
-    await start(env, 'me', 'opencode');
-    await start(env, 'team', 'opencode');
-    ({digest} = await digestRun({cwd, env, outageMs: 0}));
+    // The forge is not this test's, and a test reaches no network.
+    const gh = async () => {
+      throw Object.assign(new Error('spawn gh ENOENT'), {code: 'ENOENT'});
+    };
+    const pickup = async (cwd, project) =>
+      (await digestRun({cwd, project, env, outageMs: 0, gh})).digest;
+    let digest = await pickup(shop);
+    t.ok(digest.includes(team) && digest.includes(mine), 'in the team repository, both');
+    digest = await pickup(oss);
+    t.ok(digest.includes(mine), "in another, the person's");
+    t.notOk(digest.includes("The team's rules"), "and not the team's");
+    t.ok((await pickup(plain, 'shop')).includes(team), 'the team project by its name, with no git');
+    t.notOk((await pickup(plain, 'compress')).includes("The team's rules"), 'another by its name');
+
+    await start(env, 'me', 'opencode', shop);
+    await start(env, 'team', 'opencode', shop);
+    digest = await pickup(shop);
     t.notOk(digest.includes("## The team's rules"), 'given at the start');
     t.notOk(digest.includes("## The person's rules"));
   } finally {
@@ -189,10 +320,8 @@ test('removing the key removes the rules its sessions read', async t => {
     const env = hookEnv(home, null);
     mkdirSync(join(home, 'state', 'program-clerk'), {recursive: true});
     writeFileSync(join(home, 'state', 'program-clerk', 'key'), 'fake\n');
-    for (const whose of ['team', 'me']) {
-      mkdirSync(join(home, 'claude', 'rules', 'program-clerk'), {recursive: true});
-      writeFileSync(rulesFileOf(whose, env), 'rules');
-    }
+    mkdirSync(join(home, 'claude', 'rules', 'program-clerk'), {recursive: true});
+    writeFileSync(rulesFileOf(env), 'rules');
     writeFileSync(join(home, 'claude', 'rules', 'mine.md'), "the person's own file");
     const r = await runScript('key.mjs', ['remove'], {cwd: home, env});
     t.equal(r.code, 0);
@@ -203,8 +332,10 @@ test('removing the key removes the rules its sessions read', async t => {
   }
 });
 
-test('the README gives the bound the hook holds a note to', t => {
+test('the README gives the bounds the hooks hold a note to', t => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  const [, bound] = /A note longer than\s+([\d,]+) characters/.exec(readme) ?? [];
-  t.equal(Number(bound?.replaceAll(',', '')), FULL_RULES_MAX);
+  const numberIn = form => Number(form.exec(readme)?.[1].replaceAll(',', ''));
+  t.equal(numberIn(/The limit is ([\d,]+) characters/), FULL_RULES_MAX);
+  t.equal(harnessOf(['--harness=codex']).contextMax, FULL_RULES_MAX);
+  t.equal(numberIn(/In full up to ([\d,]+) characters/), harnessOf([], {}).contextMax);
 });

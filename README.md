@@ -345,9 +345,9 @@ What differs there:
   the account and the project, which opens with the trial's day and the days left while the account
   is a trial, with any service notices and the proposed rules waiting for a person, gives the
   session your team's rules, your own, and the project's (see
-  [Rules for every project](#rules-for-every-project)), and notes the state of the checkout. In the
-  background, it renews the key in the key file when it is due, and records the session's model as
-  the project's: the first session on a newer version of a model family the project ran files an
+  [Your rules and your team's](#your-rules-and-your-teams)), and notes the state of the checkout. In
+  the background, it renews the key in the key file when it is due, and records the session's model
+  as the project's: the first session on a newer version of a model family the project ran files an
   item in its Inbox to review its feedback rules, when it has any, since rules written for one model
   can work against the next.
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
@@ -606,35 +606,49 @@ a checkout, it names the projects whose Inbox waits.
 | `/pc collect`          | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
 | `/pc pair [code]`      | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
 
-## Rules for every project
+## Your rules and your team's
 
-A project's own rules are in its `feedback.md`. Two more notes hold the rules that apply in every
-project, and only a person writes them, in the app or by accepting an agent's proposal:
+A project's own rules are in its `feedback.md`. Two more notes hold the rules above it, and only a
+person writes them, in the app or by accepting an agent's proposal:
 
-- **`_rules/team.md`**: your team's rules, for every member's sessions.
-- **`_rules/people/<your ID>.md`**: your own rules, for your sessions on every machine.
+- **`_rules/people/<your ID>.md`**: your own rules. They follow you into every folder on a machine
+  that has your key.
+- **`_rules/team.md`**: your team's rules. They apply in the repositories that your team lists, so a
+  member's own project, or an open-source clone, stays free of them.
 
-Each session starts with both notes, in any folder, on a machine that has your key. How much of them
-the model gets depends on the agent:
+To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
+change as an agent's proposal. An owner's address covers every repository under it:
 
-| Agent                                                       | What the model gets                                                              |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Claude Code                                                 | Both notes in full, as files in `~/.claude/rules/program-clerk/`.                |
-| Codex                                                       | Both notes in full, from the session's start.                                    |
-| Antigravity, OpenCode, Kiro, GitHub Copilot, VS Code, Devin | Each rule's heading and first paragraph, from the session's start.               |
-| Grok Build                                                  | Each rule's heading and first paragraph, with the result of its first tool call. |
-| Goose                                                       | Each rule's heading and first paragraph, from `/pickup`.                         |
+```yaml
+team_repositories:
+  - github.com/OWNER
+  - gitlab.com/GROUP/REPOSITORY
+```
 
-Put the rule itself in its first paragraph, so every agent gets it. The model reads these notes in
-every session, so each rule you add makes every session cost a little more. A note longer than
-100,000 characters arrives in the short form everywhere.
+Until a repository is listed, the team's rules reach no session, and each session says so when it
+starts.
 
-In Claude Code, the plugin writes the files again when a note changes, over any change you make to
-them. Claude Code loads them in every session on the machine, even with the plugin turned off. To
-remove them, run `node "<the plugin's folder>/scripts/key.mjs" remove`, which also removes your key,
-or delete `~/.claude/rules/program-clerk/` after you uninstall the plugin. A version of Claude Code
-earlier than 2.1.345 loads a changed file from the next session on, and the session that wrote it
-gets the short form.
+How much of a note the model gets depends on the agent:
+
+| Agent                                                       | Your rules                                                                       | Your team's rules                                          |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Claude Code                                                 | In full, as a file in `~/.claude/rules/program-clerk/`.                          | In full up to 10,000 characters, from the session's start. |
+| Codex                                                       | In full, from the session's start.                                               | In full, from the session's start.                         |
+| Antigravity, OpenCode, Kiro, GitHub Copilot, VS Code, Devin | Each rule's heading and first paragraph, from the session's start.               | The same.                                                  |
+| Grok Build                                                  | Each rule's heading and first paragraph, with the result of its first tool call. | The same.                                                  |
+| Goose                                                       | Each rule's heading and first paragraph, from `/pickup`.                         | The same.                                                  |
+
+A longer note arrives in the short form that the other agents get. The limit is 100,000 characters
+everywhere but for the team's rules in Claude Code. Put the rule itself in its first paragraph, so
+every agent gets it. The model reads these notes in every session, so each rule you add makes every
+session cost a little more.
+
+In Claude Code, the plugin writes the file with your rules again when the note changes, over any
+change you make to it. Claude Code loads the file in every session on the machine, even with the
+plugin turned off. To remove it, run `node "<the plugin's folder>/scripts/key.mjs" remove`, which
+also removes your key, or delete `~/.claude/rules/program-clerk/` after you uninstall the plugin. A
+version of Claude Code earlier than 2.1.345 loads a changed file from the next session on, and the
+session that wrote it gets the short form.
 
 ## Leases
 

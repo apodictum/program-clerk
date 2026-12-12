@@ -36,6 +36,7 @@ import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
 import {forgeOf, placeRemote} from './forges/index.mjs';
+import {addressesAt, teamRulesFor} from './account-rules.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
 import {expectJson, fileItem, itemsFrom, owedFrom, queueOf} from './queue.mjs';
@@ -568,8 +569,20 @@ export const digestRun = async ({
           '',
           label
         );
+  // A project picked up by name, or in a folder with no git, goes by the addresses recorded for it.
+  const identitiesOf = async () => {
+    if (found !== null) return addressesAt(top);
+    const {items} = expectJson(await api('/projects/addresses'), "the projects' addresses");
+    return items.filter(({name}) => name === project).map(({identity}) => identity);
+  };
   const rulesPromise = Promise.all([
-    rulesOf(given('team'), '/rules/team', "The team's rules"),
+    given('team')
+      ? ''
+      : orElse(
+          teamRulesFor(api, identitiesOf).then(({text}) => text),
+          '',
+          "The team's rules"
+        ),
     rulesOf(given('me'), '/rules/me', "The person's rules"),
     rulesOf(
       named === undefined && given('project'),

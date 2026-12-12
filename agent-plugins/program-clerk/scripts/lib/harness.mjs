@@ -36,9 +36,11 @@ const CLAUDE_CODE = {
   // `startReachesModel`: the start's lines reach the model, the project's rules among them, so
   // `/pickup` need not give them again.
   startReachesModel: true,
-  // `fullRules`: how a session gets the rules above the project in full, `file` by Claude Code's
-  // rules folder and `context` by the hook's own answer; with none, it gets their short form.
-  fullRules: 'file',
+  // `rulesFolder`: it loads a file a start hook writes to the person's rules folder, in every project.
+  // `contextMax`: the most characters a start hook's answer may hold, known for a harness that is
+  // given the rules above the project in full; one without it gets their short form.
+  rulesFolder: true,
+  contextMax: 10_000,
   editTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
@@ -125,7 +127,8 @@ const GROK = {
   pairsByPrompt: false,
   backgroundHooks: false,
   startWaitsForTool: true,
-  fullRules: undefined,
+  rulesFolder: false,
+  contextMax: 0,
   editTools: ['write', 'search_replace']
 };
 
@@ -347,7 +350,7 @@ const CODEX = {
   backgroundHooks: false,
   startWaitsForTool: false,
   startReachesModel: true,
-  fullRules: 'context',
+  contextMax: 100_000,
   editTools: ['apply_patch'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
