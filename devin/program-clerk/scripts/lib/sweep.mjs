@@ -1,6 +1,6 @@
 // Every count is a fresh read, never a remembered one. Stages run in data-flow order, since an
 // earlier one fills a later one's queue:
-//   0 the one-shots, check-edges after the others
+//   0 the one-shots
 //   1 enrichBackfill, enrichStale, enrichOversized
 //   2 newTag, alone, since it mints the tags the next stage judges against
 //   3 tagSuggestion, edgeType
@@ -493,8 +493,6 @@ export const run = async (
         api('POST', '/maintenance/expire-logs', {optional: true}),
         api('POST', '/maintenance/gc-tags', {optional: true})
       ]);
-    // After the others, since expiring logs moves paths the stored links point at.
-    oneShots.checkEdges = await api('POST', '/maintenance/check-edges', {optional: true});
     // After the one-shots, which can close or file what the passes drain.
     const {counts, lists} = await measure();
     const state = {

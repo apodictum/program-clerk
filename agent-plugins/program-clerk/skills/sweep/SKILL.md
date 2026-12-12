@@ -136,8 +136,7 @@ suggestion, which asks a person about one note.
      there marked `missing` left none, so its decisions are unknown; from the `reports` pass's
      agents, which run no harness; from your compactions; and from the one-shots: each folder
      compacted, by name; each log `expireLogs` removed, by path and age; each tag `gcTags` removed,
-     by name; each note `checkEdges` repaired, when it says `repaired: true`. Never state a removal
-     as a count alone.
+     by name. Never state a removal as a count alone.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
      were not embedded before the lint.

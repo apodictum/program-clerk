@@ -60,7 +60,6 @@ const setUp = async () => {
         ? {status: 500, body: {code: 'internalError', error: 'the embedder is out'}}
         : {body: {embedded: 0}},
     'POST /maintenance/gc-tags': {body: {tags: []}},
-    'POST /maintenance/check-edges': {body: {repaired: false}},
     'GET /sections/*': ({url}) => {
       const [, , id] = url.pathname.split('/');
       const derived_at = world.summaries[id];
@@ -191,8 +190,12 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
     const posts = server.requests
       .filter(r => r.method === 'POST' && r.path.startsWith('/maintenance/'))
       .map(r => r.path);
-    t.deepEqual(posts.slice(-1), ['/maintenance/check-edges'], 'check-edges after the others');
-    t.equal(posts.length, 5);
+    t.deepEqual(posts.sort(), [
+      '/maintenance/cleanup-lint',
+      '/maintenance/embed-pending',
+      '/maintenance/expire-logs',
+      '/maintenance/gc-tags'
+    ]);
     t.equal(plan.state, join(sweepDir(env), 'state.json'));
     t.deepEqual(JSON.parse(readFileSync(plan.state, 'utf8')).oneShots.expireLogs, {
       skipped: 'routeAbsent',
@@ -738,9 +741,9 @@ test('begin counts the work once, after the cleanups, which can close or file so
     t.equal(counted(), 1);
 
     server.routes['POST /maintenance/gc-tags'] = {body: {tags: []}};
-    server.routes['POST /maintenance/check-edges'] = () => {
+    server.routes['POST /maintenance/cleanup-lint'] = () => {
       world.by = {edgeType: 2};
-      return {body: {repaired: true}};
+      return {body: {removed: 1}};
     };
     plan = await sweep(['begin']);
     t.match(plan, {status: 'dispatch', stage: 3});

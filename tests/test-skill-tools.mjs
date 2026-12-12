@@ -12,7 +12,6 @@ const SERVER_TOOLS = new Set([
   'accept_suggestion',
   'append',
   'backlinks',
-  'check_edges',
   'claim_suggestions',
   'cleanup_lint',
   'context_pack',
@@ -38,7 +37,6 @@ const SERVER_TOOLS = new Set([
   'health',
   'history',
   'history_diff',
-  'incremental_reindex',
   'insert_item',
   'join',
   'lease_claim',
@@ -107,7 +105,7 @@ const SERVER_TOOLS = new Set([
 const NOT_TOOLS = new Set([['notes/references/format.md', 'query'].join('\t')]);
 
 test("the plugin's list is every tool the skills outside /sweep name in code font", t => {
-  t.equal(SERVER_TOOLS.size, 92);
+  t.equal(SERVER_TOOLS.size, 90);
   const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
   const named = new Set();
   for (const name of readdirSync(skills, {recursive: true}).map(n => n.replaceAll('\\', '/'))) {
