@@ -1,8 +1,5 @@
-// SessionStart: renews the key in the person's key file when it is due, so a machine's key never
-// reaches its date, on a harness whose tools hold no copy of the key. Claude Code runs this hook in
-// the background; Antigravity, which has no background hook, runs it as a quick hook that starts the
-// renewal in a process of its own, so neither holds up the start. A refusal waits for the next
-// session's brief to say it. Fails open: nothing is printed here.
+// SessionStart. On a harness with no background hook, a quick hook starts the renewal in a process
+// of its own. Fails open and silent: the next start's brief says a refusal.
 
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';

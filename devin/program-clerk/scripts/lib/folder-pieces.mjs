@@ -1,10 +1,4 @@
-// A split note's own pieces written since a time, the pieces a folder's summary was not read from.
-
-/**
- * The rows of the pieces directly in `folder`'s folder (`<stem>/`, not `_about.md` or a subfolder)
- * written since `since`, a day or an ISO time, read through `get`, which answers a path with its
- * JSON; `fields` narrows each row.
- */
+// Never `_about.md` or a subfolder's. `since` is a day or an ISO time.
 export const piecesSince = async (get, folder, since, fields = '') => {
   const dir = folder.slice(0, -'.md'.length) + '/';
   const narrow = fields ? `&fields=${fields}` : '';

@@ -1,6 +1,5 @@
-// A suspended account, met by a script's call through `request`: the server's text as one plain line,
-// and no call after it. `handoff.mjs who` reads only the mode, through the hooks' `call`, which falls
-// back to the default as a hook does.
+// `handoff.mjs who` reads only the mode, through the hooks' `call`, which falls back to the default
+// as a hook does.
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import http from 'node:http';

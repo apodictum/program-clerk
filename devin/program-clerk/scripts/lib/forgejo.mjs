@@ -1,7 +1,5 @@
-// One Forgejo or Gitea repository's state through its API, in the snapshot shape GitHub's collector
-// keeps and diffed by the same rules: Forgejo's with `fetch` and the token the person saved for its
-// host, every call a GET to the address saved with the token and to nowhere else; Gitea's through
-// `gt`, signed in by the person's own `gt auth login`, every call naming the instance.
+// Kept in GitHub's snapshot shape. Forgejo's calls are GETs to the address saved with the token,
+// and to nowhere else; Gitea's go through `gt`, each naming the instance.
 
 import {forgeTokenOf} from './forge-tokens.mjs';
 import {
@@ -21,10 +19,8 @@ import {USER_AGENT} from './http.mjs';
 
 export const CODEBERG = 'codeberg.org';
 
-/**
- * What Forgejo has no counterpart for, or the collector does not read: its lists carry no reaction
- * counts, and a reaction moves no item's time, so reading them would cost a call an open item.
- */
+// Its lists carry no reaction counts, and a reaction moves no item's time, so reading them would
+// cost a call an open item.
 export const FORGEJO_ABSENT = ['advisories', 'discussions', 'alerts', 'reactions'];
 
 // Forgejo answers at most its MAX_RESPONSE_ITEMS, 50 unless an admin changed it; the next page's
@@ -34,7 +30,6 @@ const PAGES_MAX = 50;
 
 const failure = (message, status) => Object.assign(new Error(message), {status});
 
-/** A reader of one instance's API, `url` its address as saved with `token`. */
 export const readerOf = ({url, token}, http = fetch) => {
   const base = `${url}/api/v1/`;
   const get = async target => {
@@ -64,10 +59,7 @@ export const readerOf = ({url, token}, http = fetch) => {
   return {api: pagedApi(get, base)};
 };
 
-/**
- * A Forgejo or Gitea API's reads over `get(target)`, which answers `{body, link}` for a URL under
- * `base`: a list walks its next-page links, and one leading off `base` ends the walk.
- */
+// A next-page link that leads off `base` ends the walk.
 export const pagedApi =
   (get, base) =>
   async (route, {paginate = false} = {}) => {
@@ -84,10 +76,8 @@ export const pagedApi =
     return all;
   };
 
-/**
- * The login the token saved for `host` reads as: {login}, {problem: 'missing'} with none saved, or
- * {problem: 'signed-out', message} when the instance refuses it. Throws when it does not answer.
- */
+// `{login}`, `{problem: 'missing'}`, or `{problem: 'signed-out', message}`. Throws when the
+// instance does not answer.
 export const forgejoLogin = async (host, {http = fetch, env = process.env} = {}) => {
   const saved = forgeTokenOf(host, env);
   if (saved === null) return {problem: 'missing', message: `no token is saved for ${host}`};
@@ -119,7 +109,6 @@ const ciOf = combined => {
   };
 };
 
-// One repository read through `api`, a reader of the instance, as the forge of `kind` names it.
 const readRepo = async ({
   api,
   kind,
@@ -330,7 +319,6 @@ const readRepo = async ({
   };
 };
 
-// The entry for a repository the reader could not read.
 const failedEntry = (kind, {path, host, project}, err) => ({
   repo: path,
   forge: kind,
@@ -341,11 +329,7 @@ const failedEntry = (kind, {path, host, project}, err) => ({
   summary: {events: 0}
 });
 
-/**
- * Reads one Forgejo repository with the token saved for its host and diffs it against `baseline`,
- * the stored snapshot or null; a private one is read only when `tracked`. Resolves to the entry
- * `collectRepo` resolves to for GitHub, with `forge: 'forgejo'`.
- */
+// A private repository is read only when `tracked`. Resolves as `collectRepo` does.
 export const collectForgejo = async ({http = fetch, env = process.env, ...options}) => {
   try {
     const saved = forgeTokenOf(options.host, env);
@@ -358,7 +342,6 @@ export const collectForgejo = async ({http = fetch, env = process.env, ...option
 
 export const GITEA_HOST = 'gitea.com';
 
-/** Runs gt with no shell, never prompting and never checking for a release of its own. */
 export const runGt = (args, options = {}) =>
   runGh(['--no-input', ...args], {
     bin: 'gt',
@@ -366,10 +349,7 @@ export const runGt = (args, options = {}) =>
     ...options
   });
 
-/**
- * A reader of a Gitea instance through `gt`, `url` the instance's address as gt keeps it. `-i` puts
- * the status and headers on stderr, where the next page's link is.
- */
+// `-i` puts the status and headers on stderr, where the next page's link is.
 export const gtReaderOf = (gt, url) => {
   const base = `${url}/api/v1/`;
   const get = async target => {
@@ -381,10 +361,7 @@ export const gtReaderOf = (gt, url) => {
   return {api: pagedApi(get, base)};
 };
 
-/**
- * The instance gt keeps for `host`, as the URL it names it by (a scheme, a port, a path), or null
- * when the person's gt has no account there.
- */
+// As the URL gt names it by (a scheme, a port, a path), or null with no account there.
 export const gtInstanceOf = async (host, gt = runGt) => {
   const r = await gt(['auth', 'status', '--json', 'host,active']);
   let accounts;
@@ -403,7 +380,6 @@ export const gtInstanceOf = async (host, gt = runGt) => {
   return (here.find(a => a.active) ?? here[0])?.host ?? null;
 };
 
-/** The login gt reads the instance at `url` as, by `cliLogin`. */
 export const giteaLogin = (url, gt = runGt) =>
   cliLogin(gt, url, {
     tool: 'gt',
@@ -412,10 +388,7 @@ export const giteaLogin = (url, gt = runGt) =>
     user: () => gtReaderOf(gt, url).api('user')
   });
 
-/**
- * Reads one Gitea repository through gt at the instance gt keeps for its host, or `https://<host>`,
- * and diffs it against `baseline`; resolves as `collectForgejo` does, with `forge: 'gitea'`.
- */
+// At the instance gt keeps for the host, or `https://<host>`. Resolves as `collectForgejo` does.
 export const collectGitea = async ({gt = runGt, ...options}) => {
   try {
     const url = (await gtInstanceOf(options.host, gt)) ?? `https://${options.host}`;

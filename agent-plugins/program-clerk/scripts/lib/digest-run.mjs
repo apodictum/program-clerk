@@ -1,7 +1,5 @@
-// What `/pickup` runs: the project's resume state, its queue, its plans, its last log, the
-// checkout's drift, and its repository on its forge (GitHub or GitLab) read at once, then the digest
-// written. It acts on nothing but filing a person's new threads and CVEs on the queue and advancing
-// the forge's baseline. The session-start hook collects ahead, and the prompt hook takes that.
+// Its only writes: a person's new threads and CVEs filed on the queue, and the forge's baseline
+// advanced.
 
 import {execFile} from 'node:child_process';
 import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync} from 'node:fs';
@@ -83,10 +81,7 @@ const gitConfig = (top, key) =>
     });
   });
 
-/**
- * The private repositories an admin opted the project in to, by address, from its
- * `_admin/settings.md`, a note only an admin writes; none when the note isn't there.
- */
+// By address, from `_admin/settings.md`, which only an admin writes.
 const optedInOf = async (api, project) => {
   const folder = `projects/${project}/_admin`;
   const {items} = expectJson(
@@ -100,12 +95,9 @@ const optedInOf = async (api, project) => {
     : [];
 };
 
-/**
- * The checkout's repository collected from its forge, as one entry of a run: `{skipped}` with no
- * remote a forge reads, `{problem}` when the forge's CLI is missing or signed out, else `{run}`, the
- * run to show and commit. Each but the first names the forge's `kind`, and a `host` other than its
- * own; `found` learns them as soon as they are known, for a collection the cap stops.
- */
+// `{skipped}` with no remote a forge reads, `{problem}` when the forge's CLI is missing or signed
+// out, else `{run}`. `found` learns the forge and its host as soon as they are known, for a
+// collection the cap stops.
 export const collectCheckout = async ({
   top,
   project,
@@ -168,10 +160,7 @@ export const collectCheckout = async ({
   return {...where, run: github.digestOf([entry], {mode: 'cwd', ghUser: login.login})};
 };
 
-/**
- * `collectCheckout` with its calls stopped at `capMs`: `{stopped}`, with what `found` knew. An
- * infinite cap, `/pc collect`'s, never stops it.
- */
+// Past `capMs`, `{stopped}` with what `found` knew; `/pc collect` gives an infinite cap.
 const collectCapped = async ({found = {}, capMs = COLLECT_CAP_MS, ...options}) => {
   const stop = new AbortController();
   const timer = Number.isFinite(capMs) ? setTimeout(() => stop.abort(), capMs) : null;
@@ -187,10 +176,8 @@ const collectCapped = async ({found = {}, capMs = COLLECT_CAP_MS, ...options}) =
   }
 };
 
-/**
- * Collects ahead of a pickup. It only reads the forge, since advancing the baseline here would spend
- * the movement of a session that never asks for its digest.
- */
+// Only reads: advancing the baseline here would spend the movement of a session that never asks for
+// its digest.
 export const prepareCollection = async ({cwd, session, env = process.env, outageMs = 3_000}) => {
   const conn = connectionOf(env);
   if (conn === null) return;
@@ -232,11 +219,8 @@ const collectorRunning = (path, alive) => {
   }
 };
 
-/**
- * The session's collection, taken: null when there is none, or it is stale or another project's.
- * Half of all pickups come within seconds of the start, with the collection still running, so it
- * waits for that one to end.
- */
+// Null when there is none, or it is stale or another project's. Half of all pickups come within
+// seconds of the start, so it waits for a collection still running.
 export const takePrepared = async (
   session,
   project,
@@ -300,10 +284,7 @@ export const privateLine = (repo, project, kind = 'github', host = forgeOf(kind)
 const unreadLine = (repo, project, kind, why) =>
   `${forgeOf(kind).name} ${repo} is private, and projects/${project}/_admin/settings.md, where an admin opts it in, could not be read just now (${why}), so /pickup reads nothing from it this time.`;
 
-/**
- * The forge's part, named `github` as it was first: whatever fails in it becomes a line beside the
- * stored view, never a lost digest.
- */
+// Whatever fails here becomes a line beside the stored view, never a lost digest.
 export const githubOf = async ({
   top,
   project,
@@ -453,11 +434,7 @@ const proposalsOf = async (answer, conn, env) => {
   return {count, app: count > 0 ? await appOf(conn, {env}) : null};
 };
 
-/**
- * What waits for a person, as the dashboard counts it: the open proposals, and the project's Inbox
- * items, `inbox` null where the server counts none. A server without the route gives the open
- * proposals alone, and the digest counts the Inbox from the queue's notes.
- */
+// `inbox` is null where the server counts none, and the digest then counts the queue's notes.
 const waitingOf = async (api, project, conn, env) => {
   const answer = await api('/system/waiting');
   if (isUnserved(answer)) {
@@ -492,10 +469,7 @@ const driftOf = async (api, top, project) => {
   }
 };
 
-/**
- * The digest for the checkout at `cwd`, or for `project`: `{digest, styled}`. `session`, when
- * given, takes that session's collection made at its start.
- */
+// `session`, when given, takes that session's collection made at its start.
 export const digestRun = async ({
   cwd = process.cwd(),
   project: named,

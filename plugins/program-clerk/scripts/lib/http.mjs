@@ -70,11 +70,8 @@ const STEPS = new Set(['retry', 'wait', 'mend']);
 // that fails every time would hold a script for the outage's whole window.
 const BETWEEN = new Set([502, 503, 504]);
 
-/**
- * Whether a 502, 503, or 504 is sent again, by the next step and the outcome the server's error
- * names: a retry, of a read or of a write that applied nothing. Undefined where it names no step,
- * so the lists decide.
- */
+// By the `next` and `applied` the server's error names; undefined where it names no step, so the
+// code lists decide.
 const saidOf = (answer, isRead) => {
   if (answer === null || !BETWEEN.has(answer.status)) return undefined;
   const body = jsonOf(answer.text);
@@ -104,14 +101,10 @@ const failureOf = error => {
   return 'dropped';
 };
 
-/**
- * One call to the API, sent again while the server is between answers: a connection never made, or
- * a 502, 503, or 504 whose error says to retry, of a read or of a write that applied nothing. With
- * no step named, a 503 whose code applied nothing goes again whatever the method, and a read also
- * after a 502, 503, or 504, a timeout, or a dropped connection; a suspended account's 503 never
- * does. After the last delay the outage is remembered, and while it is, a call tries once, until
- * any answer ends it. Resolves to {status, text}, or null with no answer.
- */
+// Sent again: a connection never made, a 502, 503, or 504 whose error says to retry, and, with no
+// step named, a 503 whose code applied nothing, or any read. A suspended account's 503 never. After
+// the last delay the outage is remembered, and while it is, a call tries once, until any answer
+// ends it. `{status, text}`, or null with no answer.
 export const call = async (
   conn,
   path,
@@ -170,11 +163,8 @@ export const call = async (
   }
 };
 
-/**
- * The origin of the app whose pages belong to the account, as `GET /system/app` names it; null for
- * any other answer, a server older than the route included, so no line links a page it guessed. The
- * route takes no key, so a refused key's line can still link its Keys page.
- */
+// Null for any answer but a named app, so no line links a page it guessed. The route takes no key,
+// so a refused key's line can still link its Keys page.
 export const appOf = async (conn, {deadline, env = process.env} = {}) => {
   const answer = await call(conn, '/system/app', {deadline, env});
   if (answer?.status !== 200) return null;
@@ -233,13 +223,10 @@ const repeatable = (answer, failure, isRead) => {
   return code !== SUSPENDED && (code === undefined || APPLIED_NOTHING.has(code) || isRead);
 };
 
-/**
- * One call for a script a person waits on, not a hook. A 429 naming its Retry-After is sent again
- * after it, for `RATE_WAIT_MS` in all. An outage (what `call` sends again) is waited out until its
- * first failure, which the mark holds for every process, plus `outageMs`, so calls that meet one
- * restart all recover. Resolves to {status, text, headers}, or null with no answer; rejects with the
- * account's line when the account is suspended, since no call can succeed until it is back.
- */
+// For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for
+// `RATE_WAIT_MS` in all; an outage is waited out until its first failure, which the mark holds for
+// every process, plus `outageMs`. `{status, text, headers}`, or null with no answer; rejects with
+// the account's line when it is suspended.
 export const request = async (
   conn,
   path,

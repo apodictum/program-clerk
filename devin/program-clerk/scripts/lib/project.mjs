@@ -1,7 +1,6 @@
-// Which project a checkout is. The server finds it by the repository's address, so a team shares one
-// whatever each clone's folder is called, and an address is recorded once, before the first write to
-// its project. The last answer is kept on the machine: a session's start begins with it while the
-// server is asked again, and a session's end, which has no time to ask, goes by it.
+// An address is recorded once, before the first write to its project. The last answer is kept on
+// the machine: a session's start begins with it while the server is asked again, and a session's
+// end, which has no time to ask, goes by it.
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
@@ -52,11 +51,8 @@ const keep = (conn, who, project, env) => {
   }
 };
 
-/**
- * The project of `who`, as `identityOf` gives it: the server's answer, else the one kept while the
- * server is out of reach, else null. `ask` sends a request, as a hook's `call` or a script's
- * `request` does. The folder's name never stands in, since it could write to another project.
- */
+// The server's answer, else the one kept while the server is out of reach, else null. The folder's
+// name never stands in, since it could write to another project.
 export const findProject = async (conn, who, ask, env = process.env) => {
   if (isPlain(who)) return plainOf(who);
   const answer = await ask(`/projects/find?identity=${encodeURIComponent(who.identity)}`);
@@ -66,16 +62,12 @@ export const findProject = async (conn, who, ask, env = process.env) => {
   return project;
 };
 
-/**
- * Whether another repository holds the shorter name and no one has said yet what this one is: the
- * same project, as after a move, or one of its own. Nothing but the person's word records it.
- */
+// Another repository holds the shorter name, and only the person says whether this is the same
+// project.
 export const isUndecided = ({known, taken}) => !known && taken !== null;
 
-/**
- * The project with its address recorded, which a first write waits for; null when it was not, and
- * while it is undecided.
- */
+// A first write waits for this. Null when the address was not recorded, and while the project is
+// undecided.
 export const recordProject = async (conn, project, ask, env = process.env) => {
   if (project.known) return project;
   if (isUndecided(project)) return null;
@@ -113,10 +105,7 @@ export const recordedOf = async (conn, project, ask, env = process.env) => {
   );
 };
 
-/**
- * `load` run for the project's name, begun with the kept one while the server is asked, and again
- * when its answer is another.
- */
+// Begun with the kept name while the server is asked, and run again when its answer is another.
 export const loadFor = async (kept, finding, load) => {
   const begun = kept ? load(kept.name) : null;
   const project = await finding;
@@ -124,7 +113,6 @@ export const loadFor = async (kept, finding, load) => {
   return {project, loaded: await loaded};
 };
 
-/** How a line shows the project: its name, with the address or the file it was found by. */
 export const labelOf = ({name, identity, from}) => {
   const address = identity.includes('/') ? identity : '';
   const by = from === 'file' ? 'named by .program-clerk/project' : '';
@@ -132,7 +120,6 @@ export const labelOf = ({name, identity, from}) => {
   return both ? `${name} (${both})` : name;
 };
 
-/** What to ask the person about an undecided project, and what each answer calls. */
 export const questionOf = ({name, identity, taken}) =>
   `${taken.identity} is the project ${taken.name}, and this checkout is ${identity}. Ask the user whether it is the same project, as after a move to another organization, or one of its own, as a fork is. The same: call record_project with identity ${identity} and name ${taken.name}. Its own: call record_project with the identity alone, which makes it ${name}. Then run /pickup again. Until then nothing is saved to it.`;
 
@@ -150,10 +137,8 @@ export const keepPerson = (conn, person, env = process.env) => {
   }
 };
 
-/**
- * `{person}`, the name of the person the key is, for a log's line; `{}` while none is known. A
- * session's end names no one, since it would keep each person's hours for the whole account.
- */
+// `{}` while none is known. A session's end names no one, since it would keep each person's hours
+// for the whole account.
 export const personOf = (conn, env = process.env) => {
   const person = readText(personFile(conn, env)).trim();
   return person ? {person} : {};
@@ -195,10 +180,8 @@ export const projectNames = async ask => {
   return [...new Set([...folders.map(name => name.slice(0, -1)), ...recorded])];
 };
 
-/**
- * What `/pickup` says of a `name` the server holds nothing for, or null when one of the account's
- * projects has it. `named` when the person typed it; else it is the name of a folder with no git.
- */
+// Null when one of the account's projects has it. `named` when the person typed it; else it is the
+// name of a folder with no git.
 export const missingProject = (name, names, named) => {
   if (names?.includes(name)) return null;
   const again = named

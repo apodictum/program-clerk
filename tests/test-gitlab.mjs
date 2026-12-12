@@ -1,6 +1,3 @@
-// GitLab's collector: a project read through glab into GitHub's snapshot shape, merge requests
-// keyed apart from issues, and the same diff, brief, and filing rules.
-
 import test from 'tape-six';
 import {renderBrief, digestOf} from '../plugins/program-clerk/scripts/lib/github.mjs';
 import {collectProject, glabLogin} from '../plugins/program-clerk/scripts/lib/gitlab.mjs';

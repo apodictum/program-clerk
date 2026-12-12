@@ -1,6 +1,3 @@
-// The issue keys in the checkout's recent history, for `/pc trackers` to propose a Linear or Jira
-// tracker; it reads git alone:
-//
 //   node key-scan.mjs [--commits <n>] [--json]
 
 import {argsOf} from './lib/common.mjs';

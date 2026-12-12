@@ -1,6 +1,3 @@
-// The call a script makes: an outage waited out to a deadline every process shares, a 429 waited
-// out for its Retry-After, and what a resend could apply twice never sent again.
-
 import {mkdirSync, writeFileSync, existsSync} from 'node:fs';
 import http from 'node:http';
 import {join} from 'node:path';

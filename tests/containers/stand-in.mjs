@@ -1,17 +1,10 @@
-// The stand-in API's answers for one project, kept in memory: the resume state as the server shapes
-// it, and what `/wrap` writes, read back by the next `/pickup` as the server would answer; and a
-// stand-in for the account's MCP endpoint.
-
 import http from 'node:http';
 
 /** The brief of an account with nothing to report: the server always sends its lint. */
 export const BRIEF = {body: {lint: {ok: true}}};
 
-/**
- * Answers an MCP message as the account's endpoint does, which keeps no session: a 202 for a
- * notification or a response, and a request's result, `resultOf(message)`, as an event stream after
- * a keepalive comment.
- */
+// As the account's endpoint answers, which keeps no session: a 202 for a notification or a
+// response, and a request's result as an event stream after a keepalive comment.
 export const answerAsMcp = (res, message, resultOf) => {
   if (typeof message?.method !== 'string' || message.id == null) {
     res.writeHead(202, {'cache-control': 'no-store'}).end();
@@ -47,11 +40,8 @@ const mcpResultOf = message =>
     content: [{type: 'text', text: 'the call came with the key'}]
   };
 
-/**
- * The account's MCP endpoint with one tool, on a port of its own: `seen` keeps each request's verb,
- * path, MCP method or body, whether it carried `key`, and its User-Agent, and a request without the
- * key is refused, as the endpoint refuses it.
- */
+// One tool. `seen` keeps each request's verb, path, MCP method or body, whether it carried `key`,
+// and its User-Agent; a request without the key is refused.
 export const mcpStandIn = async key => {
   const seen = [];
   const server = http.createServer(async (req, res) => {
@@ -112,11 +102,8 @@ const logEntry = line => ({
   summaryStale: false
 });
 
-/**
- * Routes for `fakeServer` that keep what `/wrap` writes for `project` and answer `/pickup`'s reads
- * from it, and the store they keep it in: each log's text by its path, the month files' lines, and
- * the baseline note as written.
- */
+// The store keeps what `/wrap` writes: each log's text by its path, the month files' lines, and the
+// baseline note.
 export const wrapStandIn = project => {
   const store = {logs: new Map(), lines: [], baseline: null};
   const sessions = `/data/projects/${project}/data/sessions/`;

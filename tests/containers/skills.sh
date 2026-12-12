@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# How well an open-weight model follows the plugin's skills, in OpenCode 1 and 2 and in Goose: the
-# opencode.sh and goose.sh stages with STAGE=skills, each running three sessions on the stand-in that
-# keeps the wrap's writes (load the pickup skill; a small piece of work, then the wrap skill; the
-# pickup skill again) and printing each step's judgment, its cost from the OpenRouter key's usage, and
-# its time. DeepSeek's pro model by default; MODEL=<provider>/<model> picks another OpenRouter
-# model. It spends the OpenRouter account's credit: about $0.20 a step on the pro model (a guess).
+# How well an open-weight model follows the plugin's skills, in OpenCode 1 and 2 and in Goose: the pickup
+# skill, a small piece of work then the wrap skill, and the pickup skill again, each step judged, costed,
+# and timed. It spends the OpenRouter account's credit: about $0.20 a step on the pro model (a guess).
 #
 #   tests/containers/skills.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
+#   MODEL=<provider>/<model> picks another OpenRouter model; DeepSeek's pro model by default.
 
 set -uo pipefail
 

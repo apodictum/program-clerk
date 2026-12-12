@@ -1,18 +1,6 @@
-// Runs inside the Devin test image for devin.sh: the latest Devin CLI, its sign-in and installs on the
-// volume mounted at its data folder, and a `node` on the PATH that notes each start before it runs
-// the real one, so a handler whose `args` Devin dropped shows as a bare start. The check, one prompt:
-// the sign-in's plan and one `devin -p`, which shows whether the account runs the CLI headless. The
-// recorder, one prompt more: plugins installed on this machine alone, a recorder whose root
-// hooks.json is in Claude Code's shape, one whose events sit at the file's top level, one whose
-// `.devin-plugin` manifest names a hooks file of its own, and this plugin from the commit, whose root
-// hooks.json is Antigravity's; then a session that creates a file, edits it, creates blocked.txt,
-// which one recorder refuses by a JSON answer, and refused.txt, which the other refuses by exit 2,
-// prints Devin's variables, and quotes its `[pc]` lines. Two handlers name their script by the
-// plugin-root variables, which shows whether a command expands them. The port, three prompts: the
-// package `devin/program-clerk/` from the commit, its bridge on the stand-in API, in a session that
-// creates and edits a file and quotes its `[pc]` lines, one that tries an edit and a new file while
-// another holder has the lease, and one whose `node` fails. STAGE=check, STAGE=recorder, or
-// STAGE=port runs that one alone.
+// Inside devin.sh's container. A `node` on the PATH notes each start before it runs the real one,
+// so a handler whose `args` Devin dropped shows as a bare start. Two handlers name their script by
+// the plugin-root variables, which shows whether a command expands them.
 
 import {
   copyFileSync,
@@ -113,10 +101,9 @@ const command = (script, tag, form) => ({
   timeout: 10
 });
 
-// Each event's handlers, `name` telling the recorders' records apart, `refusal` the form of its
-// PreToolUse answer. SessionStart answers in two forms, and its third handler names its script in
-// `args`, which a harness that drops them starts as a bare `node`. `rooted` adds a handler on Stop
-// and on SessionEnd that finds its script by a plugin-root variable.
+// `name` tells the recorders' records apart, `refusal` is the form of the PreToolUse answer.
+// SessionStart's third handler names its script in `args`, which a harness that drops them starts
+// as a bare `node`. `rooted` adds handlers that find their script by a plugin-root variable.
 const handlers = (name, refusal, {rooted = false} = {}) =>
   Object.fromEntries(
     EVENTS.map(event => {

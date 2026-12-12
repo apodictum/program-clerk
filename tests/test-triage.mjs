@@ -1,7 +1,3 @@
-// A triage pass's paperwork: the worksheet `prepare` writes, the calls `resolve` makes from the
-// decisions and the report it leaves for the sweep, and `release`, against a store that keeps
-// claims by the server's rules.
-
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';

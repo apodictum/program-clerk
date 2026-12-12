@@ -1,7 +1,6 @@
-// What claude-config's scripts take from the plugin, pinned here so a change that breaks them fails
-// before a release: the exports its scripts import, by type and arity, as its own
-// `skills/pc-notes/program-clerk-plugin.test.mjs` checks them, and the two command lines its
-// `pc-reorg` runs to confirm a folder's summary, which no export shows.
+// What claude-config's scripts take from the plugin, pinned so a change that breaks them fails
+// before a release: the exports they import, and the two command lines its `pc-reorg` runs, which
+// no export shows.
 
 import {spawn} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';

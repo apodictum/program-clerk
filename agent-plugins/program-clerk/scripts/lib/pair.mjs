@@ -1,7 +1,5 @@
-// Pairing a machine: the Keys page makes a key for the machine that asked, and hands its one-time
-// code to the machine at `127.0.0.1`, or shows it for the person to type here. The claim proves the
-// code is this machine's with the verifier its challenge was made from, so a code read anywhere else
-// makes nothing.
+// The claim proves the code is this machine's with the verifier its challenge was made from, so a
+// code read anywhere else makes nothing.
 
 import {spawn} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
@@ -21,10 +19,8 @@ import {
 import {USER_AGENT, appOf, call, jsonOf} from './http.mjs';
 import {renewedHere} from './renew.mjs';
 
-/**
- * How long a terminal waits for the page: a sign-in, the click, and the code's own 10 minutes. A
- * cap on a forgotten terminal; the server says when a code has lapsed.
- */
+// A cap on a forgotten terminal: a sign-in, the click, and the code's own 10 minutes. The server
+// says when a code has lapsed.
 export const PAIRING_WAIT_MS = 30 * 60_000;
 
 // The server waits 15 s for the account system, after the 5 s of its own first try.
@@ -42,10 +38,8 @@ const pairingFileOf = env => join(stateDir(env), 'pairing.json');
 /** The challenge a verifier proves: its SHA-256 in base64url. */
 export const challengeOf = verifier => createHash('sha256').update(verifier).digest('base64url');
 
-/**
- * Starts a pairing: its verifier and state, kept in a file only the person can read until a code
- * arrives, since a code typed in a later command needs them. A new pairing replaces the one before.
- */
+// Kept in a private file until a code arrives, since a code typed in a later command needs them. A
+// new pairing replaces the one before.
 export const startPairing = ({env = process.env, now = Date.now()} = {}) => {
   const pairing = {
     verifier: randomBytes(32).toString('base64url'),
@@ -71,7 +65,6 @@ export const pairingIntro = ({machine, opened, then}) =>
     ? `Opened the Keys page in your browser to pair this machine as "${machine}": select Pair this machine there, and the page hands the key to this machine, and its tab says so. If no page opened, open this address on any computer, select Pair this machine, and ${then}:`
     : `To pair this machine as "${machine}", open this address on any computer, select Pair this machine, and ${then}:`;
 
-/** The Keys page's address for a pairing; with a port, the page hands the code to it. */
 export const pairingAddress = (app, {challenge, machine, port, state}) => {
   const url = new URL('/ui/keys', app);
   url.searchParams.set('pair', challenge);
@@ -83,11 +76,8 @@ export const pairingAddress = (app, {challenge, machine, port, state}) => {
   return url.href;
 };
 
-/**
- * Whether a browser opened here is one the person sees: not over SSH, and on Linux a display or
- * Windows' own browser under WSL. A wrong guess costs only a page nobody sees; the printed address
- * still works.
- */
+// Not over SSH, and on Linux a display, or Windows' own browser under WSL. A wrong guess costs only
+// a page nobody sees; the printed address still works.
 export const looksLocal = ({env = process.env, platform = process.platform} = {}) => {
   if (env.SSH_CONNECTION || env.SSH_TTY) return false;
   if (platform === 'darwin' || platform === 'win32') return true;
@@ -131,11 +121,8 @@ const page = (res, status, text) => {
   );
 };
 
-/**
- * Listens at `127.0.0.1` for the Keys page to hand over the code with this pairing's state. `take`
- * finishes the pairing with the code and answers {ok, lines}, or null when the pairing has finished
- * already; the browser's tab shows what it says. Resolves to {port, close}.
- */
+// `take` finishes the pairing and answers {ok, lines}, or null when it has finished already; the
+// browser's tab shows what it says.
 export const listen = (state, take) =>
   new Promise((resolve, reject) => {
     const server = createServer(async (req, res) => {
@@ -202,11 +189,8 @@ const recallLine = async (old, env) => {
 const LEFT =
   'The key this machine held before stays: this machine never renewed it, so another may hold it too. Once none uses it, recall it on the Keys page.';
 
-/**
- * Finishes this machine's pairing with the code the page made: claims the key once, saves it, then
- * recalls the key the file held before when this machine renewed it, since no other holds it then.
- * Answers {ok, lines}.
- */
+// The key the file held before is recalled only when this machine renewed it, since no other holds
+// it then.
 export const finishPairing = async (code, {env = process.env} = {}) => {
   if (keyIdOf(code) !== null) return {ok: false, lines: [KEY_NOT_CODE]};
   const file = pairingFileOf(env);
@@ -231,11 +215,8 @@ export const finishPairing = async (code, {env = process.env} = {}) => {
   return {ok: true, lines};
 };
 
-/**
- * The listener `/pc pair` leaves running (`scripts/pair-listener.mjs`): it waits at `127.0.0.1` for
- * the Keys page to hand over this machine's code and finishes the pairing; it ends then, when its
- * pairing is replaced or finished elsewhere, or after `PAIRING_WAIT_MS`. Writes its port to `out`.
- */
+// Ends at the hand-over, when its pairing is replaced or finished elsewhere, or after
+// `PAIRING_WAIT_MS`. Writes its port to `out`.
 export const servePairing = async ({
   env = process.env,
   out = text => process.stdout.write(text)
@@ -303,11 +284,8 @@ const startListener = env =>
 
 const TYPE_BACK = 'type `/pc pair <code>` with the code it shows';
 
-/**
- * `/pc pair` in Claude Code, run by the hook the person's typing starts: with a code, finishes this
- * machine's pairing; without one, starts a pairing, leaves a listener where a browser here can hand
- * the code over, and names the Keys page's address. Answers the lines to show.
- */
+// With a code, finishes this machine's pairing; without one, starts a pairing and leaves a listener
+// where a browser here can hand the code over.
 export const pairByPrompt = async (code, {env = process.env, open = openBrowser} = {}) => {
   if (code) return (await finishPairing(code, {env})).lines;
   const app = await appForPairing(env);

@@ -1,11 +1,6 @@
-// Runs inside the test image for wrap.sh: three sessions in one checkout, `/pickup` on the project,
-// a small piece of work then `/wrap`, and `/pickup` again, whose digest should carry the wrap's
-// marker. Each session gets only the tools its skill needs: none for `/pickup`; for the wrap, Write
-// (the checkout and the temporary folder), the Skill tool, `mktemp`, the plugin's `wrap.mjs`, and
-// one MCP read. With STAND_IN=1 it runs on the stand-in API with a made-up key, the stand-in keeping
-// the wrap's writes and answering the second `/pickup` from them, and adds a session that asks for
-// commands outside those rules, which must be refused; otherwise the key comes on stdin and the
-// sessions reach the real server.
+// Inside wrap.sh's container. Each session gets only the tools its skill needs. With STAND_IN=1 a
+// last session asks for commands outside those rules, which must be refused; otherwise the key
+// comes on stdin and the sessions reach the real server.
 
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';

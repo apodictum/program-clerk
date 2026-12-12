@@ -1,12 +1,5 @@
-// Runs inside the base test image for goose.sh: the Goose that goose.sh fetched on the host
-// (GOOSE_BIN, mounted read-only), the plugin installed with `goose plugin install` from a Git clone of
-// a commit of the mounted checkout, as a person installs it from GitHub, a recording plugin beside it
-// whose hooks keep each payload and print a banner, and two headless sessions on a stand-in API with a
-// model on OpenRouter. The first creates a file and edits it, prints AGENT_SESSION_ID, quotes every
-// `[pc]` line it was given, and names the Program Clerk skills it can load; the second tries the edit
-// while another holder has the lease. Prints each session's output, the file, the requests the
-// plugin's hooks made, and each event's first payload. The OpenRouter key goes into Goose's secrets
-// file, never into a session's environment, and is masked in everything printed.
+// Inside goose.sh's container. The OpenRouter key goes into Goose's secrets file, never into a
+// session's environment, and is masked in everything printed.
 
 import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';

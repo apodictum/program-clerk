@@ -1,7 +1,6 @@
-// A key renews itself: the machine replaces its secret with one it made, through the server's relay
-// to the account system, at a session's start. The account system answers the same pair alike and
-// recalls a key whose replaced secret comes with another next one, so every session that holds a key
-// sends the one next secret saved for it, and none sends once the key file moved on.
+// The account system recalls a key whose replaced secret comes with another next one, so every
+// session that holds a key sends the one next secret saved for it, and none sends once the key file
+// moved on.
 
 import {execFileSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
@@ -81,8 +80,7 @@ export const machineIdOf = (platform = process.platform) => {
 };
 
 // The account system keeps the first code a key renews with and refuses any other after it, so
-// this formula is a contract with every key already renewed.
-/** The computer's code: a SHA-256 in base64url over the machine's ID and the key's id. */
+// never change this formula.
 export const computerOf = (machineId, keyId) =>
   createHash('sha256').update(`${machineId}\t${keyId}`).digest('base64url');
 
@@ -104,16 +102,11 @@ const renewalOf = (key, env) => {
   return record?.id === keyIdOf(key) ? record : null;
 };
 
-/**
- * Whether this machine renewed the key: its text is then this machine's alone, since the copies
- * elsewhere stopped a minute after.
- */
+// Its text is then this machine's alone, since the copies elsewhere stopped a minute after.
 export const renewedHere = (key, env = process.env) => renewalOf(key, env) !== null;
 
-/**
- * The end of the key's 90-day approval, as its last renewal here answered it, or null. A key renews
- * itself until then, unless its person approves it again with Keep on the Keys page.
- */
+// A key renews itself until its 90-day approval ends, unless its person approves it again with Keep
+// on the Keys page.
 export const renewsUntilOf = (key, env = process.env) => {
   const record = renewalOf(key, env);
   // a record written before the camelCase names keeps its old one until the next renewal
@@ -133,11 +126,8 @@ const nextOf = file => {
   return typeof next === 'string' && next ? next : null;
 };
 
-/**
- * The next secret saved for `key`, made and saved first when there is none: written whole, then
- * linked into place, so two sessions that try at once read the one that landed. Null when it
- * cannot be read or written. `made` says whether this call made it.
- */
+// Written whole, then linked into place, so two sessions that try at once read the one that landed.
+// Null when it cannot be read or written; `made` says whether this call made it.
 const pendingOf = (key, env) => {
   const file = pendingFileOf(key, env);
   const kept = nextOf(file);
@@ -180,11 +170,7 @@ const clearPending = env => {
 const DEFECTS = new Set(['badNext', 'badComputer', 'badSystem']);
 const PASSED_ON = new Set(['otherMachine', 'keyRecalled', 'termsNotAccepted', 'notIncluded']);
 
-/**
- * Renews the key in the person's key file when it is due, or when a next secret already waits for
- * it. Resolves to what happened: `renewed`, `refused`, `waits` (try again at the next start), or
- * the reason nothing was sent.
- */
+// `renewed`, `refused`, `waits` (try again at the next start), or the reason nothing was sent.
 export const renewKey = async (
   conn,
   {env = process.env, deadline, now = Date.now(), machineId = machineIdOf()} = {}

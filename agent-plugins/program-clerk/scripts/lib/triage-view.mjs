@@ -1,5 +1,4 @@
-// `triage.mjs show`'s text: a triage worksheet's item with every field whole, in pages past a
-// budget, so an agent never judges from a cut of its own.
+// Every field whole, in pages, so an agent never judges from a cut of its own.
 
 const evidenceText = ({source, asserted} = {}) =>
   `${source}, ${asserted ? 'asserted' : 'unasserted'}`;
@@ -14,7 +13,6 @@ const ABOUT = {
     `${item.id} · ${noteOf(item.a)} ~ ${noteOf(item.b)} · distance ${item.distance}`
 };
 
-/** A worksheet's items, a line each: its `show --item` number, its subject, and its evidence. */
 export const renderTriageIndex = worksheet =>
   (worksheet.items ?? [])
     .map((item, i) => `${i + 1}. ${ABOUT[worksheet.kind](item)} · ${evidenceText(item.evidence)}`)
@@ -22,7 +20,6 @@ export const renderTriageIndex = worksheet =>
 
 const section = (heading, text) => `--- ${heading} ---\n${text}`;
 
-/** One item as text, nothing cut: every field, and a note's opening as text of its own. */
 export const renderTriageItem = (kind, item, n, total) => {
   const out = [
     `item ${n} of ${total}: ${kind === 'newTag' ? item.tag : item.id}`,

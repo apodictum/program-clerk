@@ -1,5 +1,3 @@
-// The digest `/pickup` prints, from what its run gathered.
-
 import test from 'tape-six';
 import {readFileSync} from 'node:fs';
 import {

@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# The Kiro stage on a stand-in API: the latest kiro-cli in the Kiro image, signed in from the Docker
-# volume pc-test-kiro-home, the plugin's Agent Plugins package installed as a Power from a commit of
-# this checkout, a recording Power beside it that keeps each tool call's payload, and three headless
-# sessions (`in-kiro.mjs`). It shows the start's lines reaching the model, the lease claimed, the
-# edit gate refusing an edit and a write while another holder has the lease, what an edit does when
-# the PATH's `node` fails to run the gate, whether each edit carries the spec's file.modify profile, and
-# the requests the hooks make; the service's name points at the container itself, so nothing reaches
-# the real one. It spends that account's credits, three prompts, one with STAGE=node-fails.
+# Kiro's CLI on a stand-in API: an edit allowed, one refused under another holder's lease, one whose
+# `node` fails, and whether each edit carries the standard's file.modify profile. It spends three prompts
+# of the credits of the account signed in on the Docker volume pc-test-kiro-home, made once with
+# `kiro-cli login --use-device-flow` in the image.
 #
 #   tests/containers/kiro.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   STAGE=node-fails runs the session whose `node` fails alone.
+#   STAGE=node-fails runs the session whose `node` fails alone, for one prompt.
 
 set -euo pipefail
 

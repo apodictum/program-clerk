@@ -1,12 +1,6 @@
-// Runs inside the Copilot test image for copilot.sh: the latest Copilot CLI from npm, its sign-in
-// copied from the read-only sign-in volume into a fresh COPILOT_HOME, and the plugin installed from a
-// commit of the mounted checkout as a person adds it, by its marketplace, which names the Agent
-// Plugins package, its bridge on a stand-in MCP endpoint. Three headless sessions on Copilot Free's
-// Auto model, on a stand-in API: the first writes a file, edits it, prints COPILOT_AGENT_SESSION_ID,
-// and quotes every `[pc]` line it was given; the second, while another holder has the lease, tries
-// an edit and a new file; the third, run from Copilot's native binary with a `node` on its PATH that
-// exits 1, so every hook fails, tries an edit (STAGE=node-fails runs it alone). Prints each
-// session's output, the files, and the requests the hooks made.
+// Inside copilot.sh's container. The sign-in is copied from its read-only volume into a fresh
+// COPILOT_HOME. The third session runs from Copilot's native binary, since its PATH's `node` exits
+// 1.
 
 import {copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';

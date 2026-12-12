@@ -20,7 +20,6 @@ export const DEFAULT_URL = 'https://api.programclerk.dev';
 /** A folder's own files, never one of its pieces: its frontmatter note and a split note's lead. */
 export const FRAME_FILES = new Set(['_about.md', '_lead.md']);
 
-/** A page of the account's app, ` (<app><path>)` after its name, or nothing with no app named. */
 export const pageAt = (app, path) => (app ? ` (${app}${path})` : '');
 
 // A hook runs under a 5 s timeout; its calls stop by this point, so a slow server never kills one.
@@ -30,11 +29,7 @@ export const HOOK_BUDGET_MS = 4500;
 // point, which leaves Node's start and exit inside that bound.
 export const SESSION_END_BUDGET_MS = 1000;
 
-/**
- * An end hook's budget: `SESSION_END_BUDGET_MS`, or `PROGRAM_CLERK_END_BUDGET_MS`, which the tests
- * set so a slow runner's git leaves their end lines sent, as `PROGRAM_CLERK_RETRY_DELAYS` shortens
- * their retries.
- */
+// The tests set `PROGRAM_CLERK_END_BUDGET_MS`, so a slow runner's git leaves their end lines sent.
 export const sessionEndBudgetOf = (env = process.env) =>
   Number(env.PROGRAM_CLERK_END_BUDGET_MS) || SESSION_END_BUDGET_MS;
 
@@ -64,10 +59,7 @@ export const sessionOf = (env = process.env) =>
 // Where an earlier version kept a session's key, from the key option it retired; pruned by age.
 export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys');
 
-/**
- * The person's own key, kept between sessions by `scripts/key.mjs`: the hooks, the scripts, and
- * Claude Code's MCP tools read it, each at its next call. Outside `keys/`, so no prune removes it.
- */
+// Outside `keys/`, so no prune removes it.
 export const personKeyFileOf = (env = process.env) => join(stateDir(env), 'key');
 
 /** A secret's file: written whole beside it, then moved over it, mode 600 in a folder of 700. */
@@ -82,10 +74,8 @@ export const writePrivate = (file, text) => {
   }
 };
 
-/** Saves the person's key, by `writePrivate`. */
 export const saveKey = (key, env = process.env) => writePrivate(personKeyFileOf(env), `${key}\n`);
 
-/** The script that saves the person's key, as a person types it in a terminal of their own. */
 export const KEY_SCRIPT = fileURLToPath(new URL('../key.mjs', import.meta.url));
 
 export const baseOf = (env = process.env) =>
@@ -103,7 +93,6 @@ export const connectionOf = (env = process.env) => {
   return found && {base: baseOf(env), ...found};
 };
 
-/** How a person pairs this machine with a key, from Claude Code or from a terminal. */
 export const PAIR_STEPS = `type \`/pc pair\` in Claude Code, or run \`node "${KEY_SCRIPT}" pair\` in a terminal of your own`;
 
 export const NO_KEY = `no key: pair this machine with a key from the account's Keys page: ${PAIR_STEPS}; or set PROGRAM_CLERK_KEY`;
@@ -123,11 +112,8 @@ const DEVIN_ID = /^[a-z]+(?:-[a-z]+)+$/;
 // a minute share its first eight characters, and its last eight are random.
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/**
- * A session's short name in holders and file names: its id's first eight characters, after the
- * `ses_` that opens OpenCode's ids, whose time-ordered heads differ only after it, or the `sess_`
- * that opens Kiro's; a Goose or Devin id whole; and a UUID v7's last eight.
- */
+// The id's first eight characters, after the `ses_` of OpenCode's, whose time-ordered heads differ
+// only after it, or the `sess_` of Kiro's; a Goose or Devin id whole; a UUID v7's last eight.
 export const sessionTagOf = sessionId => {
   if (GOOSE_ID.test(sessionId) || DEVIN_ID.test(sessionId)) return sessionId;
   if (UUID_V7.test(sessionId)) return sessionId.slice(-8);
@@ -167,10 +153,6 @@ export const connectionTag = conn =>
 // files after about as long, so a session that can still be resumed finds them.
 export const SESSION_FILES_KEPT_MS = 30 * 864e5;
 
-/**
- * Removes each entry of `dir` whose name `match` takes, a file or a folder, last changed more than
- * `keepMs` ago.
- */
 export const pruneOlder = (dir, keepMs, {now = Date.now(), match = () => true} = {}) => {
   let names;
   try {
@@ -202,17 +184,14 @@ export const readPayload = (harness = harnessOf()) => {
 
 export const SESSION_ID = /^[A-Za-z0-9_-]+$/;
 
-/** Writes text for the model, and `display` for the person, in the harness's form. */
 export const tell = (event, text, display, harness = harnessOf()) => {
   if (harness !== null) process.stdout.write(harness.context(event, text, display));
 };
 
-/** Blocks the prompt a prompt hook reads, where the harness can. */
 export const blockPrompt = (message, harness = harnessOf()) => {
   if (harness?.blockPrompt) process.stdout.write(harness.blockPrompt(message));
 };
 
-/** Refuses the tool call the hook gates, in the harness's form. */
 export const refuse = (message, harness = harnessOf()) => {
   if (harness === null) return;
   const {stdout, stderr, exitCode} = harness.deny(message);
@@ -231,11 +210,8 @@ export const readText = file => {
 
 export const secondsNow = () => Math.floor(Date.now() / 1000);
 
-/**
- * Removes a script's input once it has served, and its folder when nothing else is in it, only
- * under the system's temp folder (`temp`): a file elsewhere may be one the person keeps. Answers
- * whether it removed the file.
- */
+// Only under the system's temp folder (`temp`): a file elsewhere may be one the person keeps.
+// Answers whether it removed the file.
 export const removeSpent = (file, {temp = tmpdir()} = {}) => {
   if (!file) return false;
   let real;

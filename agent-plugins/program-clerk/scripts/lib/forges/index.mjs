@@ -1,5 +1,5 @@
-// The forges a checkout's remote can live on, each behind one interface: `repoOf`, `signedInAt`,
-// `signIn`, `collect`, and the words the digest uses for it (the forge layer's design).
+// Each forge behind one interface: `repoOf` a remote, `signedInAt` a host, `signIn` (`{login}`, or
+// `{problem, message}`), `collect`, and the digest's words for it.
 
 import {forge as forgejo} from './forgejo.mjs';
 import {forge as gitea} from './gitea.mjs';
@@ -14,10 +14,8 @@ const BY_KIND = new Map(FORGES.map(forge => [forge.kind, forge]));
 /** The forge of a kind, GitHub's for one the plugin has no adapter for. */
 export const forgeOf = kind => BY_KIND.get(kind) ?? github;
 
-/**
- * The forge and repository a remote names, `{forge, host, path}`, or null for none it reads;
- * `servers` maps a forge's kind to the self-hosted hosts known to run it.
- */
+// Null for a remote no forge reads. `servers` maps a forge's kind to the self-hosted hosts known to
+// run it.
 export const forgeOfRemote = (remoteUrl, {servers = {}} = {}) => {
   for (const forge of FORGES) {
     const repo = forge.repoOf(remoteUrl, {servers: servers[forge.kind]});
@@ -26,12 +24,8 @@ export const forgeOfRemote = (remoteUrl, {servers = {}} = {}) => {
   return null;
 };
 
-/**
- * `forgeOfRemote`, with a host its address doesn't place found as the project's trackers declare
- * it, `{kind, host}`, else as the person's own logins name it: a saved Forgejo token, then one
- * `auth status` call a CLI. `cli` holds each forge's runner and the environment,
- * `{gh, glab, gt, http, env}`.
- */
+// A host its address doesn't place goes by the project's trackers (`{kind, host}`), else by the
+// person's own logins: a saved Forgejo token, then one `auth status` call a CLI.
 export const placeRemote = async (remoteUrl, trackers, cli = {}) => {
   const known = forgeOfRemote(remoteUrl);
   if (known !== null) return known;

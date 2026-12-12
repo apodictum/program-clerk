@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# /pickup, a small piece of work with /wrap, and /pickup again, in one checkout: the plugin installed
-# from a commit of this checkout, the key saved from ~/.config/program-clerk-test/key through
-# stdin, and the sessions signed in with ~/.config/program-clerk-test/claude-token. On the real
-# server it writes in the throwaway project pc-test-sandbox: the wrap's log, its line, the baseline
-# note, and the session records. With --stand-in it runs on a stand-in API with a made-up key, which
-# keeps the wrap's writes in memory and answers the second /pickup from them, so the marker is checked
-# there too; it writes nothing anywhere, and checks that commands outside the wrap's rules are refused.
+# /pickup, a small piece of work with /wrap, and /pickup again, its sign-in from
+# ~/.config/program-clerk-test/claude-token. On the real server, with the key in
+# ~/.config/program-clerk-test/key, it leaves the wrap's log, its line, the baseline note, and the
+# session records in the throwaway project pc-test-sandbox. --stand-in runs it on a stand-in API that
+# keeps the wrap's writes, and checks that commands outside the wrap's rules are refused.
 #
 #   tests/containers/wrap.sh [--stand-in] [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

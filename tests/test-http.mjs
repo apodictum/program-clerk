@@ -6,8 +6,8 @@ import {DEAD, fakeServer, removeAll, scratch} from './helpers.mjs';
 import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
 
 // Each path answers its script in turn, the last answer repeated: '503:tenantUnavailable' is a 503
-// whose body names that code, '503:dataBusy:retry:none' one that also names its next step and what
-// it applied, '503' one with no code, as a balancer's.
+// whose body names that code, '503:dataBusy:retry:none' also its next step and what it applied,
+// '503' one with no code, as a balancer's.
 const scripted = scripts => {
   const seen = {};
   const routes = {};

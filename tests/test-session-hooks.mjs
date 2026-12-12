@@ -567,8 +567,8 @@ test('with no transcript path, the session record reads the transcript where Cla
   removeAll(home);
 });
 
-// A shell's `sleep` stands in for a slow runner's git, as CI's Windows runner had on 2026-12-05;
-// Windows runs no shell script as `git`.
+// A shell's `sleep` stands in for a slow runner's git, as CI's Windows runner had; Windows runs no
+// shell script as `git`.
 (process.platform === 'win32' ? test.skip : test)(
   'a session end whose git outlasts the budget sends nothing and keeps its line for the next start',
   async t => {

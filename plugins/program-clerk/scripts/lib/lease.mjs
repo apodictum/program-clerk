@@ -85,13 +85,8 @@ export const startRan = (sessionId, env = process.env) => existsSync(startMarkFi
 
 const lastModeFile = (conn, env) => join(stateDir(env), `mode-${connectionTag(conn)}`);
 
-/**
- * Clears what sessions left past their files' age: a session that ended with no session-end event
- * (Antigravity has none, and a crash runs none) leaves its record, its claim tokens, and its lease
- * cache's stamps, and each key the machine used before `conn`'s left its mode. An end line no
- * start sent (its key replaced, or its send cut) goes too. `conn`'s own mode stays however old: it
- * answers when the setting can't be read.
- */
+// For the sessions that ended with no session-end event, such as Antigravity's or a crashed one.
+// `conn`'s own mode stays however old: it answers when the setting can't be read.
 export const pruneSessionFiles = (conn, env = process.env, now = Date.now()) => {
   const opts = {now};
   pruneOlder(join(cacheDir(env), 'sessions'), SESSION_FILES_KEPT_MS, opts);
@@ -294,10 +289,7 @@ export const takeNotes = (sessionId, agentId, env = process.env) => {
   return text;
 };
 
-/**
- * A line for the session's start, printed where the harness reads a start hook's output, and kept
- * for the first tool's result where it doesn't.
- */
+// Kept for the first tool's result where the harness doesn't read a start hook's output.
 export const tellStart = (sessionId, text, harness = harnessOf()) => {
   if (harness?.startWaitsForTool) addNote(sessionId, undefined, text.trimEnd());
   else tell('SessionStart', text, undefined, harness);
@@ -336,11 +328,8 @@ export const listLeases = async (conn, deadline, env = process.env) => {
   return Array.isArray(items) ? items : null;
 };
 
-/**
- * Releases what `holder` holds, at most `max` calls. Resolves to {posts, done}: done when nothing it
- * held is left, released, gone (404), or not its to release (409: a lease claimed through MCP, whose
- * token the hooks never saw, lapses at its TTL).
- */
+// At most `max` calls. `done` when nothing is left: released, gone (404), or not its to release
+// (409: claimed through MCP, whose token the hooks never saw, so it lapses at its TTL).
 export const releaseHeld = async (conn, holder, leases, max, deadline, env = process.env) => {
   let posts = 0;
   let done = true;

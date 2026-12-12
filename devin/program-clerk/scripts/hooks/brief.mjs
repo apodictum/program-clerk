@@ -1,7 +1,5 @@
-// SessionStart: a few lines on the account and the project, and the service's notices. Fails open:
-// an unreachable server or an answer it cannot read prints nothing. A missing key, a refused one, and
-// a suspended account each print one line, the failures a session must hear of, since every hook
-// goes quiet with them.
+// SessionStart. Fails open: an unreachable server or an unreadable answer prints nothing. A missing
+// or refused key and a suspended account print a line, since every hook goes quiet with them.
 
 import {HOOK_BUDGET_MS, SESSION_ID, baseOf, connectionOf, readPayload} from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';

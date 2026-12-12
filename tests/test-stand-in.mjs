@@ -1,5 +1,5 @@
-// The containers' stand-in API against the plugin's own scripts: what `/wrap` writes there, the next
-// `/pickup` reads back, so the wrap stage on the stand-in checks the marker it checks on the account.
+// What `/wrap` writes to the stand-in, the next `/pickup` reads back, so the wrap stage checks
+// there the marker it checks on the account.
 
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';

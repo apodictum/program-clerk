@@ -1,6 +1,4 @@
-// Issue keys in a checkout's recent history, for `/pc trackers` to propose the Linear or Jira tracker
-// a project's work is filed in: each key's prefix, how often it appears, and the tracker's address
-// when a commit message links to one. It reads git alone, and asks no tracker anything.
+// Reads git alone, and asks no tracker anything.
 
 import {execFile} from 'node:child_process';
 
@@ -69,12 +67,8 @@ export const runGit = (top, args) =>
     );
   });
 
-/**
- * The issue-key prefixes in the last `commits` commits' messages and in the branch names, most
- * seen first: `{prefix, mentions, keys, examples, branches, tracker}`, `tracker` being
- * `{kind, url}` when a message links to the key on Jira or Linear. A prefix a message never names
- * is left out, since branch names alone are too often versions.
- */
+// Most seen first. A prefix no message names is left out, since branch names alone are too often
+// versions. `tracker` is `{kind, url}` when a message links to the key on Jira or Linear.
 export const scanKeys = async (top, {commits = COMMITS, git = runGit} = {}) => {
   const log = await git(top, ['log', '-n', String(commits), `--format=%B%x1e`]);
   const refs = await git(top, [
@@ -123,6 +117,5 @@ export const scanKeys = async (top, {commits = COMMITS, git = runGit} = {}) => {
     .sort((a, b) => b.mentions - a.mentions || a.prefix.localeCompare(b.prefix));
 };
 
-/** One line a prefix, as `/pc trackers` shows it before asking. */
 export const scanLine = e =>
   `${e.prefix}: ${e.mentions} mentions of ${e.keys} keys (${e.examples.join(', ')})${e.branches ? `, ${e.branches} branches` : ''}${e.tracker ? `; ${e.tracker.kind} at ${e.tracker.url}` : ''}`;

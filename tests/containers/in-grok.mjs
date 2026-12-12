@@ -1,14 +1,6 @@
-// Runs inside the grok test image for grok.sh: the plugin installed by Claude Code from a commit of
-// the mounted checkout, the latest grok installed into the sign-in volume, a recording hook in Claude
-// Code's user settings, and two headless sessions against a stand-in API. The first creates a file
-// and edits it, while the recording hook answers at the session's start, at the prompt, and after each
-// tool in each form a harness may read as context, and then quotes every `[pc]` line it was given,
-// the plugin's own among them. The second tries the edit while another holder has the lease. Prints
-// each reply, the file, the requests the plugin's hooks made, what each hook received in the first,
-// and the requests a stand-in MCP endpoint got, which the plugin's `.mcp.json` names, with the key
-// saved in the key file: whether `grok` runs the plugin's headersHelper. A third session adds the
-// plugin's bridge as the README does (`grok mcp add`, the launcher an earlier start wrote) and calls
-// the stand-in's tool through it. Each session is deleted after.
+// Inside grok.sh's container. The stand-in MCP endpoint's requests show whether `grok` runs the
+// plugin's headersHelper. A third session adds the plugin's bridge as the README does and calls the
+// stand-in's tool through it. Each session is deleted after.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';

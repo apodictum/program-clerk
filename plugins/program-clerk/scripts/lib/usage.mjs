@@ -25,11 +25,8 @@ const callsOf = (file, since) => {
   return [...calls.values()];
 };
 
-/**
- * The tokens spent since `since`, a row for each of who spent them (`session`, `agents`, or
- * `advisor`) and the model: `input` is all the calls read, with `cacheWrite` and `cacheRead` the
- * parts of it written to the cache and read from it. Null when this session keeps no transcript.
- */
+// `input` is all the calls read, `cacheWrite` and `cacheRead` the parts of it written to the cache
+// and read from it. Null when this session keeps no transcript.
 export const usageSince = (since, env = process.env) => {
   const session = sessionOf(env);
   if (!SESSION_ID.test(session)) return null;

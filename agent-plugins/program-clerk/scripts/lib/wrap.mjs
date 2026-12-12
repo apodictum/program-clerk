@@ -1,7 +1,6 @@
-// `/wrap`'s writes, each only after the one before it landed: the session's log, its line in the
-// project's month file of sessions, and the checkout's drift baseline. The line's `at` and
-// `holder` come from this machine's clock and the session's id, since the server pairs a log with
-// its session's end by them.
+// Each write goes only after the one before it landed. The line's `at` and `holder` come from this
+// machine's clock and the session's id, since the server pairs a log with its session's end by
+// them.
 
 import {readFileSync, rmSync, rmdirSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';

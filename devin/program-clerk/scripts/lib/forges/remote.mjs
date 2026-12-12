@@ -1,6 +1,5 @@
-// A remote's host and whole path, for every forge: `https://`, `ssh://`, and git's `user@host:path`,
-// whose user is `SUB@` on GHE.com. GitLab nests a project's path in subgroups, so the path is kept
-// whole, less an exact `.git`.
+// The path is kept whole, less an exact `.git`, since GitLab nests groups. An SSH user is `SUB@` on
+// GHE.com.
 
 const REMOTE =
   /^(?:[a-z][a-z0-9+.-]*:\/\/(?:[^/@]*@)?([^/:]+)(?::\d*)?\/|(?:[^/:@]*@)?([^/:]+):(?!\/\/))((?:[^/]+\/)*[^/]+?)(?:\.git)?\/?$/i;

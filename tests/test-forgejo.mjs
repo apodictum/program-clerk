@@ -1,6 +1,3 @@
-// Forgejo's collector and the person's token script: the token sent only to its own address, a
-// repository read into GitHub's snapshot shape, and no line that prints the token.
-
 import {Readable} from 'node:stream';
 import test from 'tape-six';
 import {readFileSync, statSync} from 'node:fs';

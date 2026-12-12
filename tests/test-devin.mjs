@@ -1,6 +1,4 @@
-// Devin's port: its adapter, its session names, its package in `devin/program-clerk/`, and the real
-// hooks run from the package with the payloads the Devin CLI 3000.17.16 sent its probe
-// (tests/containers/devin.sh).
+// With the payloads the Devin CLI 3000.17.16 sent its probe (tests/containers/devin.sh).
 
 import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, resolve} from 'node:path';

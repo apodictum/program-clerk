@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# The Goose stage on a stand-in API: the newest Goose release that carries the CLI for this machine,
-# fetched here into a cache the runs reuse, the plugin installed with `goose plugin install` from a Git
-# clone of a commit of this checkout, a recording plugin beside it that keeps each hook's payload, and
-# two headless sessions on a model on OpenRouter. It shows what Goose's hooks receive, the start's
-# banner, AGENT_SESSION_ID, the edit gate refusing an edit while another holder has the lease, and the
-# requests the plugin's hooks make. The OpenRouter key comes from OPENROUTER_API_KEY in ~/.env and goes
-# into the container's environment alone; the service's name points at the container itself, so
-# nothing reaches the real one. Needs the image pc-test-base (tests/containers/build.sh).
+# Goose on a stand-in API: what its hooks receive, the start's banner, AGENT_SESSION_ID, and the edit
+# gate refusing an edit under another holder's lease. The model is on OpenRouter, its key
+# OPENROUTER_API_KEY in ~/.env, which goes into the container's environment alone. Needs the image
+# pc-test-base.
 #
 #   tests/containers/goose.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.

@@ -1,6 +1,3 @@
-// The account's MCP tools the plugin's skills name, which a client that loads every tool it is
-// given, and searches for none, asks for beside the server's `core`.
-
 import {readFileSync, readdirSync} from 'node:fs';
 import test from 'tape-six';
 import {
@@ -9,8 +6,8 @@ import {
   wholeListAddress
 } from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 
-// The account's tools as a Claude Code session listed them on 2026-12-11, 92 in all: a tool the
-// server adds later joins the list only once a skill names it and this snapshot has it.
+// The account's tools as a Claude Code session listed them: one the server adds later joins only
+// once a skill names it.
 const SERVER_TOOLS = new Set([
   'accept_suggestion',
   'append',

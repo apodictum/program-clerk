@@ -1,7 +1,5 @@
-// `enrich.mjs show`'s text: one worksheet item as the agent judges it, every body, added chunk, and
-// changed piece whole, in pages past a budget. An agent's own slicing of the worksheet cuts the
-// head, and a delta's added chunks come in body order, so a head-cut view of an appended note misses
-// exactly its newest entries while it shows everything that confirms the old summary.
+// Every body is printed whole, in pages: an agent's own slicing cuts the rest, and an appended
+// note's added chunks come last, so a head-cut view misses exactly its newest entries.
 
 /** The most characters one page prints, under the Bash tool's output limit. */
 export const PAGE_CHARS = 24000;
@@ -13,7 +11,6 @@ const toWhat = item => {
   return `${item.body?.length ?? 0} characters of body`;
 };
 
-/** A worksheet's items, a line each: the number `show --item` takes, the note, and its read. */
 export const renderIndex = worksheet =>
   (worksheet.items ?? [])
     .map(
@@ -22,10 +19,8 @@ export const renderIndex = worksheet =>
     )
     .join('\n');
 
-/**
- * Why `{"summaryHolds": true}` cannot answer an item, or null when it can. The server confirms only
- * a summary derived from the body as it stands, and a summary past its bound fails the lint.
- */
+// The server confirms only a summary derived from the body as it stands, and a summary past its
+// bound fails the lint.
 export const holdsRefusal = item => {
   const agent = item.currentAgent;
   if (!agent) return 'it has no currentAgent (only --stale and --refresh items have one)';
@@ -43,7 +38,6 @@ export const holdsRefusal = item => {
 
 const section = (heading, text) => `--- ${heading} ---\n${text}`;
 
-/** One item as text, nothing cut: what a judgment of its enrichment needs, in reading order. */
 export const renderItem = (item, n, total) => {
   const out = [
     `item ${n} of ${total}: ${item.filePath}`,
@@ -95,10 +89,7 @@ export const renderItem = (item, n, total) => {
   return out.join('\n');
 };
 
-/**
- * A harness's `show`: with no `item`, the worksheet's index; with one, its page at `from` and the
- * command for the next. Returns the page printed, null for the index.
- */
+// Returns the page printed, null for the index.
 export const showWorksheet = ({path, items, item, from, index, render}, out) => {
   if (item === null) {
     out(index());
@@ -131,11 +122,8 @@ export const unshownFrom = (length, ranges) => {
 
 const isHighSurrogate = code => code >= 0xd800 && code <= 0xdbff;
 
-/**
- * The page of `text` that starts at `from`: up to `size` characters, ending at the last line break
- * inside them, or, for a single line longer than a page, at `size` (never inside a surrogate pair).
- * `next` is where the following page starts, null after the last.
- */
+// Ends at the last line break inside `size` characters, or, for a longer line, at `size`, never
+// inside a surrogate pair. `next` is null after the last page.
 export const pageOf = (text, from = 0, size = PAGE_CHARS) => {
   if (from + size >= text.length) return {page: text.slice(from), next: null, total: text.length};
   const lineEnd = text.lastIndexOf('\n', from + size - 1);

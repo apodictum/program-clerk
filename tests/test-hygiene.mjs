@@ -1,6 +1,3 @@
-// The hygiene lint: each category on a note that trips it and one that does not, the reports, the
-// paging, the refusals, and the script as a process; and the queue's completion-marker rule.
-
 import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';

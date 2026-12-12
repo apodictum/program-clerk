@@ -1,7 +1,3 @@
-// A folder's compaction: the selection `plan` makes, the links it reads, the batch it leases; the
-// note, the moves, and the release `execute` makes; and `release`, against a store that keeps a
-// batch's leases by the server's rules.
-
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';

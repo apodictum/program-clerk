@@ -1,6 +1,4 @@
-// Copilot CLI's port: its adapter, its session ids, its hooks file in the Agent Plugins package and
-// its gate's shell lines, the marketplace Copilot reads first, and the real hooks run from the
-// package with the payloads Copilot CLI 1.0.124 sent its probe.
+// With the payloads Copilot CLI 1.0.124 sent its probe.
 
 import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';

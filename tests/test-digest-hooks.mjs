@@ -1,6 +1,3 @@
-// `/pickup`'s prompt hook as Claude Code runs it: silent on every other prompt, and on `/pickup` the
-// digest shown to the person and put in the context behind a tag no quoted text can close.
-
 import {join} from 'node:path';
 import test from 'tape-six';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';

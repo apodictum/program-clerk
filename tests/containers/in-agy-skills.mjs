@@ -1,8 +1,5 @@
-// Runs inside the Antigravity test image for agy-skills.sh: the plugin from a commit of the mounted
-// checkout, less its MCP server, and two signed-in sessions against a stand-in API that run skills
-// whose steps are the plugin's scripts: `/pickup` (the digest) and the queue skill's list. The
-// sessions may run `node` and no other command, granted for the session alone. Prints each reply and
-// the requests that only the script makes, which show it ran from the path the skill names.
+// Inside agy-skills.sh's container. The requests only the skills' scripts make show that `node` ran
+// them from the path the skill names.
 
 import {rmSync} from 'node:fs';
 import {join} from 'node:path';

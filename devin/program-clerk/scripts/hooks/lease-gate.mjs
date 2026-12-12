@@ -1,6 +1,5 @@
-// PreToolUse on the edit tools: block an edit into a checkout another holder leases, and point at the
-// worktree and handoff instead. Fails open: no key, an unreachable server, or a path outside a
-// checkout allows the edit, so a block always means a real, current, someone else's lease.
+// PreToolUse on the edit tools. Fails open: a block always means a real, current lease of someone
+// else's.
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';

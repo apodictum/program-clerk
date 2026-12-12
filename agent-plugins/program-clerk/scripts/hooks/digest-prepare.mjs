@@ -1,6 +1,5 @@
-// SessionStart at a fresh start, run in the background: collects the checkout's repository from its
-// forge ahead of a `/pickup`, so the digest has nothing slow left to do. It only reads the forge and the
-// account, and writes only its collection under the cache folder.
+// SessionStart, in the background: collects the forge ahead of a `/pickup`, and advances no
+// baseline.
 
 import {SESSION_ID, readPayload} from '../lib/common.mjs';
 import {prepareCollection} from '../lib/digest-run.mjs';

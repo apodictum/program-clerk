@@ -1,9 +1,6 @@
-// Runs inside the test image for tools.sh: the plugin's MCP tools, which take the person's key file
-// through Claude Code's headersHelper, against a stand-in MCP server in the container. The stand-in
-// takes key A until its first tool call, then saves key B in the key file and refuses A, as a key
-// renewed while a session runs. The session calls the tool twice: the second call shows whether
-// Claude Code ran the helper again on the refusal and retried with B. Prints the stand-in's requests,
-// each with the key it came with, and the session's evidence.
+// Inside tools.sh's container. The stand-in takes key A until its first tool call, then saves key B
+// in the key file and refuses A, so the second call shows whether Claude Code ran the headersHelper
+// again on the refusal and retried with B.
 
 import http from 'node:http';
 import {fakeServer} from '../helpers.mjs';

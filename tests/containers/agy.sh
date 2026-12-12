@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
-# The Antigravity stage on a stand-in API: the plugin installed from a commit of this checkout, less its
-# MCP server, three short sessions that show the edit gate allow, refuse, and fail open, and one whose
-# made-up key renews in a process that outlives it. It runs as the Google sign-in kept in the Docker
-# volume pc-test-agy-home and spends that account's usage; it reads none of the volume's files, and
-# takes the plugin out of it at the end. The service's name points at the container itself, so nothing
-# reaches the real one.
+# The edit gate in Antigravity, on a stand-in API: it allows, refuses, and fails open; then a made-up
+# key renews in a process that outlives its session. It spends the usage of the Google sign-in in the
+# Docker volume pc-test-agy-home, made once with an interactive `agy` in the image.
 #
 #   tests/containers/agy.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

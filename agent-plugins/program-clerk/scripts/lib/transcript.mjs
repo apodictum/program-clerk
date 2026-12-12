@@ -30,7 +30,6 @@ const pathsOf = use => {
   ].map(match => match[1]);
 };
 
-/** {started, wrote} from a transcript's lines. */
 export const readTranscript = text => {
   let started = '';
   const wrote = new Set();

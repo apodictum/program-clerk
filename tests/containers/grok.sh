@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# The Grok Build stage on a stand-in API: the plugin installed by Claude Code from a commit of this
-# checkout, the latest grok installed into its sign-in volume, and one headless session that creates
-# a file and edits it. It shows what grok gives a Claude Code hook on each event, the edit tools'
-# names, the requests the plugin's hooks make, and which of a hook's answers reach the model: a
-# recording hook answers in each form a harness may read as context, and the session quotes every
-# [pc] line it was given. It runs as the Grok sign-in kept in the Docker volume pc-test-grok-home and
-# spends that account's requests; the session it makes is deleted at the end. The service's name
-# points at the container itself, so nothing reaches the real one.
+# Grok Build's grok on a stand-in API: what it gives a Claude Code hook on each event, which of a hook's
+# answers reach its model, and whether it runs the plugin's headersHelper. It spends the requests of the
+# Grok sign-in in the Docker volume pc-test-grok-home, and deletes its sessions.
 #
 #   tests/containers/grok.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

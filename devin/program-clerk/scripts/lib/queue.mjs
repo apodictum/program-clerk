@@ -1,7 +1,5 @@
-// A project's queue, one note an item: an open item is projects/<p>/queue/<slug>.md with `section`,
-// `sequence_key`, and `filed`, the day it entered the queue, and `priority`, `source`, and
-// `blocked_by` when set; `queue/_about.md` declares where else the project's work is tracked.
-// The server stores and queries the notes; what the fields mean is here.
+// One note an item, at projects/<p>/queue/<slug>.md. The server stores and queries the notes; what
+// the fields mean is here.
 
 import {createHash} from 'node:crypto';
 import {FRAME_FILES} from './common.mjs';
@@ -24,10 +22,8 @@ export const expectJson = (answer, what) => {
   return answer.text ? JSON.parse(answer.text) : {};
 };
 
-/**
- * A title as a file name's stem, ASCII as the server names a section's piece; a title with no ASCII
- * letter or digit is named by its hash, so each such title keeps a name of its own.
- */
+// ASCII, as the server names a section's piece; a title with no ASCII letter or digit is named by
+// its hash.
 export const slugOf = title => {
   const slug = title
     .normalize('NFKD')
@@ -43,7 +39,6 @@ export const slugOf = title => {
   return dash > 0 ? cut.slice(0, dash) : cut;
 };
 
-/** The first of `slug`, `slug-2`, … not in `taken`, added to it. */
 export const uniqueName = (slug, taken) => {
   let name = `${slug}.md`;
   for (let n = 2; taken.has(name); ++n) name = `${slug}-${n}.md`;
@@ -267,10 +262,6 @@ const textsOf = value =>
 
 const textOf = value => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
-/**
- * A tool's description as the plugin reads it, from its note's frontmatter: what it is, what it has
- * and lacks, its link patterns, and how an agent reads it (its MCP server and tools, or a command).
- */
 export const describedTool = (name, frontmatter) => {
   const fm = frontmatter ?? {};
   const links = fm.links && typeof fm.links === 'object' ? fm.links : {};
@@ -286,10 +277,7 @@ export const describedTool = (name, frontmatter) => {
   };
 };
 
-/**
- * The open item notes and the tracker declaration, in one query; a described tool's entry carries
- * its description (`about`), or null when its note is missing, from one more query.
- */
+// A described tool's entry carries its description (`about`), or null when its note is missing.
 export const queueOf = async (api, project) => {
   const notes = await queryAll(api, folderOf(project));
   const about = notes.find(n => n.path === `${folderOf(project)}/_about.md`);
@@ -321,13 +309,9 @@ const inOrder = items =>
     (a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || b.priority - a.priority
   );
 
-/** Open item notes as a listing shows them, in order. */
 export const itemsFrom = notes => inOrder(notes.map(shaped));
 
-/**
- * What the queue owes a reader: items mirroring a ticket, the Inbox, and the Backlog filed since
- * `since`, each with its kind.
- */
+// Items mirroring a ticket, the Inbox, and the Backlog filed since `since`, each with its kind.
 export const owedFrom = (notes, since) => {
   const day = since?.slice(0, 10);
   // The server files its own item for its loop stalls, so nobody places it.
@@ -389,10 +373,8 @@ const readyToFile = async (api, project) => {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/**
- * Files an item on a project's queue. An open item with the same source or the same title is
- * replaced where it stands, so a repeated call files nothing twice. Answers its path and what it did.
- */
+// An open item with the same source or the same title is replaced where it stands, so a repeated
+// call files nothing twice.
 export const fileItem = async (
   api,
   project,
@@ -436,7 +418,6 @@ export const fileItem = async (
   return {path, replaced: same !== undefined};
 };
 
-/** The declaration as one line: the primary tracker, then the secondary ones with their intake. */
 export const trackerLine = view => {
   const named = t => (t.kind === QUEUE_KIND ? 'queue' : `${t.kind} ${t.ref}`);
   const secondaries = view.trackers
@@ -448,13 +429,11 @@ export const trackerLine = view => {
     : primary;
 };
 
-/** The project's open items in order, in one section when it is given. */
 export const listItems = async (api, project, {section} = {}) =>
   itemsFrom(
     (await queryAll(api, folderOf(project), section ? {section} : undefined)).filter(isItem)
   );
 
-/** Every project's open items, in order, each with its project. */
 export const listAll = async (api, {section, priority, limit} = {}) => {
   const {files} = expectJson(await api(`/notes/projects/`), 'the projects');
   const names = files.filter(f => f.endsWith('/')).map(f => f.slice(0, -1));
@@ -508,7 +487,6 @@ const patchScalars = async (api, recordId, fields) => {
   );
 };
 
-/** Moves an open item to another section, and sets its priority when one is given. */
 export const moveItem = async (api, project, ref, {section, priority}) => {
   if (!SECTIONS.includes(section)) {
     throw new RangeError(`a section is one of ${SECTIONS.join(', ')}`);
@@ -521,7 +499,6 @@ export const moveItem = async (api, project, ref, {section, priority}) => {
   return {path: note.path, section};
 };
 
-/** Closes an open item: its trail appended, its fields set, and the note moved to the archive. */
 export const archiveItem = async (api, project, ref, {reason, trail}) => {
   if (!CLOSE_REASONS.includes(reason)) {
     throw new RangeError(`a reason is one of ${CLOSE_REASONS.join(', ')}`);

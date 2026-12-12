@@ -1,6 +1,3 @@
-// `enrich.mjs show`'s reader: every chunk, piece, and body whole, and pages that join back into the
-// whole item.
-
 import test from 'tape-six';
 import {
   PAGE_CHARS,

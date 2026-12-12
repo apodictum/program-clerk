@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# One signed-in session against the real server: the plugin installed from a commit of this
-# checkout, its key saved from ~/.config/program-clerk-test/key through stdin, and the session
-# signed in with ~/.config/program-clerk-test/claude-token. It works in the throwaway project
-# pc-test-sandbox and writes there: a lease while it runs, and the project's session record.
+# One signed-in session against the real server, its key read from ~/.config/program-clerk-test/key
+# and its sign-in from ~/.config/program-clerk-test/claude-token. It writes in the throwaway project
+# pc-test-sandbox: a lease while it runs, and a session record, which the run's checker deletes.
 #
 #   tests/containers/account.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

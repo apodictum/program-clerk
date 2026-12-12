@@ -1,11 +1,8 @@
-// A hook for the probes of other harnesses, such as grok.sh and codex.sh: writes what the harness
-// gave it, the payload on its stdin and the harness's variables, to a file of its own under
-// ~/hook-dumps. Given a form, it answers with a `[pc] probe` line in that form, so the session's
-// reply shows which forms reach the model. An event may carry a recorder's tag before a colon
-// (`claude:SessionStart`), which the line keeps and the answer's event name drops. A tool call before
-// it runs gets no line, and a refusal in the form's own shape when it names blocked.txt, so the reply
-// shows which refusal took. The form `fail` exits 1 on such a call instead, as a handler that fails
-// does, and `exit2` refuses a call naming refused.txt by exit 2 with its reason on stderr.
+// The other harnesses' probes run this as a hook: it keeps the payload and the harness's variables
+// in a file of its own under ~/hook-dumps. Given a form, it answers with a `[pc] probe` line in
+// that form, so the session's reply shows which forms reach the model. `claude:SessionStart` tags
+// the line with its recorder. Before a tool call it refuses blocked.txt in the form's own shape;
+// `fail` exits 1 there instead, and `exit2` refuses refused.txt by exit 2.
 
 import {randomUUID} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';

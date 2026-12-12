@@ -1,7 +1,3 @@
-// OpenCode 1's MCP bridge against a stand-in endpoint that answers as the account's endpoint does:
-// stateless, a 202 for a notification, a request's answer as an event stream with keepalive
-// comments, and the error envelope for a refused key.
-
 import {spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import http from 'node:http';

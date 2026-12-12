@@ -1,6 +1,4 @@
-// SessionStart, in the background: records the session's model as its project's, and files a review
-// of the project's rules when the model is newer than every version of its family the project ran.
-// Only a harness whose start names the model records one. Fails open, silent.
+// SessionStart, in the background. Fails open, silent.
 
 import {existsSync} from 'node:fs';
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';

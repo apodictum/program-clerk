@@ -1,10 +1,5 @@
-// Runs inside the Antigravity test image for agy.sh: the plugin from a commit of the mounted checkout,
-// installed into Antigravity without its MCP server, whose sign-in a headless run can't complete, and
-// four short signed-in sessions against a stand-in API. The edit gate lets the session's own edit
-// through, refuses it while another holder has the lease, and fails open when the API can't be
-// reached; then a made-up key in the key file renews in a process that outlives the session. Prints
-// the evidence: the requests, the claim's TTL, the reply, whether the file exists, the holder after,
-// and the key file after. The plugin leaves the sign-in volume at the end, whatever happened.
+// Inside agy.sh's container. The plugin goes in without its MCP server, whose sign-in a headless
+// run can't complete, and leaves the sign-in volume at the end, whatever happened.
 
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -44,9 +39,8 @@ const KEY_ID = 'AbCdEfGh';
 // The key's check retried each second, 20 times, under the renewal's 25 s budget.
 const RETRY_DELAYS = Array(20).fill(1000).join(' ');
 
-// The stand-in answers the key's check with 503 until agy has exited, and a read is retried, so a
-// renewal sent after that shows the process outlived the hook and the session both. The key is built
-// here, so no file holds a key-shaped text.
+// The stand-in answers the key's check with 503 until agy has exited, so a renewal sent after that
+// outlived the hook and the session. The key is built here, so no file holds a key-shaped text.
 const renewal = async cwd => {
   const label = 'a key in the key file renews';
   const env = ownState(label);

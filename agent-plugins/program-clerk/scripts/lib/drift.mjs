@@ -1,7 +1,3 @@
-// A checkout's state (git, and npm for a public package) against the baseline in the project's
-// `state.md`: commits, tags, and publishes since it, the branch against its upstream, the working
-// tree, and git tags against npm's versions.
-
 import {execFile} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -14,11 +10,8 @@ const COMMITS_SHOWN = 10;
 const FILES_CHARS = 200;
 const GIT_MS = 15_000;
 
-/**
- * git in `top`: its output, or null where it exits with a status, git's answer for "none". Any other
- * failure (a stall past `ms`, a signal, no git, output past the buffer), or a status from a command
- * that always answers (`none: false`), rejects: a snapshot never reads a failure as "none".
- */
+// Null where git exits with a status, its answer for "none". Any other failure, or a status from a
+// command that always answers (`none: false`), rejects: never read one as "none".
 export const gitIn =
   (top, ms = GIT_MS) =>
   (args, {none = true} = {}) =>
@@ -71,10 +64,7 @@ const npmNameOf = top => {
   }
 };
 
-/**
- * A package's published versions in publish order; [] when the registry has no such package. Any
- * other answer, or none, rejects.
- */
+// [] only when the registry has no such package; any other answer, or none, rejects.
 export const npmVersions = async (name, fetchImpl = fetch) => {
   let response;
   try {
@@ -119,10 +109,8 @@ const npmOf = (name, versionsOf) =>
     failure => ({versions: null, failure})
   );
 
-/**
- * `Promise.all` that waits for every read before it throws the first failure: Windows refuses to
- * remove a folder that a live git works in.
- */
+// Waits for every read before it throws: Windows refuses to remove a folder that a live git works
+// in.
 const allEnded = async reads => {
   const results = await Promise.allSettled(reads);
   const failed = results.find(result => result.status === 'rejected');
@@ -130,10 +118,7 @@ const allEnded = async reads => {
   return results.map(result => result.value);
 };
 
-/**
- * The checkout as a baseline records it, with what the report needs beside it; `npmFailure` is why
- * npm's versions could not be read, and the snapshot's are null then.
- */
+// `npmFailure` is why npm's versions could not be read; the snapshot's are null then.
 export const currentOf = async ({top, project, now = new Date(), versionsOf = npmVersions}) => {
   const git = gitIn(top);
   const npmName = npmNameOf(top);
@@ -197,10 +182,8 @@ const byVersion = (a, b) => {
   return 0;
 };
 
-/**
- * The version a tag releases for the package `name`, or null: `1.2.3`, `v1.2.3`, or the package's
- * name, with its scope or without, then `-` or `@` (`pkg-1.2.3`, `@scope/pkg@1.2.3`).
- */
+// `1.2.3`, `v1.2.3`, or the package's name, with its scope or without, then `-` or `@` and the
+// version.
 const releaseOf = (tag, name) => {
   const prefixes = ['', 'v'];
   if (name) {
@@ -214,11 +197,7 @@ const releaseOf = (tag, name) => {
   return null;
 };
 
-/**
- * The tags and npm versions of the latest releases that do not match: one window over both lists,
- * since two lists cut apart misalign where one side has a gap. `name` is the package's, whose own
- * prefix a monorepo's tags carry.
- */
+// One window over both lists, since two lists cut apart misalign where one side has a gap.
 export const reconcileLines = (tags, versions, name = '') => {
   if (versions.length === 0) return [];
   const tagOf = new Map();
@@ -346,11 +325,7 @@ const npmWarning = (current, baseline) => {
   return null;
 };
 
-/**
- * The report on a checkout against its baseline note's text (null when there is none): `drifted`
- * when it has a difference to say, `report`, its text, and `warning`, a line on what it could not
- * compare, or null.
- */
+// `warning` is a line on what could not be compared, or null.
 export const driftReport = async ({top, project, baselineText, now, versionsOf}) => {
   const current = await currentOf({top, project, now, versionsOf});
   const baseline = baselineText === null ? null : baselineOf(baselineText);
@@ -378,7 +353,6 @@ export const driftReport = async ({top, project, baselineText, now, versionsOf})
   };
 };
 
-/** The state note a checkout's baseline is kept in, as the API writes a note. */
 export const baselineNote = (project, snapshot) => ({
   frontmatter: {
     title: `${project} — state snapshot`,
@@ -399,11 +373,8 @@ const storedBaseline = async (api, project) => {
   return baselineOf(answer.text);
 };
 
-/**
- * Records the checkout's state now as the project's baseline; answers the write's answer with
- * `warning`. When npm's registry does not answer, the baseline keeps the versions it recorded, and
- * `warning` says so.
- */
+// When npm's registry does not answer, the baseline keeps the versions it recorded, and `warning`
+// says so.
 export const refreshBaseline = async ({api, top, project, now, versionsOf}) => {
   const current = await currentOf({top, project, now, versionsOf});
   const {snapshot} = current;

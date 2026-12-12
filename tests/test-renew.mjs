@@ -1,4 +1,3 @@
-// A key renews itself at a session's start: the pair sent, the key file's swap, and every refusal.
 // Never against a real key: the key here is made up, in a scratch state folder, on a fake server.
 
 import test from 'tape-six';
@@ -63,7 +62,7 @@ const setup = async (routes = {}) => {
 };
 
 test("the account system's checksum and the computer's code, pinned", t => {
-  // The checksum as the account system's own `functions/lib/keys.js` computes it (2026-12-05).
+  // The checksum as the account system's own `functions/lib/keys.js` computes it.
   t.equal(checksumOf(`${KEY_ID}_23456789ABCDEFGHJKLMNPQR`), '6uhXUp');
   // A key keeps the first code it renews with, so this formula never changes.
   t.equal(computerOf(MACHINE, KEY_ID), 'LS6RrK3r9lV5HcNY9Xea3fftwXZGtJfdNYf1b8H4hUc');

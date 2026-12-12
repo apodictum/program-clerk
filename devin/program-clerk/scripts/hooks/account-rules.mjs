@@ -1,6 +1,4 @@
-// SessionStart: the rules above the project, the team's (`--whose=team`), in a checkout of one of its
-// repositories, or the person's own (`--whose=me`), in any folder. A hook each, since Claude Code
-// caps each hook's output.
+// SessionStart, a hook for each `--whose`, since Claude Code caps each hook's output.
 
 import {RULES_ABOVE, accountRules} from '../lib/account-rules.mjs';
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';

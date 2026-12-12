@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# The plugin's MCP tools on a stand-in MCP server in the container: the plugin installed from a commit
-# of this checkout, its key file saved, and one Claude Code session that calls a tool twice while the
-# key is renewed between the calls. It shows whether the tools read a key saved mid-session, by the
-# retry Claude Code makes after a refused call. It signs in with the token in
-# ~/.config/program-clerk-test/claude-token and spends that subscription's usage; nothing reaches the
-# real service.
+# Whether the MCP tools read a key saved mid-session, by Claude Code's retry after a refused call, on a
+# stand-in MCP server. It spends the usage of the sign-in in ~/.config/program-clerk-test/claude-token.
 #
 #   tests/containers/tools.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

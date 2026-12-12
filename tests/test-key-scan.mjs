@@ -1,6 +1,3 @@
-// The issue-key scan `/pc trackers` offers: prefixes from a checkout's commit messages and branch
-// names, a tracker's address from a link to it, and the names that only look like keys left out.
-
 import {join} from 'node:path';
 import test from 'tape-six';
 import {scanKeys, scanLine} from '../plugins/program-clerk/scripts/lib/key-scan.mjs';

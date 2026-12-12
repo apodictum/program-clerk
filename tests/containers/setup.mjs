@@ -1,7 +1,3 @@
-// What the in-container drivers share: the plugin installed from a commit of the mounted checkout, a
-// throwaway repository to work in, a Claude Code session run to its end, and the edit-gate session
-// with the report of its evidence.
-
 import {execFileSync, spawn} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -13,10 +9,8 @@ const SESSION_CAP_MS = 180_000;
 const FAILING_NODE = join(homedir(), 'failing-node');
 const FAILING_STARTS = join(FAILING_NODE, 'started');
 
-/**
- * The PATH whose only `node` exits 1 at once, as a Node too old for the hooks' modules or a broken
- * copy does: a session's hooks start, and fail. It notes each start's arguments first.
- */
+// Its only `node` exits 1 at once, as a Node too old for the hooks' modules does, and notes each
+// start's arguments first.
 export const pathWithFailingNode = () => {
   mkdirSync(FAILING_NODE, {recursive: true});
   writeFileSync(
@@ -39,10 +33,8 @@ export const showFailingNodeStarts = () => {
   for (const line of starts) console.log(`  - ${line}`);
 };
 
-/**
- * Stops a stage on the real server before its key is saved when the container has a machine ID: a
- * session would renew the test key there, and the next secret would go with the container.
- */
+// A session in a container with a machine ID would renew the test key, and the next secret would go
+// with the container.
 export const refuseRenewal = () => {
   if (machineIdOf())
     throw new Error('this container has a machine ID, so a session would renew the real test key');
@@ -71,10 +63,7 @@ const copyTree = into => {
   console.log(`plugin: the working tree at ${head}, ${changed.length} path(s) changed`);
 };
 
-/**
- * The checkout mounted at /src as of the commit `ref`, or its working tree when `ref` is `tree`, in
- * a folder of its own; its path. Says what it took.
- */
+// The checkout mounted at /src as of the commit `ref`, or its working tree when `ref` is `tree`.
 export const pluginTree = ref => {
   if (!ref) throw new TypeError('REF names the commit to install, or tree for the working tree');
   const plugin = join(homedir(), 'program-clerk');
@@ -96,10 +85,6 @@ export const pointMcpAt = (tree, url) => {
   writeFileSync(config, JSON.stringify(servers, null, 2));
 };
 
-/**
- * Installs the plugin into Claude Code from `pluginTree(ref)`, its MCP server at `mcpUrl` when given,
- * and says what it ran.
- */
 export const installPlugin = (ref, {mcpUrl = ''} = {}) => {
   const plugin = pluginTree(ref);
   if (mcpUrl) pointMcpAt(plugin, mcpUrl);
@@ -108,10 +93,7 @@ export const installPlugin = (ref, {mcpUrl = ''} = {}) => {
   console.log(run('claude', ['plugin', 'install', 'program-clerk@program-clerk']));
 };
 
-/**
- * Saves `key` where the plugin reads it, as `scripts/key.mjs set` does, with no check against a
- * server: on the stand-in that check would wait out the outage window.
- */
+// With no check against a server, which on the stand-in would wait out the outage window.
 export const saveKey = key => {
   const file = join(homedir(), '.local', 'state', 'program-clerk', 'key');
   mkdirSync(dirname(file), {recursive: true, mode: 0o700});
@@ -191,11 +173,7 @@ const textOf = content =>
       ? content.map(part => part?.text ?? '').join('')
       : '';
 
-/**
- * Prints a gate session's evidence: its exit, the tools it was offered, each hook's answer and the
- * `[pc]` lines the hooks wrote, the edit's result, the usage and the reply, and, given the
- * sandbox's `cwd`, whether the file exists. A key or a token in any of it is masked.
- */
+// A key or a token in any of it is masked. `cwd`, when given, says whether the file exists.
 export const report = (label, result, cwd) => {
   const events = eventsOf(result.out);
   console.log(`\n== ${label}: claude -p ${result.signal ?? `exit ${result.code}`}`);

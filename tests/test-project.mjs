@@ -1,6 +1,3 @@
-// A checkout's project found by its repository: teammates whose clones have folders of different
-// names share one, a moved repository keeps its own, and an address is recorded before a first write.
-
 import test from 'tape-six';
 import {chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';

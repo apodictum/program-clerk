@@ -1,5 +1,3 @@
-// `/sweep`'s driver: options, the one-shots, the stages in order, floors, and the done report.
-
 import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {hostname} from 'node:os';
@@ -12,10 +10,7 @@ import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
 
-/**
- * A server whose counts the test sets: `by` the suggestion kinds, `unenriched` and `folders` the
- * lint's.
- */
+// The test sets the counts: `by` the suggestion kinds, `unenriched` and `folders` the lint's.
 const setUp = async () => {
   const dir = scratch();
   const world = {
@@ -118,7 +113,7 @@ test("step 0 keeps a topic's title and reads its pieces back; the report's count
   t.matchString(brief, /`title`/, "a topic's title goes beside its name, or the slug replaces it");
   t.matchString(brief, words('heading with no body'), 'each piece written is read back');
   t.matchString(brief, /`invalid_topics`/, 'a refused topic list is fixed, never worked around');
-  const report = /^5\. \*\*Report,\*\*([\s\S]*?)^A floored kind/m.exec(skill)?.[1] ?? '';
+  const report = /^5\. \*\*Report,\*\*([\s\S]*)/m.exec(skill)?.[1] ?? '';
   t.matchString(report, words('Every count in it comes from the done report'), 'none of its own');
   t.matchString(report, words('heading with no body'), 'an empty heading reaches the person');
   t.matchString(report, /`embedAtClose`/, 'a closing embed that failed reaches the person');

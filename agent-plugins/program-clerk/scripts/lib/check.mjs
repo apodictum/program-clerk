@@ -1,6 +1,3 @@
-// `/pc check`: the checkout against the baseline `/wrap` recorded, and with `--update` the checkout
-// recorded as the new baseline after the report.
-
 import {topOf} from './checkout.mjs';
 import {NO_KEY, connectionOf} from './common.mjs';
 import {driftReport, refreshBaseline} from './drift.mjs';

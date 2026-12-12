@@ -9,7 +9,6 @@ const BRIDGE = new URL('../mcp-bridge.mjs', import.meta.url);
 
 export const launcherOf = (env = process.env) => join(stateDir(env), 'mcp-bridge.mjs');
 
-/** Writes the launcher when it names another copy, or none; answers whether it wrote. */
 export const keepLauncher = (env = process.env) => {
   const file = launcherOf(env);
   const text =

@@ -1,7 +1,5 @@
-// The data model's retirement for one project (`skills/wrap/references/data-model.md`): which of
-// its lessons go stale or come due, and which of its decisions leave the working set, read from its
-// notes, its marks, and its session records. The plan is pure; `gather` reads what it needs and
-// `apply` takes the mechanical steps, leaving every judgment to an agent.
+// The model is `skills/wrap/references/data-model.md`. The plan is pure, and every judgment is left
+// to an agent.
 
 import {readFileSync, writeFileSync} from 'node:fs';
 import {allowanceOf, lowLine} from './allowance.mjs';
@@ -36,11 +34,8 @@ const openingOf = text => {
   return (stop < 0 ? text : text.slice(0, stop + 1)).slice(0, OPENING).trimEnd();
 };
 
-/**
- * A note's lessons outside code fences, with the day each names: its `## ` sections, or, in a note
- * of at most one heading that has top-level bullets (a subject's piece), each such bullet, keyed
- * `- ` and its opening, its indented lines its own.
- */
+// Outside code fences: its `## ` sections, or, in a note of at most one heading that has top-level
+// bullets (a subject's piece), each such bullet, keyed `- ` and its opening.
 export const lessonsOf = (note, text) => {
   const sections = [];
   const bullets = [];
@@ -61,7 +56,6 @@ export const lessonsOf = (note, text) => {
   return bullets.map(({heading, text}) => ({note, heading, dated: DATE.exec(text)?.[1] ?? null}));
 };
 
-/** The JSON objects of month files' lines; a line that is no object is left out. */
 export const linesOf = texts =>
   texts.flatMap(text =>
     String(text)
@@ -93,7 +87,6 @@ export const activeDaysOf = lines =>
 // A dated entry of a stack kept as a log: an "Updated <day>" line, or a heading that names a day.
 const DATED_ENTRY = /^\s*\**Updated \d{4}-\d{2}-\d{2}|^#{1,6} .*\b\d{4}-\d{2}-\d{2}\b/i;
 
-/** A stack's shape: its notes, bytes, and dated entries, and whether it reads as a log. */
 export const stackOf = ({notes = [], text = ''} = {}) => {
   const dated = String(text)
     .split(/\r?\n/)
@@ -106,11 +99,9 @@ export const stackOf = ({notes = [], text = ''} = {}) => {
   };
 };
 
-/** The decision numbers the texts cite, each a `D` and its digits. */
 export const citedOf = texts =>
   new Set(texts.flatMap(text => String(text).match(/\bD\d+\b/g) ?? []));
 
-/** A decision note's number, a `D` and the digits its file name starts with, or null. */
 export const decisionNumber = path => {
   const found = /(?:^|\/)d(\d+)-[^/]*\.md$/.exec(path);
   return found === null ? null : `D${Number(found[1])}`;
@@ -138,13 +129,9 @@ const latest = (marks, kind) => {
 
 const daysBefore = (day, n) => new Date(Date.parse(day) - n * DAY_MS).toISOString().slice(0, 10);
 
-/**
- * What retirement does now. `lessons` as `lessonsOf` gives them; `decisions` as {path, created,
- * inbound}, `inbound` the live notes that link to it, or null when not read; `marks` and `sessions`
- * the month files' lines; `cited` the decision numbers the project's current views name; `today` a
- * day. `use` counts the wraps since the start and those that marked a lesson used, since a lesson
- * no wrap marks looks unused however much it is relied on.
- */
+// A decision's `inbound` is null when not read. `use` counts the wraps since the start and those
+// that marked a lesson used, since a lesson no wrap marks looks unused however much it is relied
+// on.
 export const planOf = ({project, today, lessons, decisions, marks, sessions, cited, stack}) => {
   const start = marks.find(mark => mark.kind === 'start')?.day ?? null;
   const begin = start ?? today;
@@ -220,7 +207,6 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
   };
 };
 
-/** Where a retired decision goes: the project's `archive/decisions/`, under its own name. */
 export const archivePath = (project, path) =>
   `projects/${project}/archive/decisions/${path.slice(path.lastIndexOf('/') + 1)}`;
 
@@ -255,13 +241,9 @@ const piecesIn = async (api, folder) => {
   }
 };
 
-/**
- * Reads what `planOf` needs through `api(method, path, body)`, which answers JSON and throws
- * `<status> on <method> <path>` past 299, and `text(path)`, which answers a note or a month file as
- * it is stored, '' for one not there, since a month of one line would read as JSON. `agents` is the
- * text of the project's `AGENTS.md` when the run has it, else ''. `links` asks the backlinks of
- * the decisions the one-time move would take; a run that moves none leaves it false.
- */
+// `api` throws `<status> on <method> <path>` past 299. `text` answers '' for a note not there, and
+// reads the month files, since a month of one line would read as JSON. `links` asks the backlinks
+// only a run that moves decisions needs.
 export const gather = async ({api, text, project, today, agents = '', links = true}) => {
   const base = `projects/${project}`;
   const pieces = await piecesIn(api, `${base}/learnings`);
@@ -330,12 +312,8 @@ const liveLinks = async (api, id) => {
     .filter(path => typeof path === 'string' && !`/${path}`.includes('/archive/'));
 };
 
-/**
- * The mechanical steps of `plan`: on the first pass the project's start mark, then a `stale` mark
- * for each lesson past its first window, and, with `decisions`, each existing decision's move under
- * a `backfill` mark. Without it the moves are held, as they are until search can rank the archive
- * with live notes. A failed move is reported and the rest go on; the report says what was done.
- */
+// Without `decisions` the one-time moves are held, until search can rank the archive with live
+// notes. A failed move is reported and the rest go on.
 export const apply = async ({api, plan, holder, now = new Date(), decisions = false}) => {
   const at = now.toISOString().slice(0, 19) + 'Z';
   const day = plan.today;
@@ -393,11 +371,8 @@ const filesIn = async (api, folder) => {
   }
 };
 
-/**
- * A stack kept as a log, retired once: its note, or every file of its split folder, moved whole to
- * the project's `archive/stack-<day>/`, each keeping its record and history, then the current view
- * written at `stack.md`. `view` is {title, summary, body}, the view an agent wrote.
- */
+// Each file moves whole, keeping its record and history. `view` is {title, summary, body}, the
+// current view an agent wrote.
 export const archiveStack = async ({api, text, project, day, view}) => {
   const base = `projects/${project}`;
   const into = `${base}/archive/stack-${day}`;
@@ -436,10 +411,7 @@ const localDay = date =>
     .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, '0'))
     .join('-');
 
-/**
- * Every project's mechanical pass under the account's sweep lease: its plan, its marks, and its
- * decisions' moves held. Answers a row a project with lessons or decisions, in name order.
- */
+// Under the account's sweep lease, with the decisions' moves held.
 export const retireAll = async ({api, text, holder, today, now = () => new Date()}) => {
   let token;
   try {
@@ -500,7 +472,6 @@ const rowLine = row =>
     ? `${row.project}: not read: ${row.error}`
     : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.activeDays} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}${row.stackLog ? `; the stack reads as a log, ${row.stack} dated entries` : ''}`;
 
-/** The command line: `all` runs every project's pass; `plan` writes one plan; `apply` takes its steps. */
 export const run = async (
   argv,
   {env = process.env, out = line => console.log(line), now = () => new Date()} = {}

@@ -1,5 +1,4 @@
-// The `handoff` skill's commands, which `scripts/handoff.mjs` runs: who a session is to a checkout,
-// and a handoff's patch moved to and from the server without passing through the agent's context.
+// A handoff's patch moves to and from the server without passing through the agent's context.
 
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';

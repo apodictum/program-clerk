@@ -1,6 +1,4 @@
-// The hygiene lint, which `scripts/lint.mjs` runs: every note through `/sections`, checked for its
-// frontmatter, an empty or collapsed body, broken links, density, currency, duplicates, and the
-// queue's shape. It reports and never fixes.
+// It reports and never fixes.
 
 import {NO_KEY, connectionOf} from './common.mjs';
 import {request} from './http.mjs';
@@ -64,7 +62,6 @@ const LABELS = {
   queue: ['QUEUE', 'queue']
 };
 
-/** The options; a TypeError names what is wrong with them. */
 export const optionsOf = argv => {
   const opts = {quiet: false, noFetch: false, max: DEFAULT_MAX, categories: CATEGORIES};
   for (const arg of argv) {
@@ -91,10 +88,9 @@ export const optionsOf = argv => {
 
 // --- the queue's completion markers
 
-// Shouted anywhere in a title; plain only beside a date, so "fixed the flaky test" stays open. A
-// plain marker before the word it modifies is an adjective ("a closed enum", "a fixed −5", "a fixed
-// 30-second cap"), while a connector may follow one ("published to npm" and a date). Bodies narrate
-// partial progress, so titles alone are read.
+// Shouted anywhere in a title, plain only beside a date, so "fixed the flaky test" stays open. A
+// plain marker before the word it modifies is an adjective ("a closed enum"), while a connector may
+// follow one ("published to npm"). Bodies narrate partial progress, so titles alone are read.
 const SHOUTED_RE = /\b(?:SHIPPED|DONE|COMPLETED?|CLOSED|FIXED|PUBLISHED)\b/;
 const PLAIN =
   '\\b(?:shipped|done|completed|fixed|closed|published)\\b(?![\\s-]+(?:(?!(?:on|in|to)\\b)[a-z]|[−+]\\d|\\d+-[a-z]))';
@@ -103,7 +99,6 @@ const DATED_RE = new RegExp(`${PLAIN}[^\\n]{0,24}?${DATE}|${DATE}[^\\n]{0,24}?${
 
 const withoutCode = text => text.replace(/`[^`\n]*`/g, m => ' '.repeat(m.length));
 
-/** The words in a title that say its work is finished, or null. */
 export const completionMarker = title => {
   const text = withoutCode(title);
   const m = SHOUTED_RE.exec(text) ?? DATED_RE.exec(text);
@@ -112,7 +107,6 @@ export const completionMarker = title => {
 
 const short = text => (text.length > 72 ? `${text.slice(0, 69)}…` : text);
 
-/** One finding for each open item's title that says its work is finished. */
 export const markerFindings = titles =>
   titles.flatMap(title => {
     const marker = completionMarker(title);
@@ -144,10 +138,8 @@ export const linkTargets = text => {
   return out;
 };
 
-/**
- * How a link resolves, by path when it has a folder and by base name otherwise, over every note,
- * the archived among them, and every data file; and how many notes link to a note.
- */
+// By path when the link has a folder, else by base name, over every note, the archived among them,
+// and every data file.
 export const linkIndex = (all, dataPaths = []) => {
   const paths = new Set();
   const byBase = new Map();
@@ -199,7 +191,6 @@ const GLUE_RES = [
   /[.!?:)"']- +\S/g // a list item: `people. And:- Some`; `*` would meet `*emphasis*`
 ];
 
-/** The block boundaries a line carries glued, its code set aside. */
 export const glueMarks = line => {
   const text = stripCode(line);
   return GLUE_RES.reduce((n, re) => n + (text.match(re) ?? []).length, 0);
@@ -329,7 +320,6 @@ export const currencyFindings = (active, {inboundOf}, now = new Date()) => {
   return found;
 };
 
-/** Project folders named alike across `all`, and titles alike within one folder. */
 export const duplicateFindings = (all, active) => {
   const found = [];
   const folders = new Set();
@@ -377,11 +367,7 @@ const QUEUE_NOTE_RE = /^projects\/[^/]+\/queue\.md$/;
 const ABOUT_RE = /^(projects\/[^/]+\/queue)\/_about\.md$/;
 const SPECIAL_RE = /\/_(?:about|lead)\.md$/;
 
-/**
- * What the queue's readers skip, and what a list cannot tell: an item with no known section or of
- * another type, a real queue.md where the folder's view belongs, and an open item whose title says
- * it is finished. `notesOf(folder)` resolves to the folder's notes with their frontmatter.
- */
+// `notesOf(folder)` resolves to the folder's notes with their frontmatter.
 export const queueFindings = async (active, notesOf) => {
   const found = [];
   for (const r of active) {
@@ -415,7 +401,6 @@ export const queueFindings = async (active, notesOf) => {
 
 const pathOf = path => path.split('/').map(encodeURIComponent).join('/');
 
-/** Lints the account's notes; resolves to 1 with findings, 0 without. */
 export const run = async (
   argv,
   {env = process.env, out = text => console.log(text), now = () => new Date()} = {}

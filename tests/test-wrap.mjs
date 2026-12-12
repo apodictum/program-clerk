@@ -1,5 +1,3 @@
-// `/wrap`'s script: the log's body, its line in the month of sessions, and the baseline, in order.
-
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';

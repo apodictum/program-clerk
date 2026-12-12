@@ -1,6 +1,4 @@
-// The Agent Plugins 1.1 package, Kiro's Power: its adapter, Kiro's session ids, the package's files
-// and its copies of the plugin's scripts and skills, and the real hooks run from the package with the
-// payloads Kiro CLI 3.10.0 sent a probe Power.
+// With the payloads Kiro CLI 3.10.0 sent a probe Power.
 
 import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join} from 'node:path';

@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# The Antigravity stage for the skills that run the plugin's scripts: the plugin installed from a
-# commit of this checkout, less its MCP server, and `/pickup` and the queue skill's list run on a
-# stand-in API. The sessions may run `node` commands, which run any code, so the agent under test has
-# a shell: Docker's seccomp filter is lifted for this stage alone, since agy's command sandbox can't
-# start under it, and the agent can reach the Google sign-in in the volume pc-test-agy-home, which
-# must belong to an account with no projects and no billing. Keep this stage on the stand-in: never
-# point it at an account's notes or at text a stranger wrote. It takes the plugin out of the volume
-# at the end.
+# `/pickup` and the queue skill's list in Antigravity, on a stand-in API. The sessions may run `node`,
+# which runs any code, so the agent under test has a shell, and this stage alone lifts Docker's seccomp
+# filter, under which agy's command sandbox can't start. The agent can reach the Google sign-in in the
+# volume pc-test-agy-home, which must belong to an account with no projects and no billing. Never point
+# this stage at an account's notes or at text a stranger wrote.
 #
 #   tests/containers/agy-skills.sh [<commit> | --tree]   (HEAD by default; --tree installs the tree)
 

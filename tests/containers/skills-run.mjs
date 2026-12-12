@@ -1,7 +1,5 @@
-// How well a model follows the plugin's skills in a harness: three sessions on the stand-in that keeps
-// the wrap's writes (`wrapStandIn`), loading the pickup skill, then a small piece of work and the wrap
-// skill, then the pickup skill again, whose digest should name the wrap's marker. Each step is judged
-// by what reached the stand-in, and costed by the OpenRouter key's usage before and after it.
+// Each step is judged by what reached the stand-in, and costed by the OpenRouter key's usage before
+// and after it.
 
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
@@ -24,10 +22,8 @@ const usageOf = async key => {
   }
 };
 
-/**
- * Runs the three steps with `ask(prompt)` (a session's `{code, signal, out}`), the skills named by
- * `skill(name)`, and prints each step's output, requests, judgment, cost, and time, then the table.
- */
+// `ask(prompt)` answers a session's `{code, signal, out}`; `skill(name)` names a skill as the
+// harness does.
 export const skillsRun = async ({label, skill, ask, api, store, key, masked, cwd}) => {
   const rows = [];
   const step = async (name, prompt, judge) => {

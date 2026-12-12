@@ -1,9 +1,4 @@
-// Runs inside the test image for pair.sh: `/pc pair` in signed-in sessions against a stand-in API.
-// The first session has a display and a stand-in browser that records the address it was given; once
-// the session has ended, the Keys page's hand-over goes to the listener the hook left running. The
-// second, over SSH, shows the address, and the third finishes that pairing with the code typed back.
-// Prints the evidence: each session's hook lines and reply, the hand-over's answer, the claims, and
-// whether the key file holds the paired key.
+// Inside pair.sh's container.
 
 import {chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';

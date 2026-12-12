@@ -1,6 +1,5 @@
-// One GitLab project's state through the glab CLI, kept in the snapshot shape GitHub's collector
-// keeps and diffed by the same rules, so a stored run reads the same whatever the forge. Every call
-// is a read, with the host named: glab otherwise takes it from the folder's remote.
+// Kept in GitHub's snapshot shape, so a stored run reads the same whatever the forge. Every call is
+// a read that names its host: glab otherwise takes it from the folder's remote.
 
 import {
   DAY_MS,
@@ -21,10 +20,8 @@ export const GITLAB_HOST = 'gitlab.com';
 /** What GitLab has no counterpart for, or the collector does not read: a line in the digest. */
 export const GITLAB_ABSENT = ['advisories', 'discussions', 'watchers', 'vulnerabilities'];
 
-/** Runs glab with no shell, as `runGh` runs gh. */
 export const runGlab = (args, options = {}) => runGh(args, {bin: 'glab', ...options});
 
-/** The login glab reads `host` as, by `cliLogin`. */
 export const glabLogin = (glab = runGlab, host = GITLAB_HOST) =>
   cliLogin(glab, host, {tool: 'glab', nameOf: user => user.username});
 
@@ -281,11 +278,7 @@ const readProject = async ({
   };
 };
 
-/**
- * Reads one GitLab project through glab and diffs it against `baseline`, the stored snapshot or
- * null; a project that isn't public is read only when `tracked`. Resolves to the entry
- * `collectRepo` resolves to for GitHub, with `forge: 'gitlab'`.
- */
+// A project that isn't public is read only when `tracked`. Resolves as `collectRepo` does.
 export const collectProject = async options => {
   try {
     return await readProject(options);

@@ -1,6 +1,3 @@
-// The rules above the project, the team's and the person's own: where each harness's session gets
-// them, in full or short.
-
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';

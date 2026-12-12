@@ -1,5 +1,3 @@
-// The digest's styled form, as Claude Code draws it in a hook's message.
-
 import test from 'tape-six';
 import {styledOf} from '../plugins/program-clerk/scripts/lib/style.mjs';
 

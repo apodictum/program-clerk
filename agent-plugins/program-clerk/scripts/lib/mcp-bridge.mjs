@@ -1,10 +1,7 @@
-// The account's MCP server for a harness whose tools read no key file of their own: a local MCP
-// server on stdio that sends each message on to the account's endpoint over Streamable HTTP, with
-// the key the key file holds at that moment, so a renewal never leaves it stale. The endpoint keeps
-// no session, so each POST stands alone: a 202 for a notification or a response, and for a request
-// one JSON body or an event stream, which carries a keepalive comment every 15 s. A request the
-// bridge cannot complete gets a JSON-RPC error with its id. No message is sent twice, since the
-// bridge cannot tell a read from a write.
+// Each message goes with the key the key file holds at that moment, so a renewal never leaves it
+// stale. The endpoint keeps no session, so each POST stands alone: a 202 for a notification or a
+// response, and for a request one JSON body or an event stream, which carries a keepalive comment
+// every 15 s. No message is sent twice, since the bridge cannot tell a read from a write.
 
 import {KEY_SCRIPT, personKeyFileOf, readText} from './common.mjs';
 import {USER_AGENT} from './http.mjs';
@@ -118,11 +115,8 @@ const refusalOf = (status, text, hadKey) => {
   };
 };
 
-/**
- * Runs the bridge: each line `input` gives is a JSON-RPC message for the endpoint at `url`, and each
- * message back is a line on `output`. Settles once `input` ends and every request it sent is
- * answered; rejects with a RangeError for a line past `MAX_MESSAGE_BYTES`.
- */
+// Settles once `input` ends and every request it sent is answered; rejects with a RangeError for a
+// line past `MAX_MESSAGE_BYTES`.
 export const bridge = async ({
   input,
   output,

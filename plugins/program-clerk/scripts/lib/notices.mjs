@@ -24,10 +24,7 @@ export const noticeLines = (notices, seen, now = Date.now()) =>
       return [notice.id, line];
     });
 
-/**
- * The notices this session has not seen, as text, or ''. Outside session start, at most one check a
- * minute.
- */
+// Outside a session's start, at most one check a minute.
 export const newNotices = async (conn, sessionId, {atStart, deadline, env = process.env}) => {
   const dir = join(cacheDir(env), 'notices');
   const seenFile = join(dir, sessionId);

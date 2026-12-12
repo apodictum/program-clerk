@@ -1,8 +1,4 @@
-// Runs inside the test image for signed.sh: a signed-in session against a stand-in API, three times
-// with one change each. The edit gate lets the session's own edit through, refuses it while another
-// holder has the lease (a claim made through the stand-in, standing in for a second session), and
-// fails open when the API can't be reached. Prints the evidence: the requests, the hooks' events,
-// the edit's result, whether the file exists, the holder after, and each session's usage.
+// Inside signed.sh's container. A claim made through the stand-in stands for a second session.
 
 import {rmSync} from 'node:fs';
 import {homedir} from 'node:os';

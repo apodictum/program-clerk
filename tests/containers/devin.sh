@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
-# The Devin probe on a stand-in API (`in-devin.mjs`): the latest Devin CLI in the Devin image, signed
-# in from the Docker volume pc-test-devin-home, which also keeps the CLI's installs. The check, one
-# prompt: whether the account the volume holds runs `devin -p` at all. The recorder, one prompt more:
-# recording plugins whose hooks files differ in shape and place, and this plugin from a commit of this
-# checkout, whose root hooks.json is Antigravity's, each installed on this machine alone, then a
-# session that creates a file, edits it, creates two that the recorders refuse, one by a JSON answer
-# and one by exit 2, prints Devin's variables, and quotes its `[pc]` lines. The port, three prompts:
-# Devin's package, devin/program-clerk, from the commit, its bridge on the stand-in API, in a session
-# that creates and edits a file, one that tries an edit and a new file while another holder has the
-# lease, and one whose `node` fails. The service's name points at the container itself, so nothing
-# reaches the real one.
+# Devin on a stand-in API. The check, one prompt: whether the account runs `devin -p` at all. The
+# recorder, one prompt: plugins whose hooks files differ in shape and place, each keeping its payloads
+# or refusing a file. The port, three prompts: an edit allowed, one refused under another holder's
+# lease, and one whose `node` fails. The sign-in and the CLI's installs are on the Docker volume
+# pc-test-devin-home; with none there, the script prints the command that signs it in.
 #
 #   tests/containers/devin.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=check, STAGE=recorder, or STAGE=port runs that one alone.

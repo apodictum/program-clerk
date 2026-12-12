@@ -74,11 +74,8 @@ const deliver = async (conn, name, line, deadline, env) => {
   return landed(await post(conn, name, line, deadline, env));
 };
 
-/**
- * Sends the lines this connection's ended sessions left. Each is taken by a rename, so two starts
- * never send one twice. The first that cannot be told landed goes back for the next start, with those
- * after it; one whose project the person has not decided goes back alone.
- */
+// Each is taken by a rename, so two starts never send one twice. The first that cannot be told
+// landed goes back with those after it; one whose project is undecided goes back alone.
 export const sendPendingEnds = async (conn, deadline, env = process.env) => {
   const dir = pendingEndDir(env);
   const prefix = `${connectionTag(conn)}-`;

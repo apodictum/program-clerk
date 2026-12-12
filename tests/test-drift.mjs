@@ -1,6 +1,3 @@
-// A checkout against its baseline: what moved since, the branch against its upstream, the working
-// tree, and git tags against npm's versions.
-
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';

@@ -1,9 +1,6 @@
-// Runs inside the Antigravity test image for agy-account.sh: the plugin from the commit `REF`, less its
-// MCP server, the hooks' key saved from stdin with scripts/key.mjs as a person saves it, and one
-// signed-in session against the real server in a throwaway repository, asked to quote the [pc] lines
-// it was given and to write one file. The key reaches the key file alone, never the session's
-// environment. Prints the evidence, then reads the session's lease on the server and releases it with
-// the token the hooks kept, so the run leaves no lease; the plugin leaves the sign-in volume at the end.
+// Inside agy-account.sh's container. The key reaches the key file alone, never the session's
+// environment. Releases the session's lease with the token the hooks kept, and takes the plugin out
+// of the sign-in volume at the end.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, rmSync} from 'node:fs';

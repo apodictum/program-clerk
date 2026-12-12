@@ -1,6 +1,5 @@
-// `scripts/key.mjs`: the person's own key, saved once in a file only they can read, for a harness
-// whose hooks get no plugin option and whose shell gets no session's key file. The key is never
-// printed, and the agent never runs `set` or `pair`: the person does, in a terminal of their own.
+// The key is never printed, and the agent never runs `set` or `pair`: the person does, in a
+// terminal of their own.
 
 import {existsSync, rmSync, statSync} from 'node:fs';
 import {createInterface} from 'node:readline';

@@ -1,6 +1,3 @@
-// The `handoff` skill's script: who a session is to a checkout, and a patch moved to and from the
-// server, its sha256 checked both ways.
-
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';

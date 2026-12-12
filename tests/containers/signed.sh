@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# The signed-in stage on a stand-in API: the plugin installed from a commit of this checkout, and three
-# short Claude Code sessions that show the edit gate allow, refuse, and fail open. It signs in with the
-# token in ~/.config/program-clerk-test/claude-token and spends that subscription's usage. The
-# service's name points at the container itself, so nothing reaches the real one.
+# The edit gate in Claude Code, on a stand-in API: it allows, refuses, and fails open. It spends the usage
+# of the sign-in in ~/.config/program-clerk-test/claude-token.
 #
 #   tests/containers/signed.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

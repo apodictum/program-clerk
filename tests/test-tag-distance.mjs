@@ -1,6 +1,3 @@
-// The nearest-tag ranking: alias or mint is a nearest-string question, so usage never outranks
-// closeness, and shared words outrank shared letters.
-
 import test from 'tape-six';
 import {
   editDistance,

@@ -1,8 +1,3 @@
-// Pairing a machine with `key.mjs pair` and `/pc pair`: the Keys page's address, the code handed to
-// `127.0.0.1` or typed back, the claim sent once, the key saved before the old one is recalled, the
-// old one recalled only where this machine renewed it, and the listener `/pc pair` leaves running.
-// On a fake server, with made-up keys.
-
 import {chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {Readable} from 'node:stream';

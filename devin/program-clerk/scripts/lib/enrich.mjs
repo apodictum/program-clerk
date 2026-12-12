@@ -1,6 +1,5 @@
-// The enrichment pass's paperwork, which `scripts/sweep/enrich.mjs` runs. The worklist is the
-// server's own, never derived here, so the pass and the lint count the same notes. The agent writes
-// only the enrichment content; `apply` checks all of it before the first write.
+// The worklist is the server's own, never derived here, so the pass and the lint count the same
+// notes.
 
 import {randomBytes} from 'node:crypto';
 import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -295,7 +294,6 @@ const show = (opts, out) => {
   return 0;
 };
 
-/** Runs one command; resolves to the exit code, 1 when an apply recorded failures. */
 export const run = async (argv, {env = process.env, out = text => console.log(text)} = {}) => {
   if (argv[0] === '--help' || argv[0] === '-h') {
     out(USAGE);
@@ -373,10 +371,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       ? {read: 'outline', outline: outlineOf(body)}
       : {read: 'full', body};
 
-  /**
-   * A folder's item: its `_about.md` record with the composed note's body, or, for a stale summary,
-   * the pieces written since it when they are at most the threshold of the note.
-   */
+  // The composed note's body, or, for a stale summary, the pieces written since it when they are at
+  // most the threshold of the note.
   const folderItem = async (folder, record, frontmatter, candidate) => {
     const {body} = splitDoc((await api('GET', `/notes/${folder.folder}`)).data);
     const agent = frontmatter.agent ?? null;

@@ -1,17 +1,7 @@
-// Runs inside the Codex test image for codex.sh: the latest Codex CLI from npm, a recording plugin
-// whose hooks keep each payload, and a `node` on the PATH that notes each start before it runs the
-// real one, so a handler whose `args` Codex dropped shows as a bare start. The routes, which need no
-// sign-in: each install gets a CODEX_HOME of its own and a made-up API key, so its `codex exec` runs
-// the start hooks and then fails at the model, spending nothing. They show this repository added as a
-// marketplace, as a person adds it, with its hooks untrusted and then past the trust check; the Agent
-// Plugins package as shipped; and the package under the schema Codex reads. The recorder, one prompt
-// of the signed-in account: the recorder alone, in a session that creates a file, edits it, creates
-// blocked.txt, on which the recorder's PreToolUse handler fails, prints the session's variables, and
-// quotes its `[pc]` lines. The port, three prompts: the plugin from this repository past the trust
-// check, on a stand-in API, in a session that creates and edits a file, one that tries an edit and a
-// new file while another holder has the lease, and one whose `node` fails. Each session's transcript
-// shows the `[pc]` lines the model was given. STAGE=routes runs the routes alone, with no sign-in,
-// and STAGE=port the routes and the port.
+// Inside codex.sh's container. A `node` on the PATH notes each start before it runs the real one,
+// so a handler whose `args` Codex dropped shows as a bare start. Each route gets a CODEX_HOME of
+// its own and a made-up API key, so its `codex exec` runs the start hooks, then fails at the model
+// and spends nothing. Each session's transcript shows the `[pc]` lines the model was given.
 
 import {
   copyFileSync,

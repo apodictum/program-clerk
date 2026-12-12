@@ -106,9 +106,8 @@ export const contextOf = stdout => {
   }
 };
 
-// The lease rules the hooks meet, as the server keeps them: a claim by the holder with its token
-// renews, a takeoverAfter lease yields only after that long unrenewed, a side lease yields to rank,
-// and a claim or renewal with no ttlSeconds takes the default.
+// The server's rules: a claim by the holder with its token renews, a takeoverAfter lease yields
+// only after that long unrenewed, a side lease yields to rank, and no ttlSeconds takes the default.
 const expiryOf = (at, ttl) => new Date(at + (ttl ?? 3 * 3600 + 60) * 1000).toISOString();
 
 const leaseRoutes = (leases, now) => ({
@@ -220,10 +219,8 @@ const routeOf = (routes, key) => {
   return best ? routes[best] : undefined;
 };
 
-/**
- * A stand-in for the API: lease and project routes by default, `routes` ('METHOD /path' or 'METHOD /path/*' →
- * handler or answer) over them, 404 elsewhere. Records every request.
- */
+// `routes` ('METHOD /path' or 'METHOD /path/*' → handler or answer) go over the lease and project
+// routes, 404 elsewhere. Records every request.
 export const fakeServer = async (routes = {}) => {
   const leases = new Map();
   const projects = new Map();
@@ -276,9 +273,8 @@ export const fakeServer = async (routes = {}) => {
   };
 };
 
-// A port no `listen(0)` hands out (Linux takes 32768 to 60999, macOS and Windows 49152 up), free
-// when chosen and never listened on, so a connection is refused and no server another test starts
-// can answer there; fetch will not dial port 9 at all.
+// No `listen(0)` hands this port out (Linux takes 32768 to 60999, macOS and Windows 49152 up), so
+// no server another test starts can answer there. fetch will not dial port 9.
 export const DEAD = await (async () => {
   const first = 20000 + Math.floor(Math.random() * 9900);
   for (let port = first; port < first + 100; ++port) {

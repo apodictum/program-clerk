@@ -1,8 +1,6 @@
-// OpenCode's plugin: runs the plugin's hooks on OpenCode's events, each in a `node` process of its own
-// with `--harness=opencode`, for OpenCode 1 (`server`, which answers its hooks object) and OpenCode 2
-// (`setup`, which registers on its domains). OpenCode 1 calls `setup` too, with a context that has no
-// `tool` or `event` domain, where `setup` does nothing. Fails open: a hook that cannot run or runs out
-// of time changes nothing, and a missing `node` is said once in a session's start lines.
+// OpenCode 1 calls `setup` too, with a context that has no `tool` or `event` domain, where it does
+// nothing. Fails open: a hook that cannot run or runs out of time changes nothing, and a missing
+// `node` is said once in a session's start lines.
 
 import {spawn} from 'node:child_process';
 import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
@@ -41,10 +39,8 @@ const LINES_KEY = 'program-clerk';
 // the rest by themselves.
 const COMMANDS = ['pickup', 'wrap', 'pc', 'ingest'];
 
-/**
- * Runs `script` as a harness runs a hook, the payload on stdin: `{code, stdout}`, or `{failed}` when no
- * process started. A background run answers at once and outlives its caller.
- */
+// `{code, stdout}`, or `{failed}` when no process started. A background run answers at once and
+// outlives its caller.
 export const runNode = (
   script,
   payload,
@@ -92,7 +88,6 @@ export const runNode = (
     });
   });
 
-/** A SKILL.md's `name` and `description` from its frontmatter, and its body. */
 export const skillOf = text => {
   const [, head = '', body = text] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text) ?? [];
   const fields = {};
@@ -107,7 +102,6 @@ export const skillOf = text => {
   return {name: fields.name ?? '', description: fields.description ?? '', body};
 };
 
-/** The plugin's skills, in OpenCode 2's shape. */
 export const skillsIn = root => {
   const dir = posix.join(root, 'skills');
   let names;
@@ -131,7 +125,6 @@ export const skillsIn = root => {
   return skills;
 };
 
-/** The MCP server's address, as the plugin's `.mcp.json` names it; '' when it names none. */
 export const mcpUrlOf = root => {
   try {
     const url = JSON.parse(readFileSync(posix.join(root, '.mcp.json'), 'utf8')).mcpServers?.[
@@ -165,11 +158,10 @@ const remember = (map, key, value) => {
   return value;
 };
 
-// Adds what OpenCode 1 reads from its configuration: the skills' folder, the commands, and the MCP
-// server, each only where the person's own configuration has none of that name. OpenCode 1 registers
-// an OAuth client only dynamically, which the account system doesn't take, so its tools reach the
-// server through the bridge, which sends the key file's key. OpenCode 1 sends every tool it is given
-// with every request, so it asks for `core` and the skills' tools alone, each described in a line.
+// Each only where the person's own configuration has none of that name. OpenCode 1 registers an
+// OAuth client only dynamically, which the account system doesn't take, so its tools go through the
+// bridge; and it sends every tool with every request, so it asks for `core` and the skills' tools
+// alone, each described in a line.
 const configure = (cfg, {root, skills, url}) => {
   cfg.skills = {...cfg.skills, paths: [...(cfg.skills?.paths ?? []), posix.join(root, 'skills')]};
   const commands = {};

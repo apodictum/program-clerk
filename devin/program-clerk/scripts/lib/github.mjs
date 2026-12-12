@@ -1,15 +1,11 @@
-// One GitHub repository's state through the gh CLI, diffed against the account's stored baseline.
-// Every GitHub call is a read; github.com only.
+// Every call to GitHub is a read.
 
 import {execFile} from 'node:child_process';
 import {storedRecord} from './stored-names.mjs';
 
 const TEXT = 'text/plain; charset=utf-8';
 
-/**
- * Runs the gh CLI with no shell (`gh.exe` resolves on Windows). Resolves to {code, out, err}, with
- * `missing: true` when the executable is not there. `bin` names another executable.
- */
+// No shell, so `gh.exe` resolves on Windows. `missing: true` when the executable is not there.
 export const runGh = (args, {bin = 'gh', ...options} = {}) =>
   new Promise(resolve => {
     execFile(
@@ -145,11 +141,8 @@ export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
   return {api, cursor, graphql};
 };
 
-/**
- * The login a forge's CLI reads `host` as: {login}, or {problem: 'missing' | 'signed-out', message}
- * when the CLI is not installed or has no valid login there (the fix is its `auth login`). Throws
- * when the login is valid and the forge still does not answer. `nameOf` reads the API's `user`.
- */
+// `{login}`, or `{problem: 'missing' | 'signed-out', message}`. Throws when the login is valid and
+// the forge still does not answer.
 export const cliLogin = async (
   run,
   host,
@@ -165,11 +158,9 @@ export const cliLogin = async (
   return {login: nameOf(await user())};
 };
 
-/** The login gh reads GitHub as, by `cliLogin`. */
 export const ghLogin = (gh = runGh, host = GITHUB_HOST) =>
   cliLogin(gh, host, {tool: 'gh', nameOf: user => user.login});
 
-/** The owner and name of a github.com remote URL, else null. */
 export const repoOfRemote = url => {
   const m =
     /^(?:git\+)?(?:git@github\.com:|https?:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git:\/\/github\.com\/)([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(
@@ -178,7 +169,6 @@ export const repoOfRemote = url => {
   return m ? {owner: m[1], name: m[2]} : null;
 };
 
-/** A project's stored snapshot of its forge, `data/<kind>.json`: GitHub's, or GitLab's. */
 export const baselinePath = (project, kind = 'github') =>
   `/data/projects/${project}/data/${kind}.json`;
 
@@ -272,11 +262,8 @@ const COMMENT_SCAN_CAP = 60;
 export const LEAN_SCAN_CAP = 15;
 export const DAY_MS = 864e5;
 
-/**
- * An open item the baseline holds and this collection did not read, carried as stored: one that
- * reads only what moved since its baseline knows nothing else changed, since every change but a
- * reaction moves an item's time.
- */
+// Every change but a reaction moves an item's time, so an open item this collection did not read is
+// carried as stored.
 export const keepOpen = (items, baseline) => {
   for (const [n, old] of Object.entries(baseline?.items ?? {}))
     if (!items[n] && old.state === 'open') items[n] = old;
@@ -351,9 +338,8 @@ const readRepo = async ({
     hasDiscussions: Boolean(repoMeta.has_discussions),
     defaultBranch: repoMeta.default_branch
   };
-  // A fork's and a watcher's name come from lists read whole, which a busy repository can't afford
-  // in `/pickup`'s time. The fleet sweep shares this baseline and names who forked or watched, so a
-  // lean collection carries the names and their counts as stored, and the sweep sees the change.
+  // Read whole, these lists can't fit `/pickup`'s time. The fleet sweep shares this baseline and
+  // names who forked or watched, so a lean collection carries the names and counts as stored.
   if (lean && baseline) {
     meta.forks = baseline.meta?.forks ?? meta.forks;
     meta.watchers = baseline.meta?.watchers ?? meta.watchers;
@@ -374,10 +360,9 @@ const readRepo = async ({
       htmlUrl: a.html_url
     };
 
-  // A full collection reads every open item, since a reaction never bumps updated_at; a lean one with
-  // a baseline reads only what moved, so thousands of open threads fit /pickup's time.
-  // `fresh`, `/pc collect`'s, reads the open list whole again, dropping a thread deleted or moved
-  // to another repository, which no list since a baseline shows.
+  // A reaction never bumps updated_at, so a full collection reads every open item; a lean one with
+  // a baseline reads only what moved. `fresh` reads the open list whole again, dropping a thread
+  // deleted or moved to another repository.
   const readOpen = !lean || !baseline || fresh;
   const raw = new Map();
   if (readOpen)
@@ -571,9 +556,9 @@ const readRepo = async ({
     codeScanning: await alertSet(`${R}/code-scanning/alerts?state=open`, a => a.rule?.severity)
   };
 
-  // The newest run on a default branch is often Dependabot's updater (`event: "dynamic"`), and a
-  // fork's pull request from a branch of the same name lists there too. A repository that tests
-  // pull requests alone has no run of its own, so a pull request merged since stands in.
+  // The newest run on a default branch can be Dependabot's updater (`event: "dynamic"`) or a
+  // fork's, from a branch of the same name. A repository that tests pull requests alone has no run
+  // of its own, so a pull request merged since stands in.
   const branch = encodeURIComponent(meta.defaultBranch);
   const ci = await guard(
     'ci',
@@ -653,13 +638,9 @@ const readRepo = async ({
   };
 };
 
-/**
- * Reads one repository through `gh` and diffs it against `baseline`, the stored snapshot or null.
- * A private repository is read only when `tracked` (a project declares it). Resolves to the entry a
- * digest's `repos` holds: {repo, project, firstRun, collectedAt, events, summary, errors,
- * snapshot}; {…, skipped: true, reason: 'private'}; or {repo, project, error, events: [], summary}
- * when the repository could not be read.
- */
+// A private repository is read only when `tracked`. Resolves to the entry a digest's `repos` holds;
+// `{…, skipped: true, reason: 'private'}`; or `{repo, project, error, events: [], summary}` when it
+// could not be read.
 export const collectRepo = async options => {
   try {
     return await readRepo(options);
@@ -676,7 +657,6 @@ export const collectRepo = async options => {
 
 const isCount = n => typeof n === 'number';
 
-/** The events between a stored snapshot and a new one; none without a baseline. */
 export const diff = (b, s, repo) => {
   const events = [];
   const push = (kind, extra) => events.push({kind, repo, ...extra});
@@ -846,10 +826,7 @@ export const diff = (b, s, repo) => {
   return events;
 };
 
-/**
- * A digest over collected entries, skipped ones left out by the caller: {collectedAt, mode,
- * ghUser, repos, totals}, the shape renderBrief, runRecord, and appendRuns take.
- */
+// The shape renderBrief, runRecord, and appendRuns take; the caller leaves skipped entries out.
 export const digestOf = (
   repos,
   {mode, ghUser, collectedAt = new Date().toISOString(), packagesOnly = false, packageErrors = []}
@@ -873,10 +850,7 @@ export const digestOf = (
   }
 });
 
-/**
- * Writes an entry's snapshot as the project's baseline, unless the stored text is the same.
- * Resolves to 'written' or 'unchanged'.
- */
+// 'written', or 'unchanged' when the stored text is the same.
 export const commitBaseline = async (api, entry) => {
   if (!entry?.snapshot) throw new TypeError(`${entry?.repo}: no snapshot to commit`);
   const path = baselinePath(entry.project, entry.forge);
@@ -887,16 +861,11 @@ export const commitBaseline = async (api, entry) => {
   return 'written';
 };
 
-/**
- * An item's reference as the forge writes it: `#5`, or `!5` for a GitLab merge request, whose
- * snapshot key carries its sign.
- */
+// `#5`, or `!5` for a GitLab merge request, whose snapshot key carries its sign.
 export const itemRef = e => `${e.sigil ?? '#'}${e.number}`;
 
-/** A snapshot item's key as the forge writes it: `5` is `#5`, `!5` stays. */
 export const keyRef = key => (String(key).startsWith('!') ? String(key) : `#${key}`);
 
-/** One event as a line of text. */
 export const eventLine = e => {
   const who = e.author ? ` by ${e.author}${e.bot ? ' (bot)' : ''}` : '';
   switch (true) {
@@ -931,10 +900,8 @@ export const eventLine = e => {
   }
 };
 
-/**
- * A run as it is stored: its events, the snapshots left to the baselines. A project with packages and
- * no repository enters only when it moved.
- */
+// Events alone: the snapshots are the baselines'. A project with packages and no repository enters
+// only when it moved.
 export const runRecord = digest => ({
   collectedAt: digest.collectedAt,
   mode: digest.mode,
@@ -967,11 +934,8 @@ export const runRecord = digest => ({
     )
 });
 
-/**
- * Appends the run to each of its projects' month files, one line a project holding that project's
- * entries, when it carries events, is a fleet run, or `always` says so; `fields` join the record.
- * Resolves to the paths written.
- */
+// One line a project, when the run carries events, is a fleet run, or `always` says so; `fields`
+// join the record. Resolves to the paths written.
 export const appendRuns = async (api, digest, {always = false, fields = {}} = {}) => {
   const worthStoring =
     always || (digest.mode === 'fleet' && !digest.packagesOnly) || digest.totals?.events > 0;
@@ -1118,13 +1082,9 @@ const briefCounters = (repos, ghUser) => {
   return parts;
 };
 
-/**
- * The brief of a digest: one line per repository with movement, the events worth acting on first,
- * then a counters line, first runs, errors, and the quiet count of a fleet run. A caller can give
- * its own first line, `header`, and lines to end with, `footer`, each a function of the brief's
- * numbers ({repos, moved, active, live, since}), and parts to add to the counters, `counters`, a
- * function of the repositories counted; a `footer` takes the fleet run's quiet count's place.
- */
+// `header` and `footer` are a caller's own lines, each a function of the brief's numbers ({repos,
+// moved, active, live, since}); `counters`, of the repositories counted, adds to the counters line.
+// A `footer` takes the fleet run's quiet count's place.
 export const renderBrief = (digest, {header = true, footer = null, counters = null} = {}) => {
   if (digest.skipped)
     return `skipped: ${digest.reason}${digest.remote ? ` (${digest.remote})` : ''}`;

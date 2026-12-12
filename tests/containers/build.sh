@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Builds the test images: the base machine, then one image a harness, each Dockerfile saying what it
-# adds. An image that installs its harness when built is built without the cache, so it takes the
+# The test images. One that installs its harness when built is built without the cache, so it takes the
 # latest release; the others install theirs at each run.
 #
 #   tests/containers/build.sh

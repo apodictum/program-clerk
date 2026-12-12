@@ -1,6 +1,5 @@
-// A project's models: the first session on each, kept in the account, and a review of the project's
-// rules filed when a newer version of a family it ran first runs there, since instructions written
-// for one model can work against the next.
+// Instructions written for one model can work against the next, so a newer version of a family
+// files a review of the project's rules.
 
 import {fileItem} from './queue.mjs';
 import {jsonOf} from './http.mjs';
@@ -54,10 +53,7 @@ const rulesOf = async (api, project) => {
   return answer?.status === 200 ? (jsonOf(answer.text)?.rules ?? 0) : null;
 };
 
-/**
- * Records `model` as the project's, and files the review when it is due and the project has rules.
- * `api` sends a request, as a hook's `call` does. Answers the name recorded, or null for none.
- */
+// Answers the name recorded, or null for none.
 export const recordModel = async (api, project, model, now = new Date()) => {
   const name = modelName(model);
   if (!name) return null;

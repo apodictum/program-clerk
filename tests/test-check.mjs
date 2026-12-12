@@ -1,5 +1,3 @@
-// `/pc check`: the report against the stored baseline, `--update`, and the script as a process.
-
 import {spawn} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';

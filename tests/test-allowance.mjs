@@ -1,5 +1,3 @@
-// A bulk pass reads the account's allowance from the status answer, and stops at its live reserve.
-
 import test from 'tape-six';
 import {allowanceOf, lowLine} from '../plugins/program-clerk/scripts/lib/allowance.mjs';
 

@@ -1,7 +1,3 @@
-// The person's own key, kept between sessions in a file only they can read: where the hooks and the
-// scripts find it, the MCP tools' helper that reads it, and `scripts/key.mjs`, which sets, shows, and
-// removes it.
-
 import {spawnSync} from 'node:child_process';
 import {chmodSync, existsSync, mkdirSync, statSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';

@@ -1,7 +1,4 @@
-// `/pickup`'s digest for the project of the checkout it runs in, or the project it names; `--wait`
-// reads the forge with no time limit, as `/pc collect` asks:
-//
-//   node digest.mjs [project] [--wait]
+//   node digest.mjs [project] [--wait]    --wait reads the forge with no time limit
 
 import {argsOf} from './lib/common.mjs';
 import {digestRun} from './lib/digest-run.mjs';

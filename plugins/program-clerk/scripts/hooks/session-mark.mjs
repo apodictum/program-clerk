@@ -1,7 +1,5 @@
-// SessionStart: keep a mark of the checkout as the session found it, so the session's record can
-// say whether the session changed it, and send the end lines that ended sessions' cut hooks left.
-// A compaction or a resume keeps the first mark. It also keeps the bridge's launcher in the state
-// folder pointing at this copy, for a harness that starts the bridge by its path. Silent.
+// SessionStart, silent. A compaction or a resume keeps the first mark. It also points the bridge's
+// launcher at this copy.
 
 import {existsSync} from 'node:fs';
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';

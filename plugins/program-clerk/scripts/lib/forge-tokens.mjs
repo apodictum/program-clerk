@@ -1,24 +1,19 @@
-// The tokens a person saves for a forge with no CLI that reads its API (Forgejo): one file a host in
-// the state folder's `forges/`, mode 600, holding the instance's address and the token. The person
-// saves one with `scripts/forge.mjs token set`, in a terminal of their own; the agent never runs it,
-// and a token is sent only to the address saved with it.
+// One file a host, mode 600. The person saves a token, never the agent, and it is sent only to the
+// address saved with it.
 
 import {existsSync, readdirSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {fileSafe, readText, stateDir, writePrivate} from './common.mjs';
 
-/** The script that saves a forge's token, as a person types it in a terminal of their own. */
 export const FORGE_SCRIPT = fileURLToPath(new URL('../forge.mjs', import.meta.url));
 
 export const forgeTokensDirOf = (env = process.env) => join(stateDir(env), 'forges');
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-/**
- * An instance's address from what a person types, `host`, `host:port`, or an `http(s)` URL with the
- * path the instance is served under; null for anything else. HTTPS unless the person typed `http://`.
- */
+// `host`, `host:port`, or an `http(s)` URL with a path; null for anything else. HTTPS unless the
+// person typed `http://`.
 export const instanceOf = text => {
   const typed = String(text ?? '').trim();
   let url;
@@ -34,7 +29,6 @@ export const instanceOf = text => {
 
 const fileOf = (host, env) => join(forgeTokensDirOf(env), `${fileSafe(host.toLowerCase())}.json`);
 
-/** Saves a token for the instance at `url`, replacing the host's earlier one. */
 export const saveForgeToken = ({host, url}, token, env = process.env) =>
   writePrivate(fileOf(host, env), `${JSON.stringify({url, token})}\n`);
 
@@ -50,7 +44,6 @@ export const forgeTokenOf = (host, env = process.env) => {
   }
 };
 
-/** The hosts with a saved token. */
 export const forgeTokenHosts = (env = process.env) => {
   try {
     return readdirSync(forgeTokensDirOf(env))

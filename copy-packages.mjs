@@ -1,7 +1,5 @@
-// Copies the plugin's scripts and skills into each package that carries its own: the Agent Plugins
-// package, whose spec fixes `skills/` at its root and refuses a path outside it, and Devin's, which
-// keeps a plugin's paths inside it and would read the repository's own `AGENTS.md` as a rule at the
-// root. `tests/test-agent-plugins.mjs` and `tests/test-devin.mjs` fail until this runs.
+// Copies the plugin's scripts and skills into the packages whose format refuses a path outside
+// them: the Agent Plugins package and Devin's. Their tests fail until this runs.
 
 import {cpSync, readdirSync, rmSync} from 'node:fs';
 

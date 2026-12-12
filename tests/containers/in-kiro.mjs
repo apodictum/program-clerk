@@ -1,11 +1,5 @@
-// Runs inside the Kiro test image for kiro.sh: the latest kiro-cli, signed in from the sign-in volume,
-// the plugin's Agent Plugins package installed as a Power from a commit of the mounted checkout, as a
-// person installs it from a clone, a recording Power beside it whose PreToolUse handler keeps each
-// payload, and three headless V3 sessions on a stand-in API. The first writes a file, edits it,
-// prints KIRO_SESSION_ID, and quotes every `[pc]` line it was given; the second, while another holder
-// has the lease, tries an edit and a write; the third, with a `node` on its PATH that exits 1, so
-// the package's hooks fail, tries an edit (STAGE=node-fails runs it alone). Prints each session's output, the
-// files, the requests the hooks made, each tool call's profile, and `kiro-cli whoami` around them.
+// Inside kiro.sh's container. The third session has a `node` on its PATH that exits 1, so the
+// package's hooks fail.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';

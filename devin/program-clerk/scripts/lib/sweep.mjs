@@ -1,24 +1,15 @@
-// The sweep's control: every count, stage, pass, floor, and round, kept in a state file, so the
-// agent's loop is `begin`, the sub-agents the plan names, `next`, until the plan says done. The
-// judgment lives in the sub-agents; every count here is a fresh read, never a remembered one.
-//
-// Stages, in data-flow order, since an earlier one fills a later one's queue:
-//   0 one-shots: cleanup-lint ∥ embed-pending ∥ expire-logs ∥ gc-tags, then check-edges
-//   1 enrichBackfill ∥ enrichStale ∥ enrichOversized
+// Every count is a fresh read, never a remembered one. Stages run in data-flow order, since an
+// earlier one fills a later one's queue:
+//   0 the one-shots, check-edges after the others
+//   1 enrichBackfill, enrichStale, enrichOversized
 //   2 newTag, alone, since it mints the tags the next stage judges against
-//   3 tagSuggestion ∥ edgeType
+//   3 tagSuggestion, edgeType
 //   4 duplicate
 //   5 compactionCandidate
 //   6 report, last, so a backlog report is judged against the queue the sweep left
-// When `next` ends the sweep, embed-pending runs again, so the closing lint reads the passes' writes
-// embedded.
-//
-// Stale enrichment is sharded, a few notes an agent: the stale suggestions filed before `begin`,
-// a note that goes stale mid-sweep waiting for the next sweep, and the folders whose summary the
-// lint marks stale, which no suggestion names, read when the plan is made. A note an enrichment
-// agent left unjudged (the enrichment harness's report names it) goes to no later pass, and is
-// listed as skipped. A kind whose whole pending set is what the last pass released back (the triage
-// harness's report names them) is floored at once, its items listed as skipped.
+// A note that goes stale mid-sweep waits for the next sweep. A note an agent left unjudged goes to no
+// later pass, and a kind whose whole pending set the last pass released back is floored at once; both
+// are listed as skipped.
 
 import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -80,7 +71,6 @@ export const USAGE = `usage:
   sweep.mjs next [--state=FILE]
 kinds: ${ALL_KINDS.join(' | ')}`;
 
-/** The command and its options; a TypeError names what is wrong with them. */
 export const optionsOf = argv => {
   const [command, ...rest] = argv;
   if (!['begin', 'next'].includes(command)) throw new TypeError(USAGE);

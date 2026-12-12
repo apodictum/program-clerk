@@ -1,6 +1,3 @@
-// The harness layer: which adapter a hooks file names, Claude Code's and Antigravity's shapes, their
-// hooks files and manifests, and a name no adapter has, which leaves a hook doing nothing.
-
 import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -292,8 +289,7 @@ test('the gate refuses on Antigravity in a deny answer with exit 0, and prints n
   }
 });
 
-// grok runs the hooks Claude Code installed, and sends Claude Code's payload fields beside its own:
-// these are cut from what grok 2.0.13 sent, 2026-12-06.
+// grok sends Claude Code's payload fields beside its own: these are cut from what grok 2.0.13 sent.
 const GROK_SESSION = 'c6b1d8c6-428e-47f8-a234-7a951861b5cd';
 const grokEnv = (env, event) => ({...env, GROK_HOOK_EVENT: event});
 const grokTool = (cwd, tool_name, tool_input) => ({

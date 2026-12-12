@@ -1,5 +1,3 @@
-// The `queue` skill's commands, which `scripts/queue.mjs` runs.
-
 import {readFileSync} from 'node:fs';
 import {userInfo} from 'node:os';
 import {

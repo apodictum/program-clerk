@@ -1,6 +1,3 @@
-// The enrichment pass's paperwork: the calls, lease claims, and worksheet of `prepare` in each mode,
-// `show`'s pages, `apply`'s writes, and `release`, against a server that keeps batch claims.
-
 import {spawn} from 'node:child_process';
 import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';

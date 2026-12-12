@@ -1,5 +1,4 @@
-// Goose's port: its adapter, its session ids, the hooks file and manifest at the repository's root,
-// and the real hooks run with Goose's payloads, cut from its 1.62.0 source's `HookContext`.
+// With payloads cut from the `HookContext` of Goose 1.62.0's source.
 
 import {existsSync, mkdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';

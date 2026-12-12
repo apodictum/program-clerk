@@ -1,5 +1,3 @@
-// The session-start digest's lines, from the server's brief and the forge's stored baseline.
-
 import {NAMING_FILE} from './checkout.mjs';
 import {KEY_SCRIPT, PAIR_STEPS, pageAt} from './common.mjs';
 import {harnessOf} from './harness.mjs';
@@ -260,11 +258,7 @@ export const briefLines = (
 export const ciText = ci =>
   `${ci.conclusion ?? ci.status}${ci.pullRequest ? `, PR #${ci.pullRequest.number} merged ${String(ci.pullRequest.mergedAt).slice(0, 10)}` : ''}`;
 
-/**
- * The baselines a checkout's identity points to: GitHub's for github.com and GHE.com, GitLab's for
- * gitlab.com, Forgejo's for Codeberg, Gitea's for gitea.com, and each for another host, which any
- * of them may run.
- */
+// A host that is no forge's own may run any of them, so each one's baseline is named.
 export const baselinesOf = who => {
   const host =
     who?.from === 'folder'

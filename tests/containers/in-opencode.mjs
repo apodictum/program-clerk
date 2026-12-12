@@ -1,13 +1,5 @@
-// Runs inside the base test image for opencode.sh: the OpenCode that opencode.sh fetched on the host
-// (OPENCODE_BIN, mounted read-only), the plugin added from a Git spec of a commit of the mounted checkout, as a person
-// adds it from GitHub, and two headless sessions on a stand-in API with a model on OpenRouter. The
-// first creates a file and edits it, then quotes every `[pc]` line it was given and names the Program
-// Clerk skills it can load; the second tries the edit while another holder has the lease. Prints each
-// session's whole output, the file, the requests the plugin's hooks made, OpenCode's MCP servers, the
-// requests a stand-in MCP endpoint got, which the plugin's `.mcp.json` names in the container, and
-// the glue's own record of each event with the process that ran it.
-// The OpenRouter key goes into OpenCode's configuration, never into a session's environment, and is
-// masked in everything printed.
+// Inside opencode.sh's container. The OpenRouter key goes into OpenCode's configuration, never into
+// a session's environment, and is masked in everything printed.
 
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -96,10 +88,8 @@ const cwd = makeSandbox('pc-test-sandbox');
 const TRACE = join(HOME, 'opencode-trace.jsonl');
 
 // OpenCode 2 runs its plugins in one shared background service, which keeps the environment of the
-// command that started it, whichever that was, so every OpenCode command here runs with one
-// environment and both sessions talk to one stand-in.
-// STAGE=skills measures how the model follows the skills, on the stand-in that keeps the wrap's
-// writes; otherwise the gate's two sessions.
+// command that started it, so every OpenCode command here runs with one environment and both
+// sessions talk to one stand-in.
 const SKILLS = process.env.STAGE === 'skills';
 const kept = SKILLS ? wrapStandIn('pc-test-sandbox') : null;
 const api = await fakeServer(kept ? kept.routes : {'GET /system/resume-brief': BRIEF});

@@ -1,6 +1,3 @@
-// The forge layer: which forge and repository a checkout's remote names, and which forge a
-// self-hosted host runs, from the project's trackers or the person's own CLI logins.
-
 import test from 'tape-six';
 import {forge as github} from '../plugins/program-clerk/scripts/lib/forges/github.mjs';
 import {forge as gitlab} from '../plugins/program-clerk/scripts/lib/forges/gitlab.mjs';

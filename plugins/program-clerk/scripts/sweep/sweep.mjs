@@ -1,8 +1,4 @@
-// `/sweep`'s control: `begin` measures, runs the one-shot maintenance, and prints the first plan;
-// `next` measures again and prints the next plan, or the done report. Exit 2 on a usage error.
-//
-//   node sweep.mjs begin [--state=FILE] [--include=k,k] [--exclude=k,k] [--max-passes=N] [--max-rounds=N] [--dry-run]
-//   node sweep.mjs next [--state=FILE]
+// Exit 2 on a usage error.
 
 import {run} from '../lib/sweep.mjs';
 

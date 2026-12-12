@@ -1,6 +1,3 @@
-// A project's queue as `/pickup` reads it, the filing of a new GitHub thread on it, and the `queue`
-// skill's commands.
-
 import {join} from 'node:path';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import test from 'tape-six';

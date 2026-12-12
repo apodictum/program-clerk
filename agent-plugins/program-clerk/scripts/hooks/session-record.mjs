@@ -1,7 +1,6 @@
-// SessionEnd: append one JSON line about this session's end to the project's month file, so a
-// session that ends without a wrap leaves what it did where the next brief finds it. The line's
-// fields are the server's contract for projects/<name>/data/sessions/<YYYY-MM>.jsonl. The line is
-// kept on the machine first, so an end cut short is sent by the next session start.
+// SessionEnd: one JSON line, its fields the server's contract for
+// `projects/<name>/data/sessions/<YYYY-MM>.jsonl`. Kept on the machine first, so the next start
+// sends an end cut short.
 
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -61,9 +60,8 @@ const main = async () => {
     // no transcript: the session's end alone
   }
   started ||= ended;
-  // The reads may take the whole budget: the line is kept before the append, and the next session
-  // start sends what this end could not. A read that does not answer leaves its field out, unknown;
-  // commits first, since they say more than `changed`.
+  // Kept before the append, since the reads may take the whole budget. A read that does not answer
+  // leaves its field out; commits first, since they say more than `changed`.
   const commits = commitsSince(top, started);
   const changed = changedSinceMark(sessionId, top, deadline - Date.now());
   const line = {

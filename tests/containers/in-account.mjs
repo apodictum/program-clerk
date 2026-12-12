@@ -1,9 +1,6 @@
-// Runs inside the test image for account.sh: the plugin installed from the commit `REF`, its key
-// saved from stdin with the plugin's `key.mjs set`, and one signed-in edit-gate session against the
-// real server in a throwaway repository. The key reaches the key file alone, never the session's
-// environment, and
-// the session gets the Write tool and none of the plugin's MCP tools. Prints the session's holder
-// prefix (the container's host) and its evidence, for the host to check against the server.
+// Inside account.sh's container. The key reaches the key file alone, never the session's
+// environment. Prints the session's holder prefix, the container's host, for the host to check
+// against the server.
 
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';

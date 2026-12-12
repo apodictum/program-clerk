@@ -1,5 +1,4 @@
-// `scripts/forge.mjs`: the person's own forge tokens, saved, checked, listed, and removed. No line
-// it prints holds a token.
+// No line it prints holds a token.
 
 import {
   forgeTokenHosts,

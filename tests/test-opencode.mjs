@@ -1,6 +1,3 @@
-// OpenCode's port: the adapter, the entry's parsers, the glue for OpenCode 1 (`server`) and 2
-// (`setup`) against a runner that records each hook, and the real hooks run through the glue.
-
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -90,7 +87,7 @@ test("a script learns OpenCode's session from OPENCODE_SESSION_ID", t => {
 });
 
 test("two OpenCode sessions started a second apart are two holders, past the ids' `ses_`", t => {
-  // Two ids OpenCode 2.4.5 gave sessions started about 2.5 seconds apart, 2026-12-06.
+  // Two ids OpenCode 2.4.5 gave sessions started about 2.5 seconds apart.
   const [one, two] = ['ses_db1a3468bffe39thTyox9R6mL0', 'ses_db1a33cc9ffedMczVcTUZC14kx'];
   t.deepEqual([sessionTagOf(one), sessionTagOf(two)], ['db1a3468', 'db1a33cc']);
   t.notEqual(holderOf(one), holderOf(two));

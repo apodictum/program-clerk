@@ -1,8 +1,5 @@
-// The rules above the project: the person's own, for every session on the machine, and the team's,
-// for a checkout of a repository the account's settings list. Each harness gets the fullest text it
-// takes at a session's start: the person's as a file in Claude Code's rules folder, the rest in the
-// hook's answer, whole where it fits (`contextMax`, `harness.mjs`), else the server's short form, a
-// heading and a first paragraph a rule.
+// Each harness gets the fullest text it takes at a start: the person's rules as a file in Claude
+// Code's rules folder, the rest whole within `contextMax`, else the server's short form.
 
 import {rmSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -17,19 +14,14 @@ const TITLES = {team: "The team's rules", me: "The person's rules, for every pro
 
 export const RULES_ABOVE = Object.keys(TITLES);
 
-/** The most characters of a rules note a session is given in full; past it, the short form. */
 export const FULL_RULES_MAX = 100_000;
 
 const rulesFolderOf = env =>
   join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'rules', 'program-clerk');
 
-/**
- * The file Claude Code reads the person's rules from. The team's are never a file there, since
- * every project on the machine loads it.
- */
+// Never the team's: every project on the machine loads this file.
 export const rulesFileOf = (env = process.env) => join(rulesFolderOf(env), 'me.md');
 
-/** Removes the rules file, whose folder is the plugin's own. */
 export const removeRulesFiles = (env = process.env) =>
   rmSync(rulesFolderOf(env), {recursive: true, force: true});
 
@@ -54,18 +46,13 @@ const digestFrom = answer => {
   return typeof digest?.text === 'string' ? digest : null;
 };
 
-/** The addresses the checkout at `top` goes by: its project's, and its remote's. */
 export const addressesAt = (top, deadline) => [
   identityOf(top, deadline).identity,
   remoteOf(top, deadline)
 ];
 
-/**
- * The team's rules for a repository of the addresses `identitiesOf` resolves to: `{given, digest,
- * text}`, `digest` the server's short form when the account's settings list one of them, and null
- * otherwise, `text` then what to say, such as that no repository is listed. `given` is false when
- * the rules are not this repository's, or could not be read.
- */
+// `{given, digest, text}`: `digest` is null when no identity is listed, and `given` false when the
+// rules are not this repository's or could not be read.
 export const teamRulesFor = async (ask, identitiesOf) => {
   const none = (given, text = '') => ({given, digest: null, text});
   const answer = await ask('/rules/team');
@@ -105,11 +92,8 @@ const inFile = async (ask, digest, env) => {
   return digest.text;
 };
 
-/**
- * What a session's start in `cwd` says of the `whose` rules: `{given, text}`, `text` '' for nothing
- * to say, and `given` when the session then has those rules, or there are none. A server out of
- * reach gives nothing, and a file written before stays.
- */
+// `given`: the session has the rules, or there are none. A server out of reach gives nothing, and a
+// file written before stays.
 export const accountRules = async (
   conn,
   whose,

@@ -1,6 +1,5 @@
-// SessionStart: the project's feedback rules, each a heading and its first paragraph, so every
-// session starts with them. A hook of its own: Claude Code caps each hook's output at 10,000
-// characters, and the server fits the rules under that.
+// SessionStart. A hook of its own, since Claude Code caps each hook's output at 10,000 characters;
+// the server fits the rules under that.
 
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';

@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# The OpenCode stage on a stand-in API, once for OpenCode 1 and once for OpenCode 2: each container
-# runs the latest release of its version, fetched here into a cache the runs reuse (a container's
-# downloads from GitHub have crawled where the host's take a second), adds the plugin from a Git spec
-# of a commit of this checkout as a person adds it from GitHub, and runs two headless sessions on a
-# model on OpenRouter. It shows the plugin loading, its start lines and skills reaching the model, the
-# edit gate refusing an edit while another holder has the lease, and the requests the plugin's hooks
-# make. The OpenRouter key comes from OPENROUTER_API_KEY in ~/.env and goes into each container's
-# environment alone; the service's name points at the container itself, so nothing reaches the real
-# one. Needs the image pc-test-base (tests/containers/build.sh).
+# OpenCode 1 and OpenCode 2 on a stand-in API: the plugin loads from a Git spec, its start lines and
+# skills reach the model, and the edit gate refuses an edit under another holder's lease. OpenCode is
+# fetched on the host into a cache, since a container's downloads from GitHub have crawled. The model is
+# on OpenRouter, its key OPENROUTER_API_KEY in ~/.env, which goes into each container's environment
+# alone. Needs the image pc-test-base.
 #
 #   tests/containers/opencode.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.

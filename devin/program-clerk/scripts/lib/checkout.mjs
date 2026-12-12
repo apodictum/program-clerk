@@ -13,12 +13,9 @@ import {cacheDir, hashOf, pruneOlder, readText, shortHost} from './common.mjs';
 
 const GIT_MS = 2000;
 
-/**
- * git's output, trimmed. An error status is git's answer for "none", '' where the caller takes one
- * (`none`). Any other failure (a stall past its time, a signal, no git, or a status where the caller
- * knows there is an answer) runs once more with twice the time, both within `until`, then throws: a
- * caller never reads a failure as "none".
- */
+// An error status is git's answer for "none", '' where the caller takes one (`none`). Any other
+// failure runs once more with twice the time, within `until`, then throws: never read one as
+// "none".
 export const git = (dir, args, {until = Infinity, none = true} = {}) => {
   let failure;
   let how = 'did not answer';
@@ -69,10 +66,7 @@ const realOf = path => {
   }
 };
 
-/**
- * The top of the checkout holding `dir`, or '' outside one and for no folder; throws when git does not
- * answer by `until`.
- */
+// '' outside a checkout and for no folder; throws when git does not answer by `until`.
 export const topOf = (dir, until) => {
   // `git -C ''` reads the process's own folder, a plugin's root under some harnesses.
   if (!dir || !underGit(dir)) return '';
@@ -95,10 +89,8 @@ export const topOfPath = (path, until) => {
 const MARK_LIMIT = 4 * 1024 * 1024;
 const MARK_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
-/**
- * The checkout's state as a hash: HEAD, and each changed or untracked file with its size and time;
- * null when git cannot say within `budget` milliseconds.
- */
+// HEAD, and each changed or untracked file with its size and time; null when git cannot say within
+// `budget` milliseconds.
 export const markOf = (top, budget = 2000) => {
   const until = Date.now() + budget;
   const run = (...args) =>
@@ -156,10 +148,8 @@ export const keepMark = (session, top, env = process.env) => {
   }
 };
 
-/**
- * Whether the checkout differs from the mark kept at the session's start, undefined when either
- * side is unknown or git takes longer than `budget` milliseconds; the mark goes.
- */
+// Undefined when either side is unknown or git takes longer than `budget` milliseconds; the mark
+// goes.
 export const changedSinceMark = (session, top, budget, env = process.env) => {
   const file = markFileOf(session, env);
   const kept = readText(file);
@@ -197,12 +187,8 @@ const BARE_FORM = new RegExp(String.raw`^(?:[^/:]*@)?${HOST}/(.+)$`);
 // `C:\repo` and `C:/repo`, which the second form would read as a host.
 const DRIVE = /^[a-z]:[\\/]/;
 
-/**
- * A repository's address in one form, `host/path` in lowercase, whichever way git reaches it, with no
- * scheme, user, password, port, or `.git`; '' for a path on this machine. The server puts an
- * `identity` in the same form, and a lease is keyed by it, so every side keeps one rule (`AGENTS.md`).
- * `hostOf` gives the host an SSH alias stands for.
- */
+// `host/path` in lowercase, or '' for a path on this machine. Every side that keys a lease or names
+// a project computes this one form (`AGENTS.md`). `hostOf` gives the host an SSH alias stands for.
 export const addressOf = (url, hostOf = host => host) => {
   const text = url.trim().toLowerCase();
   if (DRIVE.test(text)) return '';
@@ -219,10 +205,8 @@ export const addressOf = (url, hostOf = host => host) => {
   return `${SSH_HOSTS[host] ?? host}/${standard}`;
 };
 
-/**
- * The host that `name` is in the person's SSH configuration, which `ssh -G` prints without
- * connecting. A name with a dot is taken for a host.
- */
+// `ssh -G` prints the person's configuration without connecting. A name with a dot is taken for a
+// host.
 const sshHostOf = name => {
   if (name.includes('.')) return name;
   try {
@@ -238,10 +222,8 @@ const sshHostOf = name => {
   }
 };
 
-/**
- * Whether the checkout's own config names an origin URL; undefined when the file cannot say: a linked
- * worktree's or a submodule's `.git` is a file, and an include may hold the remote.
- */
+// Undefined when the file cannot say: a linked worktree's or a submodule's `.git` is a file, and an
+// include may hold the remote.
 const originInConfig = top => {
   let text;
   try {
@@ -272,11 +254,8 @@ const isOrigin = section => {
     : section.toLowerCase() === 'remote.origin';
 };
 
-/**
- * The checkout's origin as `addressOf` gives it, a path on this machine as git does, or '' with none;
- * throws when git does not answer by `until`, or fails where the config names an origin. The config
- * says whether there is one; git gives its URL, with its `insteadOf` rewrites.
- */
+// '' with no origin; throws when git does not answer by `until`, or fails where the config names an
+// origin. The URL is git's, with its `insteadOf` rewrites.
 export const remoteOf = (top, until) => {
   const named = originInConfig(top);
   if (named === false) return '';
@@ -284,10 +263,8 @@ export const remoteOf = (top, until) => {
   return addressOf(url, /^https?:/i.test(url) ? undefined : sshHostOf) || url;
 };
 
-/**
- * A checkout's lease key in a mode, and the role its handoffs are addressed to. A repository with no
- * remote cannot be shared, so its key names the host and the path in either mode.
- */
+// A repository with no remote cannot be shared, so its key names the host and the path in either
+// mode.
 export const keysOf = (top, mode, remote = remoteOf(top)) => {
   if (!remote) {
     const key = `repo:${shortHost()}:${top}`;
@@ -299,10 +276,7 @@ export const keysOf = (top, mode, remote = remoteOf(top)) => {
 
 export const PROJECT = /^[a-z0-9][a-z0-9.-]*$/;
 
-/**
- * A text as the name of a project, in the form the server takes: lowercase, a hyphen for each other
- * character, a letter or a digit first; '' when none is left.
- */
+// In the form the server takes; '' when no character is left.
 export const projectNameOf = text =>
   text
     .toLowerCase()
@@ -318,10 +292,7 @@ const folderOf = (top, until) => {
   return basename(common && basename(common) === '.git' ? dirname(common) : top);
 };
 
-/**
- * What the checkout's project is found by, `{identity, from}`: the first line of its naming file, the
- * address of its origin, or its folder's name. An address holds a slash, and a plain text none.
- */
+// `{identity, from}`. An address holds a slash, and a plain name none.
 export const identityOf = (top, until) => {
   const [written] = readText(join(top, NAMING_FILE)).trim().split(/\r?\n/);
   if (written) return {identity: addressOf(written) || written, from: 'file'};

@@ -1,6 +1,5 @@
-// UserPromptSubmit: on `/pickup`, shows the person the digest, styled in a terminal, and puts it in
-// the context, so the reply is a line or two. Every other prompt leaves at the first test, before
-// the digest's modules load. It fails open: with no digest, the skill runs the script itself.
+// UserPromptSubmit on `/pickup`. Every other prompt leaves before the digest's modules load. Fails
+// open: the skill then runs the script.
 
 import {randomBytes} from 'node:crypto';
 import {SESSION_ID, readPayload, tell} from '../lib/common.mjs';

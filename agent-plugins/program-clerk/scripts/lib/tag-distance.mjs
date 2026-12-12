@@ -1,14 +1,7 @@
-// The nearest-tag ranking behind the triage worksheet for `newTag`, kept pure so its test pins it.
-//
-// Alias or mint is a nearest-string question, but `/tags` orders by `recordCount`, so the canonical
-// a new candidate most likely duplicates, itself rarely used, sorts last and is the first cut. The
-// whole prefix window is fetched and ranked here; the server caps `limit` at 100, and `total` says
-// when a window no longer fits instead of silently dropping the neighbour that mattered.
-//
-// One window per word, not one per candidate: no prefix reaches `build-vs-buy` from
-// `adopt-vs-build`, and `/tags` lists canonicals only, so a word-order alias is invisible to a single
-// prefix query. A second distance on the token multiset ranks what shares words ahead of what merely
-// shares letters.
+// `/tags` orders by `recordCount`, so the canonical a candidate most likely duplicates, itself
+// rarely used, is the first cut: the whole prefix window is fetched and ranked here, and `total`
+// says when it no longer fits the server's `limit` of 100. One window a word, since no prefix
+// reaches `build-vs-buy` from `adopt-vs-build`.
 export const NEIGHBOR_WINDOW = 100;
 export const NEIGHBOR_KEEP = 10;
 // A 2-character prefix is a bucket, not a neighbourhood.

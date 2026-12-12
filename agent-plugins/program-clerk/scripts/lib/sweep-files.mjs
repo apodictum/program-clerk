@@ -1,6 +1,4 @@
-// Where a sweep keeps its state, its shards, and each triage pass's worksheet and report: one folder
-// a session under the plugin's cache, so the driver finds a pass's report from the holder alone, and
-// the session's sub-agents, which share its id, write beside it.
+// One folder a session, so the driver finds a pass's report from the holder alone.
 
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';

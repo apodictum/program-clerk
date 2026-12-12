@@ -1,7 +1,3 @@
-// A queue item reserved while an agent works on it: `queue.mjs take` and `release` on a lease named
-// after the item, the holder shown by `list` and the digest, `archive` releasing it, and the session's
-// hooks renewing it and releasing it at the end. On a fake server that keeps leases by its rules.
-
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';

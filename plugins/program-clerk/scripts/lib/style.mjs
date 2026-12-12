@@ -1,6 +1,5 @@
-// The digest's plain and styled forms. It quotes strangers and a terminal obeys some control bytes,
-// so the plain form has none. Claude Code renders no Markdown in a hook's message but draws ANSI
-// codes there, so the styled form holds them.
+// A digest quotes strangers and a terminal obeys some control bytes, so the plain form has none.
+// Claude Code draws ANSI codes in a hook's message, and no Markdown.
 
 // Whole sequences first, so none leaves its tail as text.
 const ESCAPES =
@@ -21,7 +20,6 @@ const styledInline = text =>
 
 const LABEL = /^[A-Z][^:]*:$/;
 
-/** A Markdown list item's marker: a log written by hand may use any of the three. */
 export const BULLET = /^[-*+]\s+/;
 
 const styledLine = line => {
@@ -32,5 +30,4 @@ const styledLine = line => {
   return styledInline(line);
 };
 
-/** The digest with its Markdown as ANSI codes. */
 export const styledOf = digest => digest.split(/\r?\n/).map(styledLine).join('\n');

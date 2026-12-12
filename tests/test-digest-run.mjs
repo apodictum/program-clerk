@@ -1,7 +1,3 @@
-// What `/pickup` does besides reading: a person's new thread filed, then the baseline committed and
-// the run appended; every failure a line beside the stored view; and the collection made at a
-// session's start, taken once by its brief.
-
 import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';

@@ -1,6 +1,4 @@
-// The triage passes' paperwork, which `scripts/sweep/triage.mjs` runs: list or claim, gather each
-// item's context, guard against moved paths, assemble the batch, resolve, and report. The agent
-// writes only the judgment, a decisions map over the worksheet this prints.
+// The agent writes only the judgment, a decisions map over the worksheet `prepare` prints.
 
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
@@ -43,7 +41,6 @@ export class ApiError extends Error {
 // Exit 3: refused before the first write, so the queue is as it was.
 const refused = message => Object.assign(new Error(message), {exitCode: 3});
 
-/** The command, the kind, and the options; a TypeError names what is wrong with them. */
 export const optionsOf = argv => {
   const [command, ...args] = argv;
   if (!['prepare', 'resolve', 'release', 'show'].includes(command)) {
@@ -143,9 +140,8 @@ const priorOf = (classifications, toPath) => {
   return basenameHits.length === 1 ? basenameHits[0] : undefined;
 };
 
-// A tagSuggestion's companion is the newTag row for the same tag, whose status the pass's rule
-// keys on. An accepted one is in the taxonomy, which `inTaxonomy` shows already; the list route
-// has no tag filter, so the join is here.
+// The list route has no tag filter, so the join with the newTag row of the same tag is here. An
+// accepted one is in the taxonomy, which `inTaxonomy` shows already.
 const COMPANION_STATUSES = ['rejected', 'pending'];
 const COMPANION_PAGE_CAP = 40;
 
@@ -179,7 +175,6 @@ const show = (opts, out) => {
   return 0;
 };
 
-/** Runs one command; resolves to the exit code, 1 when a resolve recorded failures. */
 export const run = async (
   argv,
   {env = process.env, out = text => console.log(text), warn = text => console.error(text)} = {}

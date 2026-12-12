@@ -1,5 +1,3 @@
-// The sweep's own cost: the tokens the session, its sub-agents, and an advisor read and wrote.
-
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';

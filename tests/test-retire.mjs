@@ -1,6 +1,3 @@
-// The data model's retirement: the plan's rules for lessons and decisions, what it reads, and the
-// mechanical steps it takes.
-
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';

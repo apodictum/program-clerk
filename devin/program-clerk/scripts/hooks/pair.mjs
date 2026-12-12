@@ -1,8 +1,6 @@
-// UserPromptSubmit: on `/pc pair`, pairs this machine with a key from the account's Keys page: starts
-// a pairing, or finishes one with the code the page showed. The person's typing runs it, never the
-// agent. Every other prompt leaves at the first test, before the pairing's modules load. A key given
-// for the code blocks the prompt, so it reaches no model. It fails open: with no answer, the skill
-// names the script for a terminal.
+// UserPromptSubmit on `/pc pair`, which the person's typing runs, never the agent. Every other
+// prompt leaves before the pairing's modules load. A key given for the code blocks the prompt, so
+// it reaches no model. Fails open: the skill names the script for a terminal.
 
 import {blockPrompt, keyIdOf, readPayload, tell} from '../lib/common.mjs';
 

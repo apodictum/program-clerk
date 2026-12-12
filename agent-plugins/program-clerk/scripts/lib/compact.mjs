@@ -1,6 +1,4 @@
-// A folder's compaction, which `scripts/sweep/compact.mjs` runs: select the oldest pieces, lease them
-// as one batch, gather their bodies and the links that will break, then write the summary note, move
-// each piece into the folder's archive, and give the batch back. The agent writes only the summary.
+// The agent writes only the summary.
 
 import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -49,7 +47,6 @@ const VALUED = new Set([
   '--related'
 ]);
 
-/** The command and the options; a TypeError names what is wrong with them. */
 const optionsOf = argv => {
   const [command, ...rest] = argv;
   if (!['plan', 'execute', 'release'].includes(command)) {
@@ -102,11 +99,9 @@ const optionsOf = argv => {
 
 export const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/**
- * Whether a linker's text names the piece by its path or as a wikilink to its name. A related-to or
- * contradicts row can be the server's mirror of the piece's own link, which moves with the record,
- * so only a note whose text names the piece breaks; a text that could not be read counts.
- */
+// A related-to or contradicts row can be the server's mirror of the piece's own link, which moves
+// with the record, so only a note whose text names the piece breaks. A text that could not be read
+// counts.
 export const namesPiece = (text, path) => {
   if (text === null) return true;
   const stem = path.replace(/\.md$/, '');
@@ -159,7 +154,6 @@ const writeJson = (path, value) => {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Runs one command; resolves to the exit code, 1 when a move failed. */
 export const run = async (argv, {env = process.env, out = text => console.log(text)} = {}) => {
   if (argv[0] === '--help' || argv[0] === '-h') {
     out(USAGE);
@@ -274,9 +268,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       );
       if (!page.items.length) break;
       for (const record of page.items) {
-        // A subfolder's piece, the archive's among them, and an earlier summary are compacted
-        // already; the folder's own files are no pieces; a state note is the project's baseline,
-        // kept current by its own command.
+        // A subfolder's piece and an earlier summary are compacted already, the folder's own files
+        // are no pieces, and a state note is kept by its own command.
         const relative = record.filePath.slice(prefix.length);
         if (relative.includes('/') || relative.startsWith('_summary-')) continue;
         if (FRAME_FILES.has(relative)) continue;

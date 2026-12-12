@@ -1,6 +1,4 @@
-// PostToolUse on every tool: keep the session's own lease, and the leases of the queue items it took,
-// alive, say once what changed about its lease, and pass on the service's notices. Never blocks. The common call costs a few file reads: the renewal
-// is due once a `RENEW_EVERY`, the notices once a `CHECK_EVERY`.
+// PostToolUse on every tool. Never blocks, and the common call costs a few file reads.
 
 import {
   HOOK_BUDGET_MS,

@@ -1,5 +1,4 @@
-// Codex's port: its adapter, its session ids, its manifest and hooks file in the plugin's folder, and
-// the real hooks run with the payloads Codex CLI 0.176.0 sent its probe (tests/containers/codex.sh).
+// With the payloads Codex CLI 0.176.0 sent its probe (tests/containers/codex.sh).
 
 import {existsSync, mkdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';

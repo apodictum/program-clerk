@@ -1,7 +1,5 @@
-// SessionEnd: release every lease this session's holder holds, its queue items' among them. A marker naming the holder is written
-// first and removed only when nothing is left, so a release cut short by a slow server or the hook's
-// timeout is finished by the next session start on this machine. Silent: no one reads SessionEnd's
-// output. Never forces: a lease another holder has is not this session's to drop.
+// SessionEnd. The marker is written first and removed once nothing is left, so the next start
+// finishes a release cut short. Silent, and never forces.
 
 import {
   SESSION_ID,

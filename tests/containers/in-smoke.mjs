@@ -1,6 +1,4 @@
-// Runs inside the test image for smoke.sh: installs the plugin from the commit `REF` of the mounted
-// checkout, starts a session with no sign-in against a stand-in API, and prints what reached it;
-// then a second session with no key, and its `[pc]` line.
+// Inside smoke.sh's container.
 
 import {fakeServer} from '../helpers.mjs';
 import {installPlugin, makeSandbox, session} from './setup.mjs';
