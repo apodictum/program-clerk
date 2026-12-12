@@ -20,7 +20,8 @@ import {
   readText,
   sessionKeysDirOf,
   stateDir,
-  tell
+  tell,
+  traceFileOf
 } from './common.mjs';
 import {pendingEndDir} from './end-line.mjs';
 import {missingGit} from './needs.mjs';
@@ -81,6 +82,12 @@ const startMarkFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${ses
 
 export const markStarted = (sessionId, env = process.env) =>
   writeSafely(startMarkFile(sessionId, env), '');
+
+// Read by `sessionOf`, and pruned with the rest.
+export const markTrace = (sessionId, env = process.env) => {
+  const file = traceFileOf(env);
+  if (file !== null) writeSafely(file, sessionId);
+};
 
 export const startRan = (sessionId, env = process.env) => existsSync(startMarkFile(sessionId, env));
 

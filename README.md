@@ -332,9 +332,9 @@ your Devin account (`devin auth login`).
 
 What differs there:
 
-- Devin gives the agent's shell no session id, so a queue item the agent takes is held in your name,
-  as one you take at a terminal is: the session's end doesn't release it, and it lapses unless the
-  agent releases it.
+- After a `/clear`, Devin gives the agent's shell nothing to tell its session by, so a queue item
+  the agent takes from then on is held in your name, as one you take at a terminal is: the session's
+  end doesn't release it, and it lapses unless the agent releases it.
 - `/sweep` needs Claude Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 

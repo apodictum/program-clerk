@@ -45,6 +45,22 @@ export const argsOf = (argv, flags = []) => {
   return opts;
 };
 
+// Devin names no session to the agent's shell, only its process's trace, which each session's start
+// hook has too. After a `/clear` it gives neither a trace.
+const TRACE = /^[0-9a-f]{2}-([0-9a-f]{32})-/;
+
+/** The file that says whose session a Devin process's trace is; null with no trace. */
+export const traceFileOf = (env = process.env) => {
+  const trace = TRACE.exec(env.DEVIN_TRACEPARENT ?? '')?.[1];
+  return trace ? join(cacheDir(env), 'sessions', `${trace}.trace`) : null;
+};
+
+const tracedSession = env => {
+  const file = traceFileOf(env);
+  const session = file === null ? '' : readText(file);
+  return SESSION_ID.test(session) ? session : '';
+};
+
 /** The session a script the agent runs is in, as its harness names it to the agent's shell; '' for none. */
 export const sessionOf = (env = process.env) =>
   env.CLAUDE_CODE_SESSION_ID ||
@@ -54,7 +70,7 @@ export const sessionOf = (env = process.env) =>
   env.COPILOT_AGENT_SESSION_ID ||
   env.CODEX_SESSION_ID ||
   env.AGENT_SESSION_ID ||
-  '';
+  tracedSession(env);
 
 // Where an earlier version kept a session's key, from the key option it retired; pruned by age.
 export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys');

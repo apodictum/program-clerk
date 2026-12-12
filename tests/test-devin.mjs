@@ -4,9 +4,18 @@ import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {holderOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  fakeServer,
+  hookEnv,
+  host,
+  makeRepo,
+  removeAll,
+  runHook,
+  runScript,
+  scratch
+} from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PLUGIN = join(ROOT, 'plugins/program-clerk');
@@ -56,13 +65,32 @@ test("Devin's adapter: a write's or an edit's file, the folder from its variable
       [],
       'a read is no edit'
     );
+    t.deepEqual(
+      devin.payload(
+        toolCall(S1, 'notebook_edit', {
+          cell_number: 0,
+          edit_mode: 'replace',
+          new_source: 'print("bye")',
+          notebook_path: join(cwd, 'probe.ipynb')
+        })
+      ).editTargets,
+      [join(cwd, 'probe.ipynb')]
+    );
+    const patch = `*** Begin Patch\n*** Update File: a.md\n@@\n-hi\n+bye\n*** Add File: ${join(cwd, 'b.md')}\n+hi\n*** End Patch`;
+    for (const input of [{input: patch}, {command: patch}, {patch, workdir: cwd}, patch])
+      t.deepEqual(
+        devin.payload(toolCall(S1, 'apply_patch', input)).editTargets,
+        [join(cwd, 'a.md'), join(cwd, 'b.md')],
+        'each file the patch names, whichever field holds it'
+      );
+    t.deepEqual(devin.payload(toolCall(S1, 'apply_patch', {input: 7, x: null})).editTargets, []);
     delete process.env.DEVIN_PROJECT_DIR;
     t.equal(devin.payload({}).cwd, '', 'no folder is text');
   } finally {
     if (saved === undefined) delete process.env.DEVIN_PROJECT_DIR;
     else process.env.DEVIN_PROJECT_DIR = saved;
   }
-  t.deepEqual(devin.editTools, ['write', 'edit']);
+  t.deepEqual(devin.editTools, ['write', 'edit', 'notebook_edit', 'apply_patch']);
   t.equal(
     devin.context('SessionStart', '[pc] a line\n'),
     '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"[pc] a line\\n"}}',
@@ -120,8 +148,8 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
   ]);
   t.deepEqual(
     hooks.PreToolUse.map(group => group.matcher),
-    [harnessOf(DEVIN).editTools.join('|')],
-    'the gate matches the tools the adapter names'
+    [`^(${harnessOf(DEVIN).editTools.join('|')})$`],
+    'the gate matches the tools the adapter names, and no tool whose name holds one, as write_to_process'
   );
   const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
   for (const {type, command, timeout, ...rest} of handlers) {
@@ -182,6 +210,40 @@ test("the plugin's hooks with Devin's payloads: the start's context, a second se
       DEVIN
     );
     t.equal(server.holderOf(resource), '', 'SessionEnd releases it');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test("a script in Devin's shell finds its session by the trace its start hook recorded", async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer();
+  // Two runs' traces, as the probe saw them: one value for a whole run, in its hooks and its shell.
+  const T1 = '00-c888091628d69636aad91acbb3c8d7a7-140c6d79316f0c52-01';
+  const T2 = '00-500577d5544ca6c1e79bb62f847c3c3e-8561faa593ca993f-01';
+  const plain = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: ''});
+  const env = trace => ({...plain, DEVIN_PROJECT_DIR: repo, DEVIN_TRACEPARENT: trace});
+  const start = (session_id, source = 'startup') => ({
+    hook_event_name: 'SessionStart',
+    source,
+    session_id
+  });
+  const who = async more =>
+    (await runScript('handoff.mjs', ['who'], {cwd: repo, env: more})).stdout.trim();
+  try {
+    t.equal(sessionOf(env(T1)), '', 'no start recorded');
+    await runHook('session-mark.mjs', start(S1), env(T1), DEVIN);
+    t.equal(sessionOf(env(T1)), S1);
+    t.matchString(await who(env(T1)), new RegExp(`${host}/${S1}\\b`));
+    t.equal(sessionOf(env(T2)), '', "another run's trace");
+    await runHook('session-mark.mjs', start(S1, 'resume'), env(T2), DEVIN);
+    t.equal(sessionOf(env(T2)), S1, 'the run resumed');
+    t.equal(sessionOf({...plain, DEVIN_TRACEPARENT: '../../x'}), '', 'no trace');
+
+    await runHook('session-mark.mjs', start('aaaa1111-0000'), env(T1));
+    t.equal(sessionOf(env(T1)), S1, "a claude run in Devin's shell names no session of Devin's");
   } finally {
     await server.close();
     removeAll(home);

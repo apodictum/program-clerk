@@ -43,7 +43,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "write|edit",
+        "matcher": "^(write|edit|notebook_edit|apply_patch)$",
         "hooks": [
           {
             "type": "command",

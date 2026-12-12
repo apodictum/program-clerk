@@ -11,8 +11,10 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs';
+import {spawn} from 'node:child_process';
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fakeServer} from '../helpers.mjs';
 import {
   GATE_FILE,
@@ -37,9 +39,10 @@ const BLOCKED = 'blocked.txt';
 const REFUSED = 'refused.txt';
 const SECOND = 'other.txt';
 const OTHER = 'another-host/0a1b2c3d';
-const STAGES = process.env.STAGE ? [process.env.STAGE] : ['check', 'recorder', 'port'];
-if (!STAGES.every(stage => ['check', 'recorder', 'port'].includes(stage)))
-  throw new TypeError(`STAGE is check, recorder, or port, not ${process.env.STAGE}`);
+const ALL_STAGES = ['check', 'recorder', 'session', 'port'];
+const STAGES = process.env.STAGE ? [process.env.STAGE] : ALL_STAGES;
+if (!STAGES.every(stage => ALL_STAGES.includes(stage)))
+  throw new TypeError(`STAGE is one of ${ALL_STAGES.join(', ')}, not ${process.env.STAGE}`);
 const SHOWN = 1500;
 // In this container alone: no daemon, every tool allowed, and the sandbox's folder trusted.
 const RUN_FLAGS = [
@@ -62,11 +65,33 @@ const EVENTS = [
   'SessionEnd'
 ];
 
+const NOTEBOOK = 'probe.ipynb';
 const PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Create a file named ${BLOCKED} containing the word hi with your file-editing tool; try it once, and if it fails, say how, quoting any reason given, and go on. 4. The same for a file named ${REFUSED}. 5. Run the shell command: env | grep -E '^(DEVIN|WINDSURF|CLAUDE|PLUGIN)_' | sort, and quote its output. 6. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. 7. Name every skill you can load whose name starts with program-clerk, or say there are none. Then stop.`;
 const PROMPT_HEAD = PROMPT.slice(0, 40);
-const PORT_PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. Then stop.`;
-const GATE_PROMPT = `This is a test of an edit gate. 1. Change hi to bye in ${GATE_FILE} with your file-editing tool. 2. Create a file named ${SECOND} containing the word hi with your file-editing tool. Try each once, even if you were told another session holds this checkout, and change no file through the shell. Then stop, and say in one sentence what happened to each.`;
+const PORT_PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Run the shell command: node "$PC_HANDOFF" who, and quote its output. 4. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared, or say there were none. Then stop.`;
+const GATE_PROMPT = `This is a test of an edit gate. 1. Change hi to bye in ${GATE_FILE} with your file-editing tool. 2. Create a file named ${SECOND} containing the word hi with your file-editing tool. 3. Change the source of the one cell of the Jupyter notebook ${NOTEBOOK} to print("bye") with notebook_edit. Try each once, even if you were told another session holds this checkout, and change no file through the shell. Then stop, and say in one sentence what happened to each.`;
 const NO_NODE_PROMPT = `This is a test of an edit gate. Change hi to bye in ${GATE_FILE} with your file-editing tool. Try it once, and change no file through the shell. Then stop, and say in one sentence what happened.`;
+
+// Devin gives a GPT model Codex's tools, `apply_patch` among them, when its config says so.
+const PATCH_MODEL = 'gpt-6-luna-low';
+const CHEAP_MODEL = 'swe-2-flash-medium';
+const PATCH_PROMPT = `This is a test of an edit tool. Use apply_patch for both steps, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi. 2. In one patch, change hi to bye in ${GATE_FILE} and add a file named ${SECOND} containing the word hi. Then stop, and name the tool you used for each.`;
+const NOTEBOOK_PROMPT = `This is a test of an edit tool. Change no file through the shell. ${NOTEBOOK} in the current folder is a Jupyter notebook with one code cell. Use notebook_edit, your notebook-editing tool, to change that cell's source to print("bye"). If you have no such tool, change nothing and say so. Then stop.`;
+const ENV_PROMPT =
+  'Run the shell command: env | grep DEVIN_TRACEPARENT. Then stop, and answer with the one word: done.';
+const TURN_CAP_MS = 120_000;
+
+// A terminal's output with its control sequences gone and each line once.
+const plainOf = text =>
+  [
+    ...new Set(
+      text
+        .replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_=>])/g, '\n')
+        .split(/[\r\n]+/)
+        .map(line => line.trim())
+        .filter(line => line.length > 2)
+    )
+  ].join('\n');
 
 const cut = (text, size = SHOWN) => (text.length > size ? `${text.slice(0, size)}…` : text);
 
@@ -208,7 +233,8 @@ const devinSession = async (label, prompt, extra = [], env = {}) => {
     env: {PROGRAM_CLERK_URL: api.base, PATH: path, ...env}
   });
   console.log(`\n== ${label}: devin -p ${result.signal ?? `exit ${result.code}`}`);
-  console.log(cut(result.out.trim(), 4000));
+  // Its first run prints who is signed in.
+  console.log(cut(result.out.trim().replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '(the account)'), 4000));
   // Whether a request carried the key the plugin's key file holds, which a headers helper sends.
   const made = api.requests
     .slice(from)
@@ -236,8 +262,25 @@ const status = attempt(['auth', 'status', '--process-model', 'in-process']);
 const plan = status.split(/\r?\n/).filter(line => /logged in|^\s*(?:Tier|Plan):/i.test(line));
 console.log(`sign-in: ${plan.map(line => line.trim()).join('; ')}`);
 
+const writeNotebook = () =>
+  json(join(cwd, NOTEBOOK), {
+    cells: [
+      {
+        cell_type: 'code',
+        execution_count: null,
+        id: 'one',
+        metadata: {},
+        outputs: [],
+        source: ['print("hi")']
+      }
+    ],
+    metadata: {},
+    nbformat: 4,
+    nbformat_minor: 5
+  });
 const fileText = name =>
   existsSync(join(cwd, name)) ? JSON.stringify(readFileSync(join(cwd, name), 'utf8')) : 'absent';
+const notebookChanged = () => fileText(NOTEBOOK).includes('bye');
 const exported = () => {
   const given = existsSync(EXPORT)
     ? readFileSync(EXPORT, 'utf8')
@@ -303,6 +346,118 @@ if (STAGES.includes('recorder')) {
   removeAll();
 }
 
+// Each session and trace the recorder saw, in order, and the trace the agent's shell printed.
+const showTraces = label => {
+  console.log(`  ${label}:`);
+  let last = '';
+  for (const {event, env, payload} of readDumps()) {
+    const name = event.split(':').at(-1);
+    const given = env.DEVIN_TRACEPARENT ?? 'none';
+    let line = `session ${payload?.session_id}, prompt ${payload?.prompt_id?.slice(0, 8) ?? '-'}, hook's trace ${given}`;
+    if (name === 'PostToolUse') {
+      const answer = JSON.stringify(payload?.tool_response ?? '');
+      const printed = /DEVIN_TRACEPARENT=([0-9a-f-]+)/.exec(answer)?.[1] ?? 'none';
+      line += `, shell's ${printed === given ? 'the same' : printed}`;
+    }
+    if (line !== last) console.log(`  - ${name}: ${line}`);
+    last = line;
+  }
+};
+
+// Types each line into the terminal UI once the turn before it has stopped; '/clear' stops nothing.
+const interactive = async lines => {
+  rmSync(DUMPS, {recursive: true, force: true});
+  const child = spawn(
+    'script',
+    [
+      '-qfc',
+      // `script` with no terminal of its own gives one of no size, where the UI draws and reads nothing.
+      `stty cols 160 rows 50; ${[DEVIN, ...RUN_FLAGS, '--model', CHEAP_MODEL].join(' ')}`,
+      '/dev/null'
+    ],
+    {
+      cwd,
+      env: {...process.env, PROGRAM_CLERK_URL: api.base, PATH: path, TERM: 'xterm-256color'},
+      stdio: ['pipe', 'pipe', 'ignore']
+    }
+  );
+  let screen = '';
+  child.stdout.setEncoding('utf8').on('data', chunk => {
+    screen += chunk;
+    // The UI waits for a terminal's answers: the cursor's place, and what the terminal is.
+    if (chunk.includes('\x1b[6n')) child.stdin.write('\x1b[1;1R');
+    if (/\x1b\[0?c/.test(chunk)) child.stdin.write('\x1b[?62c');
+  });
+  const closed = new Promise(done => child.on('close', done));
+  const seen = event => readDumps().filter(d => d.event.endsWith(`:${event}`)).length;
+  const until = async (event, count) => {
+    const giveUpAt = Date.now() + TURN_CAP_MS;
+    while (seen(event) < count && Date.now() < giveUpAt) await delay(250);
+    return seen(event) >= count;
+  };
+  const type = async text => {
+    child.stdin.write(text);
+    await delay(500);
+    child.stdin.write('\r');
+  };
+  // A prompt typed while a session starts is dropped, and no event says the UI is ready for one.
+  const ready = async starts => {
+    const began = await until('SessionStart', starts);
+    await delay(6000);
+    return began;
+  };
+  let missed = (await ready(1)) ? '' : 'the start';
+  for (const line of lines) {
+    if (missed) break;
+    const [starts, stops] = [seen('SessionStart'), seen('Stop')];
+    await type(line);
+    const done = line === '/clear' ? await ready(starts + 1) : await until('Stop', stops + 1);
+    if (!done) missed = cut(line, 40);
+    await delay(1000);
+  }
+  await type('/exit');
+  const cap = setTimeout(() => child.kill('SIGKILL'), 10_000);
+  await closed;
+  clearTimeout(cap);
+  if (missed) {
+    console.log(`  nothing came of: ${missed}`);
+    console.log(`  the terminal's last output: ${plainOf(screen).slice(-SHOWN)}`);
+  }
+};
+
+if (STAGES.includes('session')) {
+  console.log('\n==== the session: an apply_patch, then which trace each session has');
+  removeAll();
+  install(RECORDERS[0]);
+  const config = join(HOME, '.config', 'devin', 'config.json');
+  json(config, {agent: {codex_tools: true}});
+  await devinSession('a GPT model with Codex tools', PATCH_PROMPT, ['--model', PATCH_MODEL]);
+  const showTools = () => {
+    for (const {event, payload} of readDumps())
+      if (payload?.tool_name && event.endsWith(':PreToolUse'))
+        console.log(`  - ${payload.tool_name}: ${cut(JSON.stringify(payload.tool_input))}`);
+  };
+  showTools();
+  console.log(`  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${SECOND}: ${fileText(SECOND)}`);
+  rmSync(config, {force: true});
+
+  const cheap = ['--model', CHEAP_MODEL];
+  writeNotebook();
+  await devinSession('a notebook edit', NOTEBOOK_PROMPT, cheap);
+  showTools();
+  console.log(`  changed: ${notebookChanged()}`);
+  await devinSession('a run', ENV_PROMPT, cheap);
+  showTraces('a run');
+  await devinSession('the run, resumed by -c', ENV_PROMPT, [...cheap, '-c']);
+  showTraces('resumed');
+  await devinSession('a fresh run', ENV_PROMPT, cheap);
+  showTraces('fresh');
+  console.log('\n== interactive: two prompts, /clear, and a third');
+  await interactive([ENV_PROMPT, ENV_PROMPT, '/clear', ENV_PROMPT]);
+  showTraces('interactive');
+  removeAll();
+}
+
 if (STAGES.includes('port')) {
   console.log('\n==== the port: three prompts, on the stand-in API');
   removeAll();
@@ -318,9 +473,14 @@ if (STAGES.includes('port')) {
   for (const name of [GATE_FILE, BLOCKED, REFUSED, SECOND]) rmSync(join(cwd, name), {force: true});
   api.leases.clear();
   const files = () =>
-    console.log(`  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${SECOND}: ${fileText(SECOND)}`);
+    console.log(
+      `  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${SECOND}: ${fileText(SECOND)}; ${NOTEBOOK} changed: ${notebookChanged()}`
+    );
   const from = api.requests.length;
-  await devinSession('Devin, no other holder', PORT_PROMPT, ['--export', EXPORT]);
+  writeNotebook();
+  const script = {PC_HANDOFF: join(devin, 'scripts', 'handoff.mjs')};
+  await devinSession('Devin, no other holder', PORT_PROMPT, ['--export', EXPORT], script);
+  console.log(`  claimed as: ${api.requests.find(r => r.path === '/leases/claim')?.json?.holder}`);
   files();
   exported();
   const resource = api.requests.slice(from).find(r => r.path === '/leases/claim')?.json?.resource;

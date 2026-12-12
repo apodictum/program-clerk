@@ -359,7 +359,9 @@ const CODEX = {
 
 // Devin gives `cwd` in `DEVIN_PROJECT_DIR`. Context reaches its model only as JSON whose
 // `hookEventName` names the event; exit 2 refuses, and a handler that fails lets the call through.
-// The agent's shell carries no session id.
+// `tracesSession`: the agent's shell carries no session id, and shares a trace with the hooks. Its
+// `apply_patch`, which only a GPT model on a paid plan is given, is read by the patch alone, whatever
+// field holds it.
 const DEVIN = {
   name: 'devin',
   toolsReadKeyFile: true,
@@ -371,16 +373,20 @@ const DEVIN = {
   backgroundHooks: false,
   startWaitsForTool: false,
   startReachesModel: true,
-  editTools: ['write', 'edit'],
+  tracesSession: true,
+  editTools: ['write', 'edit', 'notebook_edit', 'apply_patch'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(process.env.DEVIN_PROJECT_DIR);
-    const edits = DEVIN.editTools.includes(raw.tool_name);
-    return {
-      ...raw,
-      cwd,
-      editTargets: edits ? targetsIn([textOf(raw.tool_input?.file_path)], cwd) : []
-    };
+    const input = raw.tool_input;
+    let paths = [];
+    if (raw.tool_name === 'apply_patch')
+      paths = (typeof input === 'string' ? [input] : Object.values(input ?? {})).flatMap(
+        patchedPaths
+      );
+    else if (DEVIN.editTools.includes(raw.tool_name))
+      paths = [textOf(input?.file_path) || textOf(input?.notebook_path)];
+    return {...raw, cwd, editTargets: targetsIn(paths, cwd)};
   },
   context: CODEX.context,
   deny: message => ({stdout: '', stderr: message, exitCode: 2})

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Devin on a stand-in API. The check, one prompt: whether the account runs `devin -p` at all. The
 # recorder, one prompt: plugins whose hooks files differ in shape and place, each keeping its payloads
-# or refusing a file. The port, three prompts: an edit allowed, one refused under another holder's
+# or refusing a file. The session, seven short prompts on the cheapest models: what `apply_patch`
+# sends, and which DEVIN_TRACEPARENT a run, a resumed one, a fresh one, and an interactive one with a
+# /clear have. The port, three prompts: an edit allowed, one refused under another holder's
 # lease, and one whose `node` fails. The sign-in and the CLI's installs are on the Docker volume
 # pc-test-devin-home; with none there, the script prints the command that signs it in.
 #
 #   tests/containers/devin.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   STAGE=check, STAGE=recorder, or STAGE=port runs that one alone.
+#   STAGE=check, STAGE=recorder, STAGE=session, or STAGE=port runs that one alone.
 
 set -euo pipefail
 
