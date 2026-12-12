@@ -1,5 +1,4 @@
-// The account's MCP tools the plugin's skills outside /sweep name. A client that loads every tool
-// it is given and searches for none (such as OpenCode 1 and Goose) asks for these beside the
+// The account's MCP tools the plugin's skills outside /sweep name. A client asks for these beside the
 // server's `core`, since /sweep runs in Claude Code alone; `tests/test-skill-tools.mjs` holds the
 // list to the skills' text.
 
@@ -54,3 +53,9 @@ export const SKILL_TOOLS = [
 /** The MCP address `url` asking the server for its `core` toolset and the skills' tools. */
 export const toolsetAddress = url =>
   `${url}${url.includes('?') ? '&' : '?'}toolsets=core&tools=${SKILL_TOOLS.join(',')}`;
+
+/**
+ * The same address with each tool described in a line, for a client that sends every tool to the
+ * model with each request (OpenCode 1 and Goose). One that searches its tools searches the whole texts.
+ */
+export const wholeListAddress = url => `${toolsetAddress(url)}&texts=short`;

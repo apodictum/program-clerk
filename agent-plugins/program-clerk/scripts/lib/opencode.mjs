@@ -8,7 +8,7 @@ import {spawn} from 'node:child_process';
 import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
 import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {toolsetAddress} from './skill-tools.mjs';
+import {wholeListAddress} from './skill-tools.mjs';
 
 /** A path in Unix form, its backslashes made slashes: the glue joins and compares paths so alone. */
 export const unixOf = path => path.replace(/\\/g, '/');
@@ -169,7 +169,7 @@ const remember = (map, key, value) => {
 // server, each only where the person's own configuration has none of that name. OpenCode 1 registers
 // an OAuth client only dynamically, which the account system doesn't take, so its tools reach the
 // server through the bridge, which sends the key file's key. OpenCode 1 sends every tool it is given
-// with every request, so it asks for `core` and the skills' tools alone.
+// with every request, so it asks for `core` and the skills' tools alone, each described in a line.
 const configure = (cfg, {root, skills, url}) => {
   cfg.skills = {...cfg.skills, paths: [...(cfg.skills?.paths ?? []), posix.join(root, 'skills')]};
   const commands = {};
@@ -187,7 +187,7 @@ const configure = (cfg, {root, skills, url}) => {
           'node',
           posix.join(root, 'scripts', 'mcp-bridge.mjs'),
           OPENCODE_1,
-          toolsetAddress(url)
+          wholeListAddress(url)
         ]
       },
       ...cfg.mcp

@@ -145,10 +145,11 @@ for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
 
 3. Add the account's MCP server once: run `goose configure`, choose **Add Extension**, then **Remote
    Extension (Streamable HTTP)**, name it `program-clerk`, and give it this address, which asks for
-   the tools the plugin's skills use, since Goose sends every tool it is given with each request:
+   the tools the plugin's skills use, each described in a line, since Goose sends every tool it is
+   given with each request:
 
    ```text
-   https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,rule_proposals,search,similar,status,supersede,tag_create,withdraw_proposal,write_file
+   https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,rule_proposals,search,similar,status,supersede,tag_create,withdraw_proposal,write_file&texts=short
    ```
 
 4. Start a session with `goose session`. Its `[pc]` lines show on your screen before the first

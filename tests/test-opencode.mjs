@@ -17,7 +17,7 @@ import {
   skillsIn,
   unixOf
 } from '../plugins/program-clerk/scripts/lib/opencode.mjs';
-import {toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
+import {wholeListAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const ROOT = unixOf(fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url)));
@@ -153,10 +153,10 @@ test('OpenCode 1: the configuration gains the skills, the commands, and the MCP 
         'node',
         `${ROOT}scripts/mcp-bridge.mjs`,
         '--harness=opencode-1',
-        toolsetAddress('https://api.programclerk.dev/mcp')
+        wholeListAddress('https://api.programclerk.dev/mcp')
       ]
     },
-    "the bridge, which sends the key file to the address .mcp.json names, asking for core and the skills' tools"
+    "the bridge, which sends the key file to the address .mcp.json names, asking for core and the skills' tools, a line each"
   );
   t.deepEqual(cfg.mcp.other, {type: 'local'});
   const mine = {mcp: {'program-clerk': {type: 'remote', url: 'https://example.test/mcp'}}};

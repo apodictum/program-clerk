@@ -97,13 +97,14 @@ product; nothing here is server code.
   named by the root `package.json`. OpenCode 1 registers an OAuth client only dynamically, which the
   account system doesn't take, so its `config` hook names the MCP server as a local one,
   `scripts/mcp-bridge.mjs` (logic in `lib/mcp-bridge.mjs`): each message goes to the address
-  `.mcp.json` names, asking for the server's `core` and the tools the skills name
-  (`lib/skill-tools.mjs`'s `toolsetAddress`, the address the README gives Goose too), with the key
-  the key file holds at that moment, never sent twice, and a request it cannot complete gets a
-  JSON-RPC error. A skill that names a new tool adds it to `SKILL_TOOLS`, which
-  `tests/test-skill-tools.mjs` holds to the skills' text. The endpoint keeps no session, so a
-  cancellation closes the request's POST. OpenCode 2's MCP transform names the remote server, which
-  signs in with OAuth.
+  `.mcp.json` names, asking for the server's `core` and the tools the skills name, each described in
+  a line (`lib/skill-tools.mjs`'s `wholeListAddress`, the address the README gives Goose too), since
+  OpenCode 1 sends every tool with each request; a harness that searches its tools asks with
+  `toolsetAddress`, for the whole texts. It sends each message with the key the key file holds at
+  that moment, never sent twice, and a request it cannot complete gets a JSON-RPC error. A skill
+  that names a new tool adds it to `SKILL_TOOLS`, which `tests/test-skill-tools.mjs` holds to the
+  skills' text. The endpoint keeps no session, so a cancellation closes the request's POST. OpenCode
+  2's MCP transform names the remote server, which signs in with OAuth.
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`): `/pc pair`

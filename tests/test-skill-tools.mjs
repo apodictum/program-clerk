@@ -3,7 +3,11 @@
 
 import {readFileSync, readdirSync} from 'node:fs';
 import test from 'tape-six';
-import {SKILL_TOOLS, toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
+import {
+  SKILL_TOOLS,
+  toolsetAddress,
+  wholeListAddress
+} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 
 // The account's tools as a Claude Code session listed them on 2026-12-11, 92 in all: a tool the
 // server adds later joins the list only once a skill names it and this snapshot has it.
@@ -118,9 +122,11 @@ test("the plugin's list is every tool the skills outside /sweep name in code fon
   t.deepEqual(SKILL_TOOLS, [...named].sort());
 });
 
-test("the address asks the server for core and the skills' tools, the README's for Goose too", t => {
-  const address = toolsetAddress('https://api.programclerk.dev/mcp');
-  t.equal(address, `https://api.programclerk.dev/mcp?toolsets=core&tools=${SKILL_TOOLS.join(',')}`);
+test("the address asks the server for core and the skills' tools, each by a line for Goose", t => {
+  const fetched = toolsetAddress('https://api.programclerk.dev/mcp');
+  t.equal(fetched, `https://api.programclerk.dev/mcp?toolsets=core&tools=${SKILL_TOOLS.join(',')}`);
+  const address = wholeListAddress('https://api.programclerk.dev/mcp');
+  t.equal(address, `${fetched}&texts=short`);
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   t.ok(
     readme.split(/\r?\n/).includes(`   ${address}`),
