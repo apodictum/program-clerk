@@ -333,9 +333,12 @@ const sweepRoutes = {
 };
 
 const kept = STAGE === 'wrap' ? wrapStandIn(PROJECT) : null;
-const api = await fakeServer(
-  {reflect: reflectRoutes, sweep: sweepRoutes, wrap: kept?.routes}[STAGE]
-);
+// With rules and past sessions, so the first pickup names /pc reflect, and the second does not.
+const wrapRoutes = {
+  ...kept?.routes,
+  [`GET /projects/${PROJECT}/rules`]: {body: {text: '[pc] - Say which account a step uses.'}}
+};
+const api = await fakeServer({reflect: reflectRoutes, sweep: sweepRoutes, wrap: wrapRoutes}[STAGE]);
 
 getCodex();
 const tree = pluginTree(process.env.REF);
@@ -345,7 +348,7 @@ const home = signedHome('skills');
 install(home, tree, 'program-clerk@program-clerk');
 saveKey('fake-key');
 
-for (const [i, [ago, turns]] of STAGE === 'reflect' ? TALKS.entries() : []) {
+for (const [i, [ago, turns]] of STAGE === 'sweep' ? [] : TALKS.entries()) {
   const id = `01a26d54-0000-7000-8000-00000000000${i + 1}`;
   const began = Date.now() - ago * DAY;
   const at = n => new Date(began + n * 5000).toISOString();

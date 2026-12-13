@@ -482,6 +482,7 @@ const digestText = ({
   inbox = null,
   undecided = null,
   upkeep = [],
+  tool = null,
   rules = {},
   now = new Date()
 }) => {
@@ -516,7 +517,8 @@ const digestText = ({
     ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift, pastBound})]),
     ...titled('Outside', externalLines({project: p, github})),
     ...titled('Changed since the last session', changeLines(p)),
-    ...titled('Upkeep', upkeep),
+    ...titled('Upkeep', [...upkeep, ...(tool?.kind === 'due' ? bullets([tool.text]) : [])]),
+    ...titled('A tool to try', tool?.kind === 'new' ? [tool.text] : []),
     ...titled('Waiting for you', waitingLines({proposals, owed, inbox, undecided})),
     ...deletion
   ].join('\n');

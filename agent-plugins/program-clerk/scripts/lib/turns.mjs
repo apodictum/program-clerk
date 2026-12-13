@@ -5,7 +5,7 @@ import {statSync} from 'node:fs';
 // A transcript written to this lately is a session still open: its end is not there yet.
 const OPEN_MS = 120_000;
 // Some harnesses keep a session for ever.
-const PAST_MS = 30 * 864e5;
+export const PAST_MS = 30 * 864e5;
 const WORDS_MAX = 1200;
 const BEFORE_MAX = 700;
 const AFTER_MAX = 400;

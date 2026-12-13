@@ -94,11 +94,13 @@ export const linesOf = rows =>
   });
 
 // `exec` is a program's run, `mcp` another agent's, and an object names the agent Codex started.
-const isPersons = source => typeof source === 'string' && source !== 'exec' && source !== 'mcp';
+const isTyped = source => typeof source === 'string' && source !== 'exec' && source !== 'mcp';
+
+const isOf = (meta, tops) => meta !== null && isInside(meta.cwd, tops) && isTyped(meta.source);
 
 const read = (file, tops) => {
   const meta = metaOf(file);
-  if (meta === null || !isInside(meta.cwd, tops) || !isPersons(meta.source)) return null;
+  if (!isOf(meta, tops)) return null;
   const copies = meta.forked_from_id && !meta.history_base;
   const from = copies ? Date.parse(meta.timestamp) + FORK_MS : 0;
   const rows = rowsOf(file, /"(?:UserMessage|AgentMessage|user_message|agent_message)"/);
@@ -157,8 +159,10 @@ const OWN_MODEL = /^(?!\s*#).*\bdefault_subagent_model\s*=\s*["']([^"']+)["']/m;
 
 export const sessions = {
   name: 'Codex',
+  command: '$program-clerk:pc',
   filesFor,
   read,
+  isPersons: (file, tops) => isOf(metaOf(file), tops),
   marksPastes: false,
   lastModelOf,
   usageSince,

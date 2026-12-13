@@ -68,7 +68,8 @@ only once they say yes to it in this session.
 - When the digest says the latest work has no log, say so: what that session left open may be
   missing from the Open section.
 - Report a line that names a problem, such as `gh` missing or signed out, or a private repository no
-  admin has opted in, and each line of the Upkeep section, with the way out it names. When the
+  admin has opted in, and each line of the Upkeep section, with the way out it names. Give the
+  person the line under "A tool to try" whole: the digest holds it once on a machine. When the
   script exits non-zero, say what it printed: with no key, it says where to make one and where the
   key goes.
 - When the digest ends with "This account is to be deleted", end the reply with it: when the

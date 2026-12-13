@@ -36,8 +36,10 @@ import {runGt} from './forgejo.mjs';
 import {keepShown, mergeEvents, newRuns, shownRuns} from './forge-runs.mjs';
 import {FORGE_KINDS, forgeOf, forgeOfRemote, placeRemote} from './forges/index.mjs';
 import {addressesAt, teamRulesFor} from './account-rules.mjs';
+import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, request} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
+import {markReflectTold, reflectNotice} from './reflect-notice.mjs';
 import {expectJson, fileItem, itemsFrom, owedFrom, queueOf, wasArchived} from './queue.mjs';
 import {
   isUndecided,
@@ -794,6 +796,26 @@ export const digestRun = async ({
     .filter(f => f !== 'archive/' && !f.startsWith('.'))
     .map(f => `projects/${project}/plans/${f.replace(/\/$/, '')}`);
   const taken = await takenPromise;
+  const rules = await rulesPromise;
+  // Of this checkout's own sessions, so not for a project named here.
+  const tool =
+    named !== undefined || !top
+      ? null
+      : await orElse(
+          reflectNotice({
+            harness: callerOf(undefined, env),
+            tops: [top, cwd],
+            project,
+            hasRules: async () => {
+              if (rules.own) return true;
+              const answer = await api(`/projects/${project}/rules`);
+              return answer?.status === 200 && Boolean(jsonOf(answer.text)?.text);
+            },
+            env
+          }),
+          null,
+          'The sessions here'
+        );
   const digest = digestOf({
     project,
     bundle,
@@ -817,8 +839,10 @@ export const digestRun = async ({
     inbox: waiting?.inbox ?? null,
     undecided,
     upkeep: upkeepLines(plan),
-    rules: await rulesPromise
+    tool,
+    rules
   });
+  if (tool?.kind === 'new' && digest.includes(tool.text)) markReflectTold(env);
   if (githubPart?.shown) {
     const shown = {...githubPart.shown, at: now.toISOString()};
     try {

@@ -22,6 +22,7 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
+import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {unreadSessions} from './turns.mjs';
@@ -46,15 +47,6 @@ const PROPOSED_KEPT = 50;
 const FOUND_MAX = 10;
 
 const runsDir = env => join(cacheDir(env), 'reflect');
-const stateFile = (name, env) => join(stateDir(env), 'reflect', `${fileSafe(name)}.json`);
-const readState = (name, env) => jsonOf(readText(stateFile(name, env))) ?? {};
-const saveState = (name, state, env) =>
-  writePrivate(stateFile(name, env), `${JSON.stringify(state)}\n`);
-// What one person's sessions share, whatever the project; no project's name holds a capital.
-const PERSON = 'PERSON';
-// What was read is one harness's sessions.
-const stateNameOf = (harness, project) => `${harness.name}-${project}`;
-
 const CHOSEN_BY = {
   command: 'this command',
   person: "the person's own",
@@ -234,7 +226,7 @@ const start = async ({opts, env, cwd, now}) => {
     once: person.once ?? []
   });
 
-  pruneOlder(join(stateDir(env), 'reflect'), STATES_KEPT_MS, {now});
+  pruneOlder(statesDir(env), STATES_KEPT_MS, {now});
   pruneOlder(runsDir(env), RUNS_KEPT_MS, {now});
   const run = join(runsDir(env), `${fileSafe(project.name)}-${now.toString(36)}`);
   const readers = pagesOf(sessions).map((pages, i) => {

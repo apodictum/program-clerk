@@ -1,7 +1,7 @@
 // Claude Code's sessions: a transcript a session, in a folder named for its working folder, and one for
 // each agent the session started, in a folder beside it.
 
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {closeSync, existsSync, openSync, readFileSync, readSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {claudeFolderOf} from '../account-rules.mjs';
 import {SESSION_ID, projectsDirOf, readText, sessionOf, transcriptsDirOf} from '../common.mjs';
@@ -105,6 +105,24 @@ const read = (file, tops) => {
   return rows.some(row => row.entrypoint === 'sdk-cli') ? null : linesOf(rows);
 };
 
+// The first lines say whose a session is, and its first answer stands within them.
+const HEAD_BYTES = 262_144;
+
+const isPersons = (file, tops) => {
+  const fd = openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(HEAD_BYTES);
+    const text = head.toString('utf8', 0, readSync(fd, head, 0, HEAD_BYTES, 0));
+    const row = text
+      .split(/\r?\n/)
+      .map(jsonOf)
+      .find(row => row?.cwd);
+    return isInside(row?.cwd, tops) && row.entrypoint !== 'sdk-cli';
+  } finally {
+    closeSync(fd);
+  }
+};
+
 // ── models and tokens ───────────────────────────────────────────────────
 
 // A call's rows, one for each block of its answer, repeat its usage: the last one stands for it.
@@ -194,8 +212,10 @@ const AGENTS_MODEL = 'CLAUDE_CODE_SUBAGENT_MODEL';
 
 export const sessions = {
   name: 'Claude Code',
+  command: '/pc',
   filesFor,
   read,
+  isPersons,
   marksPastes: true,
   lastModelOf,
   usageSince,

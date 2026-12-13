@@ -451,7 +451,9 @@ repository now, and who saved a note or a log in it in the past week. The digest
 - **Changed since the last session:** the notes written since, by title.
 - **Upkeep:** the data model's symptoms in the project's notes, each with what it costs and its way
   out: retirement not yet run, lessons gone stale or due for review, wraps that rarely mark the
-  lessons they used, and a stack written as a log. It is left out when there is none.
+  lessons they used, a stack written as a log, and a run of `/pc reflect` that is due. It is left
+  out when there is none.
+- **A tool to try:** once on each machine, that `/pc reflect` is there.
 - **Waiting for you:** how many proposed rules the account holds for a person to accept or reject,
   with the page's link, and how many items the project's Inbox holds to triage, the counts the
   dashboard shows. It is left out when nothing waits.
@@ -606,6 +608,22 @@ the patch, runs the repository's checks, and resolves the handoff as done, or re
 with a note. Ask the agent to check the handoffs, and it lists what waits in both directions: what
 arrived for the project, and what it sent that another session hasn't resolved.
 
+## Tools you run when you want them
+
+Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
+in Claude Code and in Codex.
+
+- **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
+  rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
+  what you typed in the project since the last run. See
+  [What you keep telling your agents](#what-you-keep-telling-your-agents).
+- **`/sweep`** writes and refreshes the notes' summaries, and settles the suggestions that pile up
+  as notes change. Your team sees every change, in the notes. Its cost grows with the notes that
+  anyone changed since the last sweep. See [/sweep](#sweep).
+
+Each ends with what the run used, by model. For what we measured, and how to choose a cheaper model,
+see [Which model the agents run on](#which-model-the-agents-run-on).
+
 ## /sweep
 
 The server files suggestions as notes change: a summary to write or refresh, a new tag to place, a
@@ -704,7 +722,9 @@ Type `/pc reflect` in a project's checkout, in Claude Code, or `$program-clerk:p
 It reads your own messages from that project's sessions of the last 30 days in the same agent, finds
 what you had to say more than once, and proposes each as a rule. You accept or reject it on the
 account's proposed rules page, and the next session starts with it, in every agent the plugin
-serves. It runs only when you type it.
+serves. It runs only when you type it. `/pickup` names it once on each machine, in a project that
+has rules. After a first run in a project, `/pickup` says when the next one is due: two sessions or
+more wait, the oldest of them within a week of the 30 days a run reads back.
 
 - **Before it reads,** one line says how many sessions and messages are new since the last run, and
   about how many tokens they take. A run has a bound: what doesn't fit waits for the next one.
@@ -796,8 +816,11 @@ What to expect for `/sweep`:
 | A stronger model      | We have not compared it.                                                                                                | About twice as much with Claude Opus 5.5, by its price.                                                     |
 | A cheaper model       | Thinner summaries: over 12 notes, Claude Haiku 5.5 missed 18 subjects where Sonnet missed 7, with as many false claims. | About a tenth of Sonnet's cost on ordinary notes, and a third on long ones. The lead's cost stays the same. |
 
-We measured these in December 2026, on one account, at Anthropic's list prices, and compared no
-other provider's models. Each run's report says what it used, by model.
+We measured these in December 2026, on one account, at Anthropic's list prices. In Codex we ran both
+on made-up sessions and notes alone, their agents on `gpt-6-luna`: `/pc reflect` read 564,000 tokens
+for 276 messages, 500,000 of them from the cache, and `/sweep` read 1.3 million for 14 summaries and
+5 suggestions, 1.2 million of them from the cache. We compared no other models. Each run's report
+says what it used, by model.
 
 ## Leases
 
