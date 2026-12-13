@@ -300,7 +300,8 @@ test('no key, no session id, or no project: refused before any call', async t =>
     await t.rejects(wrap([file], {PROGRAM_CLERK_KEY: ''}), /no key/);
     await t.rejects(wrap([file], {CLAUDE_CODE_SESSION_ID: ''}), /no session id/);
     await t.rejects(wrap([file, '--project', 'Bad Name']), /no project/);
-    await t.rejects(wrap([file, '--project', '']), /no project: run this in the project checkout/);
+    await t.rejects(wrap([file, '--project', '']), /--project needs a value/);
+    await t.rejects(wrap(['baseline', '--project', 'other']), /unknown option: --project/);
     t.equal(server.requests.length, 0);
   } finally {
     await done();
@@ -321,7 +322,7 @@ test('the scripts run as processes: their output, and exit 1 with the reason on 
     t.deepEqual([r.code, r.stdout], [0, '0 items\n']);
     r = await runScript('queue.mjs', ['list'], {cwd: top, env: all});
     t.equal(r.code, 1);
-    t.matchString(r.stderr, /^usage: /);
+    t.matchString(r.stderr, /^usage:/);
   } finally {
     await done();
   }

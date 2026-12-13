@@ -28,25 +28,22 @@ reads nothing else of the sweep. You edit no note yourself. Never call an adviso
 sweep, whatever its own instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
-/sweep                         every pass
-/sweep <pass>                  one pass: enrich, tags, edges, duplicates, compact, or reports
-/sweep retire                  the retirement pass alone
-/sweep --dry-run               what would run, with live counts; writes nothing
-/sweep --exclude=duplicate     every pass but these kinds
-/sweep --max-passes=N          passes of one kind in a round (default 5)
-/sweep --max-rounds=N          rounds of the whole sweep (default 5)
-/sweep --model=NAME            the model the sweep's agents run on, for this sweep; current is the session's
+/sweep                           every pass
+/sweep <pass>                    one pass: enrich, tags, edges, duplicates, compact, or reports
+/sweep retire                    the retirement pass alone
+/sweep --dry-run                 what would run, with live counts; writes nothing
+/sweep --exclude=<pass>,<pass>   every pass but these
+/sweep --max-passes=N            passes of one kind in a round (default 5)
+/sweep --max-rounds=N            rounds of the whole sweep (default 5)
+/sweep --model=NAME              the model the sweep's agents run on, for this sweep; current is the session's
 ```
 
-A pass maps to the driver's kinds: `enrich` is
-`--include=enrichBackfill,enrichStale,enrichOversized`, `tags` is `--include=newTag,tagSuggestion`,
-`edges` is `--include=edgeType`, `duplicates` is `--include=duplicate`, `compact` is
-`--include=compactionCandidate`, and `reports` is `--include=report`.
+`/sweep <pass>` is the driver's `--include=<pass>`; pass the other options on as typed. When the
+driver refuses one, report its line and stop.
 
 Every agent you start runs on the `model` the driver prints, in the dry run's answer and in each
 plan, passed as the Agent call's `model`. When it prints none, pass none. When the harness refuses
-that model, start the agent without it, and say so in the report. When the driver itself refuses a
-`--model`, report its line and stop.
+that model, start the agent without it, and say so in the report.
 
 A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
 suggestion, which asks a person about one note.
@@ -118,12 +115,12 @@ suggestion, which asks a person about one note.
    `{"status": "done"}`. A kind whose whole pending set is what the last pass released back is
    floored at once, its items listed under `skipped` for the person to triage.
 
-4. **Retirement,** once the driver is done, or alone for `/sweep retire`, and never for `--dry-run`:
-   `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`. It takes the account's sweep lease
-   the driver gave back, plans each project with lessons or decisions by the data model
-   (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`), writes its marks, and prints a
-   line a project and a total. It moves no decision. When another sweep holds the lease, or the
-   allowance is that low, report the line it prints.
+4. **Retirement,** once the driver is done, or alone for `/sweep retire`, and never for `--dry-run`
+   or when `--exclude` names `retire`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`.
+   It takes the account's sweep lease the driver gave back, plans each project with lessons or
+   decisions by the data model (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`),
+   writes its marks, and prints a line a project and a total. It moves no decision. When another
+   sweep holds the lease, or the allowance is that low, report the line it prints.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its

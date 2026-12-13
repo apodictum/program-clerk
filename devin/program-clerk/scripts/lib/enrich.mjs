@@ -6,6 +6,7 @@ import {appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'no
 import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
+import {asksHelp, commandOf} from './args.mjs';
 import {NO_KEY, connectionOf, fileSafe, readText, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
@@ -20,7 +21,15 @@ import {
   showPage
 } from './worksheet-view.mjs';
 
-const COMMANDS = ['prepare', 'apply', 'release', 'show'];
+const COMMANDS = {
+  prepare: {
+    values: ['limit', 'full-threshold', 'type', 'records', 'holder', 'out'],
+    flags: ['stale', 'refresh', 'outline']
+  },
+  apply: {values: ['worksheet', 'enrichments'], flags: ['dry-run']},
+  release: {values: ['worksheet']},
+  show: {values: ['worksheet', 'page']}
+};
 const COMPLEXITY = ['prose', 'code-heavy', 'tabular', 'mixed', 'hub', 'log-entry'];
 const EDGE_TYPES = [
   'cites',
@@ -34,7 +43,7 @@ const EDGE_TYPES = [
   'related-to'
 ];
 
-export const USAGE = `Usage:
+export const USAGE = `usage:
   enrich.mjs prepare [--limit=N] [--stale | --refresh [--outline]] [--full-threshold=F] [--type=T] [--records=FILE] [--holder=H] [--out=FILE]
   enrich.mjs apply --worksheet=FILE --enrichments=FILE [--dry-run]
   enrich.mjs release --worksheet=FILE
@@ -66,41 +75,14 @@ const listOf = file =>
 
 /** The command and its options; a TypeError names what is wrong with them, before any call. */
 const optionsOf = argv => {
-  const [command, ...rest] = argv;
-  if (!COMMANDS.includes(command)) throw new TypeError(USAGE);
+  const {command, opts: given} = commandOf(argv, COMMANDS, USAGE);
+  const {limit, fullThreshold = 0.4, page = 1, ...rest} = given;
   const opts = {
-    limit: null,
-    stale: false,
-    refresh: false,
-    outline: false,
-    fullThreshold: 0.4,
-    type: null,
-    records: null,
-    holder: null,
-    out: null,
-    worksheet: null,
-    enrichments: null,
-    dryRun: false,
-    page: 1
+    ...rest,
+    limit: limit === undefined ? null : +limit,
+    fullThreshold: +fullThreshold,
+    page: +page
   };
-  for (const arg of rest) {
-    const at = arg.indexOf('=');
-    const [flag, value] = at < 0 ? [arg, null] : [arg.slice(0, at), arg.slice(at + 1)];
-    if (flag === '--limit') opts.limit = +value;
-    else if (flag === '--stale') opts.stale = true;
-    else if (flag === '--refresh') opts.refresh = true;
-    else if (flag === '--outline') opts.outline = true;
-    else if (flag === '--full-threshold') opts.fullThreshold = +value;
-    else if (flag === '--type') opts.type = value;
-    else if (flag === '--records') opts.records = value;
-    else if (flag === '--holder') opts.holder = value;
-    else if (flag === '--out') opts.out = value;
-    else if (flag === '--worksheet') opts.worksheet = value;
-    else if (flag === '--enrichments') opts.enrichments = value;
-    else if (flag === '--dry-run') opts.dryRun = true;
-    else if (flag === '--page') opts.page = +value;
-    else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
-  }
   if (
     opts.limit !== null &&
     (!Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > MAX_LIMIT)
@@ -264,7 +246,7 @@ const show = (opts, out) => {
 };
 
 export const run = async (argv, {env = process.env, out = text => console.log(text)} = {}) => {
-  if (argv[0] === '--help' || argv[0] === '-h') {
+  if (asksHelp(argv)) {
     out(USAGE);
     return 0;
   }

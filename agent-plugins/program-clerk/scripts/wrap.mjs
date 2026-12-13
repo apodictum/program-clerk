@@ -1,8 +1,3 @@
-//   node wrap.mjs <file> [--slug S] [--project P]
-//   node wrap.mjs baseline                          the checkout's state alone
-//
-// <file> holds a `title:` line, a `summary:` line, a `---` line, then the log's body.
-
 import {run} from './lib/wrap.mjs';
 
 try {

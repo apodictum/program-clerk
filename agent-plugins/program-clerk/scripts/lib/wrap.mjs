@@ -4,16 +4,9 @@
 
 import {readFileSync, rmSync, rmdirSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
+import {argsOf, asksHelp} from './args.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
-import {
-  NO_KEY,
-  SESSION_ID,
-  argsOf,
-  connectionOf,
-  holderOf,
-  sessionOf,
-  sessionTagOf
-} from './common.mjs';
+import {NO_KEY, SESSION_ID, connectionOf, holderOf, sessionOf, sessionTagOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
 import {namedProject, personOf, projectAt, recordedOf} from './project.mjs';
@@ -74,6 +67,11 @@ const localDay = date =>
     .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, '0'))
     .join('-');
 
+const USAGE = `usage:
+  wrap.mjs <file> [--slug SLUG] [--project NAME [--new]]
+  wrap.mjs baseline   the checkout's state alone
+<file> holds a \`title:\` line, a \`summary:\` line, a \`---\` line, then the log's body`;
+
 export const run = async (
   argv,
   {
@@ -84,12 +82,14 @@ export const run = async (
     versionsOf
   } = {}
 ) => {
-  const opts = argsOf(argv, ['new']);
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return;
+  }
+  const takes = argv[0] === 'baseline' ? {} : {values: ['slug', 'project'], flags: ['new']};
+  const opts = argsOf(argv, {words: 1, ...takes, usage: USAGE});
   const [file] = opts._;
-  if (!file)
-    throw new TypeError(
-      'usage: wrap.mjs <file> [--slug S] [--project P [--new]], or wrap.mjs baseline'
-    );
+  if (!file) throw new TypeError(USAGE);
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
   const api = (path, o = {}) => request(conn, path, {...o, env});

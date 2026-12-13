@@ -252,6 +252,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:
+  - `args.mjs` reads every script's options. Name what a script takes, command by command: the rest
+    is refused with its usage, before anything runs.
   - `common.mjs`: settings, paths, the holder id, a hook's payload and answers. `harness.mjs`: one
     adapter a harness. `http.mjs`: a hook's `call` and a script's `request`.
   - `digest-run.mjs` gathers `/pickup`'s parts and `digest.mjs` writes its text. `wrap.mjs` makes

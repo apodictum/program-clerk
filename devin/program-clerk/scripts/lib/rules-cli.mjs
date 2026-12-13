@@ -4,6 +4,7 @@
 import {readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {claudeFolderOf, rulesFileOf} from './account-rules.mjs';
+import {asksHelp, commandOf} from './args.mjs';
 import {NO_KEY, connectionOf, readText} from './common.mjs';
 import {appOf, jsonOf, refusalOf, request} from './http.mjs';
 
@@ -213,26 +214,21 @@ const cut = ({file, text, sections}, pick, out) => {
   return 0;
 };
 
-const optionsOf = ([command, ...rest]) => {
-  const names = rest.filter(arg => arg !== '--all');
-  const all = names.length < rest.length;
-  if (names.some(name => name.startsWith('--'))) throw new TypeError(USAGE);
-  switch (command) {
-    case 'show':
-    case 'import':
-      if (rest.length > 0) throw new TypeError(USAGE);
-      break;
-    case 'propose':
-    case 'cut':
-      if (all === names.length > 0) throw new TypeError(USAGE);
-      break;
-    default:
-      throw new TypeError(USAGE);
-  }
+const PICKING = {words: Infinity, flags: ['all']};
+const COMMANDS = {show: {}, import: {}, propose: PICKING, cut: PICKING};
+
+const optionsOf = argv => {
+  const {command, opts} = commandOf(argv, COMMANDS, USAGE);
+  const {_: names, all = false} = opts;
+  if (COMMANDS[command] === PICKING && all === names.length > 0) throw new TypeError(USAGE);
   return {command, all, names};
 };
 
 export const run = async (argv, {env = process.env, out = text => console.log(text)} = {}) => {
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return 0;
+  }
   const pick = optionsOf(argv);
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);

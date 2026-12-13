@@ -1,5 +1,6 @@
 // It reports and never fixes.
 
+import {argsOf, asksHelp} from './args.mjs';
 import {NO_KEY, connectionOf} from './common.mjs';
 import {request} from './http.mjs';
 import {SECTIONS} from './queue.mjs';
@@ -15,6 +16,9 @@ export const CATEGORIES = [
 ];
 
 export const USAGE = `usage: lint.mjs [--quiet] [--category=a,b] [--max=N] [--no-fetch]
+  --quiet     one \`category<TAB>path<TAB>detail\` line a finding, none left out
+  --max=N     the findings the full report shows per category
+  --no-fetch  no read of a sparse note's whole text, so its \`related:\` links go uncounted
 categories: ${CATEGORIES.join(', ')}`;
 
 export const RETENTION_DAYS = {log: 90, query: 90, fleeting: 30, project: 180, permanent: 365};
@@ -63,27 +67,23 @@ const LABELS = {
 };
 
 export const optionsOf = argv => {
-  const opts = {quiet: false, noFetch: false, max: DEFAULT_MAX, categories: CATEGORIES};
-  for (const arg of argv) {
-    const at = arg.indexOf('=');
-    const [flag, value] = at < 0 ? [arg, null] : [arg.slice(0, at), arg.slice(at + 1)];
-    if (flag === '--quiet' && value === null) opts.quiet = true;
-    else if (flag === '--no-fetch' && value === null) opts.noFetch = true;
-    else if (flag === '--max' && /^\d+$/.test(value ?? '')) opts.max = Number(value);
-    else if (flag === '--category' && value !== null) {
-      const names = value
-        .split(',')
-        .map(name => name.trim())
-        .filter(Boolean);
-      for (const name of names) {
-        if (!CATEGORIES.includes(name)) {
-          throw new TypeError(`unknown --category '${name}' (known: ${CATEGORIES.join(', ')})`);
-        }
-      }
-      opts.categories = names.length ? names : CATEGORIES;
-    } else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
+  const {
+    category = '',
+    max = String(DEFAULT_MAX),
+    quiet = false,
+    noFetch = false
+  } = argsOf(argv, {values: ['category', 'max'], flags: ['quiet', 'no-fetch'], usage: USAGE});
+  if (!/^\d+$/.test(max)) throw new TypeError(`--max takes a whole number\n${USAGE}`);
+  const names = category
+    .split(',')
+    .map(name => name.trim())
+    .filter(Boolean);
+  for (const name of names) {
+    if (!CATEGORIES.includes(name)) {
+      throw new TypeError(`unknown --category '${name}' (known: ${CATEGORIES.join(', ')})`);
+    }
   }
-  return opts;
+  return {quiet, noFetch, max: Number(max), categories: names.length ? names : CATEGORIES};
 };
 
 // --- the queue's completion markers
@@ -405,7 +405,7 @@ export const run = async (
   argv,
   {env = process.env, out = text => console.log(text), now = () => new Date()} = {}
 ) => {
-  if (argv[0] === '--help' || argv[0] === '-h') {
+  if (asksHelp(argv)) {
     out(USAGE);
     return 0;
   }

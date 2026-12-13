@@ -5,6 +5,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
+import {asksHelp, commandOf} from './args.mjs';
 import {FRAME_FILES, NO_KEY, connectionOf, fileSafe} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {pool} from './pool.mjs';
@@ -38,55 +39,33 @@ export const planPathFor = (folder, env = process.env) =>
 export const summaryPathFor = (folder, env = process.env) =>
   join(sweepDir(env), `compact-${fileSafe(folder)}.summary.md`);
 
-const VALUED = new Set([
-  '--keep',
-  '--before',
-  '--holder',
-  '--out',
-  '--plan',
-  '--summary',
-  '--related'
-]);
+const COMMANDS = {
+  plan: {words: 1, values: ['keep', 'before', 'holder', 'out']},
+  execute: {words: 1, values: ['plan', 'summary', 'related'], flags: ['dry-run']},
+  release: {words: 1, values: ['plan']}
+};
 
 const optionsOf = argv => {
-  const [command, ...rest] = argv;
-  if (!['plan', 'execute', 'release'].includes(command)) {
-    throw new TypeError(command ? `unknown command: ${command}\n${USAGE}` : USAGE);
-  }
+  const {command, opts: given} = commandOf(argv, COMMANDS, USAGE);
+  const {
+    _: [folder],
+    keep,
+    before = null,
+    related = '',
+    ...rest
+  } = given;
   const opts = {
-    folder: null,
-    keep: null,
-    before: null,
-    holder: null,
-    out: null,
-    plan: null,
-    summary: null,
-    related: [],
-    dryRun: false
+    ...rest,
+    folder: folder?.replace(/\/+$/, '') ?? null,
+    keep: keep === undefined ? null : Number(keep),
+    before,
+    related: related
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
   };
-  for (const arg of rest) {
-    const at = arg.indexOf('=');
-    const [flag, value] = at < 0 ? [arg, null] : [arg.slice(0, at), arg.slice(at + 1)];
-    if (VALUED.has(flag) && !value) throw new TypeError(`${flag} needs a value\n${USAGE}`);
-    if (flag === '--keep') {
-      opts.keep = Number(value);
-      if (!Number.isInteger(opts.keep) || opts.keep < 0) {
-        throw new TypeError('--keep must be a whole number, 0 or more');
-      }
-    } else if (flag === '--before') opts.before = value;
-    else if (flag === '--holder') opts.holder = value;
-    else if (flag === '--out') opts.out = value;
-    else if (flag === '--plan') opts.plan = value;
-    else if (flag === '--summary') opts.summary = value;
-    else if (flag === '--related') {
-      opts.related = value
-        .split(',')
-        .map(s => s.trim())
-        .filter(Boolean);
-    } else if (flag === '--dry-run') opts.dryRun = true;
-    else if (flag.startsWith('--')) throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
-    else if (opts.folder !== null) throw new TypeError(`unexpected argument: ${arg}\n${USAGE}`);
-    else opts.folder = arg.replace(/\/+$/, '');
+  if (opts.keep !== null && (!Number.isInteger(opts.keep) || opts.keep < 0)) {
+    throw new TypeError('--keep must be a whole number, 0 or more');
   }
   if (opts.keep !== null && opts.before !== null) {
     throw new TypeError('--keep and --before are mutually exclusive');
@@ -143,7 +122,7 @@ const writeJson = (path, value) => {
 const today = () => new Date().toISOString().slice(0, 10);
 
 export const run = async (argv, {env = process.env, out = text => console.log(text)} = {}) => {
-  if (argv[0] === '--help' || argv[0] === '-h') {
+  if (asksHelp(argv)) {
     out(USAGE);
     return 0;
   }

@@ -1,3 +1,4 @@
+import {argsOf, asksHelp} from './args.mjs';
 import {topOf} from './checkout.mjs';
 import {NO_KEY, connectionOf} from './common.mjs';
 import {driftReport, refreshBaseline} from './drift.mjs';
@@ -11,14 +12,16 @@ export const run = async (
   argv,
   {env = process.env, cwd = process.cwd(), out = text => console.log(text), versionsOf} = {}
 ) => {
-  const unknown = argv.filter(arg => arg !== '--update');
-  if (unknown.length > 0) throw new TypeError(`unknown option: ${unknown[0]}\n${USAGE}`);
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return 0;
+  }
+  const {update: updates = false} = argsOf(argv, {flags: ['update'], usage: USAGE});
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
   const top = topOf(cwd);
   if (!top) throw new Error('no checkout here: run this in the project checkout');
   const api = (path, o = {}) => request(conn, path, {...o, env});
-  const updates = argv.includes('--update');
   const found = await projectAt(conn, top, api, env);
   const {name: project} = updates ? await recordedOf(conn, found, api, env) : found;
   const answer = await api(`/notes/projects/${project}/state.md`);

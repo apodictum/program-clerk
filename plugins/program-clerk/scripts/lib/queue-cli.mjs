@@ -1,9 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {userInfo} from 'node:os';
+import {asksHelp, commandOf} from './args.mjs';
 import {
   NO_KEY,
   SESSION_ID,
-  argsOf,
   connectionOf,
   holderOf,
   removeSpent,
@@ -96,17 +96,40 @@ const takenIn = async (api, project) => {
   return new Map((Array.isArray(leases) ? leases : []).map(l => [l.resource, l.holder]));
 };
 
+export const USAGE = `usage:
+  queue.mjs list <project> [--section NAME]
+  queue.mjs all [--section NAME] [--priority N] [--limit N]
+  queue.mjs file <project> --title TITLE [--section NAME] [--priority N] [--source TICKET] [--blocked-by ITEM] [--new] (--body TEXT | --body-file FILE)
+  queue.mjs move <project> <title or file name> [--section NAME] [--priority N]
+  queue.mjs archive <project> <title or file name> --reason REASON [--trail TEXT]
+  queue.mjs take | release <project> <title or file name>
+  queue.mjs trackers <project>
+each prints JSON with --json`;
+
+const ITEM = {words: 2, flags: ['json']};
+const COMMANDS = {
+  list: {words: 1, values: ['section'], flags: ['json']},
+  all: {values: ['section', 'priority', 'limit'], flags: ['json']},
+  file: {
+    words: 1,
+    values: ['title', 'section', 'priority', 'source', 'blocked-by', 'body', 'body-file'],
+    flags: ['new', 'json']
+  },
+  move: {...ITEM, values: ['section', 'priority']},
+  archive: {...ITEM, values: ['reason', 'trail']},
+  take: ITEM,
+  release: ITEM,
+  trackers: {words: 1, flags: ['json']}
+};
+
 export const run = async (
   argv,
   {env = process.env, cwd = process.cwd(), out = line => console.log(line)} = {}
 ) => {
-  const opts = argsOf(argv, ['json', 'new']);
-  const [command, name, ref] = opts._;
-  if (!command || (!name && command !== 'all')) {
-    throw new TypeError(
-      'usage: queue.mjs list|file|move|archive|take|release|trackers <project> …, or all'
-    );
-  }
+  if (asksHelp(argv)) return out(USAGE);
+  const {command, opts} = commandOf(argv, COMMANDS, USAGE);
+  const [name, ref] = opts._;
+  if (!name && command !== 'all') throw new TypeError(USAGE);
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
   const api = (path, o = {}) => request(conn, path, {...o, env});
@@ -156,11 +179,11 @@ export const run = async (
         section: opts.section,
         priority,
         source: opts.source ?? null,
-        blockedBy: opts['blocked-by'] ? [opts['blocked-by']] : [],
-        body: opts['body-file'] ? readFileSync(opts['body-file'], 'utf8') : opts.body
+        blockedBy: opts.blockedBy ? [opts.blockedBy] : [],
+        body: opts.bodyFile ? readFileSync(opts.bodyFile, 'utf8') : opts.body
       });
       // The body's file has served once the item is written, so the agent removes nothing.
-      removeSpent(opts['body-file']);
+      removeSpent(opts.bodyFile);
       return show(filed);
     }
     case 'move':
@@ -194,9 +217,7 @@ export const run = async (
       if (opts.json) return show(trackers);
       out(trackerLine(trackers));
       for (const problem of trackers.problems) out(`problem: ${problem}`);
-      return undefined;
     }
-    default:
-      throw new TypeError(`unknown command: ${command}`);
   }
+  return undefined;
 };

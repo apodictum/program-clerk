@@ -33,20 +33,6 @@ export const SESSION_END_BUDGET_MS = 1000;
 export const sessionEndBudgetOf = (env = process.env) =>
   Number(env.PROGRAM_CLERK_END_BUDGET_MS) || SESSION_END_BUDGET_MS;
 
-/** A script's arguments: `--name value` options, the `flags` named as booleans, the rest in `_`. */
-export const argsOf = (argv, flags = []) => {
-  const opts = {_: []};
-  for (let i = 0; i < argv.length; ++i) {
-    const a = argv[i];
-    const at = a.indexOf('=');
-    if (!a.startsWith('--')) opts._.push(a);
-    else if (flags.includes(a.slice(2))) opts[a.slice(2)] = true;
-    else if (at > 0) opts[a.slice(2, at)] = a.slice(at + 1);
-    else opts[a.slice(2)] = argv[++i];
-  }
-  return opts;
-};
-
 // Devin names no session to the agent's shell, only its process's trace, which each session's start
 // hook has too. After a `/clear` it gives neither a trace.
 const TRACE = /^[0-9a-f]{2}-([0-9a-f]{32})-/;

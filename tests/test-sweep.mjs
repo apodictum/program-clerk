@@ -4,7 +4,7 @@ import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
+import {ALL_KINDS, optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {fakeServer, removeAll, runHook, scratch} from './helpers.mjs';
 
@@ -152,7 +152,7 @@ test('each agent names its tools one by one, and the reference names an agent th
   }
 });
 
-test('options: kinds by name or alias, and a TypeError for anything else', t => {
+test('options: a pass by the name /sweep takes, a kind by its own, and a TypeError for anything else', t => {
   t.deepEqual(optionsOf(['begin', '--include=newTag,inefficiencyDetected']).opts.include, [
     'newTag',
     'report'
@@ -160,7 +160,23 @@ test('options: kinds by name or alias, and a TypeError for anything else', t => 
   t.deepEqual(optionsOf(['next', '--state=s.json']).opts.state, 's.json');
   t.equal(optionsOf(['begin', '--max-rounds=2']).opts.maxRounds, 2);
   t.throws(() => optionsOf(['start']), TypeError);
-  t.throws(() => optionsOf(['begin', '--include=tags']), /unknown kind: tags/);
+  for (const option of ['--exclude=tags,edges', '--exclude=tags,tagSuggestion,edges'])
+    t.deepEqual(
+      optionsOf(['begin', option]).opts.exclude.toSorted(),
+      ['edgeType', 'newTag', 'tagSuggestion'],
+      option
+    );
+  const skill = readFileSync(
+    new URL('../plugins/program-clerk/skills/sweep/SKILL.md', import.meta.url),
+    'utf8'
+  );
+  const named = /^\/sweep <pass> +one pass: ([^\n]+)$/m.exec(skill)[1].match(/[a-z]+(?=,|$)/g);
+  const all = optionsOf(['begin', `--include=${named.join()}`]).opts.include;
+  t.deepEqual(all.toSorted(), ALL_KINDS.toSorted(), 'the passes a person types are every kind');
+  t.deepEqual(optionsOf(['begin', '--exclude=retire, edges']).opts.exclude, ['edgeType']);
+  t.throws(() => optionsOf(['begin', '--include=retire']), /unknown pass: retire\n/);
+  t.throws(() => optionsOf(['begin', '--exclude=tag']), /unknown pass: tag\n/);
+  t.throws(() => optionsOf(['next', '--exclude=tags']), /unknown option: --exclude/);
   t.throws(() => optionsOf(['begin', '--max-passes=0']), TypeError);
   t.throws(() => optionsOf(['begin', '--include-destructive']), /unknown option/);
 });
@@ -770,7 +786,7 @@ test('the script runs as a process: a usage error exits 2, no key exits 1', asyn
   try {
     let r = await runScript(['start'], {});
     t.equal(r.code, 2);
-    t.matchString(r.stderr, /^usage:/);
+    t.matchString(r.stderr, /^unknown command: start\r?\nusage:/);
     r = await runScript(['begin', '--dry-run'], {PROGRAM_CLERK_KEY: ''});
     t.equal(r.code, 1);
     t.matchString(r.stderr, /^no key/);

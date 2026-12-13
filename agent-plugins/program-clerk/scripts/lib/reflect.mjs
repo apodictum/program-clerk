@@ -5,9 +5,9 @@ import {mkdirSync, readdirSync, rmSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {claudeFolderOf, teamRulesFor} from './account-rules.mjs';
 import {modelFor} from './agents-model.mjs';
+import {asksHelp, commandOf} from './args.mjs';
 import {
   NO_KEY,
-  argsOf,
   cacheDir,
   connectionOf,
   fileSafe,
@@ -29,6 +29,8 @@ import {usageSince} from './usage.mjs';
 export const USAGE = `usage:
   reflect.mjs start [--model=NAME]   write the person's unread messages in pages for the readers
   reflect.mjs file <run folder>      file what the readers found, and remove the pages`;
+
+const COMMANDS = {start: {values: ['model']}, file: {words: 1}};
 
 const PAGE_MAX = 40_000;
 export const READER_MAX = 180_000;
@@ -487,15 +489,16 @@ export const run = async (
   argv,
   {env = process.env, cwd = process.cwd(), now = Date.now(), out = line => console.log(line)} = {}
 ) => {
-  const {_, ...opts} = argsOf(argv);
-  const [command, folder, ...rest] = _;
-  if (rest.length) throw new TypeError(USAGE);
-  if (command === 'start' && folder === undefined) {
-    const wrong = Object.keys(opts).some(name => name !== 'model' || !opts[name]);
-    if (wrong) throw new TypeError(USAGE);
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return 0;
+  }
+  const {command, opts} = commandOf(argv, COMMANDS, USAGE);
+  if (command === 'start') {
     out(JSON.stringify(await start({opts, env, cwd, now}), null, 2));
     return 0;
   }
-  if (command === 'file' && folder) return file({folder, env, cwd, now, out});
-  throw new TypeError(USAGE);
+  const [folder] = opts._;
+  if (!folder) throw new TypeError(USAGE);
+  return file({folder, env, cwd, now, out});
 };

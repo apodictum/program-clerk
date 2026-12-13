@@ -1,5 +1,6 @@
 // No line it prints holds a token.
 
+import {argsOf, asksHelp} from './args.mjs';
 import {
   forgeTokenHosts,
   forgeTokenOf,
@@ -42,7 +43,12 @@ export const run = async (
     http = fetch
   } = {}
 ) => {
-  const [group, command, typed] = argv;
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return;
+  }
+  // No word is refused, since the refusal would print a token typed here.
+  const [group, command, typed] = argsOf(argv, {words: Infinity, usage: USAGE})._;
   if (group !== 'token') throw new TypeError(USAGE);
   if (command === 'set' && typed) {
     const instance = hostOf(typed);

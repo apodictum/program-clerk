@@ -16,6 +16,7 @@ import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {modelFor} from './agents-model.mjs';
 import {allowanceOf} from './allowance.mjs';
+import {asksHelp, commandOf} from './args.mjs';
 import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {callerOf} from './harness.mjs';
@@ -69,36 +70,58 @@ const AGENT_START_S = 45;
 const PER_ITEM_S = {enrichStale: 52, enrichOversized: 52, triage: 5};
 
 export const USAGE = `usage:
-  sweep.mjs begin [--state=FILE] [--include=k,k] [--exclude=k,k] [--max-passes=N] [--max-rounds=N] [--model=NAME] [--dry-run]
+  sweep.mjs begin [--state=FILE] [--include=PASS,PASS] [--exclude=PASS,PASS] [--max-passes=N] [--max-rounds=N] [--model=NAME] [--dry-run]
   sweep.mjs next [--state=FILE]
-kinds: ${ALL_KINDS.join(' | ')}`;
+passes: ${[...new Set(Object.values(PASS_FOR))].join(' | ')}
+or a pass's kind alone: ${ALL_KINDS.join(' | ')}
+--exclude takes retire too, the pass that runs after the driver's`;
+
+const COMMANDS = {
+  begin: {
+    values: ['state', 'include', 'exclude', 'max-passes', 'max-rounds', 'model'],
+    flags: ['dry-run']
+  },
+  next: {values: ['state']}
+};
+
+const namesOf = (list = '') =>
+  list
+    .split(',')
+    .map(name => name.trim())
+    .filter(Boolean);
+
+const kindsOf = names => {
+  const kinds = names.flatMap(name => {
+    const passes = ALL_KINDS.filter(kind => PASS_FOR[kind] === name);
+    if (passes.length > 0) return passes;
+    const kind = ALIASES[name] ?? name;
+    if (!ALL_KINDS.includes(kind)) throw new TypeError(`unknown pass: ${name}\n${USAGE}`);
+    return [kind];
+  });
+  return [...new Set(kinds)];
+};
+
+const timesOf = (option, text = '5') => {
+  const n = Number(text);
+  if (!Number.isInteger(n) || n < 1) throw new TypeError(`${option} takes a whole number`);
+  return n;
+};
 
 export const optionsOf = argv => {
-  const [command, ...rest] = argv;
-  if (!['begin', 'next'].includes(command)) throw new TypeError(USAGE);
-  const opts = {state: null, include: null, exclude: [], maxPasses: 5, maxRounds: 5, dryRun: false};
-  for (const arg of rest) {
-    const at = arg.indexOf('=');
-    const [flag, value] = at < 0 ? [arg, null] : [arg.slice(0, at), arg.slice(at + 1)];
-    const kinds = () => (value ?? '').split(',').map(k => ALIASES[k.trim()] ?? k.trim());
-    const count = () => {
-      const n = Number(value);
-      if (!Number.isInteger(n) || n < 1) throw new TypeError(`${flag} takes a whole number`);
-      return n;
-    };
-    if (flag === '--state') opts.state = value;
-    else if (flag === '--include') opts.include = kinds();
-    else if (flag === '--exclude') opts.exclude = kinds();
-    else if (flag === '--max-passes') opts.maxPasses = count();
-    else if (flag === '--max-rounds') opts.maxRounds = count();
-    else if (flag === '--model') opts.model = value ?? '';
-    else if (flag === '--dry-run') opts.dryRun = true;
-    else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
-  }
-  for (const k of [...(opts.include ?? []), ...opts.exclude]) {
-    if (!ALL_KINDS.includes(k)) throw new TypeError(`unknown kind: ${k}\n${USAGE}`);
-  }
-  return {command, opts};
+  const {command, opts} = commandOf(argv, COMMANDS, USAGE);
+  return {
+    command,
+    opts: {
+      state: opts.state ?? null,
+      include: opts.include ? kindsOf(namesOf(opts.include)) : null,
+      // The retirement pass has no kind here: the sweep's lead runs it after, or leaves it out.
+      exclude: kindsOf(namesOf(opts.exclude).filter(name => name !== 'retire')),
+      maxPasses: timesOf('--max-passes', opts.maxPasses),
+      maxRounds: timesOf('--max-rounds', opts.maxRounds),
+      model: opts.model,
+      dryRun: opts.dryRun ?? false
+    }
+  };
 };
 
 const jsonOf = text => {
@@ -113,6 +136,10 @@ export const run = async (
   argv,
   {env = process.env, out = text => console.log(text), now = () => new Date()} = {}
 ) => {
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return;
+  }
   const {command, opts} = optionsOf(argv);
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);

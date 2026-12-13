@@ -1,5 +1,3 @@
-//   node check.mjs [--update]
-//
 // Exit 1 when the checkout moved, 2 on a usage error.
 
 import {run} from './lib/check.mjs';

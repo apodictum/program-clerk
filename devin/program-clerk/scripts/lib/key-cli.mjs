@@ -3,15 +3,8 @@
 
 import {existsSync, rmSync, statSync} from 'node:fs';
 import {createInterface} from 'node:readline';
-import {
-  KEY_SCRIPT,
-  argsOf,
-  baseOf,
-  keyIdOf,
-  personKeyFileOf,
-  readText,
-  saveKey
-} from './common.mjs';
+import {argsOf, asksHelp} from './args.mjs';
+import {KEY_SCRIPT, baseOf, keyIdOf, personKeyFileOf, readText, saveKey} from './common.mjs';
 import {removeRulesFiles} from './account-rules.mjs';
 import {request} from './http.mjs';
 import {
@@ -28,6 +21,7 @@ import {
   startPairing
 } from './pair.mjs';
 
+const USAGE = 'usage: key.mjs set | show | remove | pair [code]';
 const KEY = /^[A-Za-z0-9_-]+$/;
 
 /** A line typed in a terminal after `prompt`, read without echo; or everything a pipe sends. */
@@ -156,7 +150,12 @@ export const run = async (
     open = openBrowser
   } = {}
 ) => {
-  const [command, code] = argsOf(argv)._;
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return;
+  }
+  // No word is refused, since the refusal would print a key typed here.
+  const [command, code] = argsOf(argv, {words: Infinity, usage: USAGE})._;
   if (command === 'pair') {
     await pair(code?.trim(), {env, out, stdin, ask, open});
     return;
@@ -198,5 +197,5 @@ export const run = async (
     out(`removed the key from ${file}`);
     return;
   }
-  throw new TypeError('usage: key.mjs set | show | remove | pair [code]');
+  throw new TypeError(USAGE);
 };

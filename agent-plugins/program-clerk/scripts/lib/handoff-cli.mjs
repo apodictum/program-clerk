@@ -12,10 +12,10 @@ import {
   writeFileSync
 } from 'node:fs';
 import {join, relative, resolve} from 'node:path';
+import {asksHelp, commandOf} from './args.mjs';
 import {
   NO_KEY,
   SESSION_ID,
-  argsOf,
   cacheDir,
   connectionOf,
   holderOf,
@@ -196,14 +196,28 @@ const fetchArtifact = async ({conn, id, file, env}) => {
   return {id, path, bytes: bytes.length, sha256: got};
 };
 
+const USAGE = `usage:
+  handoff.mjs who [<path>]
+  handoff.mjs attach <id> [--from WORKTREE] [--base BRANCH] [--file PATCH]
+  handoff.mjs fetch <id> [<file>]
+  handoff.mjs remove <worktree>
+each prints JSON with --json`;
+
+const COMMANDS = {
+  who: {words: 1, flags: ['json']},
+  attach: {words: 1, values: ['from', 'base', 'file'], flags: ['json']},
+  fetch: {words: 2, flags: ['json']},
+  remove: {words: 1, flags: ['json']}
+};
+
 export const run = async (argv, {env = process.env, out = line => console.log(line)} = {}) => {
-  const opts = argsOf(argv, ['json']);
-  const [command, arg, file] = opts._;
-  if (!['who', 'attach', 'fetch', 'remove'].includes(command) || (command !== 'who' && !arg)) {
-    throw new TypeError(
-      'usage: handoff.mjs who [<path>] | attach <id> [--from <worktree>] [--base <branch>] [--file <patch>] | fetch <id> [<file>] | remove <worktree>'
-    );
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return;
   }
+  const {command, opts} = commandOf(argv, COMMANDS, USAGE);
+  const [arg, file] = opts._;
+  if (command !== 'who' && !arg) throw new TypeError(USAGE);
   const resultOf = async () => {
     if (command === 'remove') return removeWorktree(arg);
     const conn = connectionOf(env);

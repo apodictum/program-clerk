@@ -3,6 +3,7 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {dirname} from 'node:path';
+import {asksHelp, commandOf} from './args.mjs';
 import {NO_KEY, connectionOf, removeSpent} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {pool} from './pool.mjs';
@@ -42,45 +43,39 @@ export class ApiError extends Error {
 // Exit 3: refused before the first write, so the queue is as it was.
 const refused = message => Object.assign(new Error(message), {exitCode: 3});
 
+const COMMANDS = {
+  prepare: {
+    words: 1,
+    values: ['limit', 'holder', 'ttl', 'out'],
+    flags: ['claim'],
+    either: ['scan']
+  },
+  resolve: {words: 1, values: ['worksheet', 'decisions', 'label'], flags: ['dry-run']},
+  release: {words: 1, values: ['holder', 'worksheet']},
+  // A worksheet names its own kind.
+  show: {values: ['worksheet', 'page']}
+};
+
 export const optionsOf = argv => {
-  const [command, ...args] = argv;
-  if (!['prepare', 'resolve', 'release', 'show'].includes(command)) {
-    throw new TypeError(command ? `unknown command: ${command}\n${USAGE}` : USAGE);
-  }
-  // A worksheet names its own kind, so `show` takes none.
-  const [kind, ...rest] = command === 'show' ? [null, ...args] : args;
+  const {command, opts: given} = commandOf(argv, COMMANDS, USAGE);
+  const {
+    _: [kind = null],
+    limit = 25,
+    ttl = null,
+    scan = null,
+    page = 1,
+    ...rest
+  } = given;
   if (command !== 'show' && !KINDS.includes(kind)) {
     throw new TypeError(`kind must be one of ${KINDS.join(', ')}\n${USAGE}`);
   }
   const opts = {
-    limit: 25,
-    claim: false,
-    holder: null,
-    ttl: null,
-    scan: null,
-    out: null,
-    worksheet: null,
-    decisions: null,
-    label: null,
-    dryRun: false,
-    page: 1
+    ...rest,
+    limit: +limit,
+    ttl: ttl && +ttl,
+    scan: scan === true ? 0.1 : scan && +scan,
+    page: +page
   };
-  for (const arg of rest) {
-    const at = arg.indexOf('=');
-    const [flag, value] = at < 0 ? [arg, null] : [arg.slice(0, at), arg.slice(at + 1)];
-    if (flag === '--limit') opts.limit = +value;
-    else if (flag === '--claim') opts.claim = true;
-    else if (flag === '--holder') opts.holder = value;
-    else if (flag === '--ttl') opts.ttl = +value;
-    else if (flag === '--scan') opts.scan = value ? +value : 0.1;
-    else if (flag === '--out') opts.out = value;
-    else if (flag === '--worksheet') opts.worksheet = value;
-    else if (flag === '--decisions') opts.decisions = value;
-    else if (flag === '--label') opts.label = value;
-    else if (flag === '--dry-run') opts.dryRun = true;
-    else if (flag === '--page') opts.page = +value;
-    else throw new TypeError(`unknown option: ${arg}\n${USAGE}`);
-  }
   if (!Number.isInteger(opts.limit) || opts.limit < 1 || opts.limit > 100) {
     throw new TypeError('--limit must be 1..100');
   }
@@ -160,7 +155,7 @@ export const run = async (
   argv,
   {env = process.env, out = text => console.log(text), warn = text => console.error(text)} = {}
 ) => {
-  if (argv[0] === '--help' || argv[0] === '-h') {
+  if (asksHelp(argv)) {
     out(USAGE);
     return 0;
   }

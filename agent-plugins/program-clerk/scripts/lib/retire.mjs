@@ -3,7 +3,8 @@
 
 import {readFileSync, writeFileSync} from 'node:fs';
 import {allowanceOf, lowLine} from './allowance.mjs';
-import {FRAME_FILES, NO_KEY, argsOf, connectionOf, holderOf, sessionOf} from './common.mjs';
+import {asksHelp, commandOf} from './args.mjs';
+import {FRAME_FILES, NO_KEY, connectionOf, holderOf, sessionOf} from './common.mjs';
 import {topOf} from './checkout.mjs';
 import {jsonOf, request} from './http.mjs';
 import {pool} from './pool.mjs';
@@ -404,6 +405,13 @@ export const USAGE = `usage:
   retire.mjs apply <FILE> [--decisions]
   retire.mjs archive-stack <project> --file FILE`;
 
+const COMMANDS = {
+  all: {values: ['out']},
+  plan: {words: 1, values: ['out', 'agents']},
+  apply: {words: 1, flags: ['decisions']},
+  'archive-stack': {words: 1, values: ['file']}
+};
+
 // The account's sweep lease: a retirement pass runs as a sweep does, one at a time.
 const SWEEP_LEASE = 'sweep:account';
 const SWEEP_LEASE_S = 3600;
@@ -480,14 +488,13 @@ export const run = async (
     now = () => new Date()
   } = {}
 ) => {
-  const opts = argsOf(argv, ['decisions']);
-  const [command, target] = opts._;
-  if (
-    !['all', 'plan', 'apply', 'archive-stack'].includes(command) ||
-    (command !== 'all' && !target)
-  ) {
-    throw new TypeError(USAGE);
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return;
   }
+  const {command, opts} = commandOf(argv, COMMANDS, USAGE);
+  const [target] = opts._;
+  if (command !== 'all' && !target) throw new TypeError(USAGE);
   if (command === 'archive-stack' && !opts.file) throw new TypeError(USAGE);
   const conn = connectionOf(env);
   if (conn === null) throw new Error(NO_KEY);
