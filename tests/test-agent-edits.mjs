@@ -95,8 +95,8 @@ const FORMS = {
       tool_input: {path: 'a.md', content: 'hi'},
       working_dir: cwd
     }),
-    seen: ({home, session, agent}) => {
-      const file = join(home, 'data', 'goose', 'sessions', 'sessions.db');
+    seen: ({home, session, agent, data = join(home, 'goose', 'data')}) => {
+      const file = join(data, 'sessions', 'sessions.db');
       mkdirSync(dirname(file), {recursive: true});
       const db = new sqlite.DatabaseSync(file);
       db.exec(
@@ -123,7 +123,7 @@ for (const [name, {ids = IDS, env: own = {}, skip = false, edit, seen}] of Objec
       const home = scratch();
       const repo = makeRepo(join(home, 'repo'));
       const server = await fakeServer();
-      const env = hookEnv(home, server.base, {...own, XDG_DATA_HOME: join(home, 'data')});
+      const env = hookEnv(home, server.base, {...own, GOOSE_PATH_ROOT: join(home, 'goose')});
       const harness = own.GROK_HOOK_EVENT ? [] : [`--harness=${name}`];
       const gate = async who => {
         const r = await runHook('lease-gate.mjs', edit(who, repo), env, harness);
@@ -151,15 +151,19 @@ test(
   {skip: !sqlite},
   t => {
     const home = scratch();
-    const env = {XDG_DATA_HOME: join(home, 'data')};
     const [session, agent, nested] = ['20261213_1', '20261213_2', '20261213_4'];
-    FORMS.goose.seen({home, session, agent});
-    FORMS.goose.seen({home, session: agent, agent: nested});
-    FORMS.goose.seen({home, session, agent});
+    // Where Goose keeps its data with no GOOSE_PATH_ROOT.
+    const [env, data] =
+      process.platform === 'win32'
+        ? [{APPDATA: home}, join(home, 'Block', 'goose', 'data')]
+        : [{XDG_DATA_HOME: home}, join(home, 'goose')];
+    FORMS.goose.seen({data, session: agent, agent: nested});
+    FORMS.goose.seen({data, session, agent});
     for (const id of [session, agent, nested])
       t.equal(sessionOf({...env, AGENT_SESSION_ID: id}), session, id);
     t.equal(sessionOf({...env, AGENT_SESSION_ID: '20261213_9'}), '20261213_9', 'one on no record');
-    t.equal(sessionOf({XDG_DATA_HOME: home, AGENT_SESSION_ID: agent}), agent, 'no database');
+    const none = {GOOSE_PATH_ROOT: join(home, 'none'), AGENT_SESSION_ID: agent};
+    t.equal(sessionOf(none), agent, 'no database');
     removeAll(home);
   }
 );
