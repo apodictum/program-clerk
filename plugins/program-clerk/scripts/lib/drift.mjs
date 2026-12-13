@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {addressOf} from './checkout.mjs';
+import {STATUS, addressOf, submodulesOf} from './checkout.mjs';
 
 const REGISTRY = 'https://registry.npmjs.org';
 const RECONCILE_WINDOW = 10;
@@ -80,7 +80,8 @@ export const npmVersions = async (name, fetchImpl = fetch) => {
   return Object.keys((await response.json()).versions ?? {});
 };
 
-const statusOf = porcelain => {
+// A submodule on another commit is in git's own answer already.
+const statusOf = (porcelain, submodules) => {
   const tree = {modified: [], staged: [], untracked: []};
   for (const line of linesOf(porcelain)) {
     const [x, y, path] = [line[0], line[1], line.slice(3)];
@@ -88,6 +89,7 @@ const statusOf = porcelain => {
     if (x === 'M' || y === 'M') tree.modified.push(path);
     if ('ADR'.includes(x) || (x === ' ' && y === 'D')) tree.staged.push(path);
   }
+  tree.modified.push(...submodules.filter(path => !tree.modified.includes(path)));
   return tree;
 };
 
@@ -99,6 +101,28 @@ const upstreamCounts = async git => {
     ahead: Number(await git(['rev-list', '--count', '@{u}..HEAD'], {none: false})),
     behind: Number(await git(['rev-list', '--count', 'HEAD..@{u}'], {none: false}))
   };
+};
+
+const inSubmodule = (top, {path, as}) => {
+  const git = gitIn(join(top, path));
+  return (args, options) => git([...as, ...args], options);
+};
+
+// Each one's commit, the one checked out, or with no repository here the one on record, and whether
+// it has changes of its own.
+const readSubmodules = async (top, git, submodules) => {
+  const heads = {};
+  const changed = [];
+  for (const submodule of submodules) {
+    const {path, as, quiet} = submodule;
+    const own = as && inSubmodule(top, submodule);
+    const head =
+      (own && (await own(['rev-parse', '--verify', '-q', 'HEAD']))) ||
+      /^160000 (\S+)/.exec((await git(['ls-files', '--stage', '--', path])) ?? '')?.[1];
+    if (head) heads[path] = {head};
+    if (own && !quiet && (await own(STATUS, {none: false}))) changed.push(path);
+  }
+  return {heads, changed};
 };
 
 // npm's registry is a service outside the checkout, down at times: its failure is kept for the
@@ -122,7 +146,8 @@ const allEnded = async reads => {
 export const currentOf = async ({top, project, now = new Date(), versionsOf = npmVersions}) => {
   const git = gitIn(top);
   const npmName = npmNameOf(top);
-  const [remote, head, subject, date, branch, tags, status, stashes, submodules, counts, npm] =
+  const submodules = submodulesOf(top);
+  const [remote, head, subject, date, branch, tags, status, stashes, inside, counts, npm] =
     await allEnded([
       git(['config', '--get', 'remote.origin.url']),
       git(['rev-parse', 'HEAD']),
@@ -130,9 +155,9 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
       git(['log', '-1', '--format=%cs']),
       git(['rev-parse', '--abbrev-ref', 'HEAD']),
       git(['tag', '-l', '--sort=-creatordate'], {none: false}),
-      git(['status', '--porcelain'], {none: false}),
+      git(STATUS, {none: false}),
       git(['stash', 'list'], {none: false}),
-      existsSync(join(top, '.gitmodules')) ? git(['submodule', 'status'], {none: false}) : '',
+      readSubmodules(top, git, submodules),
       upstreamCounts(git),
       npmName ? npmOf(npmName, versionsOf) : null
     ]);
@@ -140,11 +165,6 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
     counts.ahead > 0
       ? linesOf(await git(['log', '@{u}..HEAD', '--format=%h %s'], {none: false}))
       : [];
-  const subs = {};
-  for (const line of linesOf(submodules)) {
-    const [sha, name] = line.trim().split(/\s+/);
-    subs[name] = {head: sha.replace(/^[-+]/, '')};
-  }
   return {
     snapshot: {
       project,
@@ -155,7 +175,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
         head: {sha: head ?? '', subject: subject ?? '', date: date ?? ''},
         tags: linesOf(tags)
       },
-      submodules: subs,
+      submodules: inside.heads,
       publishable: {
         npm:
           npm === null
@@ -166,7 +186,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
     npmFailure: npm?.failure ?? null,
     ...counts,
     unpushed,
-    tree: statusOf(status),
+    tree: statusOf(status, inside.changed),
     stashes: linesOf(stashes).length
   };
 };
@@ -273,14 +293,11 @@ const syncLines = async (top, current) => {
     lines.push(`${current.snapshot.repo.branch}: ${ahead} ahead, ${behind} behind upstream`);
     lines.push(...current.unpushed.map(c => `  unpushed: ${c}`));
   }
-  if (!existsSync(join(top, '.gitmodules'))) return lines;
-  const paths = linesOf(
-    await gitIn(top)(['config', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'])
-  ).map(line => line.split(/\s+/)[1]);
-  for (const sub of paths) {
-    const counts = await upstreamCounts(gitIn(join(top, sub)));
+  for (const submodule of submodulesOf(top)) {
+    if (!submodule.as) continue;
+    const counts = await upstreamCounts(inSubmodule(top, submodule));
     if (counts.ahead > 0 || counts.behind > 0) {
-      lines.push(`${sub}: ${counts.ahead} ahead, ${counts.behind} behind upstream`);
+      lines.push(`${submodule.path}: ${counts.ahead} ahead, ${counts.behind} behind upstream`);
     }
   }
   return lines;

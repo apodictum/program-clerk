@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs';
-import {basename, dirname, join, resolve} from 'node:path';
+import {basename, dirname, join, posix, resolve} from 'node:path';
 import {cacheDir, hashOf, pruneOlder, readText, shortHost} from './common.mjs';
 
 const GIT_MS = 2000;
@@ -89,46 +89,54 @@ export const topOfPath = (path, until) => {
 const MARK_LIMIT = 4 * 1024 * 1024;
 const MARK_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
-// HEAD, and each changed or untracked file with its size and time; null when git cannot say within
-// `budget` milliseconds.
+// HEAD, and each changed or untracked file with its size and time, a submodule's too; null when git
+// cannot say within `budget` milliseconds.
 export const markOf = (top, budget = 2000) => {
   const until = Date.now() + budget;
-  const run = (...args) =>
-    execFileSync('git', ['-C', top, ...args], {
-      encoding: 'utf8',
-      env: {...process.env, GIT_OPTIONAL_LOCKS: '0'},
-      maxBuffer: MARK_LIMIT,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: Math.max(1, until - Date.now()),
-      windowsHide: true
-    });
-  let status;
+  const inTime = () => {
+    if (Date.now() >= until) throw new Error('no time left');
+  };
+  const partsOf = (dir, as = []) => {
+    const run = args =>
+      execFileSync('git', ['-C', dir, ...as, ...args], {
+        encoding: 'utf8',
+        env: {...process.env, GIT_OPTIONAL_LOCKS: '0'},
+        maxBuffer: MARK_LIMIT,
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: Math.max(1, until - Date.now()),
+        windowsHide: true
+      });
+    const status = run([...STATUS, '-z', '--no-renames', '--untracked-files=all']);
+    let head = '';
+    try {
+      head = run(['rev-parse', '--verify', '-q', 'HEAD']).trim();
+    } catch {
+      // no commit yet
+      inTime();
+    }
+    const parts = [head];
+    for (const entry of status.split('\0')) {
+      if (!entry) continue;
+      inTime();
+      let stamp = '';
+      try {
+        const stat = statSync(join(dir, entry.slice(3)));
+        stamp = `${stat.size} ${stat.mtimeMs}`;
+      } catch {
+        // deleted: its entry alone
+      }
+      parts.push(entry, stamp);
+    }
+    return parts;
+  };
   try {
-    status = run('status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all');
+    const parts = partsOf(top);
+    for (const {path, as} of submodulesOf(top, until))
+      if (as) parts.push(path, ...partsOf(join(top, path), as));
+    return hashOf(parts.join('\t'));
   } catch {
     return null;
   }
-  let head = '';
-  try {
-    head = run('rev-parse', '--verify', '-q', 'HEAD').trim();
-  } catch {
-    if (Date.now() >= until) return null;
-    // no commit yet
-  }
-  const parts = [head];
-  for (const entry of status.split('\0')) {
-    if (!entry) continue;
-    if (Date.now() >= until) return null;
-    let stamp = '';
-    try {
-      const stat = statSync(join(top, entry.slice(3)));
-      stamp = `${stat.size} ${stat.mtimeMs}`;
-    } catch {
-      // deleted: its entry alone
-    }
-    parts.push(entry, stamp);
-  }
-  return hashOf(parts.join('\t'));
 };
 
 const markFileOf = (session, env) => join(cacheDir(env), 'marks', session);
@@ -162,6 +170,51 @@ export const changedSinceMark = (session, top, budget, env = process.env) => {
   if (tab < 0 || kept.slice(0, tab) !== top) return undefined;
   const mark = markOf(top, budget);
   return mark === null ? undefined : mark !== kept.slice(tab + 1);
+};
+
+// A submodule's `.git` is a file of the work tree, so whatever edits the checkout's files can point it
+// at a repository whose configuration names a program, and git starts that. So git opens no submodule
+// by itself, which this option alone sees to, `.gitmodules` being such a file too, and is pointed at
+// the repository the checkout's own `.git` keeps for one.
+/** A `git status` that opens no submodule, and names one that is on another commit. */
+export const STATUS = ['status', '--porcelain', '--ignore-submodules=dirty'];
+
+// Where a folder's `.git` leads, itself or the folder it names; '' for none.
+const gitDirOf = folder => {
+  const at = join(folder, '.git');
+  if (isDirectory(at)) return realOf(at);
+  const named = /^gitdir: (.+)/.exec(readText(at))?.[1].trim();
+  return named ? realOf(resolve(folder, named)) : '';
+};
+
+const OUTSIDE = /^(?:\.\.?$|\.\.\/|\/|[a-z]:)/i;
+
+/**
+ * The submodules `.gitmodules` lists under `top`: each one's `path`; `as`, the options for a git run
+ * there to open the repository the checkout keeps for it, or null when its `.git` leads to no such
+ * one; and whether git is told to leave its changes alone (`quiet`).
+ */
+export const submodulesOf = (top, until) => {
+  if (!existsSync(join(top, '.gitmodules'))) return [];
+  const listed = git(top, ['config', '--file', '.gitmodules', '--get-regexp', '^submodule\\.'], {
+    until
+  });
+  const modules = new Map();
+  for (const line of listed.split(/\r?\n/)) {
+    const [, name, key, value] = /^submodule\.(.+)\.(path|ignore) (.+)$/.exec(line) ?? [];
+    if (name) modules.set(name, {...modules.get(name), [key]: value});
+  }
+  const own = gitDirOf(top);
+  return [...modules.values()]
+    .filter(({path}) => path !== undefined && !OUTSIDE.test(posix.normalize(path)))
+    .map(({path, ignore}) => {
+      const gitDir = gitDirOf(join(top, path));
+      return {
+        path,
+        as: own && gitDir.startsWith(`${own}/`) ? [`--git-dir=${gitDir}`, '--work-tree=.'] : null,
+        quiet: ignore === 'dirty' || ignore === 'all'
+      };
+    });
 };
 
 export const isLinkedWorktree = top => {

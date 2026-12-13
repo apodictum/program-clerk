@@ -23,7 +23,7 @@ import {
   sessionOf
 } from './common.mjs';
 import {jsonOf, refusalOf, request} from './http.mjs';
-import {keysOf, remoteOf, topOf} from './checkout.mjs';
+import {STATUS, keysOf, remoteOf, submodulesOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
 import {projectAt} from './project.mjs';
 
@@ -105,7 +105,23 @@ const linkedWorktree = path => {
 const removeWorktree = path => {
   const {top, gitDir, common} = linkedWorktree(path);
   if (existsSync(join(gitDir, 'locked'))) throw new Error(`${path} is locked: leave it`);
-  const changes = git('-C', top, 'status', '--porcelain', '--ignore-submodules=none');
+  const submodules = submodulesOf(top);
+  const stray = submodules.find(({path, as}) => as === null && existsSync(join(top, path, '.git')));
+  if (stray) {
+    throw new Error(
+      `the submodule ${stray.path} in ${path} has a repository that is not the worktree's own: leave it`
+    );
+  }
+  const changes = [
+    git('-C', top, ...STATUS),
+    ...submodules
+      .filter(({as}) => as)
+      .map(({path, as}) => [path, git('-C', join(top, path), ...as, ...STATUS)])
+      .filter(([, inside]) => inside)
+      .map(([path, inside]) => `${path}:\n${inside}`)
+  ]
+    .filter(Boolean)
+    .join('\n');
   if (changes) {
     throw new Error(
       `${path} has changes, so its submitter may still be working there: leave it\n${changes}`

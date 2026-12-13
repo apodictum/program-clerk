@@ -143,6 +143,10 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 
 ### What is read, and what an outage means
 
+- **git opens no submodule by itself, in any harness.** A submodule's `.git` is a file that an
+  agent's edit can point at a repository of its own. A status takes `STATUS`, and a read inside a
+  submodule the `as` that `submodulesOf` gives (`checkout.mjs`), which names the repository the
+  checkout's own `.git` keeps.
 - **A git that does not answer never reads as "none".** `checkout.mjs`'s `git` takes an exit status
   as git's answer, except where the config names an origin; any other failure gets one more run with
   twice the time, and then a throw. A hook then fails open, and a script stops and says what git
