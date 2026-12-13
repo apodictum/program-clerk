@@ -19,20 +19,19 @@ export const modelOf = (settings, harness, job) => {
 };
 
 // `inherits`: the session starts the job's agents itself, so one given no model runs on its own.
-const currentModel = ({harness, env, inherits}) => {
-  if (inherits && !env[harness.agentsModel]) return '';
-  const [last] = [readerOf(harness)?.lastModelOf(env), markedModel(sessionOf(env), env)]
+const currentModel = ({reader, env, inherits}) => {
+  if (inherits && !reader?.agentsModelOf(env)) return '';
+  const [last] = [reader?.lastModelOf(env), markedModel(sessionOf(env), env)]
     .filter(Boolean)
     .toSorted((a, b) => (a.at < b.at ? 1 : -1));
   if (!last)
     throw new Error(
       "this session's model is not known before its first reply: send it a message first, or name a model with --model=NAME"
     );
-  const id = last.model;
-  const name = harness.agentModelOf?.(id) ?? '';
+  const name = reader?.agentModelOf(last.model);
   if (name) return name;
   throw new Error(
-    `this session runs on ${id}, which no command can name for its agents: set ${harness.agentsModel} to it, and leave --model out`
+    `this session runs on ${last.model}, which no command can name for its agents: set ${reader?.agentsModel} to it, and leave --model out`
   );
 };
 
@@ -42,12 +41,13 @@ const currentModel = ({harness, env, inherits}) => {
  * one is ''.
  */
 export const modelFor = async (ask, {harness, job, named, env, inherits = false}) => {
-  if (named === CURRENT) return {model: currentModel({harness, env, inherits}), from: 'command'};
+  const reader = readerOf(harness);
+  if (named === CURRENT) return {model: currentModel({reader, env, inherits}), from: 'command'};
   if (named !== undefined) {
     if (!MODEL.test(named)) throw new TypeError(`no model's name: "${named}"`);
     return {model: named, from: 'command'};
   }
-  if (env[harness.agentsModel]) return {model: '', from: 'person'};
+  if (reader?.agentsModelOf(env)) return {model: '', from: 'person'};
   const model = modelOf((await readSettings(ask)) ?? {}, harness.name, job);
   return {model, from: model ? 'account' : 'person'};
 };

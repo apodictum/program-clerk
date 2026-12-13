@@ -4,11 +4,16 @@ import {statSync} from 'node:fs';
 
 // A transcript written to this lately is a session still open: its end is not there yet.
 const OPEN_MS = 120_000;
+// Some harnesses keep a session for ever.
+const PAST_MS = 30 * 864e5;
 const WORDS_MAX = 1200;
 const BEFORE_MAX = 700;
 const AFTER_MAX = 400;
 
 const oneLine = text => text.replace(/\s+/g, ' ').trim();
+// A request often follows what was pasted before it, so a long message keeps its end too.
+const endsOf = (text, max) =>
+  text.length > max ? `${text.slice(0, max / 2)} … ${text.slice(-max / 2)}` : text;
 const headOf = (text, max) => (text.length > max ? `${text.slice(0, max)} …` : text);
 const tailOf = (text, max) => (text.length > max ? `… ${text.slice(-max)}` : text);
 
@@ -29,7 +34,7 @@ export const turnsOf = (lines, since = '') => {
     if (typeof at !== 'string' || at <= since) continue;
     const words = oneLine(said);
     if (!words) continue;
-    open = {at, words: headOf(words, WORDS_MAX), before: tailOf(before, BEFORE_MAX), after: ''};
+    open = {at, words: endsOf(words, WORDS_MAX), before: tailOf(before, BEFORE_MAX), after: ''};
     turns.push(open);
   }
   return turns;
@@ -49,7 +54,8 @@ export const unreadSessions = ({reader, tops, read, current, env, now = Date.now
   for (const {id, file} of reader.filesFor(tops, env)) {
     const changed = statSync(file).mtimeMs;
     kept.push(id);
-    if (id === current || new Date(changed).toISOString() <= (read[id] ?? '')) continue;
+    if (id === current || now - changed > PAST_MS) continue;
+    if (new Date(changed).toISOString() <= (read[id] ?? '')) continue;
     const lines = reader.read(file, tops);
     if (lines === null) continue;
     if (now - changed < OPEN_MS) {

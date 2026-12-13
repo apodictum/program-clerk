@@ -32,10 +32,6 @@ const CLAUDE_CODE = {
   // `startWaitsForTool`: a start hook's output never reaches the model, so it waits for the next
   // tool's result.
   startWaitsForTool: false,
-  // `agentsModel`: the variable that holds the model the person chose for the agents it starts.
-  agentsModel: 'CLAUDE_CODE_SUBAGENT_MODEL',
-  // `agentModelOf`: the name a call that starts an agent takes for a model, '' for none.
-  agentModelOf: model => /sonnet|opus|haiku|fable/.exec(model.toLowerCase())?.[0] ?? '',
   // `startReachesModel`: the start's lines reach the model, the project's rules among them, so
   // `/pickup` need not give them again.
   startReachesModel: true,

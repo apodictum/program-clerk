@@ -18,11 +18,14 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    a stronger model finds a wish said in different words each time, and a cheaper one mostly finds a
    repeated one.
 
-2. **Read.** Start one agent for each of `readers`, all in one message, with
-   `subagent_type: "program-clerk:reflect"`. The prompt: follow
-   `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`, with the reader's `folder`. Pass
-   `model` only when `start` printed one; with none, the agent runs on the person's own choice. When
-   the harness refuses that model, start the agent without it, and tell the person.
+2. **Read.** Start one agent for each of `readers`, all at once. The prompt: read
+   `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`, with the plugin's folder written
+   out, and follow it on the reader's `folder`. Name a `model` only when `start` printed one; with
+   none, the agent runs on the person's own choice. When the harness refuses that model, start the
+   agent without it, and tell the person.
+
+   - In Claude Code, with the Agent tool and `subagent_type: "program-clerk:reflect"`.
+   - In Codex, with `spawn_agent` and `fork_turns: "none"`, then `wait_agent` until each is done.
 
 3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each
    `<folder>/found/findings.json`, and no page. Where two say the same, keep the better one in its
@@ -47,8 +50,8 @@ Change no rule or file because of a finding.
 
 When the person asks which model to use, or to set one for everyone, the README's section "Which
 model the agents run on" has the options, for `/sweep` too, whose key is `sweep`. The account's
-default is in the note `_admin/settings.md`, under this harness's name, and counts for the members
-who set no model of their own in the harness:
+default is in the note `_admin/settings.md`, under this harness's name, `claude-code` or `codex`,
+and counts for the members who set no model of their own in the harness:
 
 ```yaml
 models:

@@ -261,8 +261,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
     `skills/wrap/references/data-model.md`.
   - `sessions/` holds one reader a harness behind `index.mjs`'s interface, and is the one reader of
     a person's words in a transcript: a row the harness, a hook, or another agent wrote, a paste,
-    and a `!` command are none of theirs. `reflect.mjs` is `/pc reflect`; no test or fixture holds a
-    real person's transcript.
+    and a `!` command are none of theirs. Codex marks no paste, so nothing a team reads quotes its
+    sessions (`marksPastes`). `reflect.mjs` is `/pc reflect`; no test or fixture holds a real
+    person's transcript.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

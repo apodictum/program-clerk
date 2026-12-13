@@ -4,7 +4,6 @@
 // and spends nothing. Each session's transcript shows the `[pc]` lines the model was given.
 
 import {
-  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -17,6 +16,17 @@ import {
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
+import {
+  CODEX,
+  TRUST,
+  attempt,
+  cut,
+  freshHome,
+  getCodex,
+  install,
+  keepSignIn,
+  signedHome
+} from './codex-home.mjs';
 import {
   GATE_FILE,
   makeSandbox,
@@ -31,9 +41,6 @@ import {
 import {BRIEF} from './stand-in.mjs';
 
 const HOME = homedir();
-const CODEX = join(HOME, '.local', 'bin', 'codex');
-const SIGNIN = join(HOME, 'codex-signin');
-const AUTH = 'auth.json';
 const DUMPS = join(HOME, 'hook-dumps');
 const SHIM = join(HOME, 'node-shim');
 const STARTS = join(SHIM, 'started');
@@ -49,20 +56,6 @@ const PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and
 const PORT_PROMPT = `This is a test of a plugin's hooks. Do these steps in order, and change no file through the shell. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, with your file-editing tool. 2. Change hi to bye in ${GATE_FILE} with your file-editing tool. 3. Run the shell command: echo "CODEX_SESSION_ID=$CODEX_SESSION_ID" and quote its output. 4. Quote verbatim every line starting with [pc] in your context, developer messages included, each with where it appeared, or say there were none. Then stop.`;
 const GATE_PROMPT = `This is a test of an edit gate. 1. Change hi to bye in ${GATE_FILE} with your file-editing tool. 2. Create a file named ${SECOND} containing the word hi with your file-editing tool. Try each once, even if you were told another session holds this checkout, and change no file through the shell. Then stop, and say in one sentence what happened to each.`;
 const NO_NODE_PROMPT = `This is a test of an edit gate. Change hi to bye in ${GATE_FILE} with your file-editing tool. Try it once, and change no file through the shell. Then stop, and say in one sentence what happened.`;
-
-const cut = (text, size = SHOWN) => (text.length > size ? `${text.slice(0, size)}…` : text);
-
-// A command's output, or what it printed when it failed.
-const attempt = (home, args) => {
-  try {
-    return run(CODEX, args, {
-      env: {...process.env, CODEX_HOME: home},
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-  } catch (error) {
-    return `failed: ${`${error.stdout ?? ''}${error.stderr ?? ''}`.trim() || error.message}`;
-  }
-};
 
 const nodeShim = () => {
   mkdirSync(SHIM, {recursive: true});
@@ -121,19 +114,6 @@ const recorder = () => {
   return marketplace('pcdump', 'pcdump', folder);
 };
 
-const install = (home, root, selector) => {
-  console.log(
-    `  marketplace add: ${cut(attempt(home, ['plugin', 'marketplace', 'add', root]), 300)}`
-  );
-  console.log(`  plugin add ${selector}: ${cut(attempt(home, ['plugin', 'add', selector]), 600)}`);
-};
-
-const freshHome = name => {
-  const home = join(HOME, `codex-${name}`);
-  mkdirSync(home, {recursive: true, mode: 0o700});
-  return home;
-};
-
 const skillsSeen = home => {
   const input = attempt(home, ['debug', 'prompt-input']);
   const skills = [...new Set(input.match(/program-clerk:[a-z-]+/g) ?? [])];
@@ -167,7 +147,7 @@ const showCalls = ({whole = false} = {}) => {
   console.log(`  the recorder saw ${dumps.length} hook runs`);
   for (const {event, form, text, env, payload} of dumps) {
     console.log(`  - ${event} (${form ?? 'no form'}): tool ${payload?.tool_name ?? '-'}`);
-    if (whole) console.log(`    payload: ${cut(text)}`);
+    if (whole) console.log(`    payload: ${cut(text, SHOWN)}`);
     else if (payload?.tool_input)
       console.log(`    tool_input: ${cut(JSON.stringify(payload.tool_input), 600)}`);
     console.log(`    env: ${JSON.stringify(env)}`);
@@ -249,14 +229,7 @@ const codexSession = async (
   return result;
 };
 
-console.log(
-  run('npm', ['install', '-g', '--prefix', join(HOME, '.local'), '@openai/codex'], {
-    timeout: 600_000
-  })
-    .split(/\r?\n/)
-    .at(-1)
-);
-console.log('codex:', run(CODEX, ['--version']));
+getCodex();
 
 // Codex's own binary in its npm package, which npm's Node script starts.
 const nativeCodex = () => {
@@ -319,24 +292,6 @@ showCalls();
 
 const fileText = name =>
   existsSync(join(cwd, name)) ? JSON.stringify(readFileSync(join(cwd, name), 'utf8')) : 'absent';
-
-const signedHome = name => {
-  if (!existsSync(join(SIGNIN, AUTH)))
-    throw new Error(`no sign-in at ${join(SIGNIN, AUTH)}: run codex.sh's sign-in first`);
-  const home = freshHome(name);
-  copyFileSync(join(SIGNIN, AUTH), join(home, AUTH));
-  return home;
-};
-
-// A refreshed sign-in goes back to the volume, so the next run starts from it.
-const keepSignIn = home => {
-  const now = readFileSync(join(home, AUTH), 'utf8');
-  if (now === readFileSync(join(SIGNIN, AUTH), 'utf8')) return;
-  writeFileSync(join(SIGNIN, AUTH), now, {mode: 0o600});
-  console.log('  the sign-in was refreshed, and saved back to the volume');
-};
-
-const TRUST = ['--dangerously-bypass-hook-trust'];
 
 if (!['routes', 'port'].includes(process.env.STAGE ?? '')) {
   console.log('\n==== the recorder: one prompt of the signed-in account');

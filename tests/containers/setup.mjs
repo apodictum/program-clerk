@@ -112,7 +112,7 @@ export const makeSandbox = name => {
 };
 
 /** Runs `command` with `args` in `cwd` to its end, capped; its exit and everything it printed. */
-export const session = (args, {cwd, env, command = 'claude'}) =>
+export const session = (args, {cwd, env, command = 'claude', cap: capMs = SESSION_CAP_MS}) =>
   new Promise(resolve => {
     const child = spawn(command, args, {
       cwd,
@@ -122,7 +122,7 @@ export const session = (args, {cwd, env, command = 'claude'}) =>
     let out = '';
     child.stdout.on('data', chunk => (out += chunk));
     child.stderr.on('data', chunk => (out += chunk));
-    const cap = setTimeout(() => child.kill(), SESSION_CAP_MS);
+    const cap = setTimeout(() => child.kill(), capMs);
     child.on('close', (code, signal) => {
       clearTimeout(cap);
       resolve({code, signal, out});

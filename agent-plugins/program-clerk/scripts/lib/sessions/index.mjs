@@ -1,11 +1,22 @@
-// Each harness's sessions behind one interface: `filesFor` a checkout's folders, `{id, file}` for every
-// session that may be one of its own; `read` a file, its lines as `{at, said}` and `{replied}`, or null
-// for another folder's session or a program's; `lastModelOf` the session a script runs in, and
-// `usageSince` a time in it.
+// What the plugin reads of each harness's own files, behind one interface.
+//
+// `filesFor` a checkout's folders: `{id, file}` for every session that may be one of its own. `read` a
+// file: its lines as `{at, said}` and `{replied}`, or null for another folder's session or a program's.
+// `marksPastes`: the lines leave out what the person pasted, so a quote of them is theirs to share.
+// `lastModelOf` the session a script runs in, and `usageSince` a time in it.
+//
+// `agentsModelOf`: the model the person chose for the agents the harness starts, '' for none, and
+// `agentsModel` the setting's name. `agentModelOf`: the name a call that starts an agent takes for a
+// model, '' for none. `ruleFiles`: the files of rules it loads in a checkout, each with the name anyone
+// on the team can read, since an Inbox item can carry it.
 
 import {sessions as claudeCode} from './claude-code.mjs';
+import {sessions as codex} from './codex.mjs';
 
-const BY_HARNESS = new Map([['claude-code', claudeCode]]);
+const BY_HARNESS = new Map([
+  ['claude-code', claudeCode],
+  ['codex', codex]
+]);
 
-/** Null for a harness whose sessions the plugin doesn't read. */
+/** Null for a harness whose files the plugin doesn't read. */
 export const readerOf = harness => BY_HARNESS.get(harness.name) ?? null;

@@ -8,6 +8,8 @@
 #
 #   tests/containers/codex.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=routes runs the routes alone, with no sign-in; STAGE=port, the routes and the port.
+#   STAGE=reflect runs /pc reflect whole, over three made-up sessions: one prompt, whose agent reads
+#   them. PROMPT replaces the prompt, and LONG=<n> puts n exchanges of ordinary work in each session.
 
 set -euo pipefail
 
@@ -25,8 +27,10 @@ fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
+inside=in-codex.mjs
+[[ ${STAGE:-} == reflect ]] && inside=in-codex-skills.mjs
 docker run --rm --label program-clerk.test=1 --name "pc-test-codex-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   "${signin[@]}" \
-  -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" \
-  pc-test-codex node /src/tests/containers/in-codex.mjs
+  -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" -e PROMPT="${PROMPT:-}" -e LONG="${LONG:-}" \
+  pc-test-codex node "/src/tests/containers/$inside"

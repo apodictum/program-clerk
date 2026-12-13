@@ -3,7 +3,7 @@
 
 import {mkdirSync, readdirSync, rmSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
-import {claudeFolderOf, teamRulesFor} from './account-rules.mjs';
+import {teamRulesFor} from './account-rules.mjs';
 import {modelFor} from './agents-model.mjs';
 import {asksHelp, commandOf} from './args.mjs';
 import {
@@ -52,6 +52,8 @@ const saveState = (name, state, env) =>
   writePrivate(stateFile(name, env), `${JSON.stringify(state)}\n`);
 // What one person's sessions share, whatever the project; no project's name holds a capital.
 const PERSON = 'PERSON';
+// What was read is one harness's sessions.
+const stateNameOf = (harness, project) => `${harness.name}-${project}`;
 
 const CHOSEN_BY = {
   command: 'this command',
@@ -115,8 +117,8 @@ const answered = async (api, path, what) => {
   return answer;
 };
 
-// The rules an agent works by here: those Program Clerk holds, and the files Claude Code loads.
-const rulesInForce = async (api, project, top, env) => {
+// The rules an agent works by here: those Program Clerk holds, and the files its harness loads.
+const rulesInForce = async ({reader, api, project, top, env}) => {
   const path = `projects/${project}/feedback.md`;
   const own = await answered(api, `/notes/${path}`, "the project's rules could not be read");
   if (own.status !== 200 && own.status !== 404)
@@ -128,12 +130,8 @@ const rulesInForce = async (api, project, top, env) => {
     {whose: 'person', ...person},
     ...(team.digest ? [{whose: 'team', ...(await noteOf(api, 'team'))}] : [])
   ];
-  // Named as anyone on the team can read them: an Inbox item can carry the name.
-  const files = [
-    ['~/.claude/CLAUDE.md', join(claudeFolderOf(env), 'CLAUDE.md')],
-    ['CLAUDE.md', join(top, 'CLAUDE.md')],
-    ['AGENTS.md', join(top, 'AGENTS.md')]
-  ]
+  const files = reader
+    .ruleFiles(top, env)
     .map(([file, path]) => ({file, text: readText(path).trim()}))
     // One file can stand at two of the paths, by a link.
     .filter(({text}, i, all) => text && all.findIndex(other => other.text === text) === i);
@@ -184,10 +182,10 @@ const start = async ({opts, env, cwd, now}) => {
   if (reader === null)
     return {
       status: 'none',
-      said: "It reads Claude Code's sessions alone: run /pc reflect there."
+      said: "It reads Claude Code's and Codex's sessions alone: run /pc reflect in one of them."
     };
   const {top, api, project} = await contextOf(env, cwd);
-  const state = readState(project.name, env);
+  const state = readState(stateNameOf(harness, project.name), env);
   const read = state.read ?? {};
   const found = unreadSessions({
     reader,
@@ -216,7 +214,7 @@ const start = async ({opts, env, cwd, now}) => {
     env,
     inherits: true
   });
-  const inForce = await rulesInForce(api, project.name, top, env);
+  const inForce = await rulesInForce({reader, api, project: project.name, top, env});
   const person = readState(PERSON, env);
   const rules = rulesText(inForce, await openProposals(api, inForce.notes), person.once ?? []);
 
@@ -280,6 +278,10 @@ const foundBy = folder => {
   });
 };
 
+// A team reads a proposal and an Inbox item, and a paste can hold anyone's words.
+const keptHere = quote =>
+  `  the sentence of yours behind it, which your team doesn't see: "${quote}"`;
+
 const sentFor = async (api, proposal, quoteless) => {
   const answer = await api('/proposals', {method: 'POST', body: proposal});
   // The person's own sentence held something like a key: the rule goes without it.
@@ -342,11 +344,14 @@ const file = async ({folder, env, cwd, now, out}) => {
   if (project.name !== run.project)
     throw new Error(`the run is ${run.project}'s: file it from that project's checkout`);
   const {name} = await recordedOf(conn, project, api, env);
-  const {notes} = await rulesInForce(api, name, top, env);
+  const harness = callerOf([], env);
+  const reader = readerOf(harness);
+  if (reader === null) throw new Error(`file the run from the agent that started it`);
+  const {notes} = await rulesInForce({reader, api, project: name, top, env});
   const waiting = await openProposals(api, notes);
   const app = await appOf(conn, {env});
   const day = dayOf(new Date(now).toISOString());
-  const state = readState(name, env);
+  const state = readState(stateNameOf(harness, name), env);
   const person = readState(PERSON, env);
   const noteFor = whose => notes.find(note => note.whose === whose);
   const sessionsOf = ({turns}) =>
@@ -363,14 +368,15 @@ const file = async ({folder, env, cwd, now, out}) => {
   const propose = async (note, heading, change, quote, said) => {
     // One of the same rule waits already, as after a run cut short.
     if (waiting.some(p => p.path === note.path && p.heading === heading)) return;
-    const why = quote ? `\n\n**Why:** ${change.why} Their words on ${change.day}: "${quote}"` : '';
+    const why = `\n\n**Why:** ${change.why}`;
+    const words = quote && reader.marksPastes ? ` Their words on ${change.day}: "${quote}"` : '';
     const base = {path: note.path, heading};
     const answer = change.edit
       ? await sentFor(api, {...base, edit: change.edit})
       : await sentFor(
           api,
-          {...base, body: `${change.rule}${why}`},
-          {...base, body: `${change.rule}\n\n**Why:** ${change.why}`}
+          {...base, body: `${change.rule}${why}${words}`},
+          words && {...base, body: `${change.rule}${why}`}
         );
     if (answer?.status !== 201) {
       refused.push(answer === null ? `${heading}: no answer` : refusalOf(answer, heading).message);
@@ -378,6 +384,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     }
     proposed.push({path: note.path, heading, at: day});
     out(`${said} ${placeOf(app, jsonOf(answer.text)?.id)}`);
+    if (quote && !reader.marksPastes) out(keptHere(quote));
   };
 
   const repeated = [];
@@ -423,10 +430,12 @@ const file = async ({folder, env, cwd, now, out}) => {
   if (question) {
     const who = personOf(conn, env).person;
     const readings = (Array.isArray(question.readings) ? question.readings : []).map(oneLine);
+    const words = reader.marksPastes ? ` You said: "${question.quote}"` : '';
     await filed(
       `A question${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
-      `Found by \`/pc reflect\` on ${day}. You said: "${question.quote}"\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
+      `Found by \`/pc reflect\` on ${day}.${words}\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
     );
+    if (!words) out(keptHere(question.quote));
   }
 
   const ofProject = repeated.filter(r => r.whose === 'project');
@@ -472,14 +481,18 @@ const file = async ({folder, env, cwd, now, out}) => {
     env
   );
 
-  const usage = readerOf(callerOf([], env))?.usageSince(run.started, env);
+  const usage = reader.usageSince(run.started, env);
   const readersUsage = (usage ?? []).filter(row => row.who === 'agents');
   const tokens = readersUsage.reduce((sum, row) => sum + row.input + row.output, 0);
   const kept = new Set(run.kept);
   const read = Object.fromEntries(
     Object.entries({...state.read, ...run.read}).filter(([id]) => kept.has(id))
   );
-  saveState(name, {read, last: {at: new Date(now).toISOString(), tokens}}, env);
+  saveState(
+    stateNameOf(harness, name),
+    {read, last: {at: new Date(now).toISOString(), tokens}},
+    env
+  );
   rmSync(folder, {recursive: true, force: true});
 
   for (const line of refused) out(`not filed: ${line}`);

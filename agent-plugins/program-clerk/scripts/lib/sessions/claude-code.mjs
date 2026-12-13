@@ -3,6 +3,7 @@
 
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {claudeFolderOf} from '../account-rules.mjs';
 import {SESSION_ID, projectsDirOf, readText, sessionOf, transcriptsDirOf} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
@@ -187,4 +188,22 @@ export const usageSince = (since, env = process.env) => {
   return [...rows.values()];
 };
 
-export const sessions = {filesFor, read, lastModelOf, usageSince};
+// ── the person's own setup ──────────────────────────────────────────────
+
+const AGENTS_MODEL = 'CLAUDE_CODE_SUBAGENT_MODEL';
+
+export const sessions = {
+  filesFor,
+  read,
+  marksPastes: true,
+  lastModelOf,
+  usageSince,
+  agentsModel: AGENTS_MODEL,
+  agentsModelOf: env => env[AGENTS_MODEL] ?? '',
+  agentModelOf: model => /sonnet|opus|haiku|fable/.exec(model.toLowerCase())?.[0] ?? '',
+  ruleFiles: (top, env) => [
+    ['~/.claude/CLAUDE.md', join(claudeFolderOf(env), 'CLAUDE.md')],
+    ['CLAUDE.md', join(top, 'CLAUDE.md')],
+    ['AGENTS.md', join(top, 'AGENTS.md')]
+  ]
+};

@@ -323,6 +323,7 @@ git on your `PATH`.
 The session's `[pc]` lines go to the model, not to your screen: ask the agent what they say. What
 differs there:
 
+- You type a skill with `$`, such as `$program-clerk:pickup`.
 - `/sweep` needs Claude Code's sub-agents.
 - `/pc pair` isn't there: pair from a terminal, as in step 3.
 
@@ -643,7 +644,7 @@ it names the projects whose Inbox waits.
 | `/pc trackers`               | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
 | `/pc collect`                | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
 | `/pc import`                 | The sections of your `~/.claude/CLAUDE.md` proposed as your own rules, and cut from the file once you accept them, with `scripts/rules.mjs`.                                                                                                        |
-| `/pc reflect [--model=NAME]` | Your own messages from this project's Claude Code sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                                  |
+| `/pc reflect [--model=NAME]` | Your own messages from this project's Claude Code or Codex sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                         |
 | `/pc pair [code]`            | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
 
 ## Your rules and your team's
@@ -698,10 +699,11 @@ session that wrote it gets the short form.
 
 ## What you keep telling your agents
 
-Type `/pc reflect` in a project's checkout, in Claude Code. It reads your own messages from that
-project's past sessions, finds what you had to say more than once, and proposes each as a rule. You
-accept or reject it on the account's proposed rules page, and the next session starts with it, in
-every agent the plugin serves. It runs only when you type it.
+Type `/pc reflect` in a project's checkout, in Claude Code, or `$program-clerk:pc reflect` in Codex.
+It reads your own messages from that project's sessions of the last 30 days in the same agent, finds
+what you had to say more than once, and proposes each as a rule. You accept or reject it on the
+account's proposed rules page, and the next session starts with it, in every agent the plugin
+serves. It runs only when you type it.
 
 - **Before it reads,** one line says how many sessions and messages are new since the last run, and
   about how many tokens they take. A run has a bound: what doesn't fit waits for the next one.
@@ -709,11 +711,14 @@ every agent the plugin serves. It runs only when you type it.
   and the tokens its readers used. A wish it can't read goes to the project's Inbox as a question to
   you. Rules on record that you had to repeat go there as one item, with clearer words or with what
   a check, such as a hook, would look for.
-- **What stays on your machine:** the pages it cuts from the transcripts Claude Code keeps, which it
-  removes after the run, and what it met only once. Pasted text and the commands you run with `!`
-  are left out.
-- **What your team can read:** each proposal, with one sentence of yours, and for each of the
-  project's rules the number of sessions it had to be repeated in.
+- **What stays on your machine:** the pages it cuts from the sessions your agent keeps, which it
+  removes after the run, and what it met only once. The commands you run with `!` are left out, and
+  in Claude Code the text you paste. Codex doesn't mark a paste, so there the agents that read your
+  messages read it too.
+- **What your team can read:** each proposal, and for each of the project's rules the number of
+  sessions it had to be repeated in. From Claude Code, a proposal holds one sentence of yours. From
+  Codex it holds none, since that could be something you pasted: you see the sentence in your own
+  session.
 
 You choose the model that reads, as [Which model the agents run on](#which-model-the-agents-run-on)
 says.
@@ -723,16 +728,24 @@ says.
 `/pc reflect` and `/sweep` start agents of their own, and you choose their model. The first of these
 that is set counts:
 
-1. **The command, for one run:** `/pc reflect --model=opus`, or `/sweep --model=haiku`. The flag
-   takes `sonnet`, `opus`, `haiku`, or `fable`, the names Claude Code starts a subagent by, and
-   `current` for the model your session runs on (with `/sweep`, the default version of its family,
-   such as Opus). Another provider's model goes in your own setting.
-2. **Your own setting,** for every subagent Claude Code starts for you, with any provider's model
-   you connected. In `~/.claude/settings.json`:
+1. **The command, for one run:** `/pc reflect --model=opus`, or `/sweep --model=haiku`. `current` is
+   the model your session runs on (with `/sweep`, the default version of its family, such as Opus).
+   - Claude Code starts a subagent by `sonnet`, `opus`, `haiku`, or `fable` alone. Another
+     provider's model goes in your own setting.
+   - Codex takes any model it lists for you, as in `$program-clerk:pc reflect --model=gpt-6-luna`.
+2. **Your own setting,** for every agent your agent starts for you.
+   - In Claude Code, with any provider's model you connected, in `~/.claude/settings.json`:
 
-   ```json
-   {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"}}
-   ```
+     ```json
+     {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"}}
+     ```
+
+   - In Codex, in `~/.codex/config.toml`:
+
+     ```toml
+     [agents]
+     default_subagent_model = "gpt-6-luna"
+     ```
 
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they
@@ -743,6 +756,8 @@ that is set counts:
      claude-code:
        reflect: opus
        sweep: sonnet
+     codex:
+       reflect: gpt-6-luna
    ```
 
 With none of them, `/pc reflect` runs on your session's model, and `/sweep` on what Claude Code
@@ -768,8 +783,8 @@ What to expect for `/sweep`:
 | A stronger model      | We have not compared it.                                                                                                | About twice as much with Claude Opus 5.5, by its price.                                                     |
 | A cheaper model       | Thinner summaries: over 12 notes, Claude Haiku 5.5 missed 18 subjects where Sonnet missed 7, with as many false claims. | About a tenth of Sonnet's cost on ordinary notes, and a third on long ones. The lead's cost stays the same. |
 
-We measured these in December 2026, on one account, at Anthropic's list prices, and tested no other
-provider's models. Each run's report says what it used, by model.
+We measured these in December 2026, on one account, at Anthropic's list prices, and compared no
+other provider's models. Each run's report says what it used, by model.
 
 ## Leases
 
