@@ -114,9 +114,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   hooks' `node` fails, as `kiro.sh` does.
 - **Copilot CLI:**
   `{"type": "command", "exec": "node", "args": ["scripts/hooks/<name>.mjs", "--harness=copilot"], "cwd": "${COPILOT_PLUGIN_ROOT}", "timeoutSec": 5}`.
-  A `preToolUse` hook that fails refuses the call there, so the gate matches the adapter's edit
-  tools alone and runs through a shell that exits 0 whatever `node` did (`"bash": "… || true"`,
-  `"powershell": "…; exit 0"`).
+  A `preToolUse` hook that fails refuses the call there, so each runs through a shell that exits 0
+  whatever `node` did (`"bash": "… || true"`, `"powershell": "…; exit 0"`), and the gate matches the
+  adapter's edit tools alone.
 - **OpenCode runs no hooks file: `opencode.mjs` runs each hook on its events,** as
   `--harness=opencode-1` or `--harness=opencode`, with a payload in Claude Code's shape.
   - The entry is one default export and nothing else, since OpenCode 1 loads every function a module
@@ -163,6 +163,21 @@ folder alone. Its hooks run outside.
   its work tree, and git runs the programs a repository's configuration names.
 - **What an agent writes for a script to read goes in an `agentFolder`,** which is in the temp
   folder there. What a script writes stays in the cache.
+
+### Copilot's questions about the plugin's scripts
+
+Copilot CLI asks twice about each script call and never offers to remember `node`, so
+`own-scripts.mjs` puts one question in their place (`lib/consent.mjs`).
+
+- **It answers for one plain call of a script `isLaunched` takes,** from this copy of the plugin, in
+  a checkout, whose file arguments are in the checkout, the temp folder, or the cache. `wordsOf`
+  reads a command only as Bash would, and gives null for the rest.
+- **It asks only where Copilot would,** by the session's own log (`canAsk`): in a headless run and
+  in autopilot, Copilot takes a hook's question for a refusal. Copilot documents no sign of a
+  headless run, so the log must show two signs that a person is there, and with either gone the hook
+  stays silent. Run `STAGE=questions` of `copilot.sh` on each new version of Copilot CLI: it fails
+  when a sign it needs changes.
+- **Only the Yes to its own question is kept,** by the call's id, once a session.
 
 ### What is read, and what an outage means
 

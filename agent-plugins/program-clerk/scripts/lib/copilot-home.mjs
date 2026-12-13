@@ -44,3 +44,54 @@ export const copilotSessionOf = (id, env = process.env, now = Date.now()) => {
   roots.set(key, root);
   return root;
 };
+
+// Other clients of its runtime, VS Code's among them, keep their sessions there too.
+const isCli = folder => {
+  try {
+    return /^client_name: github\/cli$/m.test(readFileSync(join(folder, 'workspace.yaml'), 'utf8'));
+  } catch {
+    return false;
+  }
+};
+
+const READ =
+  /"type":"(?:user\.message|system\.message|session\.(?:resume|permissions_changed|mode_changed))"/;
+
+const rowsOf = file => {
+  try {
+    return readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .filter(line => READ.test(line))
+      .map(line => JSON.parse(line))
+      .filter(row => !row.agentId);
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Whether Copilot CLI would put a question to the person in this session now, as its log says. With no
+ * one there, and in autopilot, it takes a hook's question for a refusal, and in allow-all mode it asks
+ * none of its own. No row says that no one is there, so two signs must both say that someone is: the
+ * terminal gives the person's message an id, and the system's prompt doesn't name the other mode. With
+ * either gone, the answer is no, which leaves the questions to Copilot.
+ */
+export const canAsk = (session, env = process.env) => {
+  const folder = join(sessionsDirOf(env), session);
+  const rows = rowsOf(join(folder, 'events.jsonl'));
+  const last = type => rows.findLast(row => row.type === type)?.data ?? {};
+  // A run with no one there can go on with a session that a person began.
+  const sent = rows
+    .slice(rows.findLastIndex(row => row.type === 'session.resume') + 1)
+    .findLast(row => row.type === 'user.message' && !row.data.source);
+  const {content = ''} = last('system.message');
+  const {allowAllPermissionMode = 'off'} = last('session.permissions_changed');
+  return (
+    Boolean(sent?.data.clientTurnId) &&
+    content !== '' &&
+    !content.includes('non-interactive mode') &&
+    allowAllPermissionMode === 'off' &&
+    last('session.mode_changed').newMode !== 'autopilot' &&
+    isCli(folder)
+  );
+};

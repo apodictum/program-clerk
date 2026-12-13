@@ -335,6 +335,10 @@ const COPILOT = {
       cwd,
       tool_name: tool,
       ...(typeof raw.reason === 'string' ? {reason: raw.reason} : {}),
+      // For the one question about the plugin's scripts (`consent.mjs`).
+      ...(tool === 'bash'
+        ? {command: textOf(raw.toolArgs?.command), call_id: textOf(raw.toolCallId)}
+        : {}),
       editTargets: COPILOT.editTools.includes(tool) ? targetsIn(paths, cwd) : []
     };
   },

@@ -14,6 +14,7 @@ const PACKAGE = join(ROOT, 'agent-plugins/program-clerk');
 const COPILOT = ['--harness=copilot'];
 const HOOKS = join(PACKAGE, 'com.github.copilot/hooks/hooks.json');
 const GATE = 'node scripts/hooks/lease-gate.mjs --harness=copilot';
+const OWN = 'node scripts/hooks/own-scripts.mjs --harness=copilot';
 const S1 = '685e22c7-01ad-4185-953e-191688d8d2cc';
 const S2 = 'e8e158ab-f23e-466c-9faf-16bd7d45a304';
 
@@ -122,12 +123,13 @@ test("Copilot's hooks file in the package runs the plugin's hooks from the packa
   const {preToolUse, ...rest} = hooks;
   for (const handler of Object.values(rest).flat()) {
     const {type, exec, args, cwd, timeoutSec, ...rest} = handler;
-    t.deepEqual(rest, {}, 'no other field');
+    const own = args[0] === 'scripts/hooks/own-scripts.mjs';
+    t.deepEqual(rest, own ? {matcher: 'bash'} : {}, 'no other field');
     t.deepEqual([type, exec, cwd, timeoutSec], ['command', 'node', '${COPILOT_PLUGIN_ROOT}', 5]);
     const script = /^scripts\/hooks\/([a-z-]+\.mjs)$/.exec(args[0])?.[1];
     t.ok(script && existsSync(join(PACKAGE, 'scripts/hooks', script)), args[0]);
     t.deepEqual(
-      args.slice(1).filter(arg => !arg.startsWith('--whose=')),
+      args.slice(1).filter(arg => !arg.startsWith('--whose=') && arg !== '--after'),
       COPILOT
     );
   }
@@ -142,9 +144,16 @@ test("Copilot's hooks file in the package runs the plugin's hooks from the packa
         cwd: '${COPILOT_PLUGIN_ROOT}',
         timeoutSec: 5,
         matcher: harnessOf(COPILOT).editTools.join('|')
+      },
+      {
+        type: 'command',
+        bash: `${OWN} || true`,
+        cwd: '${COPILOT_PLUGIN_ROOT}',
+        timeoutSec: 5,
+        matcher: 'bash'
       }
     ],
-    "the gate alone runs through a shell that exits 0 when node fails, since Copilot refuses a call whose pre-tool hook fails, and on the adapter's edit tools alone"
+    "each runs through a shell that exits 0 when node fails, since Copilot refuses a call whose pre-tool hook fails: the gate on the adapter's edit tools, and the plugin's question on Bash alone"
   );
 });
 

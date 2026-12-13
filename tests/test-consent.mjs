@@ -1,0 +1,269 @@
+// Copilot asks about each script call twice, so the plugin's hook asks once for all of them. The log rows
+// are cut from Copilot CLI 1.0.125's.
+
+import test from 'tape-six';
+import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {isOwnCommand, wordsOf} from '../plugins/program-clerk/scripts/lib/consent.mjs';
+import {canAsk} from '../plugins/program-clerk/scripts/lib/copilot-home.mjs';
+import {SCRIPTS, hookEnv, makeRepo, removeAll, runHook, scratch, slashed} from './helpers.mjs';
+
+// Copilot's shell on Windows is PowerShell, whose commands the hook leaves to Copilot.
+const POSIX = {skip: process.platform === 'win32'};
+const COPILOT = ['--harness=copilot'];
+const S1 = '685e22c7-01ad-4185-953e-191688d8d2cc';
+const S2 = 'e8e158ab-f23e-466c-9faf-16bd7d45a304';
+const script = name => slashed(fileURLToPath(new URL(`${name}.mjs`, SCRIPTS)));
+
+const system = content => ({type: 'system.message', data: {content}});
+const SYSTEM = system('You are the GitHub Copilot CLI. You are an interactive tool.');
+const HEADLESS = system(
+  'You are the GitHub Copilot CLI. You are running in non-interactive mode and have no way to communicate with the user.'
+);
+const REWORDED = system('You are the GitHub Copilot CLI. Nobody is here.');
+// What a person sends from the terminal has the id of their turn; what a headless run sends has none.
+const TYPED = {type: 'user.message', data: {content: 'go', clientTurnId: 'a1'}};
+const SENT = {type: 'user.message', data: {content: 'go'}};
+const RESUME = {type: 'session.resume', data: {}};
+const allowAll = on => ({
+  type: 'session.permissions_changed',
+  data: {allowAllPermissions: on, allowAllPermissionMode: on ? 'on' : 'off'}
+});
+const mode = newMode => ({type: 'session.mode_changed', data: {newMode}});
+
+const logOf = (home, session, rows, client = 'github/cli') => {
+  const folder = join(home, 'copilot', 'session-state', session);
+  mkdirSync(folder, {recursive: true});
+  writeFileSync(join(folder, 'events.jsonl'), rows.map(row => JSON.stringify(row) + '\n').join(''));
+  writeFileSync(join(folder, 'workspace.yaml'), `id: ${session}\nclient_name: ${client}\n`);
+};
+
+test('a command is read as the shell reads it, or not at all', t => {
+  for (const [command, words] of [
+    ['node "/a b/c.mjs" list  demo', ['node', '/a b/c.mjs', 'list', 'demo']],
+    [
+      `node c.mjs --title='It is; $(x) > y' --a="b"c`,
+      ['node', 'c.mjs', '--title=It is; $(x) > y', '--a=bc']
+    ],
+    ['  node c.mjs\t', ['node', 'c.mjs']],
+    [`node c.mjs ''`, ['node', 'c.mjs', '']]
+  ])
+    t.deepEqual(wordsOf(command), words, command);
+  for (const command of [
+    '',
+    'node c.mjs > x',
+    'node c.mjs 2>&1',
+    'node c.mjs | tail',
+    'node c.mjs; ls',
+    'node c.mjs && ls',
+    'node c.mjs &',
+    'node c.mjs\nls',
+    "node c.mjs 'a\nb'",
+    'node $X',
+    'node "$X"',
+    'node "`x`"',
+    'node `x`',
+    'node "a\\"b"',
+    'node a\\ b',
+    'node "a!b"',
+    'node ~/x',
+    'node *.mjs',
+    'node {a,b}',
+    'node (x)',
+    'node c.mjs # x',
+    'node "c.mjs',
+    "node c.mjs 'x"
+  ])
+    t.equal(wordsOf(command), null, JSON.stringify(command));
+  const long = `node ${'a'.repeat(50_000)}`;
+  t.equal(wordsOf(`${long}$`), null, 'a long one that fails, at once');
+});
+
+test("the plugin's own scripts, alone, on files the agent may read", POSIX, t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const temp = join(home, 'temp');
+  const outside = join(home, 'outside');
+  for (const dir of [temp, outside, join(home, 'cache', 'program-clerk', 'sweep', S1)])
+    mkdirSync(dir, {recursive: true});
+  for (const file of [
+    join(repo, 'in.md'),
+    join(temp, 'body.md'),
+    join(outside, 'secret'),
+    join(home, 'cache', 'program-clerk', 'sweep', S1, 'w.json')
+  ])
+    writeFileSync(file, 'x');
+  symlinkSync(join(outside, 'secret'), join(temp, 'link.md'));
+  symlinkSync(join(outside, 'gone'), join(temp, 'broken.md'));
+  const env = {XDG_CACHE_HOME: join(home, 'cache')};
+  const own = (command, cwd = repo) => isOwnCommand(command, {cwd, env, temp: [temp]});
+  const queue = `node "${script('queue')}"`;
+  for (const command of [
+    `node "${script('digest')}"`,
+    `${queue} list demo`,
+    `${queue} file demo --title "A thing: one, two" --body-file ${temp}/body.md`,
+    `${queue} file demo --title x --body-file=${temp}/body.md`,
+    `${queue} file demo --title x --body-file in.md`,
+    `node ${script('wrap')} ${temp}/body.md --slug a`,
+    `node ${script('handoff')} who`,
+    `node ${script('sweep/triage')} show --worksheet=${home}/cache/program-clerk/sweep/${S1}/w.json`
+  ])
+    t.ok(own(command), command);
+  for (const command of [
+    `${queue} list demo > x`,
+    `${queue} file demo --title x --body-file ${outside}/secret`,
+    `${queue} file demo --title x --body-file=${outside}/secret`,
+    `${queue} file demo --title x --body-file ../outside/secret`,
+    `${queue} file demo --title x --body-file ${temp}/link.md`,
+    `${queue} file demo --title x --body-file ${temp}/broken.md`,
+    `node ${script('wrap')} /etc/passwd`,
+    `node ${script('key')} show`,
+    `node ${script('mcp-headers')}`,
+    `node ${script('hooks/brief')}`,
+    `node ${script('handoff')} remove ${repo}`,
+    `node ${script('sweep/sweep')} next --state=${temp}/body.md`,
+    `node ${temp}/scripts/queue.mjs list demo`,
+    `node --require ${temp}/body.md ${script('queue')} list demo`,
+    `X=1 ${queue} list demo`,
+    `env ${queue} list demo`,
+    `nodejs ${script('queue')} list demo`,
+    'node',
+    ''
+  ])
+    t.notOk(own(command), command);
+  t.notOk(own(`${queue} list demo`, outside), 'in no checkout');
+  removeAll(home);
+});
+
+test('the hook may ask only where Copilot would put a question to the person', t => {
+  const home = scratch();
+  const env = {COPILOT_HOME: join(home, 'copilot')};
+  const asks = (rows, client) => {
+    logOf(home, S1, rows, client);
+    return canAsk(S1, env);
+  };
+  for (const [rows, what] of [
+    [[TYPED, SYSTEM], 'a terminal at its default'],
+    [[mode('plan'), TYPED, SYSTEM], 'plan mode'],
+    [[allowAll(true), TYPED, SYSTEM, allowAll(false)], 'allow-all, turned off again'],
+    [[mode('autopilot'), TYPED, SYSTEM, mode('interactive')], 'autopilot, left again'],
+    [[SENT, HEADLESS, RESUME, TYPED, SYSTEM], 'a headless session a person went on with'],
+    [[TYPED, SYSTEM, {...SENT, agentId: S2}], "an agent's prompt after the person's"],
+    [[TYPED, SYSTEM, {...SENT, data: {content: 'x', source: 'skill-queue'}}], "and a skill's text"]
+  ])
+    t.ok(asks(rows), what);
+  for (const [rows, what] of [
+    [[SENT, HEADLESS], 'a headless run, where a question is a refusal'],
+    [[SENT, REWORDED], 'one whose prompt says so in other words'],
+    [[TYPED, HEADLESS], 'one whose message has an id'],
+    [[TYPED, SYSTEM, RESUME, SENT, HEADLESS], "a headless run on a terminal's session"],
+    [[TYPED, SYSTEM, RESUME, SENT, REWORDED], 'the same, in other words'],
+    [[TYPED, SYSTEM, RESUME], 'one whose message is not in the log yet'],
+    [[allowAll(true), TYPED, SYSTEM], 'allow-all, where nothing is asked'],
+    [[TYPED, SYSTEM, mode('autopilot')], 'autopilot, where a question is a refusal too'],
+    [[SYSTEM], 'a log with no message'],
+    [[TYPED], 'a log with no prompt of the system'],
+    [[], 'an empty log']
+  ])
+    t.notOk(asks(rows), what);
+  t.notOk(asks([TYPED, SYSTEM], 'vscode-agent-host'), 'another client, not tried');
+  t.notOk(canAsk(S2, env), 'no log');
+  removeAll(home);
+});
+
+test(
+  'one question: a No leaves it to Copilot for the session, a Yes ends the questions',
+  POSIX,
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'repo'));
+    const env = hookEnv(home, null, {COPILOT_HOME: join(home, 'copilot')});
+    const command = `node "${script('queue')}" list demo`;
+    let calls = 0;
+    const call = (sessionId, more = {}) => ({
+      sessionId,
+      cwd: repo,
+      toolCallId: `c${++calls}`,
+      toolName: 'bash',
+      toolArgs: {command, description: 'x'},
+      ...more
+    });
+    const before = async payload => {
+      const r = await runHook('own-scripts.mjs', payload, env, COPILOT);
+      t.deepEqual([r.code, r.stderr], [0, '']);
+      return r.stdout === '' ? null : JSON.parse(r.stdout);
+    };
+    const after = payload => runHook('own-scripts.mjs', payload, env, ['--after', ...COPILOT]);
+    try {
+      logOf(home, S1, [TYPED, SYSTEM]);
+      logOf(home, S2, [TYPED, SYSTEM]);
+      t.equal(
+        await before(call(S1, {toolArgs: {command: 'ls'}})),
+        null,
+        "a command that isn't ours"
+      );
+      const asked = await before(call(S1));
+      t.equal(asked.permissionDecision, 'ask');
+      t.matchString(asked.permissionDecisionReason, /Program Clerk's scripts/);
+      t.equal(await before(call(S1)), null, 'asked once a session, so a No stands');
+      const other = call(S1);
+      await after(other);
+      t.equal(
+        await before(call(S1)),
+        null,
+        "Copilot's own question, answered for one call, is no Yes to ours"
+      );
+
+      const second = call(S2);
+      t.equal((await before(second)).permissionDecision, 'ask', 'the next session asks');
+      const r = await after(second);
+      t.deepEqual([r.code, r.stdout, r.stderr], [0, '', '']);
+      for (const session of [S1, S2])
+        t.deepEqual(
+          await before(call(session)),
+          {permissionDecision: 'allow'},
+          'a Yes holds on the machine'
+        );
+      const agent = {agentId: 'ce733711-d601-45ae-9acb-d497001d0f10', parentAgentId: S1};
+      t.deepEqual(
+        await before(call(agent.agentId, agent)),
+        {permissionDecision: 'allow'},
+        "an agent's call"
+      );
+      t.equal(
+        await before(call(S1, {toolArgs: {command: `${command} > x`}})),
+        null,
+        'with a redirect'
+      );
+
+      const file = join(home, 'state', 'program-clerk', 'copilot-scripts');
+      t.ok(existsSync(file) && readFileSync(file, 'utf8'));
+      rmSync(file);
+      t.equal(await before(call(S1)), null, 'taken back by removing the file');
+    } finally {
+      removeAll(home);
+    }
+  }
+);
+
+test('a headless run is never asked, and takes the Yes given before', POSIX, async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const env = hookEnv(home, null, {COPILOT_HOME: join(home, 'copilot')});
+  const payload = {
+    sessionId: S1,
+    cwd: repo,
+    toolCallId: 'c1',
+    toolName: 'bash',
+    toolArgs: {command: `node ${script('digest')}`}
+  };
+  logOf(home, S1, [SENT, HEADLESS]);
+  let r = await runHook('own-scripts.mjs', payload, env, COPILOT);
+  t.deepEqual([r.code, r.stdout], [0, '']);
+  mkdirSync(join(home, 'state', 'program-clerk'), {recursive: true});
+  writeFileSync(join(home, 'state', 'program-clerk', 'copilot-scripts'), 'yes\n');
+  r = await runHook('own-scripts.mjs', payload, env, COPILOT);
+  t.deepEqual(JSON.parse(r.stdout), {permissionDecision: 'allow'});
+  removeAll(home);
+});

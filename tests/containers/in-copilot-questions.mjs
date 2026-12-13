@@ -1,0 +1,221 @@
+// Inside copilot.sh's container, STAGE=questions: what Copilot asks a person about the plugin's scripts,
+// at its default approvals, in allow-all mode, and with no one there. A stand-in model runs the command
+// each prompt names, so it needs no sign-in and costs nothing.
+
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {fakeServer} from '../helpers.mjs';
+import {makeSandbox, pluginTree, run, saveKey, session} from './setup.mjs';
+import {standInModel} from './stand-in-model.mjs';
+import {BRIEF, mcpStandIn} from './stand-in.mjs';
+import {terminal} from './terminal.mjs';
+
+const HOME = homedir();
+const PROJECT = 'pc-test-sandbox';
+const COPILOT = join(HOME, '.local', 'bin', 'copilot');
+const COPILOT_HOME = join(HOME, 'copilot-home');
+const ANSWER = join(HOME, '.local', 'state', 'program-clerk', 'copilot-scripts');
+const MODEL = 'stub/gpt-5.6-terra';
+const OURS = /Let Program Clerk's scripts run/;
+const QUESTION = /❯ 1\. Yes/;
+const CAP_MS = 40_000;
+
+let failed = 0;
+const check = (ok, what, seen = '') => {
+  if (!ok) ++failed;
+  console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
+};
+
+run('npm', ['install', '-g', '--prefix', join(HOME, '.local'), '@github/copilot'], {
+  timeout: 600_000
+});
+mkdirSync(COPILOT_HOME, {recursive: true, mode: 0o700});
+const tree = pluginTree(process.env.REF);
+const pkg = join(tree, 'agent-plugins', 'program-clerk');
+const mcp = await mcpStandIn('fake-key');
+const mcpFile = join(pkg, 'mcp.json');
+writeFileSync(
+  mcpFile,
+  readFileSync(mcpFile, 'utf8').replace(/https:\/\/api\.programclerk\.dev[^"]*/, mcp.url)
+);
+const api = await fakeServer({
+  'GET /system/resume-brief': BRIEF,
+  'POST /notes/query': {body: {items: [], total: 0}}
+});
+saveKey('fake-key');
+const cwd = makeSandbox(PROJECT);
+const model = await standInModel();
+const json = (name, value) => writeFileSync(join(COPILOT_HOME, name), JSON.stringify(value));
+json('providers.json', {
+  providers: [
+    {name: 'stub', type: 'openai', wireApi: 'responses', baseUrl: model.base, apiKey: 'x'}
+  ],
+  models: [{id: 'gpt-5.6-terra', provider: 'stub'}]
+});
+json('config.json', {trustedFolders: [cwd]});
+const env = {COPILOT_HOME, PROGRAM_CLERK_URL: api.base, TERM: 'xterm-256color'};
+const copilot = args => run(COPILOT, args, {env: {...process.env, ...env}});
+console.log('copilot:', copilot(['--version']).split(/\r?\n/)[0]);
+copilot(['plugin', 'marketplace', 'add', tree]);
+console.log(copilot(['plugin', 'install', 'program-clerk@program-clerk']).split(/\r?\n/)[0]);
+
+const shell = command => ({
+  type: 'function_call',
+  name: 'bash',
+  arguments: JSON.stringify({command, description: 'run it'})
+});
+const agent = prompt => ({
+  type: 'function_call',
+  name: 'task',
+  arguments: JSON.stringify({
+    agent_type: 'general-purpose',
+    name: 'helper',
+    description: 'Help',
+    prompt,
+    mode: 'sync'
+  })
+});
+const queue = `node "${join(pkg, 'scripts', 'queue.mjs')}" list ${PROJECT}`;
+for (const [step, call] of Object.entries({
+  list: shell(queue),
+  digest: shell(`node "${join(pkg, 'scripts', 'digest.mjs')}"`),
+  redirect: shell(`${queue} > /tmp/list.txt`),
+  key: shell(`node "${join(pkg, 'scripts', 'key.mjs')}" show`),
+  helper: agent('go list'),
+  skill: [
+    {type: 'function_call', name: 'skill', arguments: JSON.stringify({skill: 'queue'})},
+    shell(queue)
+  ]
+}))
+  model.steps.set(step, call);
+
+const tui = terminal();
+const open = async (flags = []) => {
+  tui.start([COPILOT, '--model', MODEL, ...flags], {cwd, env});
+  await sleep(8000);
+};
+
+/** Runs a step in the terminal; answers each question with `key`, and says which were ours. */
+const go = async (step, {key = 'Enter', until = step} = {}) => {
+  model.outputs.delete(until);
+  await tui.enter(`go ${step}`);
+  const started = Date.now();
+  const questions = [];
+  while (!model.outputs.has(until) && Date.now() - started < CAP_MS) {
+    await sleep(300);
+    const now = tui.screen();
+    if (!QUESTION.test(now)) continue;
+    questions.push(OURS.test(now) ? 'ours' : "Copilot's");
+    if (questions.length === 1 && OURS.test(now)) console.log(now.replace(/^/gm, '    '));
+    tui.press(key);
+    // A No ends the turn, so no output comes.
+    if (key === 'Escape') break;
+    await sleep(1500);
+  }
+  await sleep(1500);
+  return {questions, out: JSON.stringify(model.outputs.get(until) ?? null), seen: tui.screen()};
+};
+
+const headless = async flags => {
+  model.outputs.clear();
+  const {code, out} = await session(['-p', 'go list', '--model', MODEL, '--no-color', ...flags], {
+    cwd,
+    env,
+    command: COPILOT,
+    cap: 60_000
+  });
+  return {code, out: JSON.stringify(model.outputs.get('list') ?? null), said: out};
+};
+const ran = out => out.includes('0 items');
+
+console.log('\n== before any answer');
+let r = await headless(['--allow-all']);
+check(ran(r.out), 'a headless run with everything allowed runs a script', r.out);
+// Allows as much with no row of allow-all mode in the log.
+const EACH = ['--allow-all-tools', '--allow-all-paths'];
+r = await headless(EACH);
+check(ran(r.out), 'and one with every tool and path allowed', r.out);
+await open();
+await tui.enter('hello');
+await sleep(4000);
+tui.stop();
+r = await headless(['--continue', ...EACH]);
+check(ran(r.out), "and one that goes on with a terminal's session", r.out);
+await open(['--allow-all']);
+r = await go('list');
+check(ran(r.out) && r.questions.length === 0, 'allow-all in the terminal: no question', r.seen);
+tui.stop();
+check(!existsSync(ANSWER), 'and none is taken for a Yes');
+
+console.log('\n== a No');
+await open();
+r = await go('list', {key: 'Escape'});
+check(r.questions.join() === 'ours', 'one question, ours', r.questions.join() + r.seen);
+check(r.out === 'null' && !existsSync(ANSWER), 'the script did not run, and nothing is kept');
+tui.press('Escape');
+await sleep(1500);
+r = await go('list');
+check(ran(r.out), 'asked again, the script runs', r.seen);
+check(
+  r.questions.length > 0 && !r.questions.includes('ours') && !existsSync(ANSWER),
+  "on Copilot's own questions, which are no Yes to ours",
+  r.questions.join()
+);
+tui.stop();
+
+console.log('\n== a Yes');
+await open();
+r = await go('skill');
+check(
+  ran(r.out) && r.questions.join() === 'ours',
+  "one question, ours, for a skill's script",
+  r.questions.join() + r.seen
+);
+check(existsSync(ANSWER), 'the Yes is kept');
+for (const [step, what, until] of [
+  ['list', 'the same script'],
+  ['digest', 'another'],
+  ['helper', 'one in an agent', 'list']
+]) {
+  r = await go(step, {until: until ?? step});
+  check(r.out !== 'null' && r.questions.length === 0, `${what}: no question`, r.seen);
+}
+for (const [step, what] of [
+  ['redirect', 'a script with a redirect'],
+  ['key', 'a script that is not on the list']
+]) {
+  r = await go(step, {key: 'Escape'});
+  check(r.questions.join() === "Copilot's", `${what}: Copilot asks`, r.questions.join() + r.seen);
+  tui.press('Escape');
+  await sleep(1500);
+}
+tui.stop();
+r = await headless([]);
+check(ran(r.out), 'a headless run with nothing else allowed runs a script', r.out + r.said);
+rmSync(ANSWER);
+r = await headless([]);
+check(!ran(r.out), 'and none once the answer is removed', r.out);
+
+console.log('\n== the first script in an agent');
+await open();
+r = await go('helper', {until: 'list'});
+check(
+  ran(r.out) && r.questions.join() === 'ours',
+  'one question, ours',
+  r.questions.join() + r.seen
+);
+r = await go('list');
+check(
+  ran(r.out) && r.questions.length === 0 && existsSync(ANSWER),
+  "its Yes is the session's too",
+  r.questions.join() + r.seen
+);
+tui.stop();
+
+model.close();
+mcp.close();
+await api.close();
+console.log(failed ? `\n${failed} checks failed` : '\nevery check passed');
+process.exit(failed ? 1 : 0);

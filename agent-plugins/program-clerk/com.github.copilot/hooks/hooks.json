@@ -60,6 +60,13 @@
         "cwd": "${COPILOT_PLUGIN_ROOT}",
         "timeoutSec": 5,
         "matcher": "apply_patch|create|edit|str_replace_editor"
+      },
+      {
+        "type": "command",
+        "bash": "node scripts/hooks/own-scripts.mjs --harness=copilot || true",
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5,
+        "matcher": "bash"
       }
     ],
     "postToolUse": [
@@ -69,6 +76,14 @@
         "args": ["scripts/hooks/after-tool.mjs", "--harness=copilot"],
         "cwd": "${COPILOT_PLUGIN_ROOT}",
         "timeoutSec": 5
+      },
+      {
+        "type": "command",
+        "exec": "node",
+        "args": ["scripts/hooks/own-scripts.mjs", "--after", "--harness=copilot"],
+        "cwd": "${COPILOT_PLUGIN_ROOT}",
+        "timeoutSec": 5,
+        "matcher": "bash"
       }
     ],
     "sessionEnd": [

@@ -2,16 +2,16 @@
 // approvals, in its own terminal interface, which alone can show the person a question. A stand-in
 // model runs the command each prompt names, so it needs no sign-in and costs nothing.
 
-import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import http from 'node:http';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fakeServer} from '../helpers.mjs';
 import {CODEX, TRUST, freshHome, getCodex, install} from './codex-home.mjs';
 import {makeSandbox, pluginTree, pointMcpAt, run, saveKey, session} from './setup.mjs';
+import {standInModel} from './stand-in-model.mjs';
 import {BRIEF} from './stand-in.mjs';
+import {terminal} from './terminal.mjs';
 
 const HOME = homedir();
 const PROJECT = 'pc-test-sandbox';
@@ -28,78 +28,7 @@ const check = (ok, what, seen = '') => {
   console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
 };
 
-// ── the stand-in model ──────────────────────────────────────────────────
-
-const answerOf = item => {
-  const events = [
-    ['response.created', {response: {id: 'r'}}],
-    ['response.output_item.added', {output_index: 0, item}],
-    ['response.output_item.done', {output_index: 0, item}],
-    [
-      'response.completed',
-      {
-        response: {
-          id: 'r',
-          status: 'completed',
-          output: [item],
-          usage: {
-            input_tokens: 1,
-            input_tokens_details: {cached_tokens: 0},
-            output_tokens: 1,
-            output_tokens_details: {reasoning_tokens: 0},
-            total_tokens: 2
-          }
-        }
-      }
-    ]
-  ];
-  return events
-    .map(([type, data]) => `event: ${type}\ndata: ${JSON.stringify({type, ...data})}\n\n`)
-    .join('');
-};
-
-const say = text => ({
-  type: 'message',
-  role: 'assistant',
-  content: [{type: 'output_text', text, annotations: []}]
-});
-
-/** Answers `go <step>` with the step's call, and the call's output by ending the turn. */
-const standInModel = async () => {
-  const steps = new Map();
-  const outputs = new Map();
-  let calls = 0;
-  const next = input => {
-    const texts = input.map(item => JSON.stringify(item.content ?? item.message ?? ''));
-    const at = texts.findLastIndex(text => /go \w+/.test(text));
-    const step = at < 0 ? undefined : /go (\w+)/.exec(texts[at])[1];
-    if (!steps.has(step)) return say('ok');
-    const output = input.slice(at + 1).findLast(item => /_call_output$/.test(item.type));
-    const text = output && JSON.stringify(output.output);
-    // The first call of a session can come before Codex has its tools ready.
-    if (!text || text.includes('is not a function')) return steps.get(step);
-    outputs.set(step, output.output);
-    return say(`finished ${step}`);
-  };
-  const server = http.createServer(async (req, res) => {
-    let body = '';
-    for await (const chunk of req) body += chunk;
-    if (req.method !== 'POST') {
-      res.end('{"data":[],"models":[]}');
-      return;
-    }
-    ++calls;
-    const item = {...next(JSON.parse(body).input ?? []), id: `i${calls}`, call_id: `c${calls}`};
-    res.writeHead(200, {'content-type': 'text/event-stream'}).end(answerOf(item));
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  return {
-    base: `http://127.0.0.1:${server.address().port}/v1`,
-    steps,
-    outputs,
-    close: () => server.close()
-  };
-};
+// ── Codex's calls ───────────────────────────────────────────────────────
 
 const shell = (cmd, more = {}) => ({
   type: 'custom_tool_call',
@@ -130,17 +59,6 @@ const resultIn = output => {
   }
   return {out: JSON.stringify(output), exit: null};
 };
-
-// ── Codex's terminal ────────────────────────────────────────────────────
-
-const tmux = (...args) => execFileSync('tmux', ['-L', 'limits', ...args], {encoding: 'utf8'});
-
-const screen = () =>
-  tmux('capture-pane', '-p', '-t', 't')
-    .split(/\r?\n/)
-    .map(line => line.trimEnd())
-    .filter(Boolean)
-    .join('\n');
 
 // ── the checkout, the plugin, and the home ──────────────────────────────
 
@@ -181,7 +99,8 @@ const part = makeSandbox('part');
 git(cwd, 'submodule', '--quiet', 'add', part, 'part');
 git(cwd, 'commit', '-qm', 'part');
 
-const model = await standInModel();
+// The first call of a session can come before Codex has its tools ready.
+const model = await standInModel({isNoAnswer: text => text.includes('is not a function')});
 const home = freshHome('limits');
 install(home, tree, 'program-clerk@program-clerk');
 const plugins = readFileSync(join(home, 'config.toml'), 'utf8');
@@ -209,6 +128,7 @@ const scripts = dirname(
   run('find', [join(home, 'plugins'), '-path', '*/scripts/queue.mjs']).split(/\r?\n/)[0]
 );
 
+const tui = terminal();
 const CAP_MS = 60_000;
 const FAST_MS = 10_000;
 
@@ -217,33 +137,27 @@ const go = async (step, call, {key = 'Escape', until = step} = {}) => {
   model.steps.set(step, call);
   model.outputs.delete(until);
   const started = Date.now();
-  tmux('send-keys', '-t', 't', '-l', `go ${step}`);
-  await sleep(500);
-  tmux('send-keys', '-t', 't', 'Enter');
+  await tui.enter(`go ${step}`);
   let asked = '';
   while (!model.outputs.has(until) && Date.now() - started < CAP_MS) {
     await sleep(250);
-    const now = screen();
+    const now = tui.screen();
     if (asked || !QUESTION.test(now)) continue;
     asked = now.slice(now.search(/Would you like/));
-    tmux('send-keys', '-t', 't', key);
+    tui.press(key);
   }
   const took = Date.now() - started;
   // The turn's end, before the next prompt is typed.
   await sleep(1500);
   const result = model.outputs.has(until)
     ? resultIn(model.outputs.get(until))
-    : {out: screen(), exit: null};
+    : {out: tui.screen(), exit: null};
   return {...result, asked, took};
 };
 
-tmux(
-  ...['new-session', '-d', '-s', 't', '-x', '160', '-y', '50', '-c', cwd, 'env'],
-  ...Object.entries(env).map(([name, value]) => `${name}=${value}`),
-  ...[CODEX, ...TRUST]
-);
+tui.start([CODEX, ...TRUST], {cwd, env});
 await sleep(6000);
-tmux('send-keys', '-t', 't', 'Escape');
+tui.press('Escape');
 await sleep(500);
 
 // ── the steps ───────────────────────────────────────────────────────────
@@ -357,7 +271,7 @@ check(
 const other = await go('other', shell(`node ${LAUNCHER} handoff who /tmp/trap`));
 check(other.exit === 1 && !other.asked, 'nor a script given another folder', other.out);
 
-tmux('kill-server');
+tui.stop();
 model.close();
 await api.close();
 console.log(failed ? `\n${failed} checks failed` : '\nevery check passed');
