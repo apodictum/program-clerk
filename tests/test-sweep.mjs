@@ -170,7 +170,7 @@ test('options: a pass by the name /sweep takes, a kind by its own, and a TypeErr
     new URL('../plugins/program-clerk/skills/sweep/SKILL.md', import.meta.url),
     'utf8'
   );
-  const named = /^\/sweep <pass> +one pass: ([^\n]+)$/m.exec(skill)[1].match(/[a-z]+(?=,|$)/g);
+  const named = /^\/sweep <pass> +one pass: (.+)$/m.exec(skill)[1].match(/[a-z]+(?=,|$)/g);
   const all = optionsOf(['begin', `--include=${named.join()}`]).opts.include;
   t.deepEqual(all.toSorted(), ALL_KINDS.toSorted(), 'the passes a person types are every kind');
   t.deepEqual(optionsOf(['begin', '--exclude=retire, edges']).opts.exclude, ['edgeType']);
