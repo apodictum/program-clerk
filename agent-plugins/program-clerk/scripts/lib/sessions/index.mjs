@@ -7,7 +7,7 @@
 //
 // `agentsModelOf`: the model the person chose for the agents the harness starts, '' for none, and
 // `agentsModel` the setting's name. `agentModelOf`: the name a call that starts an agent takes for a
-// model, '' for none. `ruleFiles`: the files of rules it loads in a checkout, each with the name anyone
+// model, '' for none. `sweepLead`: the model the sweep's lead runs on, '' for the session's. `ruleFiles`: the files of rules it loads in a checkout, each with the name anyone
 // on the team can read, since an Inbox item can carry it.
 
 import {sessions as claudeCode} from './claude-code.mjs';

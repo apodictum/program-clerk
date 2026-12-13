@@ -201,6 +201,7 @@ export const sessions = {
   usageSince,
   agentsModel: AGENTS_MODEL,
   agentsModelOf: env => env[AGENTS_MODEL] ?? '',
+  sweepLead: 'sonnet',
   agentModelOf: model => /sonnet|opus|haiku|fable/.exec(model.toLowerCase())?.[0] ?? '',
   ruleFiles: (top, env) => [
     ['~/.claude/CLAUDE.md', join(claudeFolderOf(env), 'CLAUDE.md')],

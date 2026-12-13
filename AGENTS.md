@@ -248,7 +248,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   never by a wildcard: every schema is read again at each of its calls. It names no `model`, which
   would override the person's own choice; a script prints the one the command or the account's
   default names (`modelFor`, `agents-model.mjs`), and none when the person set their own.
-  `sweep-lead`, which no call starts, is the exception.
+  `sweep-lead`, which no call starts, is the exception. Codex takes no agent from a plugin: its
+  sweep's agents are told to read the same files, so what binds an agent is in the file's body.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:

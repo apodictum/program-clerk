@@ -324,7 +324,8 @@ The session's `[pc]` lines go to the model, not to your screen: ask the agent wh
 differs there:
 
 - You type a skill with `$`, such as `$program-clerk:pickup`.
-- `/sweep` needs Claude Code's sub-agents.
+- `/sweep` runs two of its agents at a time, since Codex runs four at once, your session and the
+  sweep's lead among them.
 - `/pc pair` isn't there: pair from a terminal, as in step 3.
 
 ### In Devin
@@ -769,13 +770,14 @@ that is set counts:
        sweep: sonnet
      codex:
        reflect: gpt-6-luna
+       sweep: gpt-6-luna
    ```
 
-With none of them, `/pc reflect` runs on your session's model, and `/sweep` on what Claude Code
-calls `sonnet`.
+With none of them, each runs on your session's model, but for `/sweep` in Claude Code, which runs on
+what that calls `sonnet`.
 
-The small agent that leads a sweep stays on `sonnet`, whatever you choose for the others. It was a
-tenth to a quarter of the cost in the sweeps we measured. To move it too, set
+In Claude Code, the small agent that leads a sweep stays on `sonnet`, whatever you choose for the
+others. It was a tenth to a quarter of the cost in the sweeps we measured. To move it too, set
 `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` beside your own setting: Claude Code then runs every
 subagent on that model, and a name in a command no longer counts.
 

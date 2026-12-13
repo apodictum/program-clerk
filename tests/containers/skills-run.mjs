@@ -10,6 +10,7 @@ const SETTLE_MS = 5_000;
 
 // The key's usage so far in dollars, or null when OpenRouter does not answer.
 const usageOf = async key => {
+  if (!key) return null;
   try {
     const answer = await fetch('https://openrouter.ai/api/v1/key', {
       headers: {authorization: `Bearer ${key}`},
@@ -32,7 +33,7 @@ export const skillsRun = async ({label, skill, ask, api, store, key, masked, cwd
     const started = Date.now();
     const result = await ask(prompt);
     const seconds = Math.round((Date.now() - started) / 1000);
-    await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
+    if (key) await new Promise(resolve => setTimeout(resolve, SETTLE_MS));
     const after = await usageOf(key);
     const made = api.requests.slice(from);
     console.log(`\n== ${label}: ${name} (${result.signal ?? `exit ${result.code}`}, ${seconds} s)`);

@@ -6,6 +6,7 @@ import {callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {linesOf} from '../plugins/program-clerk/scripts/lib/sessions/codex.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
+import {run as sweep} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
 
@@ -228,6 +229,36 @@ test("Codex: the model in the command, then the person's own in its config, then
   t.deepEqual(await named('current'), {model: 'gpt-6-sol', from: 'command'});
   t.deepEqual(await named('current', false), {model: 'gpt-6-sol', from: 'command'});
   removeAll(home);
+});
+
+test("Codex: a sweep's agents run on the session's model, since its lead does, unless another is named", async t => {
+  const {home, top, env, put} = homeOf();
+  const server = await fakeServer({
+    'GET /system/lint': {body: {ok: true, coverage: {enrichment: {}}, checks: {}}},
+    'GET /suggestions/summary': {body: {byKind: {duplicate: 1}}},
+    'GET /system/status': {body: {ok: true}},
+    'POST /notes/query': {body: {items: []}}
+  });
+  Object.assign(env, {PROGRAM_CLERK_URL: server.base, PROGRAM_CLERK_KEY: 'test-key'});
+  put(ROOT, [meta(ROOT, {cwd: top}), turnOn('2026-12-10T09:01:00.000Z', 'gpt-6-sol')]);
+  const dry = async (...more) => {
+    const printed = [];
+    await sweep(['begin', '--dry-run', ...more], {env, out: text => printed.push(text)});
+    return JSON.parse(printed[0]).model;
+  };
+  try {
+    t.equal(await dry(), undefined);
+    t.equal(await dry('--model=gpt-6-luna'), 'gpt-6-luna');
+    t.equal(await dry('--model=current'), undefined, 'they take it from the lead');
+    writeFileSync(
+      join(env.CODEX_HOME, 'config.toml'),
+      '[agents]\ndefault_subagent_model = "gpt-5.5"\n'
+    );
+    t.equal(await dry('--model=current'), 'gpt-6-sol', "over the person's own");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
 });
 
 test("/pc reflect in Codex reads Codex's sessions and rules, and files no words it can't tell from a paste", async t => {

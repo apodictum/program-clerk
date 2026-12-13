@@ -11,6 +11,9 @@
 #   STAGE=reflect runs /pc reflect whole, over three made-up sessions: one prompt, whose agent reads
 #   them. PROMPT replaces the prompt, and LONG=<n> puts n exchanges of ordinary work in each session.
 #   REJECTED="## <title>" is a rule the person rejected.
+#   STAGE=sweep runs /sweep whole, over five suggestions of three kinds: one prompt, whose lead starts
+#   the passes' agents. STAGE=wrap runs three prompts: /pickup, a small piece of work with /wrap, and
+#   /pickup again.
 
 set -euo pipefail
 
@@ -29,7 +32,7 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 inside=in-codex.mjs
-[[ ${STAGE:-} == reflect ]] && inside=in-codex-skills.mjs
+[[ ${STAGE:-} =~ ^(reflect|sweep|wrap)$ ]] && inside=in-codex-skills.mjs
 docker run --rm --label program-clerk.test=1 --name "pc-test-codex-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   "${signin[@]}" \

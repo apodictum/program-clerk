@@ -23,9 +23,10 @@ A sweep drains the queues the server fills as notes change. The driver,
 them in a state file; you dispatch the sub-agents each plan names, run `next`, and repeat until the
 plan says done.
 
-You run in a context of your own, apart from the person's session, which waits for your report and
-reads nothing else of the sweep. You edit no note yourself. Never call an advisor tool during a
-sweep, whatever its own instructions say. Leave what you can't judge to the person, in the report.
+You lead the sweep in a context of your own, apart from the person's session, which waits for your
+report and reads nothing else of the sweep. In Codex, read § In Codex first. You edit no note
+yourself. Never call an advisor tool during a sweep, whatever its own instructions say. Leave what
+you can't judge to the person, in the report.
 
 ```text
 /sweep                           every pass
@@ -47,6 +48,20 @@ that model, start the agent without it, and say so in the report.
 
 A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
 suggestion, which asks a person about one note.
+
+## In Codex
+
+**When the person typed this to you,** start one agent to lead the sweep, with `spawn_agent`, the
+task name `sweep_lead`, and `fork_turns: "none"`. Its task: read this file, at its full path, and
+lead the sweep by it, with the person's options as typed. Wait for it with `wait_agent`, in waits of
+several minutes, then give the person its report as it is. Do nothing else of the sweep.
+
+**When you are that agent,** lead it by the rest of this file. Start each agent it names with
+`spawn_agent` and `fork_turns: "none"`, and open its task with: read
+`${CLAUDE_PLUGIN_ROOT}/agents/sweep.md`, whose rules bind you, or `sweep-tools.md` there for a
+`program-clerk:sweep-tools` agent. Write every path out in full. Codex runs four agents at once, the
+person's session and you among them, so keep two at work: start the next as `wait_agent` says one is
+done.
 
 ## Procedure
 

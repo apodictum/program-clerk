@@ -491,11 +491,13 @@ export const run = async (
   const save = state => writeFileSync(state.file, JSON.stringify(state, null, 2) + '\n');
 
   if (command === 'begin') {
+    const harness = callerOf([], env);
     const {model} = await modelFor((path, o) => request(conn, path, {...o, env}), {
-      harness: callerOf([], env),
+      harness,
       job: 'sweep',
       named: opts.model,
-      env
+      env,
+      inherits: readerOf(harness)?.sweepLead === ''
     });
     const allowance = await allowanceNow();
     if (opts.dryRun) {

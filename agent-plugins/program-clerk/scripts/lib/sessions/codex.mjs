@@ -165,6 +165,7 @@ export const sessions = {
   agentsModel: '`default_subagent_model` under `[agents]` in config.toml',
   agentsModelOf: env => OWN_MODEL.exec(readText(join(homeOf(env), 'config.toml')))?.[1] ?? '',
   agentModelOf: model => model,
+  sweepLead: '',
   ruleFiles: (top, env) => [
     ['~/.codex/AGENTS.md', join(homeOf(env), 'AGENTS.md')],
     ['AGENTS.md', join(top, 'AGENTS.md')]
