@@ -35,8 +35,8 @@ const EDIT_TOOLS = new Set(['edit', 'write', 'apply_patch']);
 export const SESSIONS_KEPT = 256;
 const MCP_NAME = 'program-clerk';
 const LINES_KEY = 'program-clerk';
-// The skills a person starts by name; `sweep` needs Claude Code's sub-agents, and the agents load
-// the rest by themselves.
+// The skills a person starts by name. `sweep` is left out until its agents run in OpenCode, and the
+// agents load the rest by themselves.
 const COMMANDS = ['pickup', 'wrap', 'pc', 'ingest'];
 
 // `{code, stdout}`, or `{failed}` when no process started. A background run answers at once and

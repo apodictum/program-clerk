@@ -1,0 +1,141 @@
+// Copilot CLI's sessions: a folder a session, with its log in it, an agent's rows among the session's.
+// GitHub publishes the rows in github/copilot-sdk, `nodejs/src/generated/session-events.ts`.
+
+import {existsSync, readdirSync} from 'node:fs';
+import {basename, dirname, join} from 'node:path';
+import {readText, sessionOf} from '../common.mjs';
+import {copilotHomeOf, sessionsDirOf, typedIn} from '../copilot-home.mjs';
+import {jsonOf} from '../http.mjs';
+import {isInside} from './inside.mjs';
+import {headOf, rowsIn, rowsOf} from './rows.mjs';
+
+const fileOf = (id, env) => join(sessionsDirOf(env), id, 'events.jsonl');
+
+const filesFor = (_, env) => {
+  let names;
+  try {
+    names = readdirSync(sessionsDirOf(env));
+  } catch {
+    return [];
+  }
+  return names.map(id => ({id, file: fileOf(id, env)})).filter(({file}) => existsSync(file));
+};
+
+const valueIn = (yaml, name) => {
+  const value = new RegExp(`^${name}: (.*)$`, 'm').exec(yaml)?.[1].trim() ?? '';
+  if (value.startsWith('"')) return jsonOf(value) ?? '';
+  return value.startsWith("'") ? value.slice(1, -1).replaceAll("''", "'") : value;
+};
+
+const aboutOf = file => {
+  const yaml = readText(join(dirname(file), 'workspace.yaml'));
+  return {cwd: valueIn(yaml, 'cwd'), created: valueIn(yaml, 'created_at')};
+};
+
+// A long log goes on in a new file, which names the one before it and opens with copies of its rows.
+const journalOf = (file, wanted) => {
+  const parts = [];
+  const read = new Set();
+  for (let path = file; path && !read.has(path);) {
+    read.add(path);
+    const rows = rowsOf(path, wanted);
+    parts.unshift(rows.filter(row => !row.checkpoint));
+    const link = rows.find(row => row.type === 'session.journal_link')?.data?.previousFile;
+    path = typeof link === 'string' ? join(dirname(file), basename(link)) : '';
+  }
+  return parts.flat();
+};
+
+// ── a person's words ────────────────────────────────────────────────────
+
+const TALK =
+  /"type":"(?:user\.message|assistant\.message|system\.message|session\.(?:resume|journal_link))"/;
+
+export const linesOf = rows => {
+  const typed = new Set(typedIn(rows));
+  return rows.flatMap(row => {
+    const text = String(row.data?.content ?? '');
+    if (typed.has(row)) return [{at: row.timestamp, said: text}];
+    return row.type === 'assistant.message' && !row.agentId ? [{replied: text}] : [];
+  });
+};
+
+const read = (file, tops) => {
+  const {cwd, created} = aboutOf(file);
+  if (!isInside(cwd, tops)) return null;
+  // A fork opens with its parent's rows, their times included.
+  const lines = linesOf(journalOf(file, TALK).filter(({timestamp}) => timestamp >= created));
+  return lines.some(line => 'said' in line) ? lines : null;
+};
+
+const isPersons = (file, tops) =>
+  isInside(aboutOf(file).cwd, tops) && typedIn(rowsIn(headOf(file), TALK)).length > 0;
+
+// ── models and tokens ───────────────────────────────────────────────────
+
+const lastModelOf = env => {
+  const last = rowsOf(fileOf(sessionOf(env), env), /"type":"session\.model_change"/).findLast(
+    ({agentId, data}) => !agentId && typeof data?.newModel === 'string'
+  );
+  return last === undefined ? null : {model: last.data.newModel, at: last.timestamp};
+};
+
+const usageSince = (since, env) => {
+  const file = fileOf(sessionOf(env), env);
+  if (!existsSync(file)) return null;
+  const totals = new Map();
+  const seen = new Set();
+  for (const {type, agentId, timestamp, data} of journalOf(
+    file,
+    /"type":"session\.(?:usage_record|journal_link)"/
+  )) {
+    if (type !== 'session.usage_record' || timestamp < since) continue;
+    const {model, accounting = {}, ...used} = data?.usage ?? {};
+    const call = accounting.sourceSessionId + '\t' + accounting.sequence;
+    if (seen.has(call)) continue;
+    seen.add(call);
+    const who = agentId ? 'agents' : 'session';
+    const key = who + '\t' + model;
+    if (!totals.has(key))
+      totals.set(key, {
+        row: {who, model, calls: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0},
+        agents: new Set()
+      });
+    const {row, agents} = totals.get(key);
+    ++row.calls;
+    row.input += used.inputTokens ?? 0;
+    row.cacheWrite += used.cacheWriteTokens ?? 0;
+    row.cacheRead += used.cacheReadTokens ?? 0;
+    row.output += used.outputTokens ?? 0;
+    if (agentId) row.agents = agents.add(agentId).size;
+  }
+  return [...totals.values()].map(({row}) => row);
+};
+
+// ── the person's own setup ──────────────────────────────────────────────
+
+const ownModelOf = (env, job) => {
+  const text = readText(join(copilotHomeOf(env), 'settings.json')).replace(/^\s*\/\/.*$/gm, '');
+  const model = jsonOf(text)?.subagents?.agents?.[`program-clerk:${job}`]?.model;
+  return typeof model === 'string' ? model : '';
+};
+
+export const sessions = {
+  name: 'Copilot',
+  command: '/program-clerk:pc',
+  filesFor,
+  read,
+  isPersons,
+  marksPastes: false,
+  lastModelOf,
+  usageSince,
+  agentsModel: "the agent's model in `/subagents`",
+  agentsModelOf: ownModelOf,
+  agentModelOf: model => model,
+  sweepLead: '',
+  ruleFiles: (top, env) => [
+    ['~/.copilot/copilot-instructions.md', join(copilotHomeOf(env), 'copilot-instructions.md')],
+    ['.github/copilot-instructions.md', join(top, '.github', 'copilot-instructions.md')],
+    ...['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'].map(name => [name, join(top, name)])
+  ]
+};

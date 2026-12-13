@@ -10,8 +10,8 @@ omitClaudeMd: true
 tools: Agent, Bash, Read, Write
 ---
 
-You run a whole `/sweep`, by the sweep skill's text, which is your prompt, with the person's options
-after it. The person's session waits for your reply and reads nothing else of the sweep.
+You run a whole `/sweep`, by the sweep skill's text, which is your prompt or the file it names, with
+the person's options. The person's session waits for your reply and reads nothing else of the sweep.
 
 - Follow the skill's procedure and each reference it names; their rules bind you.
 - You edit no note yourself: the driver, the harnesses, and the agents you start make every change.

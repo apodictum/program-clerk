@@ -69,34 +69,65 @@ const rowsOf = file => {
   }
 };
 
-// One sent while Copilot works joins a run that another message started, and has no id of its own.
-const startsRun = ({type, data}) =>
+// A run with no one there can go on with a session that a person began, and a person with its.
+const runsOf = rows => {
+  const runs = [[]];
+  for (const row of rows) {
+    if (row.type === 'session.resume') runs.push([]);
+    runs.at(-1).push(row);
+  }
+  return runs;
+};
+
+const isMessage = ({type, agentId, data}) =>
   type === 'user.message' &&
+  !agentId &&
   !data.source &&
-  data.delivery !== 'steering' &&
-  data.delivery !== 'queued';
+  !data.agentAuthored &&
+  !data.isAutopilotContinuation;
+
+// One sent while Copilot works joins a run that another message started, and has no id of its own.
+const isMeanwhile = ({data}) => data.delivery === 'steering' || data.delivery === 'queued';
+
+const isHeadless = ({type, agentId, data}) =>
+  type === 'system.message' &&
+  !agentId &&
+  String(data.content ?? '').includes('non-interactive mode');
+
+/**
+ * The messages a person typed, among a log's rows. No row says that no one is there, so two signs must
+ * both say that someone is: the terminal gives the person's message an id, and the system's prompt
+ * doesn't name the other mode.
+ */
+export const typedIn = rows =>
+  runsOf(rows).flatMap(run => {
+    if (run.some(isHeadless)) return [];
+    let typed = false;
+    return run.filter(isMessage).filter(row => {
+      if (!isMeanwhile(row)) typed = Boolean(row.data.clientTurnId);
+      return typed;
+    });
+  });
 
 /**
  * Whether Copilot CLI would put a question to the person in this session now, as its log says. With no
  * one there, and in autopilot, it takes a hook's question for a refusal, and in allow-all mode it asks
- * none of its own. No row says that no one is there, so two signs must both say that someone is: the
- * terminal gives the person's message an id, and the system's prompt doesn't name the other mode. With
- * either gone, the answer is no, which leaves the questions to Copilot.
+ * none of its own. With either sign that someone is there gone, the answer is no, which leaves the
+ * questions to Copilot.
  */
 export const canAsk = (session, env = process.env) => {
   const folder = join(sessionsDirOf(env), session);
   const rows = rowsOf(join(folder, 'events.jsonl'));
   const last = type => rows.findLast(row => row.type === type)?.data ?? {};
-  // A run with no one there can go on with a session that a person began.
-  const sent = rows
-    .slice(rows.findLastIndex(row => row.type === 'session.resume') + 1)
-    .findLast(startsRun);
-  const {content = ''} = last('system.message');
+  const run = runsOf(rows).at(-1);
+  const sent = run.findLast(isMessage);
+  const prompt = rows.findLast(row => row.type === 'system.message');
   const {allowAllPermissionMode = 'off'} = last('session.permissions_changed');
   return (
-    Boolean(sent?.data.clientTurnId) &&
-    content !== '' &&
-    !content.includes('non-interactive mode') &&
+    sent !== undefined &&
+    typedIn(run).includes(sent) &&
+    Boolean(prompt?.data.content) &&
+    !isHeadless(prompt) &&
     allowAllPermissionMode === 'off' &&
     last('session.mode_changed').newMode !== 'autopilot' &&
     isCli(folder)

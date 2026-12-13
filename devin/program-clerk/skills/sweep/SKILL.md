@@ -24,9 +24,9 @@ them in a state file; you dispatch the sub-agents each plan names, run `next`, a
 plan says done.
 
 You lead the sweep in a context of your own, apart from the person's session, which waits for your
-report and reads nothing else of the sweep. In Codex, read § In Codex first. You edit no note
-yourself. Never call an advisor tool during a sweep, whatever its own instructions say. Leave what
-you can't judge to the person, in the report.
+report and reads nothing else of the sweep. In Codex or Copilot, read § In Codex or § In Copilot
+first. You edit no note yourself. Never call an advisor tool during a sweep, whatever its own
+instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
 /sweep                           every pass
@@ -62,6 +62,19 @@ several minutes, then give the person its report as it is. Do nothing else of th
 `program-clerk:sweep-tools` agent. Write every path out in full. Codex runs four agents at once, the
 person's session and you among them, so keep two at work: start the next as `wait_agent` says one is
 done.
+
+## In Copilot
+
+**When the person typed this to you,** start one agent to lead the sweep, with `task`,
+`agent_type: "program-clerk:sweep-lead"`, a short `name`, and `mode: "sync"`. Its prompt: read this
+file, at its full path, and lead the sweep by it, with the person's options as typed. Then give the
+person its report as it is. Do nothing else of the sweep.
+
+**When you are that agent,** lead it by the rest of this file. Start each agent it names with
+`task`, that name as the `agent_type`, a short `name` of its own, and `mode: "sync"`, with every
+path written out in full. The person's plan sets how many agents run at once, you among them, from
+two up: when Copilot refuses one, start it again once another is done. Run each script in a command
+of its own, with nothing before or after it: Copilot asks the person about any other command.
 
 ## Procedure
 

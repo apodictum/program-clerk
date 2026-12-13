@@ -4,7 +4,7 @@
 import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {run} from './setup.mjs';
+import {cut, run} from './setup.mjs';
 
 const HOME = homedir();
 export const CODEX = join(HOME, '.local', 'bin', 'codex');
@@ -12,8 +12,6 @@ const SIGNIN = join(HOME, 'codex-signin');
 const AUTH = 'auth.json';
 
 export const TRUST = ['--dangerously-bypass-hook-trust'];
-
-export const cut = (text, size) => (text.length > size ? `${text.slice(0, size)}…` : text);
 
 export const getCodex = () => {
   const npm = ['install', '-g', '--prefix', join(HOME, '.local'), '@openai/codex'];

@@ -2,6 +2,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import test from 'tape-six';
 import {
   SKILL_TOOLS,
+  SWEEP_TOOLS,
   toolsetAddress,
   wholeListAddress
 } from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
@@ -115,6 +116,18 @@ test("the plugin's list is every tool the skills outside /sweep name in code fon
     }
   }
   t.deepEqual(SKILL_TOOLS, [...named].sort());
+});
+
+test("the sweep's own list is every tool its agents hold and no other skill names", t => {
+  const agents = new URL('../plugins/program-clerk/agents/', import.meta.url);
+  const held = new Set();
+  for (const name of readdirSync(agents))
+    for (const [, tool] of readFileSync(new URL(name, agents), 'utf8').matchAll(
+      /\bmcp__program-clerk__([a-z_]+)/g
+    ))
+      held.add(tool);
+  t.ok(held.size > 0);
+  t.deepEqual(SWEEP_TOOLS, [...held].filter(tool => !SKILL_TOOLS.includes(tool)).sort());
 });
 
 test("the address asks the server for core and the skills' tools, each by a line for Goose", t => {

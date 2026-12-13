@@ -6,18 +6,23 @@
 // person types the plugin's `/pc`. `marksPastes`: the lines leave out what the person pasted, so a quote of them is theirs to share.
 // `lastModelOf` the session a script runs in, and `usageSince` a time in it.
 //
-// `agentsModelOf`: the model the person chose for the agents the harness starts, '' for none, and
+// `agentsModelOf` a job: the model the person chose for the agents the harness starts, '' for none, and
 // `agentsModel` the setting's name. `agentModelOf`: the name a call that starts an agent takes for a
 // model, '' for none. `sweepLead`: the model the sweep's lead runs on, '' for the session's. `ruleFiles`: the files of rules it loads in a checkout, each with the name anyone
 // on the team can read, since an Inbox item can carry it.
 
 import {sessions as claudeCode} from './claude-code.mjs';
 import {sessions as codex} from './codex.mjs';
+import {sessions as copilot} from './copilot.mjs';
 
 const BY_HARNESS = new Map([
   ['claude-code', claudeCode],
-  ['codex', codex]
+  ['codex', codex],
+  ['copilot', copilot]
 ]);
+
+/** The harnesses whose sessions the plugin reads, as a person calls them. */
+export const READ_NAMES = [...BY_HARNESS.values()].map(({name}) => name);
 
 /** Null for a harness whose files the plugin doesn't read. */
 export const readerOf = harness => BY_HARNESS.get(harness.name) ?? null;

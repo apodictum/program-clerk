@@ -40,6 +40,8 @@ export const refuseRenewal = () => {
     throw new Error('this container has a machine ID, so a session would renew the real test key');
 };
 
+export const cut = (text, size) => (text.length > size ? `${text.slice(0, size)}…` : text);
+
 export const run = (command, args, options = {}) =>
   execFileSync(command, args, {
     encoding: 'utf8',

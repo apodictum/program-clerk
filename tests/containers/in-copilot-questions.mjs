@@ -1,6 +1,6 @@
 // Inside copilot.sh's container, STAGE=questions: what Copilot asks a person about the plugin's scripts,
-// at its default approvals, in allow-all mode, and with no one there. A stand-in model runs the command
-// each prompt names, so it needs no sign-in and costs nothing.
+// at its default approvals, in allow-all mode, and with no one there, and what it gives the plugin's
+// agents. A stand-in model runs the command each prompt names, so it needs no sign-in and costs nothing.
 
 import {
   existsSync,
@@ -42,7 +42,7 @@ run('npm', ['install', '-g', '--prefix', join(HOME, '.local'), '@github/copilot'
 mkdirSync(COPILOT_HOME, {recursive: true, mode: 0o700});
 const tree = pluginTree(process.env.REF);
 const pkg = join(tree, 'agent-plugins', 'program-clerk');
-const mcp = await mcpStandIn('fake-key');
+const mcp = await mcpStandIn('fake-key', {served: true});
 const mcpFile = join(pkg, 'mcp.json');
 writeFileSync(
   mcpFile,
@@ -74,11 +74,11 @@ const shell = command => ({
   name: 'bash',
   arguments: JSON.stringify({command, description: 'run it'})
 });
-const agent = prompt => ({
+const agent = (prompt, type = 'general-purpose') => ({
   type: 'function_call',
   name: 'task',
   arguments: JSON.stringify({
-    agent_type: 'general-purpose',
+    agent_type: type,
     name: 'helper',
     description: 'Help',
     prompt,
@@ -260,6 +260,47 @@ check(
   "its Yes is the session's too",
   r.questions.join() + r.seen
 );
+tui.stop();
+
+console.log("\n== the plugin's own agents");
+const PAGE = '/tmp/program-clerk-agent-stage/page-1.md';
+mkdirSync('/tmp/program-clerk-agent-stage');
+writeFileSync(PAGE, 'a page\n');
+model.steps.set('page', {
+  type: 'function_call',
+  name: 'view',
+  arguments: JSON.stringify({path: PAGE})
+});
+for (const name of ['reflect', 'sweep', 'sweep-tools'])
+  model.steps.set(name.replace('-', ''), agent('go page', `program-clerk:${name}`));
+model.steps.set('sweeplead', agent('go sweep', 'program-clerk:sweep-lead'));
+await open();
+const ACCOUNT = /^program-clerk-/;
+for (const [name, holds, tools] of [
+  ['reflect', ['view', 'apply_patch'], 0],
+  ['sweep', ['bash', 'view', 'apply_patch'], 0],
+  ['sweep-tools', ['bash', 'view', 'apply_patch', 'program-clerk-split'], 10],
+  ['sweep-lead', ['bash', 'view', 'apply_patch', 'task'], 0]
+]) {
+  const from = model.requests.length;
+  r = await go(name.replace('-', ''), {until: 'page'});
+  const text = readFileSync(
+    join(pkg, 'com.github.copilot', 'agents', `${name}.agent.md`),
+    'utf8'
+  ).split(/^---$/m)[2];
+  const first = text.trim().split(/\r?\n/)[0];
+  const own = model.requests
+    .slice(from)
+    .find(asked => JSON.stringify([asked.instructions, asked.input]).includes(first));
+  const given = own?.tools?.map(tool => tool.name) ?? [];
+  check(
+    holds.every(tool => given.includes(tool)) &&
+      given.filter(tool => ACCOUNT.test(tool)).length === tools,
+    `${name} starts with its tools`,
+    given.join(' ') || r.seen
+  );
+  check(r.questions.length === 0, 'and reads in the temp folder unasked', r.questions.join());
+}
 tui.stop();
 
 model.close();

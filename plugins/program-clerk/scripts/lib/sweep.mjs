@@ -302,11 +302,10 @@ export const run = async (
     const {kind} = entry;
     const label = kind.replace('enrich_', '');
     const per = PER_AGENT[kind];
-    const dir = dirname(state.file);
     for (let i = 0; i < records.length && entry.agents.length < MAX_STALE_AGENTS; i += per) {
       const part = records.slice(i, i + per);
       const file = join(
-        dir,
+        state.scratch,
         `sweep-${label}-r${state.round}p${state.passes[kind]}-${entry.agents.length}.txt`
       );
       writeFileSync(file, part.join('\n') + '\n');
@@ -329,11 +328,13 @@ export const run = async (
       if ((count > 100 || skipped.size > 0) && worklist.length) {
         const chunkSize = 50;
         const maxAgents = 4;
-        const dir = dirname(state.file);
         for (let i = 0; i < worklist.length && entry.agents.length < maxAgents; i += chunkSize) {
           const chunk = worklist.slice(i, i + chunkSize);
           const n = entry.agents.length;
-          const file = join(dir, `sweep-chunk-r${state.round}p${state.passes[kind]}-${n}.txt`);
+          const file = join(
+            state.scratch,
+            `sweep-chunk-r${state.round}p${state.passes[kind]}-${n}.txt`
+          );
           writeFileSync(file, chunk.map(r => r.filePath).join('\n') + '\n');
           entry.agents.push({
             mode: 'backfill',

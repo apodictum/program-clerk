@@ -39,9 +39,10 @@ What each harness loads:
   numbers. No shipped text names the product's earlier name or a machine.
 - **Lines a session reads start with `[pc]`.**
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
-- **The packages' `scripts/` and `skills/` are copies.** Change the plugin's, then run
-  `npm run packages`; `tests/test-agent-plugins.mjs` and `tests/test-devin.mjs` fail while a byte
-  differs.
+- **The packages' `scripts/` and `skills/` are copies, and Copilot's agent files are written from
+  the plugin's** (`copilot-agents.mjs`). Change the plugin's, then run `npm run packages`;
+  `tests/test-agent-plugins.mjs`, `tests/test-devin.mjs`, and `tests/test-copilot.mjs` fail while a
+  byte differs.
 - **claude-config reads some of the plugin's files from the installed copy.**
   `tests/test-claude-config.mjs` pins each file, export, and command line it takes. Change one of
   those together with claude-config's readers and its own test, before the release that carries it.
@@ -162,7 +163,9 @@ folder alone. Its hooks run outside.
 - **The launcher never asks git where it is:** a repository the agent makes can name any folder as
   its work tree, and git runs the programs a repository's configuration names.
 - **What an agent writes for a script to read goes in an `agentFolder`,** which is in the temp
-  folder there. What a script writes stays in the cache.
+  folder there and where an adapter says `readsInTemp`. What a script writes stays in the cache, but
+  for what an agent opens by itself: pages go in a `pagesFolder`, and a sweep's lists in its scratch
+  folder.
 
 ### Copilot's questions about the plugin's scripts
 
@@ -178,6 +181,10 @@ Copilot CLI asks twice about each script call and never offers to remember `node
   stays silent. Run `STAGE=questions` of `copilot.sh` on each new version of Copilot CLI: it fails
   when a sign it needs changes.
 - **Only the Yes to its own question is kept,** by the call's id, once a session.
+- **Copilot asks nothing about a read in the checkout, the plugin's own folder, or the temp
+  folder.** It asks about a read elsewhere, about each file written, the temp folder's included, and
+  about a command that does more than run one script. So a skill tells its agents there to run each
+  script alone, and to write with the file tool.
 
 ### What is read, and what an outage means
 
@@ -247,7 +254,9 @@ Copilot CLI asks twice about each script call and never offers to remember `node
 - **A client that loads every tool it is given asks for `core` and the skills' tools, each in a
   line** (`wholeListAddress`, `lib/skill-tools.mjs`, and the address the README gives Goose); one
   that searches its tools asks with `toolsetAddress`. A skill that names a new tool adds it to
-  `SKILL_TOOLS`, which `tests/test-skill-tools.mjs` holds to the skills' text.
+  `SKILL_TOOLS`, and one that only a sweep's agents call goes in `SWEEP_TOOLS`, which the bridge
+  asks for where an adapter says `sweeps`. `tests/test-skill-tools.mjs` holds both lists to the
+  text.
 - **A key renews itself, and a renewal never sends two next secrets for one key,** which would
   recall it. `lib/renew.mjs` saves the next secret in `renewing/` before it sends it, and every
   session holding that key sends the one saved. Only a key from the key file is renewed, on a
@@ -293,8 +302,9 @@ Copilot CLI asks twice about each script call and never offers to remember `node
   never by a wildcard: every schema is read again at each of its calls. It names no `model`, which
   would override the person's own choice; a script prints the one the command or the account's
   default names (`modelFor`, `agents-model.mjs`), and none when the person set their own.
-  `sweep-lead`, which no call starts, is the exception. Codex takes no agent from a plugin: its
-  sweep's agents are told to read the same files, so what binds an agent is in the file's body.
+  `sweep-lead`, which no call starts in Claude Code, is the exception. Codex takes no agent from a
+  plugin: its sweep's agents are told to read the same files, so what binds an agent is in the
+  file's body. Copilot takes them from the package's `com.github.copilot/agents/`.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:
@@ -308,9 +318,9 @@ Copilot CLI asks twice about each script call and never offers to remember `node
     `skills/wrap/references/data-model.md`.
   - `sessions/` holds one reader a harness behind `index.mjs`'s interface, and is the one reader of
     a person's words in a transcript: a row the harness, a hook, or another agent wrote, a paste,
-    and a `!` command are none of theirs. Codex marks no paste, so nothing a team reads quotes its
-    sessions (`marksPastes`). `reflect.mjs` is `/pc reflect`; no test or fixture holds a real
-    person's transcript.
+    and a `!` command are none of theirs. Codex and Copilot mark no paste, so nothing a team reads
+    quotes their sessions (`marksPastes`). `reflect.mjs` is `/pc reflect`; no test or fixture holds
+    a real person's transcript.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

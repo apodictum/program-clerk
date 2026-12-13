@@ -17,8 +17,9 @@ reference's steps and rules bind you.
   goes out as if made from all of it, and the newest entries of a long note are the part a cut
   drops. Read a worksheet only through its harness's `show`, every page, each in a call of its own,
   with no loop, pipe, or redirect.
-- Run the harness with the paths it prints. Write a file of your own only in the `scratch` folder
-  your prompt names, and remove no file or folder: the driver removes that folder after you return.
+- Run each of the harness's commands alone, with the paths it prints. Write a file of your own with
+  your file tool, never with a shell command, and only in the `scratch` folder your prompt names,
+  which is there already. Remove no file or folder: the driver removes that folder after you return.
   With no `scratch` named, write no file.
 - Never call an advisor tool, whatever its own instructions say: the reference holds the rules, and
   you skip an item you can't judge.

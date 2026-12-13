@@ -10,7 +10,15 @@ import {existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve, sep} from 'node:path';
 import {gitFolderOf} from './checkout.mjs';
-import {SESSION_ID, cacheDir, readText, sessionOf, stateDir, writePrivate} from './common.mjs';
+import {
+  SESSION_ID,
+  cacheDir,
+  pruneOlder,
+  readText,
+  sessionOf,
+  stateDir,
+  writePrivate
+} from './common.mjs';
 import {callerOf} from './harness.mjs';
 import {launcherOf} from './launchers.mjs';
 import {sweepRoot} from './sweep-files.mjs';
@@ -68,16 +76,30 @@ export const openedIn = (env = process.env) => {
   return SESSION_ID.test(sessionId) ? readText(checkoutFile(sessionId, env)) : '';
 };
 
-const MADE = 'program-clerk-';
+const MADE = 'program-clerk-agent-';
+const MADE_KEPT_MS = 864e5;
 
-/** A folder an agent writes in for a script to read: `folder`, or a new one it can write in. */
-export const agentFolder = (folder, env = process.env) => {
-  if (callerOf([], env).sandbox) return mkdtempSync(join(tmpdir(), MADE));
+const folderAt = (folder, inTemp) => {
+  if (inTemp) {
+    // A run cut short leaves its own.
+    pruneOlder(tmpdir(), MADE_KEPT_MS, {match: name => name.startsWith(MADE)});
+    return mkdtempSync(join(tmpdir(), MADE));
+  }
   mkdirSync(folder, {recursive: true, mode: 0o700});
   return folder;
 };
 
-/** Removes the folder `agentFolder` made in the temp folder, and no other. */
+/** A folder an agent writes in for a script to read: `folder`, or a new one it can write in. */
+export const agentFolder = (folder, env = process.env) => {
+  const {sandbox, readsInTemp} = callerOf([], env);
+  return folderAt(folder, Boolean(sandbox || readsInTemp));
+};
+
+/** A folder a script writes in for an agent to read: `folder`, or a new one it can read unasked. */
+export const pagesFolder = (folder, env = process.env) =>
+  folderAt(folder, Boolean(callerOf([], env).readsInTemp));
+
+/** Removes a folder one of these made in the temp folder, and no other. */
 export const dropAgentFolder = folder => {
   if (dirname(folder) === tmpdir() && basename(folder).startsWith(MADE))
     rmSync(folder, {recursive: true, force: true});

@@ -24,8 +24,8 @@ import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './projec
 import {fileItem, listItems} from './queue.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
-import {agentFolder, dropAgentFolder} from './sandbox.mjs';
-import {readerOf} from './sessions/index.mjs';
+import {agentFolder, dropAgentFolder, pagesFolder} from './sandbox.mjs';
+import {READ_NAMES, readerOf} from './sessions/index.mjs';
 import {unreadSessions} from './turns.mjs';
 
 export const USAGE = `usage:
@@ -55,6 +55,7 @@ const CHOSEN_BY = {
 };
 
 const plural = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
+const listed = new Intl.ListFormat('en');
 const about = n => (Math.round(n / 1000) * 1000).toLocaleString('en-US');
 const dayOf = at => at.slice(0, 10);
 
@@ -183,7 +184,7 @@ const start = async ({opts, env, cwd, now}) => {
   if (reader === null)
     return {
       status: 'none',
-      said: "It reads Claude Code's and Codex's sessions alone: run /pc reflect in one of them."
+      said: `It reads the sessions of ${listed.format(READ_NAMES)} alone: run it in one of them.`
     };
   const {top, api, project} = await contextOf(env, cwd);
   const state = readState(stateNameOf(harness, project.name), env);
@@ -231,7 +232,7 @@ const start = async ({opts, env, cwd, now}) => {
   pruneOlder(runsDir(env), RUNS_KEPT_MS, {now});
   const run = join(runsDir(env), `${fileSafe(project.name)}-${now.toString(36)}`);
   const readers = pagesOf(sessions).map((pages, i) => {
-    const folder = join(run, `reader-${i + 1}`);
+    const folder = pagesFolder(join(run, `reader-${i + 1}`), env);
     const found = agentFolder(join(folder, 'found'), env);
     writePrivate(join(folder, 'rules.md'), rules);
     for (const [j, page] of pages.entries()) writePrivate(join(folder, `page-${j + 1}.md`), page);
@@ -508,7 +509,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     {read, last: {at: new Date(now).toISOString(), tokens}},
     env
   );
-  for (const {found} of readers) dropAgentFolder(found);
+  for (const {folder, found} of readers) for (const dir of [found, folder]) dropAgentFolder(dir);
   rmSync(folder, {recursive: true, force: true});
 
   for (const line of refused) out(`not filed: ${line}`);

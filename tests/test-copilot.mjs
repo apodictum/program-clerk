@@ -1,10 +1,11 @@
 // With the payloads Copilot CLI 1.0.124 sent its probe.
 
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test from 'tape-six';
+import {copilotAgent, copilotFile} from '../copilot-agents.mjs';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
@@ -295,4 +296,34 @@ test("the package's hooks with Copilot's payloads: the start's context, a second
     await server.close();
     removeAll(home);
   }
+});
+
+test("the plugin's agents in the package, in the form Copilot takes", t => {
+  const source = join(ROOT, 'plugins/program-clerk/agents');
+  const made = join(PACKAGE, 'com.github.copilot/agents');
+  const names = readdirSync(source);
+  t.deepEqual(readdirSync(made).sort(), names.map(copilotFile).sort(), 'run npm run packages');
+  const headOf = name => readFileSync(join(made, copilotFile(name)), 'utf8').split(/^---\r?$/m)[1];
+  for (const name of names) {
+    const text = readFileSync(join(made, copilotFile(name)), 'utf8');
+    t.equal(
+      text,
+      copilotAgent(readFileSync(join(source, name), 'utf8')),
+      `${name}: run npm run packages`
+    );
+    const head = headOf(name);
+    t.matchString(head, /^reasoningEffort: medium\r?$/m, "Copilot's own name for it");
+    t.doesNotMatchString(
+      head,
+      /^(?:model|effort|omitClaudeMd):|mcp__/m,
+      "nothing of Claude Code's"
+    );
+  }
+  const tools = [...headOf('sweep-tools.md').matchAll(/^  - (.+?)\r?$/gm)].map(match => match[1]);
+  t.deepEqual(tools.slice(0, 3), ['Bash', 'Read', 'Write']);
+  t.ok(
+    tools.slice(3).every(name => /^program-clerk\/[a-z_]+$/.test(name)),
+    "the account's tools by their server's name"
+  );
+  t.ok(tools.includes('program-clerk/split') && new Set(tools).size === tools.length);
 });

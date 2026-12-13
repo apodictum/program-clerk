@@ -20,7 +20,6 @@ import {
   CODEX,
   TRUST,
   attempt,
-  cut,
   freshHome,
   getCodex,
   install,
@@ -29,6 +28,7 @@ import {
 } from './codex-home.mjs';
 import {
   GATE_FILE,
+  cut,
   makeSandbox,
   pathWithFailingNode,
   pluginTree,

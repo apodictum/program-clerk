@@ -1,5 +1,5 @@
-// Asked for beside the server's `core`. /sweep runs in Claude Code alone, so its tools are left
-// out; `tests/test-skill-tools.mjs` holds the list to the skills' text.
+// Asked for beside the server's `core`. `tests/test-skill-tools.mjs` holds the first list to the text
+// of the skills but /sweep's, and the second to its agents'.
 
 export const SKILL_TOOLS = [
   'append',
@@ -49,8 +49,20 @@ export const SKILL_TOOLS = [
   'write_file'
 ];
 
-export const toolsetAddress = url =>
-  `${url}${url.includes('?') ? '&' : '?'}toolsets=core&tools=${SKILL_TOOLS.join(',')}`;
+/** What only /sweep's agents call. */
+export const SWEEP_TOOLS = [
+  'claim_suggestions',
+  'reopen_suggestion',
+  'resolve_suggestions_batch',
+  'split',
+  'suggestions_summary'
+];
+
+/** `sweeps`: /sweep runs there, its agents on the tools this address gives. */
+export const toolsetAddress = (url, {sweeps = false} = {}) => {
+  const tools = sweeps ? [...SKILL_TOOLS, ...SWEEP_TOOLS] : SKILL_TOOLS;
+  return `${url}${url.includes('?') ? '&' : '?'}toolsets=core&tools=${tools.join(',')}`;
+};
 
 // For a client that sends every tool to the model with each request (OpenCode 1 and Goose); one
 // that searches its tools searches the whole texts.

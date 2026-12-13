@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
+import {rowsOf} from './rows.mjs';
 
 const ROLLOUT = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 const HEAD_STEP = 65_536;
@@ -54,13 +55,6 @@ const metaOf = file => {
     closeSync(fd);
   }
 };
-
-const rowsOf = (file, wanted) =>
-  readText(file)
-    .split(/\r?\n/)
-    .filter(line => wanted.test(line))
-    .map(jsonOf)
-    .filter(Boolean);
 
 // ── a person's words ────────────────────────────────────────────────────
 

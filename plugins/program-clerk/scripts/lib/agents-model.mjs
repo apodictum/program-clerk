@@ -19,8 +19,8 @@ export const modelOf = (settings, harness, job) => {
 };
 
 // `inherits`: the session starts the job's agents itself, so one given no model runs on its own.
-const currentModel = ({reader, env, inherits}) => {
-  if (inherits && !reader?.agentsModelOf(env)) return '';
+const currentModel = ({reader, job, env, inherits}) => {
+  if (inherits && !reader?.agentsModelOf(env, job)) return '';
   const [last] = [reader?.lastModelOf(env), markedModel(sessionOf(env), env)]
     .filter(Boolean)
     .toSorted((a, b) => (a.at < b.at ? 1 : -1));
@@ -42,12 +42,13 @@ const currentModel = ({reader, env, inherits}) => {
  */
 export const modelFor = async (ask, {harness, job, named, env, inherits = false}) => {
   const reader = readerOf(harness);
-  if (named === CURRENT) return {model: currentModel({reader, env, inherits}), from: 'command'};
+  if (named === CURRENT)
+    return {model: currentModel({reader, job, env, inherits}), from: 'command'};
   if (named !== undefined) {
     if (!MODEL.test(named)) throw new TypeError(`no model's name: "${named}"`);
     return {model: named, from: 'command'};
   }
-  if (reader?.agentsModelOf(env)) return {model: '', from: 'person'};
+  if (reader?.agentsModelOf(env, job)) return {model: '', from: 'person'};
   const model = modelOf((await readSettings(ask)) ?? {}, harness.name, job);
   return {model, from: model ? 'account' : 'person'};
 };

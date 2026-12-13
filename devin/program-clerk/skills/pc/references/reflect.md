@@ -26,6 +26,9 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
 
    - In Claude Code, with the Agent tool and `subagent_type: "program-clerk:reflect"`.
    - In Codex, with `spawn_agent` and `fork_turns: "none"`, then `wait_agent` until each is done.
+   - In Copilot, with `task`, `agent_type: "program-clerk:reflect"`, and a short `name` for each. A
+     plan can run as few as two agents at once: when Copilot refuses one, start it again once
+     another is done.
 
 3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each reader's
    `<found>/findings.json`, and no page. Where two say the same, keep the better one in its own
@@ -50,8 +53,8 @@ Change no rule or file because of a finding.
 
 When the person asks which model to use, or to set one for everyone, the README's section "Which
 model the agents run on" has the options, for `/sweep` too, whose key is `sweep`. The account's
-default is in the note `_admin/settings.md`, under this harness's name, `claude-code` or `codex`,
-and counts for the members who set no model of their own in the harness:
+default is in the note `_admin/settings.md`, under this harness's name, `claude-code`, `codex`, or
+`copilot`, and counts for the members who set no model of their own in the harness:
 
 ```yaml
 models:

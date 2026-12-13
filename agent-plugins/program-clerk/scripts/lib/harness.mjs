@@ -322,6 +322,11 @@ const COPILOT = {
   startWaitsForTool: false,
   startReachesModel: true,
   editTools: ['apply_patch', 'create', 'edit', 'str_replace_editor'],
+  // `readsInTemp`: it asks the person about each file an agent reads outside the checkout, the
+  // plugin's own folder, and the temp folder.
+  readsInTemp: true,
+  // `sweeps`: /sweep runs there, its agents on the tools the bridge gives.
+  sweeps: true,
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
     const cwd = textOf(raw.cwd);

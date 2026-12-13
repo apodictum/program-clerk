@@ -19,30 +19,32 @@ export const answerAsMcp = (res, message, resultOf) => {
   res.end(`event: message\ndata: ${JSON.stringify(answer)}\n\n`);
 };
 
+const toolOf = name => ({
+  name,
+  description: 'Says which key the call came with.',
+  inputSchema: {type: 'object', properties: {}}
+});
+
 const MCP_RESULTS = {
   initialize: message => ({
     protocolVersion: message.params?.protocolVersion,
     capabilities: {tools: {listChanged: false}},
     serverInfo: {name: 'program-clerk', version: '0'}
   }),
-  'tools/list': () => ({
-    tools: [
-      {
-        name: 'whoami',
-        description: 'Says which key the call came with.',
-        inputSchema: {type: 'object', properties: {}}
-      }
-    ]
-  })
+  'tools/list': (_, tools) => ({tools: tools.map(toolOf)})
 };
-const mcpResultOf = message =>
-  MCP_RESULTS[message.method]?.(message) ?? {
+const mcpResultOf = (message, tools) =>
+  MCP_RESULTS[message.method]?.(message, tools) ?? {
     content: [{type: 'text', text: 'the call came with the key'}]
   };
 
-// One tool. `seen` keeps each request's verb, path, MCP method or body, whether it carried `key`,
-// and its User-Agent; a request without the key is refused.
-export const mcpStandIn = async key => {
+const askedIn = url =>
+  (new URL(url, 'http://127.0.0.1').searchParams.get('tools') ?? '').split(',').filter(Boolean);
+
+// One tool, and with `served`, each one the address asks for. `seen` keeps each request's verb, path,
+// MCP method or body, whether it carried `key`, and its User-Agent; a request without the key is
+// refused.
+export const mcpStandIn = async (key, {served = false} = {}) => {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     let text = '';
@@ -57,7 +59,10 @@ export const mcpStandIn = async key => {
     const what =
       message?.method ?? (text ? `a body of no method: ${text.slice(0, 120)}` : 'no body');
     seen.push(`${req.method} ${req.url} ${what} with ${has}, ${req.headers['user-agent']}`);
-    if (req.method === 'POST' && has === 'the key') answerAsMcp(res, message, mcpResultOf);
+    if (req.method === 'POST' && has === 'the key')
+      answerAsMcp(res, message, m =>
+        mcpResultOf(m, ['whoami', ...(served ? askedIn(req.url) : [])])
+      );
     else
       res
         .writeHead(401, {'content-type': 'application/json'})
