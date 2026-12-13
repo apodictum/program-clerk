@@ -11,7 +11,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import {homedir, hostname, tmpdir} from 'node:os';
-import {dirname, isAbsolute, join, relative} from 'node:path';
+import {basename, dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {harnessOf, sessionVariableOf} from './harness.mjs';
 
@@ -206,6 +206,20 @@ export const readText = file => {
 
 export const secondsNow = () => Math.floor(Date.now() / 1000);
 
+// The form `mktemp -d` gives a name on Linux, macOS, and BusyBox.
+const MADE_FOLDER = /^tmp\.[A-Za-z0-9]{6,}$/;
+
+/** Removes the folder `mktemp -d` made for a file, once it is empty. */
+export const removeMadeFolder = (folder, temp = tmpdir()) => {
+  // any other folder was there before the file, as a session's scratchpad is
+  if (!MADE_FOLDER.test(basename(folder))) return;
+  try {
+    if (realpathSync.native(folder) !== realpathSync.native(temp)) rmdirSync(folder);
+  } catch {
+    // a folder with more in it stays
+  }
+};
+
 // Only under the system's temp folder (`temp`): a file elsewhere may be one the person keeps.
 // Answers whether it removed the file.
 export const removeSpent = (file, {temp = tmpdir()} = {}) => {
@@ -223,12 +237,6 @@ export const removeSpent = (file, {temp = tmpdir()} = {}) => {
   const inside = relative(root, real);
   if (!inside || inside.startsWith('..') || isAbsolute(inside)) return false;
   rmSync(real, {force: true});
-  const folder = dirname(real);
-  if (!relative(root, folder)) return true;
-  try {
-    rmdirSync(folder);
-  } catch {
-    // a folder with more in it stays
-  }
+  removeMadeFolder(dirname(real), root);
   return true;
 };

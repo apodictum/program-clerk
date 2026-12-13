@@ -196,11 +196,11 @@ test('a wrap writes the body, then its line, then the baseline, the line built h
   }
 });
 
-test('a wrap removes its file once the log and its line landed, and the folder when it is empty', async t => {
+test('a wrap removes its file once the log and its line landed, and the folder made for it when empty', async t => {
   const {dir, server, wrap, done} = await setUp();
   try {
     await t.rejects(wrap([join(dir, 'none.txt')]), /ENOENT/);
-    const folder = join(dir, 'tmp.wrap');
+    const folder = join(dir, 'tmp.q7RkZ2mN4x');
     mkdirSync(folder);
     const file = join(folder, 'log.txt');
     writeFileSync(file, LOG);
@@ -222,6 +222,12 @@ test('a wrap removes its file once the log and its line landed, and the folder w
     server.routes['PUT /notes/projects/proj/state.md'] = ok;
     await wrap([file]);
     t.deepEqual(readdirSync(folder), ['other.txt'], 'a folder with more in it stays');
+
+    const own = join(dir, 'scratchpad');
+    mkdirSync(own);
+    writeFileSync(join(own, 'log.txt'), LOG);
+    await wrap([join(own, 'log.txt')]);
+    t.deepEqual(readdirSync(own), [], 'a folder that was there before stays, empty');
   } finally {
     await done();
   }

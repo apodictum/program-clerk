@@ -1,5 +1,5 @@
 import {join} from 'node:path';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import test from 'tape-six';
 import {
   archiveItem,
@@ -464,7 +464,7 @@ test('the script: each command through the API with the key, its output, and no 
     await queue(['list', 'p']);
     t.deepEqual(lines, ['backlog\t0\tA.', '1 items']);
     lines.length = 0;
-    const folder = join(dir, 'tmp.body');
+    const folder = join(dir, 'tmp.q7RkZ2mN4x');
     mkdirSync(folder);
     const body = join(folder, 'body.txt');
     writeFileSync(body, 'Why it waits.\n');
@@ -501,21 +501,33 @@ test('the script: each command through the API with the key, its output, and no 
   }
 });
 
-test('a spent input goes, with its folder once empty, only under the temp folder', t => {
+test('a spent input goes, with the folder made for it once empty, only under the temp folder', t => {
   const root = scratch();
   const outside = scratch();
   try {
-    const one = join(root, 'tmp.one');
+    const one = join(root, 'tmp.q7RkZ2mN4x');
     mkdirSync(one);
     writeFileSync(join(one, 'f.json'), '{}');
     t.ok(removeSpent(join(one, 'f.json'), {temp: root}));
     t.notOk(existsSync(one), 'the folder, empty, goes too');
-    const two = join(root, 'tmp.two');
+    const two = join(root, 'tmp.Ab3dE6');
     mkdirSync(two);
     writeFileSync(join(two, 'f.json'), '{}');
     writeFileSync(join(two, 'other.txt'), 'x');
     t.ok(removeSpent(join(two, 'f.json'), {temp: root}));
     t.ok(existsSync(join(two, 'other.txt')), 'a folder with more in it stays');
+    for (const name of ['scratchpad', 'tmp.one', 'my.tmp.Ab3dE6']) {
+      const own = join(root, name);
+      mkdirSync(own);
+      writeFileSync(join(own, 'f.json'), '{}');
+      t.ok(removeSpent(join(own, 'f.json'), {temp: root}));
+      t.deepEqual(readdirSync(own), [], `${name}, which \`mktemp -d\` did not name, stays, empty`);
+    }
+    const temp = join(root, 'tmp.Gh5jK8');
+    mkdirSync(temp);
+    writeFileSync(join(temp, 'f.json'), '{}');
+    t.ok(removeSpent(join(temp, 'f.json'), {temp}));
+    t.ok(existsSync(temp), 'nor does the temp folder itself go, whatever its name');
     writeFileSync(join(root, 'loose.json'), '{}');
     t.ok(removeSpent(join(root, 'loose.json'), {temp: root}));
     t.ok(existsSync(root), 'the temp folder itself stays');

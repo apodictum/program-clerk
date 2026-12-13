@@ -40,7 +40,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
 - `file` writes a new item in the Backlog unless `--section` says otherwise, or replaces the open
   item with the same title or source. Write the item's text to a file first, in a folder you make
   with `mktemp -d`; the text says where the item came from. Once the item is written, `file` removes
-  the file, and the folder when nothing else is in it, so remove nothing yourself; a file outside
+  the file, and that folder when nothing else is in it, so remove nothing yourself; a file outside
   the system's temp folder it leaves alone. `file` starts a queue for a project that has none.
 - A command stops on a project the account doesn't have, and names the close ones: mend the name.
   Add `--new` to `file` only when the person means to start a project by that name.

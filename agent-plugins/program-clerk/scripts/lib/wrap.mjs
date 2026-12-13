@@ -2,11 +2,19 @@
 // machine's clock and the session's id, since the server pairs a log with its session's end by
 // them.
 
-import {readFileSync, rmSync, rmdirSync} from 'node:fs';
+import {readFileSync, rmSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {argsOf, asksHelp} from './args.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
-import {NO_KEY, SESSION_ID, connectionOf, holderOf, sessionOf, sessionTagOf} from './common.mjs';
+import {
+  NO_KEY,
+  SESSION_ID,
+  connectionOf,
+  holderOf,
+  removeMadeFolder,
+  sessionOf,
+  sessionTagOf
+} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {request} from './http.mjs';
 import {namedProject, personOf, projectAt, recordedOf} from './project.mjs';
@@ -166,12 +174,12 @@ export const run = async (
   );
   out(`line: ${month}`);
   // The file has served once its log and line landed, so the agent removes nothing, a removal a
-  // harness may stop to ask about; its folder goes when nothing else is in it.
+  // harness may stop to ask about.
   try {
     rmSync(file, {force: true});
-    rmdirSync(dirname(resolve(file)));
+    removeMadeFolder(dirname(resolve(file)));
   } catch {
-    // a folder with more in it stays
+    // a file that can't be removed stops no baseline
   }
   if (!own) {
     out(`baseline: not written, since no checkout of ${project} is here`);

@@ -128,8 +128,8 @@ twice says nothing new. When only the state failed, run
 fails too, say so, since the next `/pickup` then shows this session's commits as moved. A line
 starting `npm: cannot get the latest data` after the state's line means npm's registry did not
 answer, and the state kept the npm versions recorded before: pass it on. Once the log and its line
-have landed, the script removes the file, and the folder when nothing else is in it, so remove
-nothing yourself.
+have landed, the script removes the file, and the folder `mktemp -d` made when nothing else is in
+it, so remove nothing yourself.
 
 ## 3. Report
 
