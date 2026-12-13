@@ -1,9 +1,15 @@
 import test from 'tape-six';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import {dirname, join} from 'node:path';
 import {DEAD, fakeServer, removeAll, scratch} from './helpers.mjs';
-import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/http.mjs';
+import {
+  call,
+  outageMarker,
+  request,
+  suspensionOf
+} from '../plugins/program-clerk/scripts/lib/http.mjs';
 
 // Each path answers its script in turn, the last answer repeated: '503:tenantUnavailable' is a 503
 // whose body names that code, '503:dataBusy:retry:none' also its next step and what it applied,
@@ -202,6 +208,73 @@ test('a call stops at its deadline', async t => {
   t.ok(Date.now() - began < 1000, 'without a wait past the deadline');
   await server.close();
   removeAll(home);
+});
+
+// Answers as the server does a call that runs for minutes: a space every `SPACE_MS` while it works.
+const SPACE_MS = 50;
+const slowServer = async endings => {
+  const asked = [];
+  const server = http.createServer((req, res) => {
+    asked.push(`${req.method} ${req.url}`);
+    if (req.url === '/silent') return;
+    res.writeHead(200, {'content-type': 'application/json; charset=utf-8'});
+    res.flushHeaders();
+    const [spaces, end] = endings[req.url];
+    let sent = 0;
+    const timer = setInterval(() => {
+      if (++sent <= spaces) {
+        res.write(' ');
+        return;
+      }
+      clearInterval(timer);
+      res.end(end);
+    }, SPACE_MS);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  server.unref();
+  return {
+    conn: {base: `http://127.0.0.1:${server.address().port}`, key: 'k'},
+    asked,
+    close: () => {
+      server.closeAllConnections();
+      return new Promise(resolve => server.close(resolve));
+    }
+  };
+};
+
+test("a script's request waits while the server sends, and gives up on its silence", async t => {
+  const home = scratch();
+  const env = {XDG_CACHE_HOME: join(home, 'cache')};
+  const {conn, asked, close} = await slowServer({'/long': [30, '{"filed": 1}']});
+  const ask = path => request(conn, path, {method: 'POST', silenceMs: 600, env});
+  try {
+    const answer = await ask('/long');
+    t.deepEqual(
+      JSON.parse(answer?.text ?? 'null'),
+      {filed: 1},
+      'an answer that takes more than twice the limit'
+    );
+    t.equal(await ask('/silent'), null, 'no answer after a silence of the limit');
+    t.deepEqual(asked, ['POST /long', 'POST /silent'], 'and a write is not sent again');
+  } finally {
+    await close();
+    removeAll(home);
+  }
+});
+
+test("a write's answer that ends with no JSON is none, since its work failed partway", async t => {
+  const home = scratch();
+  const env = {XDG_CACHE_HOME: join(home, 'cache')};
+  const {conn, asked, close} = await slowServer({'/cut': [2, ''], '/cut-early': [0, '']});
+  try {
+    for (const path of ['/cut', '/cut-early'])
+      t.equal(await request(conn, path, {method: 'POST', env}), null, path);
+    t.equal(asked.length, 2, 'sent once each');
+    t.equal((await request(conn, '/cut', {env}))?.text, '  ', "a read's blank file is its answer");
+  } finally {
+    await close();
+    removeAll(home);
+  }
 });
 
 test("the dead address is below each system's range for listen(0), so no test server answers there", async t => {

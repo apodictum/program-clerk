@@ -286,7 +286,7 @@ test("prepare duplicate with --scan: the scan line on stderr, each note's head",
       context: {records: {r1: record('a.md', 'A'), r2: record('b2.md', 'B')}}
     }
   ];
-  const {triage, lines, warnings, calls, done} = await setUp(DUP, {
+  const {triage, lines, warnings, calls, server, done} = await setUp(DUP, {
     'POST /maintenance/find-duplicates': {body: {filed: 1}},
     'GET /notes/a.md': {body: '---\ntitle: A\n---\nBody of A.\r\nSecond line.\n'}
   });
@@ -298,6 +298,13 @@ test("prepare duplicate with --scan: the scan line on stderr, each note's head",
     t.equal(item.a.bodyHead, 'Body of A.\nSecond line.\n');
     t.deepEqual(item.b.pathMoved, {from: 'b.md', to: 'b2.md'});
     t.matchString(item.b.bodyHead, /^<unreadable: 404 /);
+
+    server.routes['POST /maintenance/find-duplicates'] = {body: '  '};
+    await t.rejects(
+      triage(['prepare', 'duplicate', '--scan']),
+      /no answer on POST \/maintenance\/find-duplicates/,
+      'a scan that failed partway is said, and nothing is prepared from it'
+    );
   } finally {
     await done();
   }

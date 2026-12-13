@@ -77,6 +77,9 @@ What each harness loads:
   call's outage mark stands; a script's `request` waits until the outage's first failure plus its
   window. Both send a 502, 503, or 504 again by its error's `next` and `applied`, else by
   `lib/http.mjs`'s lists of codes. A 500 is final whatever it says.
+- **A script's `request` gives up on silence, however long the answer takes.** On a call that runs
+  for minutes the server sends a space every 15 s until its JSON; when the work fails by then, the
+  200 ends blank, which `request` gives a write's caller as no answer.
 
 ### How each harness takes a hook
 

@@ -232,6 +232,35 @@ const repeatable = (answer, failure, isRead) => {
   return code !== SUSPENDED && (code === undefined || APPLIED_NOTHING.has(code) || isRead);
 };
 
+// Under a balancer's usual 60 s, and past two of the spaces the server sends, one every 15 s, while
+// a call runs for minutes.
+const SILENCE_MS = 45_000;
+
+/** The answer to a request, given up once nothing has come for `silenceMs`. */
+const answerOf = async (url, init, silenceMs) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), silenceMs);
+  try {
+    const response = await fetch(url, {...init, signal: controller.signal});
+    timer.refresh();
+    const chunks = [];
+    for await (const chunk of response.body ?? []) {
+      timer.refresh();
+      chunks.push(chunk);
+    }
+    const text = new TextDecoder().decode(Buffer.concat(chunks));
+    return {status: response.status, text, headers: response.headers};
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// The server's 200 was on its way when the work failed, so the answer ends with no JSON.
+const cutShort = ({status, text, headers}) =>
+  status === 200 &&
+  text.trim() === '' &&
+  (headers.get('content-type') ?? '').startsWith('application/json');
+
 // For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for
 // `RATE_WAIT_MS` in all; an outage is waited out until its first failure, which the mark holds for
 // every process, plus `outageMs`. `{status, text, headers}`, or null with no answer; rejects with
@@ -245,7 +274,7 @@ export const request = async (
     contentType,
     headers: extra = {},
     outageMs = OUTAGE_WAIT_MS,
-    timeout = 30_000,
+    silenceMs = SILENCE_MS,
     env = process.env,
     wait = sleep,
     now = Date.now
@@ -267,14 +296,8 @@ export const request = async (
     let failure = null;
     let after = 0;
     try {
-      const response = await fetch(conn.base + path, {
-        method,
-        headers,
-        body: payload,
-        signal: AbortSignal.timeout(timeout)
-      });
-      answer = {status: response.status, text: await response.text(), headers: response.headers};
-      after = Number(response.headers.get('retry-after')) * 1000 || 0;
+      answer = await answerOf(conn.base + path, {method, headers, body: payload}, silenceMs);
+      after = Number(answer.headers.get('retry-after')) * 1000 || 0;
     } catch (error) {
       failure = error;
     }
@@ -288,7 +311,7 @@ export const request = async (
       if (answer) rmSync(marker, {force: true});
       const suspended = suspendedLine(answer);
       if (suspended !== null) throw new Error(suspended);
-      return answer;
+      return !isRead && answer !== null && cutShort(answer) ? null : answer;
     }
     deadline ??= outageStart(marker, now()) + outageMs;
     const left = deadline - now();
