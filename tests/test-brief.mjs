@@ -659,11 +659,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
       status: 503,
       body: {error: paused, code: 'tenantSuspended', details: {reason: 'maintenance'}}
     },
-    'GET /system/notices': {status: 503, body: {error: paused, code: 'tenantSuspended'}},
-    'POST /maintenance/warm-embedder': {
-      status: 503,
-      body: {error: paused, code: 'tenantSuspended'}
-    }
+    'GET /system/notices': {status: 503, body: {error: paused, code: 'tenantSuspended'}}
   });
   r = await runHook('brief.mjs', {cwd: repo, session_id: 'abc123'}, hookEnv(home, server.base));
   t.equal(
@@ -696,8 +692,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
     },
     'GET /system/notices': {
       body: {notices: [{id: 'n1', text: 'Maintenance tonight.', minutes: null}]}
-    },
-    'POST /maintenance/warm-embedder': {body: {}}
+    }
   });
   const env = hookEnv(home, server.base);
   // The key file, so the tools have the key too and no line says otherwise.
@@ -717,9 +712,9 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   t.matchString(out[2], /^\[pc\] github example\/p: 0 open/);
   t.equal(out[3], '[pc] notice: Maintenance tonight.', 'the notices before the trailer');
   t.equal(out.at(-1), TRAILER, 'the trailer last');
-  t.ok(
-    server.requests.some(q => q.path === '/maintenance/warm-embedder'),
-    'the model is warmed'
+  t.notOk(
+    server.requests.some(q => q.path.startsWith('/maintenance/')),
+    'a start asks for no maintenance'
   );
 
   r = await runHook('brief.mjs', {cwd: home, session_id: 'abc123'}, hookEnv(home, server.base));

@@ -71,8 +71,6 @@ const tellBrief = async () => {
       ? payload.session_id
       : '';
 
-  // The first semantic search would otherwise wait for the model to load.
-  const warm = call(conn, '/maintenance/warm-embedder', {method: 'POST', deadline, timeout: 1000});
   const notices =
     sessionId && !payload.agent_id
       ? newNotices(conn, sessionId, {atStart: true, deadline}).catch(() => '')
@@ -136,7 +134,6 @@ const tellBrief = async () => {
   if (refused) lines.push(refused);
   const said = await notices;
   if (said) lines.push(said);
-  await warm;
   // A title can quote a stranger, and hook output reads as the user's words.
   if (lines.length && stop === null) lines.push(TRAILER);
   const old = oldNodeLine();
