@@ -4,6 +4,7 @@
 // harness with no session-end event takes a short one.
 
 import {isAbsolute, posix, resolve} from 'node:path';
+import {copilotSessionOf} from './copilot-home.mjs';
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -271,7 +272,8 @@ const AGENT_PLUGINS = {
 // Copilot's payload is camelCase with no `file.modify`: `apply_patch` names its files in the patch
 // text, relative to the folder, and its other edit tools take a `path`. A refusal is
 // `permissionDecision: "deny"` with exit 0. A `preToolUse` hook that crashes refuses the call, so
-// the gate matches the edit tools alone.
+// the gate matches the edit tools alone. An agent's call names the agent as its `sessionId`, and what
+// started it, the session or another agent, as `parentAgentId` (`sessionOfId`).
 const PATCHED_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/;
 
 const patchedPaths = patch =>
@@ -294,6 +296,7 @@ const targetsIn = (paths, cwd) => [
 
 const COPILOT = {
   name: 'copilot',
+  sessionOfId: copilotSessionOf,
   toolsReadKeyFile: true,
   toolsWithoutKey: 'have no key',
   toolsSignIn: '',
@@ -310,8 +313,10 @@ const COPILOT = {
     const tool = textOf(raw.toolName);
     const paths =
       tool === 'apply_patch' ? patchedPaths(raw.toolArgs) : [textOf(raw.toolArgs?.path)];
+    const agent = textOf(raw.agentId);
     return {
-      session_id: textOf(raw.sessionId),
+      session_id: textOf(agent && raw.parentAgentId) || textOf(raw.sessionId),
+      ...(agent ? {agent_id: agent} : {}),
       cwd,
       tool_name: tool,
       ...(typeof raw.reason === 'string' ? {reason: raw.reason} : {}),

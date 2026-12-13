@@ -133,9 +133,11 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 - **A script learns its session from `sessionOf` (`common.mjs`),** which reads the variable each
   harness gives the agent's shell. A harness's port adds its variable to `SESSION_VARIABLES`
   (`harness.mjs`), by which `callerOf` also names a script's harness to the server and gives its
-  claims that harness's lease, and `sessionTagOf` says how its ids are cut. Devin gives its
-  process's trace alone, which its start hook maps to the session (`markTrace`); after a `/clear` it
-  gives none, and a script runs as a person's at a terminal.
+  claims that harness's lease, and `sessionTagOf` says how its ids are cut. Copilot gives an agent
+  ids of its own, one in its hooks and one in its shell, and an adapter's `sessionOfId` finds the
+  session they work for. Devin gives its process's trace alone, which its start hook maps to the
+  session (`markTrace`); after a `/clear` it gives none, and a script runs as a person's at a
+  terminal.
 - **What outlives a hook is a process of its own, with no output kept:** the renewal on a harness
   with no background hook (`key-renew.mjs --detached`), and the listener `/pc pair` leaves
   (`pair-listener.mjs`), which ends at the hand-over, when its pairing is replaced, or after

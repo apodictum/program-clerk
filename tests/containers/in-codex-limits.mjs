@@ -108,11 +108,18 @@ const shell = (cmd, more = {}) => ({
   input: `const r = await tools.exec_command(${JSON.stringify({cmd, yield_time_ms: 60_000, ...more})});\ntext(JSON.stringify({out: r.output, exit: r.exit_code}));`
 });
 
-const agent = message => ({
+const agent = (message, task_name = 'helper') => ({
   type: 'function_call',
   namespace: 'collaboration',
   name: 'spawn_agent',
-  arguments: JSON.stringify({task_name: 'helper', message, fork_turns: 'none'})
+  arguments: JSON.stringify({task_name, message, fork_turns: 'none'})
+});
+
+const added = (path, text) => ({
+  type: 'custom_tool_call',
+  status: 'completed',
+  name: 'exec',
+  input: `text(JSON.stringify({out: await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${path}\n+${text}\n*** End Patch`)}), exit: 0}));`
 });
 
 // The call's own `{out, exit}`, out of the text Codex wraps it in.
@@ -286,6 +293,11 @@ check(
   'and in codex exec, which can ask nothing',
   exec.out
 );
+
+console.log('\n== an edit by an agent the session starts');
+model.steps.set('agentedit', added('agent.txt', 'hi'));
+const edit = await go('editor', agent('go agentedit', 'editor'), {until: 'agentedit'});
+check(existsSync(join(cwd, 'agent.txt')), "the gate takes it for the session's own", edit.out);
 
 console.log("\n== what the agent's own commands can change");
 const tries = {

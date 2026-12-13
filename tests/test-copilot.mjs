@@ -229,6 +229,52 @@ test("the package's hooks with Copilot's payloads: the start's context, a second
     r = await runHook(fromPackage('lease-gate.mjs'), add(S1), env, COPILOT);
     t.deepEqual([r.code, r.stdout], [0, ''], "the holder's own edit: no opinion");
 
+    // An agent's calls carry an id of its own, and the one that started it, an agent's too when nested.
+    const [agent, nested, shell] = [
+      'ce733711-d601-45ae-9acb-d497001d0f10',
+      '80257cbe-913f-454b-9611-b00ca03194fb',
+      '0562b03e-1da7-4f3f-ac5c-43164b62c11c'
+    ];
+    const logOf = (session, rows) => {
+      const folder = join(home, 'copilot', 'session-state', session);
+      mkdirSync(folder, {recursive: true});
+      writeFileSync(
+        join(folder, 'events.jsonl'),
+        rows.map(row => JSON.stringify(row) + '\n').join('')
+      );
+    };
+    logOf(S2, [{type: 'session.start', data: {sessionId: S2}}]);
+    logOf(S1, [
+      {type: 'session.start', data: {sessionId: S1}},
+      {type: 'subagent.started', data: {agentName: 'general-purpose'}, agentId: agent},
+      {
+        type: 'session.usage_record',
+        data: {usage: {accounting: {sourceSessionId: shell, sequence: 1}}},
+        agentId: agent
+      }
+    ]);
+    const inAgent = {...env, COPILOT_HOME: join(home, 'copilot')};
+    const by = (id, parentAgentId) => ({...add(id), agentId: id, agentType: 'x', parentAgentId});
+    for (const [id, parent, what] of [
+      [agent, S1, 'an agent'],
+      [nested, agent, "an agent's agent"]
+    ]) {
+      r = await runHook(fromPackage('lease-gate.mjs'), by(id, parent), inAgent, COPILOT);
+      t.deepEqual([r.code, r.stdout], [0, ''], `an edit by ${what} of the holder's`);
+    }
+    r = await runHook(fromPackage('lease-gate.mjs'), by(agent, S2), inAgent, COPILOT);
+    t.equal(JSON.parse(r.stdout).permissionDecision, 'deny', "another session's agent");
+    t.equal(
+      sessionOf({COPILOT_AGENT_SESSION_ID: shell, COPILOT_HOME: inAgent.COPILOT_HOME}),
+      S1,
+      "a script in an agent's shell, which names a third id"
+    );
+    t.equal(
+      sessionOf({COPILOT_AGENT_SESSION_ID: nested, COPILOT_HOME: inAgent.COPILOT_HOME}),
+      nested,
+      'an id no log holds stands for itself'
+    );
+
     r = await runHook(
       fromPackage('lease-release.mjs'),
       {sessionId: S1, cwd: repo, reason: 'complete'},

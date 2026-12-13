@@ -13,7 +13,7 @@ import {
 import {homedir, hostname, tmpdir} from 'node:os';
 import {basename, dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {harnessOf, sessionVariableOf} from './harness.mjs';
+import {callerOf, harnessOf, sessionVariableOf} from './harness.mjs';
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
 
@@ -50,7 +50,11 @@ const tracedSession = env => {
 };
 
 /** The session a script the agent runs is in, as its harness names it to the agent's shell; '' for none. */
-export const sessionOf = (env = process.env) => env[sessionVariableOf(env)] ?? tracedSession(env);
+export const sessionOf = (env = process.env) => {
+  const id = env[sessionVariableOf(env)];
+  if (id === undefined) return tracedSession(env);
+  return callerOf([], env).sessionOfId?.(id, env) ?? id;
+};
 
 // Where an earlier version kept a session's key, from the key option it retired; pruned by age.
 export const sessionKeysDirOf = (env = process.env) => join(stateDir(env), 'keys');
@@ -171,8 +175,10 @@ export const pruneOlder = (dir, keepMs, {now = Date.now(), match = () => true} =
 export const readPayload = (harness = harnessOf()) => {
   if (harness === null) process.exit(0);
   try {
-    const payload = JSON.parse(readFileSync(0, 'utf8'));
-    return harness.payload(payload && typeof payload === 'object' ? payload : {});
+    const raw = JSON.parse(readFileSync(0, 'utf8'));
+    const payload = harness.payload(raw && typeof raw === 'object' ? raw : {});
+    if (!payload.agent_id || !harness.sessionOfId) return payload;
+    return {...payload, session_id: harness.sessionOfId(payload.session_id)};
   } catch {
     return harness.payload({});
   }
