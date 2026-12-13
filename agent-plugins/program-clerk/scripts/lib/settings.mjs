@@ -37,17 +37,25 @@ const MODEL = /^[A-Za-z0-9][\w.:/@-]*$/;
 const OWN = 'session';
 
 /**
- * The model the account chose for a job on this harness, under `models`; '' for none chosen, which
- * leaves the person's own. A model's name means something in one harness only.
+ * The account's default model for a job on this harness, under `models`; '' for none. A model's name
+ * means something in one harness only.
  */
 export const modelOf = (settings, harness, job) => {
   const name = settings?.models?.[harness]?.[job];
   return typeof name === 'string' && MODEL.test(name) && name !== OWN ? name : '';
 };
 
-/** The model a job's agents are started with: the one the person named, else the account's, else ''. */
-export const modelFor = async (ask, {harness, job, named}) => {
-  if (named === undefined) return modelOf((await readSettings(ask)) ?? {}, harness, job);
-  if (!MODEL.test(named)) throw new TypeError(`no model's name: "${named}"`);
-  return named === OWN ? '' : named;
+/**
+ * The model to start a job's agents with, and whose choice it is: the one named for the run, then the
+ * person's own, then the account's default. The harness applies the person's own by itself, so that
+ * one is ''.
+ */
+export const modelFor = async (ask, {harness, job, named, env}) => {
+  if (named !== undefined) {
+    if (!MODEL.test(named)) throw new TypeError(`no model's name: "${named}"`);
+    return named === OWN ? {model: '', from: 'person'} : {model: named, from: 'command'};
+  }
+  if (env[harness.agentsModel]) return {model: '', from: 'person'};
+  const model = modelOf((await readSettings(ask)) ?? {}, harness.name, job);
+  return {model, from: model ? 'account' : 'person'};
 };

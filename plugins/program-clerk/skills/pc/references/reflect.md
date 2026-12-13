@@ -49,7 +49,8 @@ Change no rule or file because of a finding.
 
 When the person asks which model to use, or to set one for everyone, the README's section "Which
 model the agents run on" has the options, for `/sweep` too, whose key is `sweep`. The account's
-choice is in the note `_admin/settings.md`, under this harness's name:
+default is in the note `_admin/settings.md`, under this harness's name, and counts for the members
+who set no model of their own in the harness:
 
 ```yaml
 models:
@@ -61,4 +62,4 @@ Only an admin writes it: offer to propose the whole note with `propose_rule` (it
 heading, the note with its frontmatter as the body, and its etag as `baseHash` when there is one),
 for an admin to accept. A new note's frontmatter carries `agent: {summary: …}`, one sentence on what
 the note holds: no agent can add a summary once the admin accepts. The value is a name the agent
-tool takes for a model, or `session` for each person's own.
+tool takes for a model.

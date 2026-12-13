@@ -51,6 +51,12 @@ const saveState = (name, state, env) =>
 // What one person's sessions share, whatever the project; no project's name holds a capital.
 const PERSON = 'PERSON';
 
+const CHOSEN_BY = {
+  command: 'this command',
+  person: "the person's own",
+  account: "the account's default"
+};
+
 const plural = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
 const about = n => (Math.round(n / 1000) * 1000).toLocaleString('en-US');
 const dayOf = at => at.slice(0, 10);
@@ -171,8 +177,8 @@ const contextOf = async (env, cwd) => {
 };
 
 const start = async ({opts, env, cwd, now}) => {
-  const harness = callerOf([], env).name;
-  if (harness !== 'claude-code')
+  const harness = callerOf([], env);
+  if (harness.name !== 'claude-code')
     return {
       status: 'none',
       said: "It reads Claude Code's sessions alone: run /pc reflect there."
@@ -206,7 +212,7 @@ const start = async ({opts, env, cwd, now}) => {
     for (const [j, page] of pages.entries()) writePrivate(join(folder, `page-${j + 1}.md`), page);
     return {folder, pages: pages.length, characters: rules.length + pages.join('').length};
   });
-  const model = await modelFor(api, {harness, job: 'reflect', named: opts.model});
+  const {model, from} = await modelFor(api, {harness, job: 'reflect', named: opts.model, env});
   writePrivate(
     join(run, 'run.json'),
     JSON.stringify({
@@ -228,7 +234,7 @@ const start = async ({opts, env, cwd, now}) => {
     waiting: waiting ? `${plural(waiting, 'older message')} left for the next run.` : '',
     open,
     model,
-    modelFrom: !model ? "the person's own" : opts.model ? 'this command' : "the account's settings",
+    modelFrom: CHOSEN_BY[from],
     run,
     readers: readers.map(({folder, pages}) => ({folder, pages}))
   };

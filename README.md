@@ -718,12 +718,21 @@ says.
 
 ## Which model the agents run on
 
-`/pc reflect` and `/sweep` start agents of their own, and you choose their model:
+`/pc reflect` and `/sweep` start agents of their own, and you choose their model. The first of these
+that is set counts:
 
-1. **For one run,** name it: `/pc reflect sonnet`, or `/sweep --model=haiku`.
-2. **For the whole account,** an admin adds it to the note `_admin/settings.md`, or accepts the
-   change your agent proposes. Models go under the agent they are for, since a model's name means
-   something in one agent alone:
+1. **The command, for one run:** `/pc reflect sonnet`, or `/sweep --model=haiku`. The name `session`
+   leaves the account's default out for that run.
+2. **Your own setting,** for every subagent Claude Code starts for you, with any provider's model
+   you connected. In `~/.claude/settings.json`:
+
+   ```json
+   {"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "haiku"}}
+   ```
+
+3. **The account's default,** for members who set none. An admin adds it to the note
+   `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they
+   are for, since a model's name means something in one agent alone:
 
    ```yaml
    models:
@@ -732,14 +741,13 @@ says.
        sweep: sonnet
    ```
 
-3. **With neither,** your own choice in Claude Code counts: the model you set for its subagents with
-   `CLAUDE_CODE_SUBAGENT_MODEL`, from any provider you connected. When you set none, `/pc reflect`
-   runs on your session's model, and `/sweep` on what Claude Code calls `sonnet`.
+With none of them, `/pc reflect` runs on your session's model, and `/sweep` on what Claude Code
+calls `sonnet`.
 
 The small agent that leads a sweep stays on `sonnet`, whatever you choose for the others. It was a
 tenth to a quarter of the cost in the sweeps we measured. To move it too, set
-`CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` beside your model: Claude Code then runs every subagent on that
-one, and names in a command or in the account's note no longer count.
+`CLAUDE_CODE_SUBAGENT_MODEL_FORCE` to `1` beside your own setting: Claude Code then runs every
+subagent on that model, and a name in a command no longer counts.
 
 What to expect for `/pc reflect`:
 

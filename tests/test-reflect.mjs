@@ -169,6 +169,7 @@ const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => 
     XDG_STATE_HOME: join(home, 'state'),
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
     CLAUDE_CODE_SESSION_ID: CURRENT,
+    CLAUDE_CODE_SUBAGENT_MODEL: '',
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
     PROGRAM_CLERK_RETRY_DELAYS: '1 1'
@@ -227,7 +228,7 @@ test('start: the unread messages in pages, the rules beside them, and one line o
       /^2 sessions since 2026-12-10, 2 messages of yours, about [\d,]+ tokens to read\.$/
     );
     t.equal(plan.open, '1 session still open, left for a later run');
-    t.deepEqual([plan.model, plan.modelFrom], ['opus', "the account's settings"]);
+    t.deepEqual([plan.model, plan.modelFrom], ['opus', "the account's default"]);
     t.equal(plan.readers.length, 1);
     const page = readFileSync(join(plan.readers[0].folder, 'page-1.md'), 'utf8');
     t.ok(page.includes('## S1.1 2026-12-10T09:01Z') && page.includes('PERSON: what do others do?'));
@@ -240,7 +241,11 @@ test('start: the unread messages in pages, the rules beside them, and one line o
         rules.includes(`# SOURCE ${MINE}`) &&
         rules.split('Always lint.').length === 2
     );
-    t.deepEqual((await s.start(['--model', 'sonnet'])).model, 'sonnet', "the person's word wins");
+    s.env.CLAUDE_CODE_SUBAGENT_MODEL = 'their-model';
+    const own = await s.start();
+    t.deepEqual([own.model, own.modelFrom], ['', "the person's own"], 'over the account');
+    t.equal((await s.start(['--model', 'sonnet'])).model, 'sonnet', 'a word in the command first');
+    t.equal((await s.start(['--model', 'session'])).model, '');
   } finally {
     await s.close();
   }

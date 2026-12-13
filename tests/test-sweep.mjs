@@ -415,8 +415,8 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
   }
 });
 
-test("the sweep's agents run on the model named for it, then the account's, then the person's own", async t => {
-  const {server, world, sweep, done} = await setUp();
+test("the sweep's agents run on the model named for it, then the person's own, then the account's default", async t => {
+  const {env, server, world, sweep, done} = await setUp();
   const settings = models => {
     server.routes['POST /notes/query'] = {
       body: {items: [{path: '_admin/settings.md', frontmatter: {models}}]}
@@ -431,6 +431,13 @@ test("the sweep's agents run on the model named for it, then the account's, then
     t.equal((await sweep(['begin', '--model=opus'])).model, 'opus');
     world.by = {duplicate: 1};
     t.equal((await sweep(['next'])).model, 'opus', 'one sweep, one choice');
+    const own = {...env, CLAUDE_CODE_SUBAGENT_MODEL: 'their-model'};
+    const printed = [];
+    await run(['begin'], {env: own, out: text => printed.push(text)});
+    t.notOk(
+      'model' in JSON.parse(printed[0]),
+      "none is passed, so Claude Code applies the person's"
+    );
     settings({codex: {sweep: 'other'}});
     t.notOk('model' in (await sweep(['begin'])), "another harness's");
     await t.rejects(sweep(['begin', '--model=']), TypeError);
