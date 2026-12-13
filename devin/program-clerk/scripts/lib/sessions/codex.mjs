@@ -156,6 +156,7 @@ const usageSince = (since, env) => {
 const OWN_MODEL = /^(?!\s*#).*\bdefault_subagent_model\s*=\s*["']([^"']+)["']/m;
 
 export const sessions = {
+  name: 'Codex',
   filesFor,
   read,
   marksPastes: false,

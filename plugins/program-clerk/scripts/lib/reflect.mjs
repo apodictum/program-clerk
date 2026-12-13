@@ -21,7 +21,7 @@ import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
-import {fileItem} from './queue.mjs';
+import {fileItem, listItems} from './queue.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {unreadSessions} from './turns.mjs';
@@ -138,12 +138,12 @@ const rulesInForce = async ({reader, api, project, top, env}) => {
   return {notes, files};
 };
 
-const openProposals = async (api, notes) => {
+const proposalsOf = async (api, notes, status) => {
   const items = [];
   for (const {path} of notes.filter(note => note.path)) {
     const answer = await answered(
       api,
-      `/proposals?status=open&path=${encodeURIComponent(path)}`,
+      `/proposals?status=${status}&path=${encodeURIComponent(path)}`,
       'the proposals could not be read'
     );
     if (answer.status !== 200) throw refusalOf(answer, 'the proposals could not be read');
@@ -152,8 +152,14 @@ const openProposals = async (api, notes) => {
   return items;
 };
 
-const rulesText = ({notes, files}, proposals, once) =>
+const QUESTION = 'A question';
+
+const listOf = lines => lines.map(line => `- ${line}`).join('\n') || 'None.';
+
+// What is settled and what waits is the project's and the person's, whatever agent found it.
+const rulesText = ({reader, inForce: {notes, files}, open, rejected, questions, once}) =>
   [
+    `# THE SESSIONS ARE\n\n${reader.name}'s.`,
     ...notes
       .filter(note => note.path)
       .map(
@@ -161,8 +167,10 @@ const rulesText = ({notes, files}, proposals, once) =>
           `# SOURCE ${path}\n\n${rules.map(r => `${r.heading}\n\n${r.body}`).join('\n\n') || 'No rules yet.'}`
       ),
     ...files.map(({file, text}) => `# SOURCE ${file}\n\n${text}`),
-    `# PROPOSED, WAITING FOR THE PERSON\n\n${proposals.map(p => `- ${p.heading}`).join('\n') || 'None.'}`,
-    `# MET ONCE, IN AN EARLIER RUN\n\n${once.map(o => `- ${o.id} (${o.day}, ${o.project}): ${o.about}`).join('\n') || 'None.'}`
+    `# PROPOSED, WAITING FOR THE PERSON\n\n${listOf(open.map(p => p.heading))}`,
+    `# REJECTED BY THE PERSON\n\n${listOf(rejected.map(p => p.heading))}`,
+    `# ASKED, WAITING FOR AN ANSWER\n\n${listOf(questions.map(item => item.title))}`,
+    `# MET ONCE, IN AN EARLIER RUN\n\n${listOf(once.map(o => `${o.id} (${o.day}, ${o.project}): ${o.about}`))}`
   ].join('\n\n');
 
 const contextOf = async (env, cwd) => {
@@ -216,7 +224,15 @@ const start = async ({opts, env, cwd, now}) => {
   });
   const inForce = await rulesInForce({reader, api, project: project.name, top, env});
   const person = readState(PERSON, env);
-  const rules = rulesText(inForce, await openProposals(api, inForce.notes), person.once ?? []);
+  const inbox = await listItems(api, project.name, {section: 'inbox'});
+  const rules = rulesText({
+    reader,
+    inForce,
+    open: await proposalsOf(api, inForce.notes, 'open'),
+    rejected: await proposalsOf(api, inForce.notes, 'rejected'),
+    questions: inbox.filter(item => item.title.startsWith(QUESTION)),
+    once: person.once ?? []
+  });
 
   pruneOlder(join(stateDir(env), 'reflect'), STATES_KEPT_MS, {now});
   pruneOlder(runsDir(env), RUNS_KEPT_MS, {now});
@@ -348,7 +364,7 @@ const file = async ({folder, env, cwd, now, out}) => {
   const reader = readerOf(harness);
   if (reader === null) throw new Error(`file the run from the agent that started it`);
   const {notes} = await rulesInForce({reader, api, project: name, top, env});
-  const waiting = await openProposals(api, notes);
+  const waiting = await proposalsOf(api, notes, 'open');
   const app = await appOf(conn, {env});
   const day = dayOf(new Date(now).toISOString());
   const state = readState(stateNameOf(harness, name), env);
@@ -425,15 +441,19 @@ const file = async ({folder, env, cwd, now, out}) => {
     out(`filed in the Inbox: ${title} (${path})`);
   };
   if (forItem.length)
-    await filed(`Rules that had to be said again (found ${day})`, repeatItem(forItem));
+    // The run's own time: an item of the same title would be replaced, another agent's or person's too.
+    await filed(
+      `Rules that had to be said again in ${reader.name} (found ${run.started.slice(0, 16).replace('T', ' ')} UTC)`,
+      repeatItem(forItem)
+    );
   const question = findings.find(f => f.kind === 'question' && oneLine(f.about));
   if (question) {
     const who = personOf(conn, env).person;
     const readings = (Array.isArray(question.readings) ? question.readings : []).map(oneLine);
     const words = reader.marksPastes ? ` You said: "${question.quote}"` : '';
     await filed(
-      `A question${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
-      `Found by \`/pc reflect\` on ${day}.${words}\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
+      `${QUESTION}${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
+      `Found by \`/pc reflect\` in ${reader.name} on ${day}.${words}\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
     );
     if (!words) out(keptHere(question.quote));
   }
@@ -466,17 +486,19 @@ const file = async ({folder, env, cwd, now, out}) => {
     }));
   const since = new Date(now - ONCE_KEPT_MS).toISOString().slice(0, 10);
   const own = new Set(noteFor('person').rules.map(r => r.heading));
+  // Read again: another agent's run may have written it since.
+  const latest = readState(PERSON, env);
   saveState(
     PERSON,
     {
-      once: [...(person.once ?? []), ...once].filter(o => o.day >= since).slice(-ONCE_KEPT),
+      once: [...(latest.once ?? []), ...once].filter(o => o.day >= since).slice(-ONCE_KEPT),
       repeated: countIn(
-        person.repeated,
+        latest.repeated,
         repeated.filter(r => r.whose === 'person'),
         own,
         day
       ),
-      proposed: [...(person.proposed ?? []), ...proposed].slice(-PROPOSED_KEPT)
+      proposed: [...(latest.proposed ?? []), ...proposed].slice(-PROPOSED_KEPT)
     },
     env
   );

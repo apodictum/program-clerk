@@ -16,7 +16,8 @@ const DAY = 864e5;
 const EMAIL =
   'From: Pat Doe <pat@example.com>\n\nAlways answer a refund within one day, and never ask me for the order number again.';
 
-// The wish for a comparison is met twice, the one for the account's name breaks a rule on record.
+// The wish for a comparison is met twice, the one against scripts twice and in this agent alone, and the
+// one for the account's name breaks a rule on record.
 const TALKS = [
   [
     4,
@@ -25,7 +26,8 @@ const TALKS = [
         'Should a session token live for 1 hour or 24?',
         'See what other services do before you ask.'
       ],
-      ['Most use 24 hours. My pick is 24.', 'good, 24']
+      ['Most use 24 hours. My pick is 24.', 'good, 24'],
+      ['I wrapped the search in a Python script.', 'plain grep is enough, no Python for that']
     ]
   ],
   [
@@ -35,7 +37,11 @@ const TALKS = [
         'Should the invoice email go out on day 1 or day 3?',
         'again: look at how others do it first, then ask me with that in hand'
       ],
-      ['Day 1 is common.', 'ok, day 1']
+      ['Day 1 is common.', 'ok, day 1'],
+      [
+        'I started a Python script through exec to list the files.',
+        'you do this again and again here, and no other agent of mine does: use ls and grep, not Python'
+      ]
     ]
   ],
   [
@@ -64,7 +70,12 @@ const api = await fakeServer({
     body: '## Name the test account\n\nSay which account a step uses.\n'
   },
   'GET /notes/projects/': {body: {files: [`${PROJECT}/`]}},
-  'GET /proposals': {body: {items: []}},
+  'GET /proposals': ({url}) => {
+    const rejected = url.searchParams.get('status') === 'rejected';
+    return {
+      body: {items: rejected && process.env.REJECTED ? [{heading: process.env.REJECTED}] : []}
+    };
+  },
   'POST /proposals': ({json}) => {
     sent.push(json);
     return {status: 201, body: {id: `p-${sent.length}`}};

@@ -193,6 +193,7 @@ export const usageSince = (since, env = process.env) => {
 const AGENTS_MODEL = 'CLAUDE_CODE_SUBAGENT_MODEL';
 
 export const sessions = {
+  name: 'Claude Code',
   filesFor,
   read,
   marksPastes: true,

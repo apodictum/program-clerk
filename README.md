@@ -720,6 +720,17 @@ serves. It runs only when you type it.
   Codex it holds none, since that could be something you pasted: you see the sentence in your own
   session.
 
+With more than one agent, run it in each: a run reads the sessions of the agent you type it in, and
+sends them to that agent's model alone.
+
+- **What they share:** the rules, the proposals that wait for you, those you rejected in the last 30
+  days, the questions in the project's Inbox, and how often a rule had to be said again. The agents
+  that read your messages are told to leave out what any of these already holds.
+- **What you told each agent once** counts as told twice. For that, the agent's one-line summary of
+  it stays on your machine, and the next run's model reads it, whichever agent that is in.
+- **A rule about one agent alone** names it, as in "In Codex, …". Every agent reads it, and the
+  others have nothing to do for it.
+
 You choose the model that reads, as [Which model the agents run on](#which-model-the-agents-run-on)
 says.
 

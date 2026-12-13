@@ -1,6 +1,6 @@
 // What the plugin reads of each harness's own files, behind one interface.
 //
-// `filesFor` a checkout's folders: `{id, file}` for every session that may be one of its own. `read` a
+// `name`: what a person calls the harness. `filesFor` a checkout's folders: `{id, file}` for every session that may be one of its own. `read` a
 // file: its lines as `{at, said}` and `{replied}`, or null for another folder's session or a program's.
 // `marksPastes`: the lines leave out what the person pasted, so a quote of them is theirs to share.
 // `lastModelOf` the session a script runs in, and `usageSince` a time in it.

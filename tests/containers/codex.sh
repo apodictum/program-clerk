@@ -10,6 +10,7 @@
 #   STAGE=routes runs the routes alone, with no sign-in; STAGE=port, the routes and the port.
 #   STAGE=reflect runs /pc reflect whole, over three made-up sessions: one prompt, whose agent reads
 #   them. PROMPT replaces the prompt, and LONG=<n> puts n exchanges of ordinary work in each session.
+#   REJECTED="## <title>" is a rule the person rejected.
 
 set -euo pipefail
 
@@ -32,5 +33,5 @@ inside=in-codex.mjs
 docker run --rm --label program-clerk.test=1 --name "pc-test-codex-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   "${signin[@]}" \
-  -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" -e PROMPT="${PROMPT:-}" -e LONG="${LONG:-}" \
+  -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" -e PROMPT="${PROMPT:-}" -e LONG="${LONG:-}" -e REJECTED="${REJECTED:-}" \
   pc-test-codex node "/src/tests/containers/$inside"

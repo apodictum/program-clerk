@@ -132,14 +132,17 @@ const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => 
   const notes = {[NOTE]: RULES, [MINE]: '## Compare first\n\nLook at others first.\n'};
   const data = {};
   const proposals = [];
+  const inbox = [];
   const routes = {
     'GET /rules/me': () =>
       mine ? {body: {path: MINE, text: 'x'}} : {status: 404, body: {code: 'noPerson', details: {}}},
     'GET /rules/team': {status: 404, body: {details: {path: '_rules/team.md'}}},
     'GET /system/app': {body: {url: 'https://app.example.test/'}},
-    'GET /proposals': ({url}) => ({
-      body: {items: proposals.filter(p => p.path === url.searchParams.get('path'))}
-    }),
+    'GET /proposals': ({url}) => {
+      const [path, status] = ['path', 'status'].map(name => url.searchParams.get(name));
+      const kept = proposals.filter(p => p.path === path && (p.status ?? 'open') === status);
+      return {body: {items: kept}};
+    },
     'POST /proposals': ({json}) => {
       const no = refuse(json);
       if (no) return no;
@@ -148,7 +151,8 @@ const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => 
     },
     'POST /notes/query': ({json}) => ({
       body: {
-        items: json.folder === '_admin' ? [{path: '_admin/settings.md', frontmatter: settings}] : []
+        items:
+          json.folder === '_admin' ? [{path: '_admin/settings.md', frontmatter: settings}] : inbox
       }
     }),
     'GET /notes/projects/': {body: {files: ['shop/']}},
@@ -200,7 +204,7 @@ const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => 
     await server.close();
     removeAll(home);
   };
-  return {home, env, server, notes, data, proposals, session, call, start, found, close};
+  return {home, env, server, notes, data, proposals, inbox, session, call, start, found, close};
 };
 
 const exchange = (day, words) => [
@@ -309,6 +313,36 @@ test("--model=current is the session's own model, over the person's setting and 
   }
 });
 
+test('start: a reader sees what waits and what was rejected, from any agent or person', async t => {
+  const s = await setup();
+  try {
+    s.session('a', exchange('2026-12-10', 'what do others do?'));
+    s.proposals.push(
+      {path: NOTE, heading: '## Compare before asking'},
+      {path: NOTE, heading: '## Ask before every commit', status: 'rejected'},
+      {path: MINE, heading: '## Answer in verse', status: 'rejected'}
+    );
+    const item = (title, section = 'inbox') => ({
+      path: `projects/shop/queue/${title.toLowerCase().replace(/\W+/g, '-')}.md`,
+      frontmatter: {title, section, type: 'queue-item', status: 'active'}
+    });
+    s.inbox.push(item('A question for Dana: always a table?'), item('Fix the total'));
+    const plan = await s.start();
+    const rules = readFileSync(join(plan.readers[0].folder, 'rules.md'), 'utf8');
+    const under = heading => rules.split(`# ${heading}\n\n`)[1]?.split('\n\n')[0];
+    t.equal(under('THE SESSIONS ARE'), "Claude Code's.");
+    t.equal(under('PROPOSED, WAITING FOR THE PERSON'), '- ## Compare before asking');
+    t.equal(under('REJECTED BY THE PERSON'), '- ## Ask before every commit\n- ## Answer in verse');
+    t.equal(
+      under('ASKED, WAITING FOR AN ANSWER'),
+      '- A question for Dana: always a table?',
+      'and no other item'
+    );
+  } finally {
+    await s.close();
+  }
+});
+
 test('file: each finding goes where a person settles it, and nothing without its quote', async t => {
   const s = await setup();
   try {
@@ -397,10 +431,11 @@ test('file: each finding goes where a person settles it, and nothing without its
     t.deepEqual(
       items.map(r => r.json.frontmatter.title),
       [
-        'Rules that had to be said again (found 2026-12-12)',
+        'Rules that had to be said again in Claude Code (found 2026-12-12 12:00 UTC)',
         'A question: Should the account be named in every message?'
       ]
     );
+    t.matchString(items[1].json.body, /^Found by `\/pc reflect` in Claude Code on 2026-12-12\./);
     t.ok(items[0].json.body.includes('a commit with no lint run'));
     t.ok(items[0].json.body.includes('(~/.claude/CLAUDE.md), in 1 session'));
     const text = lines.join('\n');
