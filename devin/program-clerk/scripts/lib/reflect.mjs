@@ -23,8 +23,8 @@ import {appOf, jsonOf, refusalOf, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem} from './queue.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
+import {readerOf} from './sessions/index.mjs';
 import {unreadSessions} from './turns.mjs';
-import {usageSince} from './usage.mjs';
 
 export const USAGE = `usage:
   reflect.mjs start [--model=NAME]   write the person's unread messages in pages for the readers
@@ -180,7 +180,8 @@ const contextOf = async (env, cwd) => {
 
 const start = async ({opts, env, cwd, now}) => {
   const harness = callerOf([], env);
-  if (harness.name !== 'claude-code')
+  const reader = readerOf(harness);
+  if (reader === null)
     return {
       status: 'none',
       said: "It reads Claude Code's sessions alone: run /pc reflect there."
@@ -188,7 +189,14 @@ const start = async ({opts, env, cwd, now}) => {
   const {top, api, project} = await contextOf(env, cwd);
   const state = readState(project.name, env);
   const read = state.read ?? {};
-  const found = unreadSessions({tops: [top, cwd], read, current: sessionOf(env), env, now});
+  const found = unreadSessions({
+    reader,
+    tops: [top, cwd],
+    read,
+    current: sessionOf(env),
+    env,
+    now
+  });
   const sessions = fitting(found.sessions);
   const turns = sessions.flatMap(s => s.turns);
   const waiting = found.sessions.flatMap(s => s.turns).length - turns.length;
@@ -464,7 +472,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     env
   );
 
-  const usage = usageSince(run.started, env);
+  const usage = readerOf(callerOf([], env))?.usageSince(run.started, env);
   const readersUsage = (usage ?? []).filter(row => row.who === 'agents');
   const tokens = readersUsage.reduce((sum, row) => sum + row.input + row.output, 0);
   const kept = new Set(run.kept);

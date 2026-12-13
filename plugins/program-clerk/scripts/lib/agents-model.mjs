@@ -2,8 +2,8 @@
 
 import {sessionOf} from './common.mjs';
 import {markedModel} from './lease.mjs';
+import {readerOf} from './sessions/index.mjs';
 import {readSettings} from './settings.mjs';
-import {lastModelOf} from './usage.mjs';
 
 const MODEL = /^[A-Za-z0-9][\w.:/@-]*$/;
 // The model the person's session runs on.
@@ -21,7 +21,7 @@ export const modelOf = (settings, harness, job) => {
 // `inherits`: the session starts the job's agents itself, so one given no model runs on its own.
 const currentModel = ({harness, env, inherits}) => {
   if (inherits && !env[harness.agentsModel]) return '';
-  const [last] = [lastModelOf(env), markedModel(sessionOf(env), env)]
+  const [last] = [readerOf(harness)?.lastModelOf(env), markedModel(sessionOf(env), env)]
     .filter(Boolean)
     .toSorted((a, b) => (a.at < b.at ? 1 : -1));
   if (!last)

@@ -21,8 +21,8 @@ import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './c
 import {piecesSince} from './folder-pieces.mjs';
 import {callerOf} from './harness.mjs';
 import {request} from './http.mjs';
+import {readerOf} from './sessions/index.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
-import {usageSince} from './usage.mjs';
 
 export const STAGES = [
   ['enrichBackfill', 'enrichStale', 'enrichOversized'],
@@ -623,7 +623,7 @@ export const run = async (
   }
   if (result.status === 'dispatch' && Object.keys(floored).length > 0) result.skipped = floored;
   if (result.status === 'done') {
-    const usage = usageSince(state.started, env);
+    const usage = readerOf(callerOf([], env))?.usageSince(state.started, env) ?? null;
     // The notes the passes wrote last may still wait for the server's own embed pass.
     const embedAtClose = await api('POST', '/maintenance/embed-pending').catch(error => ({
       error: error.message

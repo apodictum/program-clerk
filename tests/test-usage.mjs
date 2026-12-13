@@ -1,7 +1,7 @@
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
-import {usageSince} from '../plugins/program-clerk/scripts/lib/usage.mjs';
+import {usageSince} from '../plugins/program-clerk/scripts/lib/sessions/claude-code.mjs';
 import {removeAll, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000002';

@@ -12,7 +12,8 @@ import test from 'tape-six';
 import {transcriptsDirOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {READER_MAX, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {modelOf} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
-import {turnsOf, wordsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {linesOf, wordsOf} from '../plugins/program-clerk/scripts/lib/sessions/claude-code.mjs';
+import {turnsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {fakeServer, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
@@ -83,7 +84,7 @@ test("a turn has the end of the reply before and the start of the next, and the 
       }
     })
   ];
-  const turns = turnsOf(rows);
+  const turns = turnsOf(linesOf(rows));
   t.deepEqual(
     turns.map(turn => turn.words),
     ['the usual one', 'typed meanwhile', 'but name the account']
@@ -92,7 +93,7 @@ test("a turn has the end of the reply before and the start of the next, and the 
   t.equal(turns[0].after, 'Using 3000.');
   t.equal(turns[1].before, 'Done.');
   t.deepEqual(
-    turnsOf(rows, '2026-12-01T10:01:00Z').map(turn => turn.words),
+    turnsOf(linesOf(rows), '2026-12-01T10:01:00Z').map(turn => turn.words),
     ['typed meanwhile', 'but name the account'],
     'only what came after'
   );
