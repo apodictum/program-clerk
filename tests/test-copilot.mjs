@@ -164,6 +164,8 @@ test(
       const {status, stdout} = spawnSync('/bin/bash', ['-c', bash], {
         cwd: PACKAGE,
         env: {PATH: path},
+        // Bash reads ~/.bashrc, and the PATH it sets, when its input is a socket, as Node's pipe is.
+        stdio: ['ignore', 'pipe', 'pipe'],
         encoding: 'utf8'
       });
       return [status, stdout];
