@@ -69,6 +69,13 @@ const rowsOf = file => {
   }
 };
 
+// One sent while Copilot works joins a run that another message started, and has no id of its own.
+const startsRun = ({type, data}) =>
+  type === 'user.message' &&
+  !data.source &&
+  data.delivery !== 'steering' &&
+  data.delivery !== 'queued';
+
 /**
  * Whether Copilot CLI would put a question to the person in this session now, as its log says. With no
  * one there, and in autopilot, it takes a hook's question for a refusal, and in allow-all mode it asks
@@ -83,7 +90,7 @@ export const canAsk = (session, env = process.env) => {
   // A run with no one there can go on with a session that a person began.
   const sent = rows
     .slice(rows.findLastIndex(row => row.type === 'session.resume') + 1)
-    .findLast(row => row.type === 'user.message' && !row.data.source);
+    .findLast(startsRun);
   const {content = ''} = last('system.message');
   const {allowAllPermissionMode = 'off'} = last('session.permissions_changed');
   return (

@@ -2,7 +2,15 @@
 // at its default approvals, in allow-all mode, and with no one there. A stand-in model runs the command
 // each prompt names, so it needs no sign-in and costs nothing.
 
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -84,6 +92,7 @@ for (const [step, call] of Object.entries({
   redirect: shell(`${queue} > /tmp/list.txt`),
   key: shell(`node "${join(pkg, 'scripts', 'key.mjs')}" show`),
   helper: agent('go list'),
+  busy: [shell('sleep 12'), shell(queue)],
   skill: [
     {type: 'function_call', name: 'skill', arguments: JSON.stringify({skill: 'queue'})},
     shell(queue)
@@ -97,10 +106,8 @@ const open = async (flags = []) => {
   await sleep(8000);
 };
 
-/** Runs a step in the terminal; answers each question with `key`, and says which were ours. */
-const go = async (step, {key = 'Enter', until = step} = {}) => {
-  model.outputs.delete(until);
-  await tui.enter(`go ${step}`);
+/** Answers each question with `key` until the step `until` is done, and says which were ours. */
+const watch = async (until, key = 'Enter') => {
   const started = Date.now();
   const questions = [];
   while (!model.outputs.has(until) && Date.now() - started < CAP_MS) {
@@ -116,6 +123,25 @@ const go = async (step, {key = 'Enter', until = step} = {}) => {
   }
   await sleep(1500);
   return {questions, out: JSON.stringify(model.outputs.get(until) ?? null), seen: tui.screen()};
+};
+
+const go = async (step, {key, until = step} = {}) => {
+  model.outputs.delete(until);
+  await tui.enter(`go ${step}`);
+  return watch(until, key);
+};
+
+const newestMessage = () => {
+  const dir = join(COPILOT_HOME, 'session-state');
+  const logs = readdirSync(dir)
+    .map(name => join(dir, name, 'events.jsonl'))
+    .filter(file => existsSync(file))
+    .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  return readFileSync(logs[0], 'utf8')
+    .split(/\r?\n/)
+    .filter(line => line.includes('"type":"user.message"'))
+    .map(line => JSON.parse(line).data)
+    .at(-1);
 };
 
 const headless = async flags => {
@@ -164,6 +190,28 @@ check(
   r.questions.join()
 );
 tui.stop();
+
+console.log('\n== a message sent while Copilot works');
+await open();
+await tui.enter('go busy');
+for (let i = 0; i < 10 && !QUESTION.test(tui.screen()); ++i) await sleep(300);
+tui.press('Enter');
+await sleep(1500);
+await tui.enter('and this');
+r = await watch('busy');
+const late = newestMessage();
+check(
+  late.content === 'and this' && late.delivery === 'steering' && !late.clientTurnId,
+  'it has no id',
+  JSON.stringify(late)
+);
+check(
+  ran(r.out) && r.questions.join() === 'ours',
+  'one question, ours, all the same',
+  r.questions.join() + r.seen
+);
+tui.stop();
+rmSync(ANSWER, {force: true});
 
 console.log('\n== a Yes');
 await open();

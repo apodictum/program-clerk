@@ -25,6 +25,8 @@ const REWORDED = system('You are the GitHub Copilot CLI. Nobody is here.');
 // What a person sends from the terminal has the id of their turn; what a headless run sends has none.
 const TYPED = {type: 'user.message', data: {content: 'go', clientTurnId: 'a1'}};
 const SENT = {type: 'user.message', data: {content: 'go'}};
+// What they send while Copilot works has no id either.
+const meanwhile = delivery => ({type: 'user.message', data: {content: 'and this', delivery}});
 const RESUME = {type: 'session.resume', data: {}};
 const allowAll = on => ({
   type: 'session.permissions_changed',
@@ -150,7 +152,9 @@ test('the hook may ask only where Copilot would put a question to the person', t
     [[mode('autopilot'), TYPED, SYSTEM, mode('interactive')], 'autopilot, left again'],
     [[SENT, HEADLESS, RESUME, TYPED, SYSTEM], 'a headless session a person went on with'],
     [[TYPED, SYSTEM, {...SENT, agentId: S2}], "an agent's prompt after the person's"],
-    [[TYPED, SYSTEM, {...SENT, data: {content: 'x', source: 'skill-queue'}}], "and a skill's text"]
+    [[TYPED, SYSTEM, {...SENT, data: {content: 'x', source: 'skill-queue'}}], "and a skill's text"],
+    [[TYPED, SYSTEM, meanwhile('steering')], 'a message sent while Copilot works'],
+    [[TYPED, SYSTEM, meanwhile('queued')], 'and one kept until it is done']
   ])
     t.ok(asks(rows), what);
   for (const [rows, what] of [
@@ -160,6 +164,8 @@ test('the hook may ask only where Copilot would put a question to the person', t
     [[TYPED, SYSTEM, RESUME, SENT, HEADLESS], "a headless run on a terminal's session"],
     [[TYPED, SYSTEM, RESUME, SENT, REWORDED], 'the same, in other words'],
     [[TYPED, SYSTEM, RESUME], 'one whose message is not in the log yet'],
+    [[SENT, REWORDED, meanwhile('steering')], 'one sent a message while it works'],
+    [[TYPED, SYSTEM, RESUME, meanwhile('queued')], 'one whose own first message is not there'],
     [[allowAll(true), TYPED, SYSTEM], 'allow-all, where nothing is asked'],
     [[TYPED, SYSTEM, mode('autopilot')], 'autopilot, where a question is a refusal too'],
     [[SYSTEM], 'a log with no message'],
