@@ -6,18 +6,16 @@ three levels above this file's folder, before you run a command or open a path t
 It finds what the person keeps telling their agents in this project, and proposes each as a rule
 they accept or reject. Typing the command is their yes to the run, so ask nothing before it.
 
-1. **Start.** From the project's checkout, with the model the person named after the command, if
-   any:
+1. **Start.** From the project's checkout, with the person's `--model=NAME`, if any:
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" start
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" start --model <name>
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" start [--model=NAME]
    ```
 
    Tell the person its `said`, and its `last`, `waiting`, and `open` when they are not empty. With
    `status: none`, stop there. When `last` is empty, this is the project's first run here: add which
-   model reads, and that `/pc reflect <model>` picks another, with the trade-off in a sentence: a
-   stronger model finds a wish said in different words each time, and a cheaper one mostly finds a
+   model reads, and that `/pc reflect --model=NAME` picks another, with the trade-off in a sentence:
+   a stronger model finds a wish said in different words each time, and a cheaper one mostly finds a
    repeated one.
 
 2. **Read.** Start one agent for each of `readers`, all in one message, with

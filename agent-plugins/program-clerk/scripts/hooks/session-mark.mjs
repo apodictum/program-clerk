@@ -7,7 +7,7 @@ import {keepLauncher} from '../lib/bridge-launcher.mjs';
 import {keepMark, topOf} from '../lib/checkout.mjs';
 import {sendPendingEnds} from '../lib/end-line.mjs';
 import {harnessOf} from '../lib/harness.mjs';
-import {markStarted, markTrace} from '../lib/lease.mjs';
+import {markModel, markStarted, markTrace} from '../lib/lease.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -22,6 +22,7 @@ const main = async () => {
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
   markStarted(sessionId);
+  markModel(sessionId, payload.model);
   if (harnessOf()?.tracesSession) markTrace(sessionId);
   const conn = connectionOf();
   if (!conn) return;

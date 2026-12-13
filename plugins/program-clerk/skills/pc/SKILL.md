@@ -19,15 +19,15 @@ folder has no `scripts/key.mjs`, the plugin isn't installed and this skill can't
 that https://github.com/apodictum/program-clerk#install has the steps.
 
 ```text
-/pc                      the account's status
-/pc query <question>     an answer from the account's notes
-/pc check [--update]     the checkout's drift since its baseline
-/pc lint                 the integrity lint and the hygiene lint
-/pc trackers [project]   where a project's work is tracked
-/pc collect              the checkout's forge read once, whole, with no time limit
-/pc import               the person's CLAUDE.md moved into their rules note
-/pc reflect [model]      rules proposed from what the person keeps telling their agents
-/pc pair [code]          this machine paired with a key from the Keys page
+/pc                          the account's status
+/pc query <question>         an answer from the account's notes
+/pc check [--update]         the checkout's drift since its baseline
+/pc lint                     the integrity lint and the hygiene lint
+/pc trackers [project]       where a project's work is tracked
+/pc collect                  the checkout's forge read once, whole, with no time limit
+/pc import                   the person's CLAUDE.md moved into their rules note
+/pc reflect [--model=NAME]   rules proposed from what the person keeps telling their agents
+/pc pair [code]              this machine paired with a key from the Keys page
 ```
 
 ## /pc pair [code]
@@ -170,7 +170,7 @@ section leaves the file only once this machine loads its copy from the note.
 Report every other line as it reads. A section the note holds with other text is the person's to
 settle: they say which text stands.
 
-## /pc reflect [model]
+## /pc reflect [--model=NAME]
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect.md` and follow it. It spends the person's
 tokens, so run it only when they type it or ask for it.

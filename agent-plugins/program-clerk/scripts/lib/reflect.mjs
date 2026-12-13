@@ -4,6 +4,7 @@
 import {mkdirSync, readdirSync, rmSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {claudeFolderOf, teamRulesFor} from './account-rules.mjs';
+import {modelFor} from './agents-model.mjs';
 import {
   NO_KEY,
   argsOf,
@@ -22,13 +23,12 @@ import {appOf, jsonOf, refusalOf, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem} from './queue.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
-import {modelFor} from './settings.mjs';
 import {unreadSessions} from './turns.mjs';
 import {usageSince} from './usage.mjs';
 
 export const USAGE = `usage:
-  reflect.mjs start [--model <name>]   write the person's unread messages in pages for the readers
-  reflect.mjs file <run folder>        file what the readers found, and remove the pages`;
+  reflect.mjs start [--model=NAME]   write the person's unread messages in pages for the readers
+  reflect.mjs file <run folder>      file what the readers found, and remove the pages`;
 
 const PAGE_MAX = 40_000;
 export const READER_MAX = 180_000;
@@ -198,6 +198,14 @@ const start = async ({opts, env, cwd, now}) => {
     return {status: 'none', said: `No message of yours to read here${since}.`, open};
   }
 
+  // Before a page is written, since it can refuse the name.
+  const {model, from} = await modelFor(api, {
+    harness,
+    job: 'reflect',
+    named: opts.model,
+    env,
+    inherits: true
+  });
   const inForce = await rulesInForce(api, project.name, top, env);
   const person = readState(PERSON, env);
   const rules = rulesText(inForce, await openProposals(api, inForce.notes), person.once ?? []);
@@ -212,7 +220,6 @@ const start = async ({opts, env, cwd, now}) => {
     for (const [j, page] of pages.entries()) writePrivate(join(folder, `page-${j + 1}.md`), page);
     return {folder, pages: pages.length, characters: rules.length + pages.join('').length};
   });
-  const {model, from} = await modelFor(api, {harness, job: 'reflect', named: opts.model, env});
   writePrivate(
     join(run, 'run.json'),
     JSON.stringify({
@@ -484,7 +491,8 @@ export const run = async (
   const [command, folder, ...rest] = _;
   if (rest.length) throw new TypeError(USAGE);
   if (command === 'start' && folder === undefined) {
-    if ('model' in opts && !opts.model) throw new TypeError(USAGE);
+    const wrong = Object.keys(opts).some(name => name !== 'model' || !opts[name]);
+    if (wrong) throw new TypeError(USAGE);
     out(JSON.stringify(await start({opts, env, cwd, now}), null, 2));
     return 0;
   }

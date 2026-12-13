@@ -134,6 +134,15 @@ test("Claude Code's hooks are at the path its manifest names, and nothing is at 
   }
 });
 
+test("Claude Code's hooks name only events its older versions know, which drop the file for another", t => {
+  const {hooks} = JSON.parse(readFileSync(join(PLUGIN, 'hooks/claude.json'), 'utf8'));
+  const known = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SessionEnd'];
+  t.deepEqual(
+    Object.keys(hooks).filter(event => !known.includes(event)),
+    []
+  );
+});
+
 test("Antigravity's payload: the conversation, the workspace, and an edit's target", t => {
   const agy = harnessOf(AGY);
   const call = (name, args, extra = {}) => ({

@@ -11,6 +11,7 @@ import {
 import {basename, dirname, join} from 'node:path';
 import {
   SESSION_FILES_KEPT_MS,
+  SESSION_ID,
   cacheDir,
   connectionTag,
   fileSafe,
@@ -82,6 +83,18 @@ const startMarkFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${ses
 
 export const markStarted = (sessionId, env = process.env) =>
   writeSafely(startMarkFile(sessionId, env), '');
+
+// The model its harness said the session runs on, at its start, a resume, or a compaction.
+const modelFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.model`);
+
+export const markModel = (sessionId, model, env = process.env, now = new Date()) => {
+  if (typeof model !== 'string' || !model) return;
+  writeSafely(modelFile(sessionId, env), JSON.stringify({model, at: now.toISOString()}));
+};
+
+/** `{model, at}`, or null. */
+export const markedModel = (sessionId, env = process.env) =>
+  SESSION_ID.test(sessionId) ? jsonOf(readText(modelFile(sessionId, env))) : null;
 
 // Read by `sessionOf`, and pruned with the rest.
 export const markTrace = (sessionId, env = process.env) => {

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
-import {fakeServer, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, removeAll, runHook, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
 
@@ -442,6 +442,17 @@ test("the sweep's agents run on the model named for it, then the person's own, t
     t.notOk('model' in (await sweep(['begin'])), "another harness's");
     await t.rejects(sweep(['begin', '--model=']), TypeError);
     await t.rejects(sweep(['begin', '--model=a b']), TypeError);
+
+    const started = model =>
+      runHook('session-mark.mjs', {session_id: SESSION, model}, {...process.env, ...env});
+    await started('claude-opus-5-5');
+    t.equal((await sweep(['begin', '--model=current'])).model, 'opus', "the session's");
+    await started('glm-5');
+    await t.rejects(
+      sweep(['begin', '--model=current']),
+      /glm-5.*CLAUDE_CODE_SUBAGENT_MODEL/,
+      "its agents' own parent is the lead, on another model"
+    );
   } finally {
     await done();
   }

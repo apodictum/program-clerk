@@ -25,14 +25,43 @@ const callsOf = (file, since) => {
   return [...calls.values()];
 };
 
-// `input` is all the calls read, `cacheWrite` and `cacheRead` the parts of it written to the cache
-// and read from it. Null when this session keeps no transcript.
-export const usageSince = (since, env = process.env) => {
+// A session's transcript without its extension, beside which its agents' folder stands; null for none.
+const sessionBaseOf = env => {
   const session = sessionOf(env);
   if (!SESSION_ID.test(session)) return null;
   const root = projectsDirOf(env);
   const project = namesIn(root).find(name => existsSync(join(root, name, `${session}.jsonl`)));
-  if (project === undefined) return null;
+  return project === undefined ? null : join(root, project, session);
+};
+
+const SWITCHED = /^<local-command-stdout>Set model to `?([^`<]+)/;
+
+const modelIn = row => {
+  if (row?.isSidechain) return '';
+  if (row?.type === 'user') return SWITCHED.exec(row.message?.content)?.[1] ?? '';
+  const model = row?.type === 'assistant' ? row.message?.model : '';
+  return typeof model === 'string' && model !== '<synthetic>' ? model : '';
+};
+
+/** `{model, at}` of the session's last reply or `/model`, whichever came later; null for neither. */
+export const lastModelOf = (env = process.env) => {
+  const base = sessionBaseOf(env);
+  if (base === null) return null;
+  const lines = readText(`${base}.jsonl`).split(/\r?\n/);
+  for (const line of lines.reverse()) {
+    if (!/"assistant"|Set model to/.test(line)) continue;
+    const row = jsonOf(line);
+    const model = modelIn(row);
+    if (model) return {model, at: row.timestamp};
+  }
+  return null;
+};
+
+// `input` is all the calls read, `cacheWrite` and `cacheRead` the parts of it written to the cache
+// and read from it. Null when this session keeps no transcript.
+export const usageSince = (since, env = process.env) => {
+  const base = sessionBaseOf(env);
+  if (base === null) return null;
 
   const rows = new Map();
   const add = (who, model, usage) => {
@@ -57,9 +86,8 @@ export const usageSince = (since, env = process.env) => {
     return row;
   };
 
-  for (const call of callsOf(join(root, project, `${session}.jsonl`), since))
-    addCall('session', call);
-  const agents = join(root, project, session, 'subagents');
+  for (const call of callsOf(`${base}.jsonl`, since)) addCall('session', call);
+  const agents = join(base, 'subagents');
   for (const name of namesIn(agents).filter(name => name.endsWith('.jsonl'))) {
     const used = new Set(callsOf(join(agents, name), since).map(call => addCall('agents', call)));
     for (const row of used) row.agents = (row.agents ?? 0) + 1;

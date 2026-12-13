@@ -632,17 +632,17 @@ it names the projects whose Inbox waits.
 
 `/pc` gathers the account's other commands:
 
-| Command                | What it does                                                                                                                                                                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/pc`                  | The account's status: notes by folder, the latest changes, and the lint's warnings.                                                                                                                                                                 |
-| `/pc query <question>` | An answer from the notes, citing them, and a note under `queries/` when the answer is worth keeping.                                                                                                                                                |
-| `/pc check [--update]` | The checkout against the baseline `/wrap` recorded, with `scripts/check.mjs`; `--update` records the checkout as the new baseline.                                                                                                                  |
-| `/pc lint`             | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
-| `/pc trackers`         | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
-| `/pc collect`          | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
-| `/pc import`           | The sections of your `~/.claude/CLAUDE.md` proposed as your own rules, and cut from the file once you accept them, with `scripts/rules.mjs`.                                                                                                        |
-| `/pc reflect [model]`  | Your own messages from this project's Claude Code sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                                  |
-| `/pc pair [code]`      | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
+| Command                      | What it does                                                                                                                                                                                                                                        |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/pc`                        | The account's status: notes by folder, the latest changes, and the lint's warnings.                                                                                                                                                                 |
+| `/pc query <question>`       | An answer from the notes, citing them, and a note under `queries/` when the answer is worth keeping.                                                                                                                                                |
+| `/pc check [--update]`       | The checkout against the baseline `/wrap` recorded, with `scripts/check.mjs`; `--update` records the checkout as the new baseline.                                                                                                                  |
+| `/pc lint`                   | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
+| `/pc trackers`               | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
+| `/pc collect`                | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
+| `/pc import`                 | The sections of your `~/.claude/CLAUDE.md` proposed as your own rules, and cut from the file once you accept them, with `scripts/rules.mjs`.                                                                                                        |
+| `/pc reflect [--model=NAME]` | Your own messages from this project's Claude Code sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                                  |
+| `/pc pair [code]`            | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
 
 ## Your rules and your team's
 
@@ -721,8 +721,10 @@ says.
 `/pc reflect` and `/sweep` start agents of their own, and you choose their model. The first of these
 that is set counts:
 
-1. **The command, for one run:** `/pc reflect sonnet`, or `/sweep --model=haiku`. The name `session`
-   leaves the account's default out for that run.
+1. **The command, for one run:** `/pc reflect --model=opus`, or `/sweep --model=haiku`. The flag
+   takes `sonnet`, `opus`, `haiku`, or `fable`, the names Claude Code starts a subagent by, and
+   `current` for the model your session runs on (with `/sweep`, the default version of its family,
+   such as Opus). Another provider's model goes in your own setting.
 2. **Your own setting,** for every subagent Claude Code starts for you, with any provider's model
    you connected. In `~/.claude/settings.json`:
 

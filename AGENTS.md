@@ -84,7 +84,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 `lib/harness.mjs` says what each payload and answer looks like.
 
 - **Claude Code:** exec form, `"command": "node"` with the script in `args` under
-  `${CLAUDE_PLUGIN_ROOT}`, so it runs the same under Git Bash, PowerShell, or no shell.
+  `${CLAUDE_PLUGIN_ROOT}`, so it runs the same under Git Bash, PowerShell, or no shell. Name no
+  event newer than the ones `hooks/claude.json` has: Claude Code 2.1.250 runs none of a file's
+  hooks, the edit gate's included, when it doesn't know one of its events.
 - **grok** runs the same file. With `GROK_HOOK_EVENT` in the environment and no `--harness=`,
   `harnessOf` takes its adapter. Only a tool result's `additionalContext` reaches its model, so a
   start hook says its lines through `tellStart` (`lib/lease.mjs`), and `after-tool.mjs` hands them
@@ -245,8 +247,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   file per hook, and `agents/` the agents of `/sweep`. An agent's `tools` are named one by one,
   never by a wildcard: every schema is read again at each of its calls. It names no `model`, which
   would override the person's own choice; a script prints the one the command or the account's
-  default names (`modelFor`), and none when the person set their own. `sweep-lead`, which no call
-  starts, is the exception.
+  default names (`modelFor`, `agents-model.mjs`), and none when the person set their own.
+  `sweep-lead`, which no call starts, is the exception.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:

@@ -14,12 +14,12 @@
 import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
+import {modelFor} from './agents-model.mjs';
 import {allowanceOf} from './allowance.mjs';
 import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {callerOf} from './harness.mjs';
 import {request} from './http.mjs';
-import {modelFor} from './settings.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {usageSince} from './usage.mjs';
 

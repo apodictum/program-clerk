@@ -11,9 +11,9 @@ import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {transcriptsDirOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {READER_MAX, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
-import {modelOf} from '../plugins/program-clerk/scripts/lib/settings.mjs';
+import {modelOf} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
 import {turnsOf, wordsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 const HOUR = 3600_000;
@@ -100,10 +100,10 @@ test("a turn has the end of the reply before and the start of the next, and the 
 
 test("the account's model is the one under this harness, and the person's own with none", t => {
   const settings = {
-    models: {'claude-code': {reflect: 'opus', sweep: 'session'}, codex: {reflect: 'x'}}
+    models: {'claude-code': {reflect: 'opus', sweep: 'current'}, codex: {reflect: 'x'}}
   };
   t.equal(modelOf(settings, 'claude-code', 'reflect'), 'opus');
-  t.equal(modelOf(settings, 'claude-code', 'sweep'), '', "the session's is no name to pass");
+  t.equal(modelOf(settings, 'claude-code', 'sweep'), '', "a session's own is no account's default");
   t.equal(modelOf(settings, 'goose', 'reflect'), '');
   t.equal(modelOf({models: {'claude-code': {reflect: 'a; rm'}}}, 'claude-code', 'reflect'), '');
   t.equal(modelOf({models: 'opus'}, 'claude-code', 'reflect'), '');
@@ -244,8 +244,65 @@ test('start: the unread messages in pages, the rules beside them, and one line o
     s.env.CLAUDE_CODE_SUBAGENT_MODEL = 'their-model';
     const own = await s.start();
     t.deepEqual([own.model, own.modelFrom], ['', "the person's own"], 'over the account');
-    t.equal((await s.start(['--model', 'sonnet'])).model, 'sonnet', 'a word in the command first');
-    t.equal((await s.start(['--model', 'session'])).model, '');
+    t.equal((await s.start(['--model=sonnet'])).model, 'sonnet', 'the one in the command first');
+    for (const argv of [['--model='], ['--model'], ['--model=a b'], ['--modle=opus'], ['opus']])
+      await t.rejects(s.start(argv), TypeError, argv.join(' '));
+  } finally {
+    await s.close();
+  }
+});
+
+test("--model=current is the session's own model, over the person's setting and the account's", async t => {
+  const s = await setup({settings: {models: {'claude-code': {reflect: 'opus'}}}});
+  const runs = () => {
+    const folder = join(s.env.XDG_CACHE_HOME, 'program-clerk', 'reflect');
+    return existsSync(folder) ? readdirSync(folder).length : 0;
+  };
+  const at = minute => new Date(Date.now() + minute * 60_000).toISOString();
+  const by = (minute, model, more = {}) => {
+    const row = reply(at(minute), 'Starting.');
+    return {...row, message: {...row.message, model}, ...more};
+  };
+  const switched = (minute, name) =>
+    said(
+      at(minute),
+      `<local-command-stdout>Set model to \`${name}\` and saved as your default for new sessions</local-command-stdout>`
+    );
+  const log = (...rows) => s.session(CURRENT, rows);
+  const started = (model, more = {}) =>
+    runHook('session-mark.mjs', {session_id: CURRENT, model, ...more}, s.env);
+  const current = async () => {
+    const {model, modelFrom} = await s.start(['--model=current']);
+    return [model, modelFrom];
+  };
+  try {
+    s.session('a', exchange('2026-12-10', 'what do others do?'));
+    t.deepEqual(await current(), ['', 'this command'], "a reader takes its session's by itself");
+
+    s.env.CLAUDE_CODE_SUBAGENT_MODEL = 'their-model';
+    await t.rejects(
+      s.start(['--model=current']),
+      /send it a message first/,
+      'no reply yet, and no mark'
+    );
+    log(
+      by(-9, 'claude-haiku-5-5'),
+      by(-8, 'claude-sonnet-5-5', {isSidechain: true}),
+      by(-7, '<synthetic>')
+    );
+    t.deepEqual(await current(), ['haiku', 'this command'], 'as its last reply says');
+    log(by(-9, 'claude-haiku-5-5'), switched(-5, 'Opus 5.5'));
+    t.deepEqual(await current(), ['opus', 'this command'], 'a /model since that reply');
+
+    await started('claude-sonnet-5-5', {agent_id: 'sub'});
+    t.deepEqual(await current(), ['opus', 'this command'], "not a sub-agent's start");
+    await started('us.anthropic.claude-fable-5-2[1m]');
+    t.deepEqual(await current(), ['fable', 'this command'], 'a resume on another model');
+
+    log(by(-9, 'claude-haiku-5-5'), switched(5, 'glm-5'));
+    const before = runs();
+    await t.rejects(s.start(['--model=current']), /glm-5.*CLAUDE_CODE_SUBAGENT_MODEL/);
+    t.equal(runs(), before, 'and no page is left of a run that did not start');
   } finally {
     await s.close();
   }

@@ -38,8 +38,10 @@ export const argsOf = (argv, flags = []) => {
   const opts = {_: []};
   for (let i = 0; i < argv.length; ++i) {
     const a = argv[i];
+    const at = a.indexOf('=');
     if (!a.startsWith('--')) opts._.push(a);
     else if (flags.includes(a.slice(2))) opts[a.slice(2)] = true;
+    else if (at > 0) opts[a.slice(2, at)] = a.slice(at + 1);
     else opts[a.slice(2)] = argv[++i];
   }
   return opts;

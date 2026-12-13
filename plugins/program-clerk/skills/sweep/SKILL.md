@@ -35,7 +35,7 @@ sweep, whatever its own instructions say. Leave what you can't judge to the pers
 /sweep --exclude=duplicate     every pass but these kinds
 /sweep --max-passes=N          passes of one kind in a round (default 5)
 /sweep --max-rounds=N          rounds of the whole sweep (default 5)
-/sweep --model=NAME            the model the sweep's agents run on, for this sweep
+/sweep --model=NAME            the model the sweep's agents run on, for this sweep; current is the session's
 ```
 
 A pass maps to the driver's kinds: `enrich` is
@@ -45,7 +45,8 @@ A pass maps to the driver's kinds: `enrich` is
 
 Every agent you start runs on the `model` the driver prints, in the dry run's answer and in each
 plan, passed as the Agent call's `model`. When it prints none, pass none. When the harness refuses
-that model, start the agent without it, and say so in the report.
+that model, start the agent without it, and say so in the report. When the driver itself refuses a
+`--model`, report its line and stop.
 
 A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
 suggestion, which asks a person about one note.
