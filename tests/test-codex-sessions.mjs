@@ -1,4 +1,5 @@
-import {mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {modelFor} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
@@ -299,7 +300,12 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
     await run(['start'], {env, cwd: top, now, out});
     const plan = JSON.parse(lines[0]);
     t.deepEqual([plan.status, plan.readers?.length, plan.model], ['read', 1, '']);
-    const [{folder}] = plan.readers;
+    const [{folder, found}] = plan.readers;
+    t.equal(
+      dirname(found),
+      tmpdir(),
+      "outside the temp folder, Codex's sandbox refuses the reader"
+    );
     t.ok(readFileSync(join(folder, 'page-1.md'), 'utf8').includes('what do others do?'));
     const rules = readFileSync(join(folder, 'rules.md'), 'utf8');
     t.deepEqual(
@@ -310,7 +316,7 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
     const quote = 'From: a customer. My order is late.';
     const turns = ['S1.1'];
     writeFileSync(
-      join(folder, 'found', 'findings.json'),
+      join(found, 'findings.json'),
       JSON.stringify({
         findings: [
           {
@@ -330,6 +336,7 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
     lines.length = 0;
     await run(['file', plan.run], {env, cwd: top, now, out});
     t.equal(sent.length, 2, 'the proposal and the question');
+    t.deepEqual([existsSync(plan.run), existsSync(found)], [false, false], 'both folders go');
     t.equal(sent[0].body, 'Look at what others do first.\n\n**Why:** They asked for it.');
     t.notOk(JSON.stringify(sent).includes('My order is late'), 'none of it for the team to read');
     t.equal(

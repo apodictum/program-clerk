@@ -1,7 +1,7 @@
 // `/pc reflect`: the person's messages in pages for reader agents, then what the readers found as
 // proposals, Inbox items, and counts. No quote is filed that is not in the pages.
 
-import {mkdirSync, readdirSync, rmSync} from 'node:fs';
+import {readdirSync, rmSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {teamRulesFor} from './account-rules.mjs';
 import {modelFor} from './agents-model.mjs';
@@ -24,6 +24,7 @@ import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './projec
 import {fileItem, listItems} from './queue.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
+import {agentFolder, dropAgentFolder} from './sandbox.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {unreadSessions} from './turns.mjs';
 
@@ -231,10 +232,10 @@ const start = async ({opts, env, cwd, now}) => {
   const run = join(runsDir(env), `${fileSafe(project.name)}-${now.toString(36)}`);
   const readers = pagesOf(sessions).map((pages, i) => {
     const folder = join(run, `reader-${i + 1}`);
-    mkdirSync(join(folder, 'found'), {recursive: true, mode: 0o700});
+    const found = agentFolder(join(folder, 'found'), env);
     writePrivate(join(folder, 'rules.md'), rules);
     for (const [j, page] of pages.entries()) writePrivate(join(folder, `page-${j + 1}.md`), page);
-    return {folder, pages: pages.length, characters: rules.length + pages.join('').length};
+    return {folder, found, pages: pages.length, characters: rules.length + pages.join('').length};
   });
   writePrivate(
     join(run, 'run.json'),
@@ -246,7 +247,8 @@ const start = async ({opts, env, cwd, now}) => {
       turns: Object.fromEntries(
         sessions.flatMap((s, i) => s.turns.map((turn, j) => [`S${i + 1}.${j + 1}`, turn.at]))
       ),
-      sessions: sessions.length
+      sessions: sessions.length,
+      readers: readers.map(({folder, found}) => ({folder, found}))
     })
   );
   const tokens = readers.reduce((sum, r) => sum + r.characters, 0) / CHARS_A_TOKEN;
@@ -259,7 +261,7 @@ const start = async ({opts, env, cwd, now}) => {
     model,
     modelFrom: CHOSEN_BY[from],
     run,
-    readers: readers.map(({folder, pages}) => ({folder, pages}))
+    readers: readers.map(({folder, found, pages}) => ({folder, found, pages}))
   };
 };
 
@@ -269,8 +271,7 @@ const oneLine = text => (typeof text === 'string' ? text.replace(/\s+/g, ' ').tr
 const firstParagraph = body => body.split(/\n\s*\n/)[0];
 const headingOf = title => `## ${oneLine(title).replace(/^#+\s*/, '')}`;
 
-const foundBy = folder => {
-  const dir = join(folder, 'found');
+const foundBy = ({folder, found: dir}) => {
   const text = readText(join(dir, 'findings.json'));
   if (!text) throw new Error(`${dir} holds no findings.json: the reader did not finish`);
   const list = jsonOf(text)?.findings;
@@ -345,8 +346,8 @@ const file = async ({folder, env, cwd, now, out}) => {
   const ours = dirname(resolve(folder)) === resolve(runsDir(env));
   const run = ours ? jsonOf(readText(join(folder, 'run.json'))) : null;
   if (run === null) throw new TypeError(`no run is at ${folder}\n${USAGE}`);
-  const readers = readdirSync(folder).filter(name => name.startsWith('reader-'));
-  const all = readers.flatMap(name => foundBy(join(folder, name)));
+  const {readers} = run;
+  const all = readers.flatMap(foundBy);
 
   const {conn, top, api, project} = await contextOf(env, cwd);
   if (project.name !== run.project)
@@ -507,6 +508,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     {read, last: {at: new Date(now).toISOString(), tokens}},
     env
   );
+  for (const {found} of readers) dropAgentFolder(found);
   rmSync(folder, {recursive: true, force: true});
 
   for (const line of refused) out(`not filed: ${line}`);

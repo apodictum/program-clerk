@@ -320,6 +320,23 @@ git on your `PATH`.
    codex mcp login program-clerk
    ```
 
+5. Let the plugin's scripts reach your account. Codex keeps the agent's commands off the network, so
+   the first skill that runs a script, such as `$program-clerk:pickup`, makes Codex ask whether to
+   run `node` with the plugin's `run.mjs`. Choose the second answer, **Yes, and don't ask again for
+   commands that start with** `node …/run.mjs`. It holds in later sessions, in your other projects,
+   and in the agents that a skill starts.
+
+Trust the folder when Codex asks whether you do. In a folder that you don't trust, the agent can
+write no file, and `/wrap`, `/sweep`, and `/pc reflect` need it to.
+
+Your answer in step 5 covers one file, which runs the plugin's own scripts in the git checkout where
+the session started. Codex still asks each time for a script that works in another folder, such as
+one that attaches a handoff's patch, and for every script in a session outside a git checkout.
+`codex exec` can't ask, so answer once in an interactive session before you use a skill there. To
+take the answer back, delete the line that names `run.mjs` from `~/.codex/rules/default.rules`. Keep
+`~/.local/state/program-clerk` out of Codex's `writable_roots`: an agent that can write there can
+change what your answer lets run.
+
 The session's `[pc]` lines go to the model, not to your screen: ask the agent what they say. What
 differs there:
 

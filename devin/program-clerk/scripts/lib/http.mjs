@@ -3,6 +3,7 @@ import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {callerOf} from './harness.mjs';
 import {cacheDir} from './common.mjs';
+import {stopInSandbox} from './sandbox.mjs';
 
 // For a server that names no next step: codes of a 503 that applied nothing, so even a write is
 // safe to send again.
@@ -264,7 +265,8 @@ const cutShort = ({status, text, headers}) =>
 // For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for
 // `RATE_WAIT_MS` in all; an outage is waited out until its first failure, which the mark holds for
 // every process, plus `outageMs`. `{status, text, headers}`, or null with no answer; rejects with
-// the account's line when it is suspended.
+// the account's line when it is suspended, and, where a sandbox holds the agent's commands, with how to
+// run this one outside it.
 export const request = async (
   conn,
   path,
@@ -280,6 +282,7 @@ export const request = async (
     now = Date.now
   } = {}
 ) => {
+  stopInSandbox(env);
   const isRead = method === 'GET' || method === 'HEAD';
   const headers = {...extra, authorization: `Bearer ${conn.key}`, 'user-agent': USER_AGENT};
   let payload;

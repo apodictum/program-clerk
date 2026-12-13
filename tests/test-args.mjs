@@ -82,7 +82,7 @@ const WORDS = {
   'sweep/sweep.mjs': ['begin'],
   'sweep/triage.mjs': ['prepare', 'newTag']
 };
-const STARTED_BY_A_PROGRAM = ['mcp-bridge.mjs', 'mcp-headers.mjs', 'pair-listener.mjs'];
+const STARTED_BY_A_PROGRAM = ['mcp-bridge.mjs', 'mcp-headers.mjs', 'pair-listener.mjs', 'run.mjs'];
 
 test('every script says how it is used, and refuses an option it does not know before it does anything', async t => {
   const entries = folder =>

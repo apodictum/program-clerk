@@ -1,6 +1,7 @@
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -9,8 +10,7 @@ import {
   escapeRegExp,
   namesPiece,
   planPathFor,
-  run,
-  summaryPathFor
+  run
 } from '../plugins/program-clerk/scripts/lib/compact.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
@@ -186,7 +186,7 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
     if (process.platform !== 'win32') t.equal(statSync(dirname(file)).mode & 0o777, 0o700);
     t.deepEqual(lines, [
       `plan: ${file} — archive 3 of 6 pieces (2026-01-05-to-2026-03-15), 2 external inbound link(s); claimed as H`,
-      `summary file: ${summaryPathFor(FOLDER, env)}`
+      `summary file: ${join(dirname(file), 'compact-projects_p_logs.summary.md')}`
     ]);
 
     const sheet = readJson(file);
@@ -362,9 +362,10 @@ const planned = async (setup, argv = []) => {
   const code = await setup.compact(['plan', FOLDER, '--holder=H', ...argv]);
   if (code !== 0) throw new Error(`plan exited ${code}`);
   const file = planPathFor(FOLDER, setup.env);
-  writeFileSync(summaryPathFor(FOLDER, setup.env), SUMMARY);
+  const sheet = readJson(file);
+  writeFileSync(sheet.summaryFile, SUMMARY);
   setup.lines.length = 0;
-  return {file, sheet: readJson(file), from: setup.server.requests.length};
+  return {file, sheet, from: setup.server.requests.length};
 };
 
 test('execute writes the note, moves each piece with the token, releases, and scans', async t => {
@@ -456,12 +457,30 @@ test('execute with a move that fails midway: the rest move, the batch is release
   }
 });
 
+test('in Codex the summary file is one the sandbox lets the agent write, gone once it served', async t => {
+  const setup = await setUp();
+  delete setup.env.CLAUDE_CODE_SESSION_ID;
+  setup.env.CODEX_SESSION_ID = '01a26266-946c-72c0-be25-e4cdbb666a05';
+  try {
+    let {sheet} = await planned(setup);
+    const made = dirname(sheet.summaryFile);
+    t.equal(dirname(made), tmpdir());
+    t.equal(await setup.compact(['execute', FOLDER]), 0);
+    t.notOk(existsSync(made));
+    ({sheet} = await planned(setup));
+    t.equal(await setup.compact(['release', FOLDER]), 0);
+    t.notOk(existsSync(dirname(sheet.summaryFile)), 'or with the plan given up');
+  } finally {
+    await setup.done();
+  }
+});
+
 test('execute refused for a short summary; --dry-run sends nothing; explicit files work', async t => {
   const setup = await setUp();
-  const {dir, env, compact, lines, calls, done} = setup;
+  const {dir, compact, lines, calls, done} = setup;
   try {
-    const {file, from} = await planned(setup);
-    writeFileSync(summaryPathFor(FOLDER, env), 'Too short.\n');
+    const {file, sheet, from} = await planned(setup);
+    writeFileSync(sheet.summaryFile, 'Too short.\n');
     const e = await t.rejects(compact(['execute', FOLDER]));
     t.deepEqual(
       [e.exitCode, e.message],
@@ -495,7 +514,8 @@ test("release gives the plan's batch back; again, it has lapsed; a plan without 
     t.equal(leases.size, 0);
     t.equal(await compact(['release', FOLDER]), 0);
     const plan = join(dir, 'unclaimed.json');
-    writeFileSync(plan, JSON.stringify({folder: FOLDER, claim: null}));
+    const summaryFile = join(dir, 'summary.md');
+    writeFileSync(plan, JSON.stringify({folder: FOLDER, claim: null, summaryFile}));
     t.equal(await compact(['release', `--plan=${plan}`]), 0);
     t.deepEqual(
       lines.map(line => JSON.parse(line)),

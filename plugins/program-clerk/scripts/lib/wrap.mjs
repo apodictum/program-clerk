@@ -2,8 +2,7 @@
 // machine's clock and the session's id, since the server pairs a log with its session's end by
 // them.
 
-import {readFileSync, rmSync} from 'node:fs';
-import {dirname, resolve} from 'node:path';
+import {readFileSync} from 'node:fs';
 import {argsOf, asksHelp} from './args.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
 import {
@@ -11,7 +10,7 @@ import {
   SESSION_ID,
   connectionOf,
   holderOf,
-  removeMadeFolder,
+  removeSpent,
   sessionOf,
   sessionTagOf
 } from './common.mjs';
@@ -176,8 +175,7 @@ export const run = async (
   // The file has served once its log and line landed, so the agent removes nothing, a removal a
   // harness may stop to ask about.
   try {
-    rmSync(file, {force: true});
-    removeMadeFolder(dirname(resolve(file)));
+    removeSpent(file);
   } catch {
     // a file that can't be removed stops no baseline
   }

@@ -2,7 +2,16 @@
 // writes. STAGE=reflect reads three made-up sessions, in the form Codex writes. STAGE=sweep settles the
 // suggestions below. STAGE=wrap picks the project up, works, wraps, and picks it up again.
 
-import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs';
+import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
 import {suggestionRoutes} from '../suggestions.mjs';
@@ -347,6 +356,15 @@ const cwd = makeSandbox(PROJECT);
 const home = signedHome('skills');
 install(home, tree, 'program-clerk@program-clerk');
 saveKey('fake-key');
+// Codex's default limits in a folder the person trusts, with the one rule they save at the first
+// question: `codex exec` can ask nothing. STAGE=limits shows the question.
+appendFileSync(join(home, 'config.toml'), `\n[projects."${cwd}"]\ntrust_level = "trusted"\n`);
+const launcher = join(homedir(), '.local', 'state', 'program-clerk', 'run.mjs');
+mkdirSync(join(home, 'rules'));
+writeFileSync(
+  join(home, 'rules', 'default.rules'),
+  `prefix_rule(pattern=["node", "${launcher}"], decision="allow")\n`
+);
 
 for (const [i, [ago, turns]] of STAGE === 'sweep' ? [] : TALKS.entries()) {
   const id = `01a26d54-0000-7000-8000-00000000000${i + 1}`;
@@ -386,16 +404,7 @@ for (const [i, [ago, turns]] of STAGE === 'sweep' ? [] : TALKS.entries()) {
 const last = join(home, 'last-message.txt');
 const ask = async prompt => {
   const {code, signal, out} = await session(
-    [
-      'exec',
-      '--dangerously-bypass-approvals-and-sandbox',
-      '--color',
-      'never',
-      '-o',
-      last,
-      ...TRUST,
-      prompt
-    ],
+    ['exec', '--color', 'never', '-o', last, ...TRUST, prompt],
     {cwd, command: CODEX, cap: 900_000, env: {CODEX_HOME: home, PROGRAM_CLERK_URL: api.base}}
   );
   return {code, signal, out: existsSync(last) ? readFileSync(last, 'utf8') : cut(out, 3000)};

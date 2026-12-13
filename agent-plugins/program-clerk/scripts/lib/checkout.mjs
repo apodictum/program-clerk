@@ -47,15 +47,6 @@ const isDirectory = path => {
   }
 };
 
-const underGit = dir => {
-  for (let at = resolve(dir); ;) {
-    if (existsSync(join(at, '.git'))) return true;
-    const up = dirname(at);
-    if (up === at) return false;
-    at = up;
-  }
-};
-
 const slashed = path => path.replace(/\\/g, '/');
 
 const realOf = path => {
@@ -66,10 +57,20 @@ const realOf = path => {
   }
 };
 
+/** The nearest folder at or above `dir` with a `.git`, with no git asked; '' for none. */
+export const gitFolderOf = dir => {
+  for (let at = resolve(dir); ;) {
+    if (existsSync(join(at, '.git'))) return realOf(at);
+    const up = dirname(at);
+    if (up === at) return '';
+    at = up;
+  }
+};
+
 // '' outside a checkout and for no folder; throws when git does not answer by `until`.
 export const topOf = (dir, until) => {
   // `git -C ''` reads the process's own folder, a plugin's root under some harnesses.
-  if (!dir || !underGit(dir)) return '';
+  if (!dir || !gitFolderOf(dir)) return '';
   const top = git(dir, ['rev-parse', '--show-toplevel'], {until});
   return top ? realOf(top) : '';
 };

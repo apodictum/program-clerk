@@ -141,6 +141,24 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   (`pair-listener.mjs`), which ends at the hand-over, when its pairing is replaced, or after
   `PAIRING_WAIT_MS`.
 
+### A sandbox around the agent's commands
+
+Codex runs the agent's commands with no network, and lets them write in the checkout and the temp
+folder alone. Its hooks run outside.
+
+- **An adapter's `sandbox` says the harness has one,** and how the agent asks the person to let a
+  command out. In such a harness, `request` stops before its first call and says how to run the
+  command again (`stopInSandbox`, `lib/sandbox.mjs`). A script that writes in the cache or the state
+  folder before its first request calls it first.
+- **The person saves one rule, for the launcher `run.mjs` in the state folder,** which a session's
+  start keeps (`lib/launchers.mjs`). It runs what `isLaunched` takes, in the checkout on record as
+  the one the session opened in. Add a script there only when no argument of it names a folder to
+  work in, the key, or a file to write or to delete outside the temp folder.
+- **The launcher never asks git where it is:** a repository the agent makes can name any folder as
+  its work tree, and git runs the programs a repository's configuration names.
+- **What an agent writes for a script to read goes in an `agentFolder`,** which is in the temp
+  folder there. What a script writes stays in the cache.
+
 ### What is read, and what an outage means
 
 - **git opens no submodule by itself, in any harness.** A submodule's `.git` is a file that an
@@ -262,6 +280,7 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 - `scripts/lib/`, by what is easy to miss:
   - `args.mjs` reads every script's options. Name what a script takes, command by command: the rest
     is refused with its usage, before anything runs.
+  - `run.mjs` is what the launcher may run, and `sandbox.mjs` what a blocked script says.
   - `common.mjs`: settings, paths, the holder id, a hook's payload and answers. `harness.mjs`: one
     adapter a harness. `http.mjs`: a hook's `call` and a script's `request`.
   - `digest-run.mjs` gathers `/pickup`'s parts and `digest.mjs` writes its text. `wrap.mjs` makes

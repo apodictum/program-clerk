@@ -11,6 +11,7 @@ import {NO_KEY, connectionOf, fileSafe, readText, removeSpent} from './common.mj
 import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, request} from './http.mjs';
 import {pool} from './pool.mjs';
+import {stopInSandbox} from './sandbox.mjs';
 import {reportPathFor, sweepDir} from './sweep-files.mjs';
 import {
   PAGE_CHARS,
@@ -238,7 +239,9 @@ const jobsOf = (worksheet, enrichments, worksheetPath) => {
   return jobs;
 };
 
-const show = (opts, out) => {
+const show = (opts, env, out) => {
+  // It notes the page in the sweep's folder.
+  stopInSandbox(env);
   const texts = textsOf(JSON.parse(readFileSync(opts.worksheet, 'utf8')));
   showPage({path: opts.worksheet, texts, page: opts.page}, out);
   appendFileSync(shownFileOf(opts.worksheet), `${opts.page}\n`);
@@ -251,7 +254,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     return 0;
   }
   const {command, opts} = optionsOf(argv);
-  if (command === 'show') return show(opts, out);
+  if (command === 'show') return show(opts, env, out);
   // A records list is its own limit unless --limit says fewer: a sweep's shard is prepared whole.
   const wanted = command === 'prepare' && opts.records ? listOf(opts.records) : null;
   const limit = opts.limit ?? wanted?.size ?? DEFAULT_LIMIT;

@@ -26,6 +26,7 @@ import {jsonOf, refusalOf, request} from './http.mjs';
 import {STATUS, keysOf, remoteOf, submodulesOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
 import {projectAt} from './project.mjs';
+import {stopInSandbox} from './sandbox.mjs';
 
 // The server's cap on an artifact (413 artifactTooLarge past it).
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -234,6 +235,8 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
   const {command, opts} = commandOf(argv, COMMANDS, USAGE);
   const [arg, file] = opts._;
   if (command !== 'who' && !arg) throw new TypeError(USAGE);
+  // Each command writes a file, or reads the server, before anything else could say so.
+  stopInSandbox(env);
   const resultOf = async () => {
     if (command === 'remove') return removeWorktree(arg);
     const conn = connectionOf(env);

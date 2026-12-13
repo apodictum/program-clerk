@@ -210,7 +210,7 @@ export const secondsNow = () => Math.floor(Date.now() / 1000);
 const MADE_FOLDER = /^tmp\.[A-Za-z0-9]{6,}$/;
 
 /** Removes the folder `mktemp -d` made for a file, once it is empty. */
-export const removeMadeFolder = (folder, temp = tmpdir()) => {
+const removeMadeFolder = (folder, temp = tmpdir()) => {
   // any other folder was there before the file, as a session's scratchpad is
   if (!MADE_FOLDER.test(basename(folder))) return;
   try {

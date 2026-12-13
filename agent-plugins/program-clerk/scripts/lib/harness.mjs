@@ -345,6 +345,19 @@ const CODEX = {
   contextMax: 100_000,
   editTools: ['apply_patch'],
   lease: {renewEvery: 900, end: 'released at session end'},
+  // `sandbox`: one holds the agent's commands, and not the hooks (`sandbox.mjs`). `ask` says how the
+  // agent asks the person to let a command out, with the first words of a rule they can save.
+  sandbox: {
+    name: "Codex's sandbox",
+    ask: rule =>
+      `with sandbox_permissions "require_escalated", ${
+        rule
+          ? `prefix_rule ${JSON.stringify(rule)}, and justification "Let Program Clerk's scripts reach your account? Pick the answer that doesn't ask again, and Codex asks this once."`
+          : `no prefix_rule, and justification "Let this one command of Program Clerk's reach your account?"`
+      }`,
+    noHooks:
+      "Codex asks for each command here: one approval covers them only in a git checkout, once the person trusts program-clerk's hooks (`/hooks` in Codex) and starts a new session."
+  },
   payload: raw => {
     const cwd = textOf(raw.cwd);
     const patch = raw.tool_name === 'apply_patch' ? raw.tool_input?.command : '';

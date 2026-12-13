@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
-import {hostname} from 'node:os';
+import {hostname, tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -288,6 +288,30 @@ test('each agent gets a scratch folder of its own beside the state, and next rem
     t.equal(plan.status, 'done');
     for (const folder of folders) t.notOk(existsSync(folder), 'next removes it, files and all');
     t.ok(existsSync(join(sweepDir(env), 'state.json')), 'and keeps the state');
+  } finally {
+    await done();
+  }
+});
+
+test('in Codex, whose sandbox keeps an agent out of the cache, they are in the temp folder', async t => {
+  const {env, world, sweep, done} = await setUp();
+  delete env.CLAUDE_CODE_SESSION_ID;
+  env.CODEX_SESSION_ID = '01a26266-946c-72c0-be25-e4cdbb666a05';
+  try {
+    world.by = {newTag: 150};
+    let plan = await sweep(['begin']);
+    const folders = plan.dispatch.flatMap(entry => entry.agents.map(agent => agent.scratch));
+    const made = dirname(folders[0]);
+    t.equal(dirname(made), tmpdir());
+    t.ok(
+      folders.every(folder => dirname(folder) === made && existsSync(folder)),
+      'one made for the sweep, with a folder an agent'
+    );
+    t.equal(dirname(plan.state), sweepDir(env), 'the state stays out of their reach');
+    world.by = {newTag: 0};
+    plan = await sweep(['next']);
+    t.equal(plan.status, 'done');
+    t.notOk(existsSync(made), 'and it goes with the sweep');
   } finally {
     await done();
   }

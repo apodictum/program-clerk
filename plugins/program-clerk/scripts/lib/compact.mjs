@@ -9,6 +9,7 @@ import {asksHelp, commandOf} from './args.mjs';
 import {FRAME_FILES, NO_KEY, connectionOf, fileSafe} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 import {pool} from './pool.mjs';
+import {agentFolder, dropAgentFolder} from './sandbox.mjs';
 import {sweepDir} from './sweep-files.mjs';
 
 // Repeated passes read better than one summary of everything.
@@ -35,9 +36,6 @@ const refused = message => Object.assign(new Error(message), {exitCode: 3});
 
 export const planPathFor = (folder, env = process.env) =>
   join(sweepDir(env), `compact-${fileSafe(folder)}.json`);
-
-export const summaryPathFor = (folder, env = process.env) =>
-  join(sweepDir(env), `compact-${fileSafe(folder)}.summary.md`);
 
 const COMMANDS = {
   plan: {words: 1, values: ['keep', 'before', 'holder', 'out']},
@@ -262,8 +260,10 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     }
     const range = `${String(selected[0].created).slice(0, 10)}-to-${String(selected.at(-1).created).slice(0, 10)}`;
     const outPath = opts.out ?? planPathFor(opts.folder, env);
-    const summaryPath = summaryPathFor(opts.folder, env);
-    mkdirSync(dirname(summaryPath), {recursive: true, mode: 0o700});
+    const summaryFile = join(
+      agentFolder(sweepDir(env), env),
+      `compact-${fileSafe(opts.folder)}.summary.md`
+    );
 
     const claim = await claimSelection(selected.map(p => p.filePath));
     let backlinks;
@@ -283,6 +283,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         remainingAfter: pieces.length - selected.length,
         truncatedToCap: truncated,
         summaryPath: `${opts.folder}/_summary-${range}.md`,
+        summaryFile,
         suggestedGroups: groupsOf(selected),
         inboundBacklinks: backlinks,
         claim,
@@ -296,13 +297,13 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     out(
       `plan: ${outPath} — archive ${selected.length} of ${pieces.length} pieces (${range})${truncated ? ` [capped at ${PASS_CAP} — re-run after this pass]` : ''}, ${backlinks.length} external inbound link(s)${claim ? `; claimed as ${claim.holder}` : ''}`
     );
-    out(`summary file: ${summaryPath}`);
+    out(`summary file: ${summaryFile}`);
     return 0;
   };
 
   const execute = async () => {
     const sheet = JSON.parse(readFileSync(opts.plan ?? planPathFor(opts.folder, env), 'utf8'));
-    const body = readFileSync(opts.summary ?? summaryPathFor(sheet.folder, env), 'utf8');
+    const body = readFileSync(opts.summary ?? sheet.summaryFile, 'utf8');
     if (body.trim().length < 100) {
       throw refused('summary body is suspiciously short (< 100 chars) — nothing written');
     }
@@ -367,12 +368,16 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       if (!(error instanceof ApiError)) throw error;
       report.rescan = {status: error.status, code: error.code, message: error.message};
     }
+    dropAgentFolder(dirname(sheet.summaryFile));
     out(JSON.stringify(report, null, 2));
     return report.failures.length ? 1 : 0;
   };
 
   const release = async () => {
-    const {claim} = JSON.parse(readFileSync(opts.plan ?? planPathFor(opts.folder, env), 'utf8'));
+    const {claim, summaryFile} = JSON.parse(
+      readFileSync(opts.plan ?? planPathFor(opts.folder, env), 'utf8')
+    );
+    dropAgentFolder(dirname(summaryFile));
     out(JSON.stringify({claim: claim ? await releaseWork(claim) : 'none'}, null, 2));
     return 0;
   };

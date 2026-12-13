@@ -1,21 +1,25 @@
 // SessionStart, silent. A compaction or a resume keeps the first mark. It also points the bridge's
-// launcher at this copy, and records whose session Devin's trace is.
+// launcher at this copy, and records whose session Devin's trace is; where a sandbox holds the agent's
+// commands, the scripts' launcher and the checkout it runs in too.
 
 import {existsSync} from 'node:fs';
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
-import {keepLauncher} from '../lib/bridge-launcher.mjs';
 import {keepMark, topOf} from '../lib/checkout.mjs';
 import {sendPendingEnds} from '../lib/end-line.mjs';
 import {harnessOf} from '../lib/harness.mjs';
+import {keepLauncher} from '../lib/launchers.mjs';
 import {markModel, markStarted, markTrace} from '../lib/lease.mjs';
+import {LAUNCHER, markCheckout} from '../lib/sandbox.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
 const main = async () => {
   const payload = readPayload();
   if (payload.agent_id) return;
+  const harness = harnessOf();
   try {
-    keepLauncher();
+    keepLauncher('mcp-bridge.mjs');
+    if (harness?.sandbox) keepLauncher(LAUNCHER);
   } catch {
     // the next start writes it
   }
@@ -23,10 +27,17 @@ const main = async () => {
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
   markStarted(sessionId);
   markModel(sessionId, payload.model);
-  if (harnessOf()?.tracesSession) markTrace(sessionId);
+  if (harness?.tracesSession) markTrace(sessionId);
+  const {cwd} = payload;
+  if (harness?.sandbox) {
+    try {
+      markCheckout(sessionId, cwd && existsSync(cwd) ? cwd : '');
+    } catch {
+      // with none on record, the launcher runs nothing
+    }
+  }
   const conn = connectionOf();
   if (!conn) return;
-  const {cwd} = payload;
   try {
     const top = cwd && existsSync(cwd) ? topOf(cwd, deadline) : '';
     if (top) keepMark(sessionId, top);

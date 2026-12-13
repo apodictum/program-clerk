@@ -20,16 +20,16 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
 
 2. **Read.** Start one agent for each of `readers`, all at once. The prompt: read
    `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`, with the plugin's folder written
-   out, and follow it on the reader's `folder`. Name a `model` only when `start` printed one; with
-   none, the agent runs on the person's own choice. When the harness refuses that model, start the
-   agent without it, and tell the person.
+   out, and follow it on the reader's `folder`, writing in its `found` folder. Name a `model` only
+   when `start` printed one; with none, the agent runs on the person's own choice. When the harness
+   refuses that model, start the agent without it, and tell the person.
 
    - In Claude Code, with the Agent tool and `subagent_type: "program-clerk:reflect"`.
    - In Codex, with `spawn_agent` and `fork_turns: "none"`, then `wait_agent` until each is done.
 
-3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each
-   `<folder>/found/findings.json`, and no page. Where two say the same, keep the better one in its
-   own file, add the other's `turns` to it, and take the other out. Two `once` findings of one wish
+3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each reader's
+   `<found>/findings.json`, and no page. Where two say the same, keep the better one in its own
+   file, add the other's `turns` to it, and take the other out. Two `once` findings of one wish
    become a `new` one, with the fields `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`
    names. Change nothing else.
 

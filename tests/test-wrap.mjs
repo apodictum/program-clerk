@@ -233,6 +233,28 @@ test('a wrap removes its file once the log and its line landed, and the folder m
   }
 });
 
+test('a file outside the temp folder, which a person may keep, stays after its wrap', async t => {
+  const s = await setUp({
+    'PUT /data/*': ok,
+    'POST /data/*': ok,
+    'PUT /notes/projects/proj/state.md': ok
+  });
+  try {
+    const temp = join(s.dir, 'temp');
+    mkdirSync(temp);
+    const env = {...process.env, ...s.env, TMPDIR: temp, TEMP: temp, TMP: temp};
+    const inside = join(temp, 'log.txt');
+    writeFileSync(inside, LOG);
+    for (const file of [s.file, inside]) {
+      const r = await runScript('wrap.mjs', [file], {cwd: s.top, env});
+      t.equal(r.code, 0, r.stderr);
+    }
+    t.deepEqual([existsSync(s.file), existsSync(inside)], [true, false]);
+  } finally {
+    await s.done();
+  }
+});
+
 test("an Antigravity conversation's wrap is named by its id, as a Claude Code session's is", async t => {
   const bodyPath = `projects/proj/data/sessions/logs/${DAY}-0123abcd-the-slug.markdown`;
   const month = `projects/proj/data/sessions/${NOW.toISOString().slice(0, 7)}.jsonl`;

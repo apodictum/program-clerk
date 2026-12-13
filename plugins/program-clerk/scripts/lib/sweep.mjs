@@ -22,6 +22,7 @@ import {piecesSince} from './folder-pieces.mjs';
 import {callerOf} from './harness.mjs';
 import {request} from './http.mjs';
 import {readerOf} from './sessions/index.mjs';
+import {agentFolder, dropAgentFolder} from './sandbox.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 
 export const STAGES = [
@@ -295,7 +296,7 @@ export const run = async (
     `sweep-${state.started.slice(0, 10)}-${state.nonce}${kind}-r${state.round}p${state.passes[kind]}${i > 0 ? `-${i}` : ''}`;
 
   // The driver makes and removes each agent's folder, so no agent ever removes anything.
-  const scratchFor = (state, holder) => join(dirname(state.file), `scratch-${fileSafe(holder)}`);
+  const scratchFor = (state, holder) => join(state.scratch, `scratch-${fileSafe(holder)}`);
 
   const shard = (state, entry, spec, records) => {
     const {kind} = entry;
@@ -539,6 +540,7 @@ export const run = async (
     const {counts, lists} = await measure();
     const state = {
       file,
+      scratch: agentFolder(dirname(file), env),
       started: now().toISOString(),
       nonce: `${randomBytes(3).toString('hex')}-`,
       include: opts.include,
@@ -562,6 +564,7 @@ export const run = async (
     if (result.status === 'done') {
       Object.assign(result, {waitingFolders: lists.waiting}, await closingLint());
       await dropLease(leaseToken);
+      dropAgentFolder(state.scratch);
     }
     save(state);
     emit({state: file, elapsedSeconds: elapsed(state), ...result});
@@ -637,6 +640,7 @@ export const run = async (
       usage === null ? {} : {usage}
     );
     await dropLease(state.leaseToken);
+    dropAgentFolder(state.scratch);
   }
   save(state);
   emit({state: file, elapsedSeconds: elapsed(state), ...result});
