@@ -177,8 +177,11 @@ export const readPayload = (harness = harnessOf()) => {
   try {
     const raw = JSON.parse(readFileSync(0, 'utf8'));
     const payload = harness.payload(raw && typeof raw === 'object' ? raw : {});
-    if (!payload.agent_id || !harness.sessionOfId) return payload;
-    return {...payload, session_id: harness.sessionOfId(payload.session_id)};
+    const {sessionOfId, agentsUnmarked} = harness;
+    if (!sessionOfId || !(payload.agent_id || agentsUnmarked)) return payload;
+    const session = sessionOfId(payload.session_id);
+    if (session === payload.session_id) return payload;
+    return {agent_id: payload.session_id, ...payload, session_id: session};
   } catch {
     return harness.payload({});
   }

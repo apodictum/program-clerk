@@ -5,6 +5,7 @@
 
 import {isAbsolute, posix, resolve} from 'node:path';
 import {copilotSessionOf} from './copilot-home.mjs';
+import {gooseSessionOf} from './goose-home.mjs';
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -77,7 +78,7 @@ const CLAUDE_CODE = {
 
 // It runs a plugin's hooks in the plugin's own folder, so the workspace comes from the payload
 // alone. It ignores a non-zero exit, and reads `{}` from a PreToolUse hook as a refusal, so the
-// gate prints nothing to allow.
+// gate prints nothing to allow. An agent is a conversation of its own, with the person's as its root.
 const ANTIGRAVITY = {
   name: 'antigravity',
   editTools: ['write_file', 'edit_file'],
@@ -100,8 +101,10 @@ const ANTIGRAVITY = {
     const tool = textOf(raw.toolCall?.name);
     const path = textOf(raw.toolCall?.args?.Path);
     const target = path && (isAbsolute(path) ? path : cwd && resolve(cwd, path));
+    const [own, root] = [textOf(raw.conversationId), textOf(raw.rootConversationId)];
     return {
-      session_id: textOf(raw.conversationId),
+      session_id: root || own,
+      ...(root && own !== root ? {agent_id: own} : {}),
       cwd,
       tool_name: tool,
       editTargets: target && ANTIGRAVITY.editTools.includes(tool) ? [target] : []
@@ -118,7 +121,10 @@ const ANTIGRAVITY = {
 // grok runs the hooks Claude Code installed, and names the event in `GROK_HOOK_EVENT`. Only a tool
 // result's `additionalContext` reaches its model. It runs no headersHelper, so its MCP tools go
 // through the bridge, and its `/pc pair` can't show the pairing's address. Whether it runs a hook
-// in the background is unread.
+// in the background is unread. An agent's call names the agent as its session, and its transcript's
+// path the session.
+const AGENT_TRANSCRIPT = /\/([^/]+)\/subagents\//;
+
 const GROK = {
   ...CLAUDE_CODE,
   name: 'grok',
@@ -131,7 +137,13 @@ const GROK = {
   startWaitsForTool: true,
   rulesFolder: false,
   contextMax: 0,
-  editTools: ['write', 'search_replace']
+  editTools: ['write', 'search_replace'],
+  payload: raw => {
+    const payload = CLAUDE_CODE.payload(raw);
+    const session =
+      raw.subagentType && AGENT_TRANSCRIPT.exec(unixOf(textOf(raw.transcript_path)))?.[1];
+    return session ? {...payload, session_id: session, agent_id: raw.session_id} : payload;
+  }
 };
 
 // `opencode.mjs` runs each hook on OpenCode's events, with a payload in Claude Code's shape that
@@ -186,6 +198,9 @@ const unixOf = path => path.replace(/\\/g, '/');
 // process of its own.
 const GOOSE = {
   name: 'goose',
+  // `agentsUnmarked`: its payload doesn't say that a session is an agent's.
+  sessionOfId: gooseSessionOf,
+  agentsUnmarked: true,
   toolsReadKeyFile: false,
   toolsWithoutKey: '',
   toolsSignIn:
@@ -423,6 +438,8 @@ const ADAPTERS = {
   [CODEX.name]: CODEX,
   [DEVIN.name]: DEVIN
 };
+
+export const HARNESSES = Object.keys(ADAPTERS);
 
 // With no name, grok's when grok runs the hook, else Claude Code's. Null for a name no adapter has.
 export const harnessOf = (argv = process.argv.slice(2), env = process.env) =>
