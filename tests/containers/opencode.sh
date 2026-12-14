@@ -36,7 +36,12 @@ releases=$(curl -fsSL "${stall_cap[@]}" 'https://api.github.com/repos/anomalyco/
 # its newest release alone.
 opencode_of() {
   local major=$1 tag dir old
-  tag=$(grep -o -m 1 "\"tag_name\": *\"v$major\.[0-9]*\.[0-9]*\"" <<< "$releases" | sed 's/.*"\(v[^"]*\)"$/\1/')
+  tag=$(MAJOR=$major node -e '
+    const releases = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    const name = new RegExp(`^v${process.env.MAJOR}\\.\\d+\\.\\d+$`);
+    const found = releases.find(r => name.test(r.tag_name));
+    if (found) console.log(found.tag_name);
+  ' <<< "$releases")
   if [[ -z $tag ]]; then
     echo "no OpenCode $major release among the latest hundred" >&2
     return 1
