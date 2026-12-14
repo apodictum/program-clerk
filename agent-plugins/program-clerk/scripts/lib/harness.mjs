@@ -447,8 +447,10 @@ export const harnessOf = (argv = process.argv.slice(2), env = process.env) =>
 
 // The variable each harness names a session by in its agent's shell. Claude Code's is first, since
 // its hooks have it too, whatever shell started it; Goose's is last, a name another could give.
+// Antigravity's second names the agent in an agent's own shell.
 const SESSION_VARIABLES = {
   CLAUDE_CODE_SESSION_ID: CLAUDE_CODE,
+  ANTIGRAVITY_ROOT_CONVERSATION_ID: ANTIGRAVITY,
   ANTIGRAVITY_CONVERSATION_ID: ANTIGRAVITY,
   GROK_SESSION_ID: GROK,
   OPENCODE_SESSION_ID: OPENCODE,

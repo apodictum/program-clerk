@@ -177,6 +177,7 @@ test("/pickup gives the project's rules where the session's start gave its model
     const env = hookEnv(home, server.base, {AGENT_SESSION_ID: S1});
     for (const name of [
       'CLAUDE_CODE_SESSION_ID',
+      'ANTIGRAVITY_ROOT_CONVERSATION_ID',
       'ANTIGRAVITY_CONVERSATION_ID',
       'OPENCODE_SESSION_ID'
     ])

@@ -208,6 +208,7 @@ test('/pickup in a Codex session whose start ran no hook says so, and how to tru
     const env = hookEnv(home, server.base, {CODEX_SESSION_ID: S1});
     for (const name of [
       'CLAUDE_CODE_SESSION_ID',
+      'ANTIGRAVITY_ROOT_CONVERSATION_ID',
       'ANTIGRAVITY_CONVERSATION_ID',
       'OPENCODE_SESSION_ID',
       'KIRO_SESSION_ID',

@@ -5,7 +5,7 @@ import test from 'tape-six';
 import {mkdirSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {sessionOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
-import {HARNESSES} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {HARNESSES, callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const sqlite = process.getBuiltinModule?.('node:sqlite');
@@ -167,3 +167,14 @@ test(
     removeAll(home);
   }
 );
+
+test("a script in an Antigravity agent's shell names the person's session, and the main one's its own", t => {
+  const {session, agent} = IDS;
+  const shellOf = id => ({
+    ANTIGRAVITY_CONVERSATION_ID: id,
+    ANTIGRAVITY_ROOT_CONVERSATION_ID: session
+  });
+  t.equal(sessionOf(shellOf(agent)), session);
+  t.equal(sessionOf(shellOf(session)), session);
+  t.equal(callerOf([], shellOf(agent)).name, 'antigravity');
+});
