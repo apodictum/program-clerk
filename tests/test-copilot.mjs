@@ -303,23 +303,30 @@ test("the plugin's agents in the package, in the form Copilot takes", t => {
   const made = join(PACKAGE, 'com.github.copilot/agents');
   const names = readdirSync(source);
   t.deepEqual(readdirSync(made).sort(), names.map(copilotFile).sort(), 'run npm run packages');
-  const headOf = name => readFileSync(join(made, copilotFile(name)), 'utf8').split(/^---\r?$/m)[1];
+  // A checkout on Windows has CRLF line ends.
+  const textOf = file => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+  const headOf = name => textOf(join(made, copilotFile(name))).split(/^---$/m)[1];
   for (const name of names) {
-    const text = readFileSync(join(made, copilotFile(name)), 'utf8');
+    const agent = textOf(join(source, name));
     t.equal(
-      text,
-      copilotAgent(readFileSync(join(source, name), 'utf8')),
+      textOf(join(made, copilotFile(name))),
+      copilotAgent(agent),
       `${name}: run npm run packages`
     );
+    t.equal(
+      copilotAgent(agent.replaceAll('\n', '\r\n')),
+      copilotAgent(agent),
+      'whatever the line ends it is made from'
+    );
     const head = headOf(name);
-    t.matchString(head, /^reasoningEffort: medium\r?$/m, "Copilot's own name for it");
+    t.matchString(head, /^reasoningEffort: medium$/m, "Copilot's own name for it");
     t.doesNotMatchString(
       head,
       /^(?:model|effort|omitClaudeMd):|mcp__/m,
       "nothing of Claude Code's"
     );
   }
-  const tools = [...headOf('sweep-tools.md').matchAll(/^  - (.+?)\r?$/gm)].map(match => match[1]);
+  const tools = [...headOf('sweep-tools.md').matchAll(/^  - (.+)$/gm)].map(match => match[1]);
   t.deepEqual(tools.slice(0, 3), ['Bash', 'Read', 'Write']);
   t.ok(
     tools.slice(3).every(name => /^program-clerk\/[a-z_]+$/.test(name)),

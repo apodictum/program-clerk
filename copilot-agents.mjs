@@ -4,15 +4,16 @@
 const toolOf = name =>
   name.replace(/^mcp__(?:plugin_program-clerk_)?program-clerk__/, 'program-clerk/');
 
-export const copilotAgent = text => {
-  const [, head, body] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
+export const copilotAgent = source => {
+  const text = source.replaceAll('\r\n', '\n');
+  const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
   const tools = /^tools:([\s\S]*)$/m
     .exec(head)[1]
     .split(',')
     .map(name => toolOf(name.trim()));
   const kept = head
     .replace(/^tools:[\s\S]*$/m, '')
-    .replace(/^(?:model|omitClaudeMd): .*\r?\n/gm, '')
+    .replace(/^(?:model|omitClaudeMd): .*\n/gm, '')
     .replace(/^effort: /m, 'reasoningEffort: ');
   const list = [...new Set(tools)].map(name => `  - ${name}\n`).join('');
   return `---\n${kept}tools:\n${list}---\n${body}`;
