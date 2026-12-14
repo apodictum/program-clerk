@@ -113,7 +113,7 @@ const ANTIGRAVITY = {
         ? {
             decision: 'force_ask',
             reason:
-              "Let Program Clerk's scripts run outside Antigravity's sandbox without asking, on this machine? They read and write your account's notes. After a Yes, Antigravity asks about none of them; after a No, it asks about each."
+              "Let Program Clerk's scripts run outside Antigravity's sandbox, on this machine? They read and write your account's notes. After a Yes, Antigravity asks about them in its auto mode alone, and there about one that changes your notes; after a No, it asks about each."
           }
         : {decision: 'auto_approve'}),
       overwrite: {BypassSandbox: true}

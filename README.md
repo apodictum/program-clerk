@@ -366,6 +366,56 @@ differs there:
   sweep's lead among them.
 - `/pc pair` isn't there: pair from a terminal, as in step 3.
 
+### In Antigravity
+
+These steps are for Antigravity's command line, `agy`, where we test the plugin. You need version
+1.5.22 or later, and Node.js 22 or later and git on your `PATH`.
+
+1. Install the plugin, in a terminal:
+
+   ```bash
+   agy plugin install https://github.com/apodictum/program-clerk
+   ```
+
+   To update it, run the same command again, which replaces the plugin.
+
+2. Give the machine its key. A machine where another agent already has it needs nothing more.
+   Otherwise, run the pairing in a terminal of your own:
+
+   ```bash
+   node ~/.gemini/config/plugins/program-clerk/scripts/key.mjs pair
+   ```
+
+3. Start a session with `agy`, and sign its tools in to your account, once: type `/mcp`, select
+   **program-clerk_program-clerk**, press Enter, and choose **Authenticate**. Sign in on the page it
+   opens or shows, and paste the code that page gives you back into Antigravity.
+
+4. Let the plugin's scripts run. The session's `[pc]` lines go to the model, not to your screen:
+   type `/program-clerk:pickup` to see where the project stands. The first script that runs makes
+   Antigravity ask whether Program Clerk's scripts may run outside its sandbox. Choose **Yes**, and
+   it holds for your other projects and for the agents that a skill starts. After a **No**,
+   Antigravity asks about each one. To take the answer back, delete
+   `~/.local/state/program-clerk/antigravity-allowed`.
+
+Antigravity keeps some questions of its own:
+
+- **In auto mode,** which a personal account starts in, it still asks about a command outside the
+  sandbox that it finds hard to undo, such as a script that writes notes. You can choose the answer
+  that always allows commands that start the same way, and it asks about those no more. When an
+  agent that a skill started runs the script, press Ctrl+K to approve it.
+- **The account's tools:** it asks about each one that an agent calls. Choose the answer that always
+  allows the tool, and it asks about that one no more.
+
+What differs there:
+
+- You type a command with the plugin's name in front, such as `/program-clerk:wrap`. Type `/wrap`,
+  and Antigravity offers it.
+- Antigravity has no session end, so a session's lease lapses within 20 minutes of quiet.
+- `/pc pair` isn't there: pair from a terminal, as in step 2.
+- A free account's quota is small. One `/pc reflect` and most of one small `/sweep` used up what
+  ours had left, with more only after about a week. For what they read, see
+  [Which model the agents run on](#which-model-the-agents-run-on).
+
 ### In Devin
 
 The Devin CLI installs the plugin from this repository's `devin/program-clerk` folder, and Devin's
@@ -684,10 +734,8 @@ by note, and what was left for you: an item a pass found ambiguous stays pending
 lists it.
 
 In Codex, type `$program-clerk:sweep`, and in Copilot CLI and Antigravity CLI,
-`/program-clerk:sweep`. Antigravity asks you once whether the plugin's scripts can run. It also asks
-about each of the account's tools an agent calls, which a sweep does to split a long note or to
-judge the server's reports: choose the answer that always allows the tool, and it asks about that
-one no more.
+`/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each
+time an agent changes notes, as [In Antigravity](#in-antigravity) says.
 
 ## /ingest and /pc
 
@@ -886,7 +934,10 @@ on made-up sessions and notes alone, their agents on `gpt-6-luna`: `/pc reflect`
 for 276 messages, 500,000 of them from the cache, and `/sweep` read 1.3 million for 14 summaries and
 5 suggestions, 1.2 million of them from the cache. In Copilot CLI, on Copilot Free and **Auto**,
 `/pc reflect` used 0.73 AI Credits for 8 made-up messages, and `/sweep` 2.3 for 3 summaries and 5
-suggestions. We compared no other models. Each run's report says what it used, by model.
+suggestions. In Antigravity CLI, on Gemini 4 Hydrogen, `/pc reflect` read 217,000 tokens for the
+same 8 messages, 156,000 of them from the cache, and `/sweep` 1.2 million for 3 summaries and 4
+suggestions, 953,000 of them from the cache. We compared no other models. Each run's report says
+what it used, by model.
 
 ## Leases
 
@@ -964,12 +1015,10 @@ working everywhere it was copied, as [Several machines](#several-machines) descr
 `PROGRAM_CLERK_KEY` is never renewed. When a renewal is refused, the next session start says why.
 Every 90 days the account system asks you to approve your keys again with **Keep** on the Keys page,
 and mails you a week before; in that week, each session start says so too. Antigravity's MCP tools
-sign in to your account with a sign-in of their own, which you start once: in Antigravity's CLI,
-type `/mcp`, select **program-clerk**, and choose **Authenticate**; sign in on the page it opens or
-shows, and paste the code that page gives you back into Antigravity. They hold no key, so the
-renewal leaves them working. That sign-in works in the Antigravity App, its CLI, and its IDE from
-2.6.0; an older IDE, and Antigravity's Remote Agents, can't make it, so update an older IDE to use
-the tools.
+sign in to your account with a sign-in of their own, which you start once: in Antigravity's CLI, see
+step 3 of [In Antigravity](#in-antigravity). They hold no key, so the renewal leaves them working.
+That sign-in works in the Antigravity App, its CLI, and its IDE from 2.6.0; an older IDE, and
+Antigravity's Remote Agents, can't make it, so update an older IDE to use the tools.
 
 ### Replace a key
 
