@@ -13,7 +13,7 @@ import {
   linesOf,
   sessions as agy
 } from '../plugins/program-clerk/scripts/lib/sessions/antigravity.mjs';
-import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
+import {READ_NAMES, readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
 
@@ -277,7 +277,7 @@ test('Antigravity: in its App or its IDE, the command says whose sessions it rea
   await run(['start'], {env, cwd: top, out: line => lines.push(line)});
   t.deepEqual(JSON.parse(lines[0]), {
     status: 'none',
-    said: 'It reads the sessions of Claude Code, Codex, Copilot, and Antigravity CLI alone: run it in one of them.'
+    said: `It reads the sessions of ${new Intl.ListFormat('en').format(READ_NAMES)} alone: run it in one of them.`
   });
   put(ROOT, [replied('09:00:00', 'ok')]);
   t.equal(readerOf(harness, env), agy, 'in the CLI');

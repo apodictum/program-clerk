@@ -12,6 +12,8 @@ const sqliteOf = () => {
   }
 };
 
+export const hasSqlite = () => Boolean(sqliteOf());
+
 /** Null where this Node has no SQLite, or the file can't be read as a database. The caller closes it. */
 export const openSqlite = file => {
   try {

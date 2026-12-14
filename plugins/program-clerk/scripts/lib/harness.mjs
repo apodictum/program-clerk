@@ -7,6 +7,7 @@ import {isAbsolute, posix, resolve} from 'node:path';
 import {canAskInAgy} from './agy-home.mjs';
 import {canAsk, copilotSessionOf} from './copilot-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
+import {opencodeSessionOf} from './opencode-home.mjs';
 import {patchedPaths} from './patch.mjs';
 
 const flagOf = (argv, name) => {
@@ -176,8 +177,14 @@ const GROK = {
 // names the edit's targets, and reads the context on stdout and a refusal as exit 2. A child
 // session comes as its root's `session_id` with its own as `agent_id`. It has no session end.
 // OpenCode 1's MCP tools read the key file through the bridge; OpenCode 2's sign in with OAuth.
+// `tempFolder`: the one in the temp folder that version 1 lets an agent read and write unasked. It
+// shows an agent 50 KB of a command's output.
 const OPENCODE = {
   name: 'opencode',
+  sessionOfId: opencodeSessionOf,
+  readsInTemp: true,
+  tempFolder: 'opencode',
+  pageBytes: 24_000,
   toolsReadKeyFile: false,
   toolsWithoutKey: '',
   toolsSignIn: 'run `opencode mcp auth program-clerk` in a terminal',

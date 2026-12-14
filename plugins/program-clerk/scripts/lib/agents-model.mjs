@@ -38,10 +38,15 @@ const currentModel = ({reader, job, env, inherits}) => {
 /**
  * The model to start a job's agents with, and whose choice it is: the one named for the run, then the
  * person's own, then the account's default. The harness applies the person's own by itself, so that
- * one is ''.
+ * one is ''. Where a call can't name one, the person's own alone counts.
  */
 export const modelFor = async (ask, {harness, job, named, env, inherits = false}) => {
   const reader = readerOf(harness, env);
+  const why = reader?.noModelInCall?.(env);
+  if (why) {
+    if (named !== undefined && named !== CURRENT) throw new Error(why);
+    return {model: '', from: 'person'};
+  }
   if (named === CURRENT)
     return {model: currentModel({reader, job, env, inherits}), from: 'command'};
   if (named !== undefined) {

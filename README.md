@@ -135,9 +135,10 @@ What differs there:
 - OpenCode has no session end, so a session's lease lapses within 20 minutes of quiet, where Claude
   Code releases it when the session ends.
 - `/pickup`, `/wrap`, `/pc`, and `/ingest` are commands that load the skill of the same name.
-  `/sweep` and `/pc reflect` don't run there:
-  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
-  in.
+  `/sweep` doesn't run there: [Tools you run when you want them](#tools-you-run-when-you-want-them)
+  names the agents it runs in.
+- `/pc reflect` takes Node.js 22.13 or later, which can read the database OpenCode keeps its
+  sessions in.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 - A sub-agent's session counts as its parent's, so its edits pass the gate when the parent holds the
   lease.
@@ -701,7 +702,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, and in Antigravity CLI.
+in Claude Code, in Codex, in Copilot CLI, and in Antigravity CLI, and `/pc reflect` in OpenCode too.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -812,7 +813,7 @@ session that wrote it gets the short form.
 
 ## What you keep telling your agents
 
-Type `/pc reflect` in a project's checkout, in Claude Code. In Codex, type
+Type `/pc reflect` in a project's checkout, in Claude Code or OpenCode. In Codex, type
 `$program-clerk:pc reflect`, and in Copilot CLI and Antigravity CLI, `/program-clerk:pc reflect`. It
 reads your own messages from that project's sessions of the last 30 days in the same agent, finds
 what you had to say more than once, and proposes each as a rule. You accept or reject it on the
@@ -867,6 +868,9 @@ that is set counts:
      `/program-clerk:pc reflect --model=gpt-6-luna`.
    - Antigravity takes a tier, `flash_lite`, `flash`, or `pro`, as in
      `/program-clerk:pc reflect --model=flash`.
+   - OpenCode 2 takes any model you connected, with its provider, as in
+     `/pc reflect --model=openrouter/openai/gpt-6-luna`. OpenCode 1 takes none here: set the agent's
+     own, below.
 2. **Your own setting,** for every agent your agent starts for you.
    - In Claude Code, with any provider's model you connected, in `~/.claude/settings.json`:
 
@@ -885,6 +889,12 @@ that is set counts:
      agents, `sweep-lead` and `sweep-tools`, have their own lines there.
 
    - Antigravity CLI has no such setting.
+   - In OpenCode, in `~/.config/opencode/opencode.json`, under `agents` in OpenCode 2 and `agent` in
+     OpenCode 1:
+
+     ```json
+     {"agents": {"program-clerk:reflect": {"model": "openrouter/openai/gpt-6-luna"}}}
+     ```
 
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they

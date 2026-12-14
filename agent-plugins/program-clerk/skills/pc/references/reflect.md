@@ -32,6 +32,11 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    - In Antigravity, with `invoke_subagent`, `TypeName: "self"`, and a `Role` for each. Its `Model`
      is a tier, such as `flash`. Each one's result comes to you as a message: go on once you have
      them all.
+   - In OpenCode, with `task` or `subagent`, whichever you have, and the agent
+     `program-clerk:reflect`. `task` answers once the reader is done, so make every call in one
+     message. `subagent` takes the agent by its name, though its list leaves it out, takes a model
+     as `provider/model`, and answers at once: end your turn, and go on once each one's result came
+     in a message.
 
 3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each reader's
    `<found>/findings.json`, and no page. Where two say the same, keep the better one in its own
@@ -57,8 +62,8 @@ Change no rule or file because of a finding.
 When the person asks which model to use, or to set one for everyone, the README's section "Which
 model the agents run on" has the options, for `/sweep` too, whose key is `sweep`. The account's
 default is in the note `_admin/settings.md`, under this harness's name, `claude-code`, `codex`,
-`copilot`, or `antigravity`, and counts for the members who set no model of their own in the
-harness:
+`copilot`, `antigravity`, or `opencode`, and counts for the members who set no model of their own in
+the harness:
 
 ```yaml
 models:

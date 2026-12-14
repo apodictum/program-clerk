@@ -87,11 +87,13 @@ export const openedIn = (env = process.env) => {
 const MADE = 'program-clerk-agent-';
 const MADE_KEPT_MS = 864e5;
 
-const folderAt = (folder, inTemp) => {
+const folderAt = (folder, inTemp, tempFolder = '') => {
   if (inTemp) {
+    const temp = join(tmpdir(), tempFolder);
+    mkdirSync(temp, {recursive: true});
     // A run cut short leaves its own.
-    pruneOlder(tmpdir(), MADE_KEPT_MS, {match: name => name.startsWith(MADE)});
-    return mkdtempSync(join(tmpdir(), MADE));
+    pruneOlder(temp, MADE_KEPT_MS, {match: name => name.startsWith(MADE)});
+    return mkdtempSync(join(temp, MADE));
   }
   mkdirSync(folder, {recursive: true, mode: 0o700});
   return folder;
@@ -99,17 +101,20 @@ const folderAt = (folder, inTemp) => {
 
 /** A folder an agent writes in for a script to read: `folder`, or a new one it can write in. */
 export const agentFolder = (folder, env = process.env) => {
-  const {sandbox, readsInTemp} = callerOf([], env);
-  return folderAt(folder, Boolean(sandbox || readsInTemp));
+  const {sandbox, readsInTemp, tempFolder} = callerOf([], env);
+  return folderAt(folder, Boolean(sandbox || readsInTemp), tempFolder);
 };
 
 /** A folder a script writes in for an agent to read: `folder`, or a new one it can read unasked. */
-export const pagesFolder = (folder, env = process.env) =>
-  folderAt(folder, Boolean(callerOf([], env).readsInTemp));
+export const pagesFolder = (folder, env = process.env) => {
+  const {readsInTemp, tempFolder} = callerOf([], env);
+  return folderAt(folder, Boolean(readsInTemp), tempFolder);
+};
 
-/** Removes a folder one of these made in the temp folder, and no other. */
+/** Removes a folder one of these made in the temp folder, or in a harness's own there, and no other. */
 export const dropAgentFolder = folder => {
-  if (dirname(folder) === tmpdir() && basename(folder).startsWith(MADE))
+  const up = dirname(folder);
+  if ((up === tmpdir() || dirname(up) === tmpdir()) && basename(folder).startsWith(MADE))
     rmSync(folder, {recursive: true, force: true});
 };
 

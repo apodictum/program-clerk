@@ -54,7 +54,7 @@ export const unreadSessions = ({reader, tops, read, current, env, now = Date.now
     kept.push(id);
     if (id === current || now - changed > PAST_MS) continue;
     if (new Date(changed).toISOString() <= (read[id] ?? '')) continue;
-    const lines = reader.read(session, tops);
+    const lines = reader.read(session, tops, env);
     if (lines === null) continue;
     if (now - changed < OPEN_MS) {
       ++open;

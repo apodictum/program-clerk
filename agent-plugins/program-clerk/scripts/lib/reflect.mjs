@@ -183,6 +183,8 @@ const start = async ({opts, env, cwd, now}) => {
       status: 'none',
       said: `It reads the sessions of ${listed.format(READ_NAMES)} alone: run it in one of them.`
     };
+  const lacks = reader.lacks?.();
+  if (lacks) return {status: 'none', said: `${lacks}, and this is ${process.version}.`};
   const {top, api, project} = await contextOf(env, cwd);
   const state = readState(stateNameOf(harness, project.name), env);
   const read = state.read ?? {};

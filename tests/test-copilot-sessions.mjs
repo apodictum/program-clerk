@@ -18,7 +18,7 @@ import {run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {reflectNotice} from '../plugins/program-clerk/scripts/lib/reflect-notice.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {linesOf} from '../plugins/program-clerk/scripts/lib/sessions/copilot.mjs';
-import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
+import {READ_NAMES, readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {run as sweep} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
@@ -418,6 +418,6 @@ test('an agent whose sessions the plugin does not read names the ones it does', 
   await run(['start'], {env, cwd: tmpdir(), out: line => lines.push(line)});
   t.equal(
     JSON.parse(lines[0]).said,
-    'It reads the sessions of Claude Code, Codex, Copilot, and Antigravity CLI alone: run it in one of them.'
+    `It reads the sessions of ${new Intl.ListFormat('en').format(READ_NAMES)} alone: run it in one of them.`
   );
 });

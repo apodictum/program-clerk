@@ -38,7 +38,7 @@ const waiting = ({reader, tops, read = {}, env, now}) => {
         now - changed <= PAST_MS &&
         new Date(changed).toISOString() > (read[id] ?? '')
     )
-    .filter(session => reader.isPersons(session, tops))
+    .filter(session => reader.isPersons(session, tops, env))
     .map(({changed}) => changed)
     .toSorted((a, b) => a - b);
 };

@@ -169,9 +169,9 @@ in it included. Their hooks run outside.
 - **The launcher never asks git where it is:** a repository the agent makes can name any folder as
   its work tree, and git runs the programs a repository's configuration names.
 - **What an agent writes for a script to read goes in an `agentFolder`,** which is in the temp
-  folder there and where an adapter says `readsInTemp`. What a script writes stays in the cache, but
-  for what an agent opens by itself: pages go in a `pagesFolder`, and a sweep's lists in its scratch
-  folder.
+  folder there and where an adapter says `readsInTemp`, in the one folder of it that `tempFolder`
+  names where the harness asks about the rest. What a script writes stays in the cache, but for what
+  an agent opens by itself: pages go in a `pagesFolder`, and a sweep's lists in its scratch folder.
 
 ### One question for the plugin's scripts
 
@@ -342,8 +342,9 @@ the question, whether someone can answer it, and the answer's form.
     and a `!` command are none of theirs. Only Claude Code marks a paste, so nothing a team reads
     quotes another's sessions (`marksPastes`). Antigravity's log has the same rows for a headless
     run: its terminal's `history.jsonl` says which ones a person typed, and `STAGE=reflect` of
-    `agy.sh` fails when either file's form changes. `reflect.mjs` is `/pc reflect`; no test or
-    fixture holds a real person's transcript.
+    `agy.sh` fails when either file's form changes. OpenCode's two versions keep theirs in one
+    database (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each.
+    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

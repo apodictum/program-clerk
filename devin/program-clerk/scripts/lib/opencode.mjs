@@ -36,6 +36,8 @@ const EDIT_TOOLS = new Set(['edit', 'write', 'apply_patch']);
 export const SESSIONS_KEPT = 256;
 const MCP_NAME = 'program-clerk';
 const LINES_KEY = 'program-clerk';
+// The agents a skill starts, from the files Claude Code's are made of, hidden from the person's menus.
+const AGENTS = ['reflect'];
 // The skills a person starts by name. `sweep` is left out until its agents run in OpenCode, and the
 // agents load the rest by themselves.
 const COMMANDS = ['pickup', 'wrap', 'pc', 'ingest'];
@@ -126,6 +128,19 @@ export const skillsIn = root => {
   return skills;
 };
 
+/** The agents of `AGENTS`, by the names the skills give them. */
+export const agentsIn = root =>
+  AGENTS.flatMap(name => {
+    try {
+      const {description, body} = skillOf(
+        readFileSync(posix.join(root, 'agents', `${name}.md`), 'utf8')
+      );
+      return [{id: `program-clerk:${name}`, description, prompt: body.trim()}];
+    } catch {
+      return [];
+    }
+  });
+
 export const mcpUrlOf = root => {
   try {
     const url = JSON.parse(readFileSync(posix.join(root, '.mcp.json'), 'utf8')).mcpServers?.[
@@ -155,7 +170,7 @@ const remember = (map, key, value) => {
 // OAuth client only dynamically, which the account system doesn't take, so its tools go through the
 // bridge; and it sends every tool with every request, so it asks for `core` and the skills' tools
 // alone, each described in a line.
-const configure = (cfg, {root, skills, url}) => {
+const configure = (cfg, {root, skills, agents, url}) => {
   cfg.skills = {...cfg.skills, paths: [...(cfg.skills?.paths ?? []), posix.join(root, 'skills')]};
   const commands = {};
   for (const skill of skills.filter(s => COMMANDS.includes(s.name)))
@@ -164,6 +179,9 @@ const configure = (cfg, {root, skills, url}) => {
       description: skill.description
     };
   cfg.command = {...commands, ...cfg.command};
+  cfg.agent = {...cfg.agent};
+  for (const {id, description, prompt} of agents)
+    cfg.agent[id] = {description, prompt, mode: 'subagent', hidden: true, ...cfg.agent[id]};
   if (url)
     cfg.mcp = {
       [MCP_NAME]: {
@@ -213,6 +231,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   const hook = (name, payload, opts = {}) =>
     run(posix.join(root, 'scripts', 'hooks', `${name}.mjs`), payload, {env, harness, ...opts});
   const skills = skillsIn(root);
+  const agents = agentsIn(root);
   const url = mcpUrlOf(root);
 
   // A root session's folder and its start lines; a child session's root, with its own folder.
@@ -287,7 +306,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     };
     return {
       config: async cfg => {
-        if (cfg && typeof cfg === 'object') configure(cfg, {root, skills, url});
+        if (cfg && typeof cfg === 'object') configure(cfg, {root, skills, agents, url});
       },
       event: async ({event} = {}) => {
         const info = event?.properties?.info;
@@ -435,6 +454,18 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
                   delivery
                 });
               }
+            });
+        })
+      )
+    );
+    await register('agents', () =>
+      ctx.agent.transform(
+        editing('agents', editor => {
+          for (const {id, description, prompt} of agents)
+            editor.update(id, agent => {
+              Object.assign(agent, {mode: 'subagent', hidden: true});
+              agent.description ??= description;
+              agent.system ??= prompt;
             });
         })
       )

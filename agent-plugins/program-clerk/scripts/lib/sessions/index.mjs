@@ -5,24 +5,29 @@
 // its lines as `{at, said}` and `{replied}`, or null for another folder's session or a program's.
 // `isPersons`: whether a person typed in one there, by the little that says so. `command`: how a
 // person types the plugin's `/pc`. `marksPastes`: the lines leave out what the person pasted, so a quote of them is theirs to share.
+// `lacks`, where a reader needs more than any Node: what is missing here, in a sentence, '' for nothing.
 // `keeps`, where a harness has apps whose sessions are elsewhere: whether this session is one it reads.
 // `lastModelOf` the session a script runs in, and `usageSince` a time in it.
 //
 // `agentsModelOf` a job: the model the person chose for the agents the harness starts, '' for none, and
 // `agentsModel` the setting's name. `agentModelOf`: the name a call that starts an agent takes for a
-// model, '' for none. `sweepLead`: the model the sweep's lead runs on, '' for the session's. `ruleFiles`: the files of rules it loads in a checkout, each with the name anyone
-// on the team can read, since an Inbox item can carry it.
+// model, '' for none. `noModelInCall`, where the harness's version decides: why such a call can't name
+// one here, '' where it can. `sweepLead`: the model the sweep's lead runs on, '' for the session's.
+// `ruleFiles`: the files of rules it loads in a checkout, each with the name anyone on the team can
+// read, since an Inbox item can carry it.
 
 import {sessions as antigravity} from './antigravity.mjs';
 import {sessions as claudeCode} from './claude-code.mjs';
 import {sessions as codex} from './codex.mjs';
 import {sessions as copilot} from './copilot.mjs';
+import {sessions as opencode} from './opencode.mjs';
 
 const BY_HARNESS = new Map([
   ['claude-code', claudeCode],
   ['codex', codex],
   ['copilot', copilot],
-  ['antigravity', antigravity]
+  ['antigravity', antigravity],
+  ['opencode', opencode]
 ]);
 
 /** The harnesses whose sessions the plugin reads, as a person calls them. */

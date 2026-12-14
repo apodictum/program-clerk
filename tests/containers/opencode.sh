@@ -7,6 +7,9 @@
 #
 #   tests/containers/opencode.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.
+#   STAGE=reflect runs what /pc reflect does over sessions typed in each version's terminal interface,
+#   with a stand-in model: no key, at no cost. Version 1 gets a network, since it fetches a package of its
+#   own from npm before it loads a plugin.
 #   MODEL=openrouter/<provider>/<model> picks another model; deepseek-v4.1-flash by default.
 
 set -euo pipefail
@@ -15,7 +18,7 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" | head -n 1 | tr -d "\"'")
-if [[ -z $key ]]; then
+if [[ -z $key && ${STAGE:-} != reflect ]]; then
   echo "no OPENROUTER_API_KEY in ~/.env" >&2
   exit 1
 fi
@@ -55,6 +58,17 @@ opencode_of() {
 runs=0
 for major in 1 2; do
   dir=$(opencode_of "$major")
+  if [[ ${STAGE:-} == reflect ]]; then
+    network=(--network none)
+    if [[ $major == 1 ]]; then network=(--add-host api.programclerk.dev:127.0.0.1); fi
+    if docker run --rm --label program-clerk.test=1 --name "pc-test-opencode-$major-$$" \
+      "${network[@]}" -e OPENCODE_MAJOR="$major" -e STAGE -e REF="$ref" \
+      -v "$dir:/opencode:ro" -v "$repo:/src:ro" \
+      pc-test-base node /src/tests/containers/in-opencode-reflect.mjs; then
+      runs=$((runs + 1))
+    fi
+    continue
+  fi
   if OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 \
     --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
     -e OPENROUTER_API_KEY -e OPENCODE_MAJOR="$major" -e STAGE="${STAGE:-gate}" \
