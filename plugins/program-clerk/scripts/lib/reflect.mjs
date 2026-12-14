@@ -341,6 +341,101 @@ const repeatItem = entries =>
     )
     .join('\n')}`;
 
+/**
+ * What the findings come to: the `offers` for the rules notes and the Inbox, each with `what` it is to the
+ * person, and what stays on this machine.
+ */
+const judged = ({findings, run, notes, reader, who, day}) => {
+  const offers = [];
+  const said = [];
+  const repeated = [];
+  const forItem = [];
+  const noteFor = whose => notes.find(note => note.whose === whose);
+
+  for (const f of findings.filter(f => f.kind === 'broken')) {
+    const note = notes.find(n => n.path === f.source);
+    const held = note?.rules.find(r => oneLine(r.heading) === headingOf(f.existing));
+    if (note && !held) continue;
+    if (held) repeated.push({whose: note.whose, heading: held.heading, sessions: f.sessions});
+    said.push(
+      `said again, in ${plural(f.sessions, 'session')}: "${oneLine(f.existing)}" (${f.source})`
+    );
+    const rule = oneLine(f.rule);
+    if (held && rule && note.whose !== 'team')
+      offers.push({
+        path: note.path,
+        heading: held.heading,
+        edit: {from: firstParagraph(held.body), to: rule},
+        quote: '',
+        what: `clearer words proposed for "${f.existing}":`
+      });
+    const file = !note || note.whose === 'team';
+    if ((file && rule) || oneLine(f.check)) forItem.push({...f, rule: file ? rule : ''});
+  }
+
+  for (const f of findings.filter(f => f.kind === 'new' && oneLine(f.title) && oneLine(f.rule))) {
+    const note = noteFor(f.scope === 'every project' ? 'person' : 'project');
+    const heading = headingOf(f.title);
+    if (!note?.path) {
+      said.push(`for every project, and this key has no rules note of a person's: ${f.rule}`);
+      continue;
+    }
+    if (note.rules.some(r => r.heading === heading)) continue;
+    const first = f.turns.find(id => id in run.turns);
+    const why = oneLine(f.why) || 'The person kept having to say it.';
+    const reach = note.whose === 'person' ? 'for every project' : 'for this project';
+    offers.push({
+      path: note.path,
+      heading,
+      body: `${f.rule.trim()}\n\n**Why:** ${why}`,
+      words: reader.marksPastes ? ` Their words on ${dayOf(run.turns[first])}: "${f.quote}"` : '',
+      quote: f.quote,
+      what: `proposed ${reach}, "${f.title}": ${f.about}`
+    });
+  }
+
+  const item = (title, body, quote) =>
+    offers.push({title, body, quote, what: `filed in the Inbox: ${title}`});
+  if (forItem.length)
+    // The run's own time: an item of the same title would be replaced, another agent's or person's too.
+    item(
+      `Rules that had to be said again in ${reader.name} (found ${run.started.slice(0, 16).replace('T', ' ')} UTC)`,
+      repeatItem(forItem),
+      ''
+    );
+  const question = findings.find(f => f.kind === 'question' && oneLine(f.about));
+  if (question) {
+    const readings = (Array.isArray(question.readings) ? question.readings : []).map(oneLine);
+    const words = reader.marksPastes ? ` You said: "${question.quote}"` : '';
+    item(
+      `${QUESTION}${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
+      `Found by \`/pc reflect\` in ${reader.name} on ${day}.${words}\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`,
+      question.quote
+    );
+  }
+
+  const once = findings
+    .filter(f => f.kind === 'once' && oneLine(f.about))
+    .map(f => oneLine(f.about));
+  return {offers, said, repeated, once};
+};
+
+/** Files one offer. Its address or its path, or why the server refused it. */
+const sent = async ({api, app, name}, {path, heading, edit, body, words, title}) => {
+  if (title !== undefined) {
+    const item = await fileItem(api, name, {title, section: 'inbox', body});
+    return {place: `(${item.path})`};
+  }
+  const base = {path, heading};
+  const answer = edit
+    ? await sentFor(api, {...base, edit})
+    : await sentFor(api, {...base, body: body + words}, words && {...base, body});
+  if (answer?.status === 201) return {place: placeOf(app, jsonOf(answer.text)?.id)};
+  return {
+    refused: answer === null ? `${heading}: no answer` : refusalOf(answer, heading).message
+  };
+};
+
 const file = async ({folder, env, cwd, now, out}) => {
   // The folder goes at the end, so it is one `start` made.
   const ours = dirname(resolve(folder)) === resolve(runsDir(env));
@@ -360,8 +455,6 @@ const file = async ({folder, env, cwd, now, out}) => {
   const waiting = await proposalsOf(api, notes, 'open');
   const app = await appOf(conn, {env});
   const day = dayOf(new Date(now).toISOString());
-  const state = readState(stateNameOf(harness, name), env);
-  const person = readState(PERSON, env);
   const noteFor = whose => notes.find(note => note.whose === whose);
   const sessionsOf = ({turns}) =>
     new Set(
@@ -369,86 +462,30 @@ const file = async ({folder, env, cwd, now, out}) => {
     ).size;
 
   const findings = all
-    .filter(f => f.real && sessionsOf(f) > 0)
+    .map(f => ({...f, sessions: sessionsOf(f)}))
+    .filter(f => f.real && f.sessions > 0)
     .slice(0, FOUND_MAX * readers.length);
   const dropped = all.length - findings.length;
+  const who = personOf(conn, env).person;
+  const {offers, said, repeated, once} = judged({findings, run, notes, reader, who, day});
+  for (const line of said) out(line);
+
   const refused = [];
   const proposed = [];
-  const propose = async (note, heading, change, quote, said) => {
+  let items = 0;
+  for (const offer of offers) {
+    const {path, heading, quote, what} = offer;
     // One of the same rule waits already, as after a run cut short.
-    if (waiting.some(p => p.path === note.path && p.heading === heading)) return;
-    const why = `\n\n**Why:** ${change.why}`;
-    const words = quote && reader.marksPastes ? ` Their words on ${change.day}: "${quote}"` : '';
-    const base = {path: note.path, heading};
-    const answer = change.edit
-      ? await sentFor(api, {...base, edit: change.edit})
-      : await sentFor(
-          api,
-          {...base, body: `${change.rule}${why}${words}`},
-          words && {...base, body: `${change.rule}${why}`}
-        );
-    if (answer?.status !== 201) {
-      refused.push(answer === null ? `${heading}: no answer` : refusalOf(answer, heading).message);
-      return;
-    }
-    proposed.push({path: note.path, heading, at: day});
-    out(`${said} ${placeOf(app, jsonOf(answer.text)?.id)}`);
-    if (quote && !reader.marksPastes) out(keptHere(quote));
-  };
-
-  const repeated = [];
-  const forItem = [];
-  for (const f of findings.filter(f => f.kind === 'broken')) {
-    const note = notes.find(n => n.path === f.source);
-    const held = note?.rules.find(r => oneLine(r.heading) === headingOf(f.existing));
-    const sessions = sessionsOf(f);
-    if (note && !held) continue;
-    if (held) repeated.push({whose: note.whose, heading: held.heading, sessions});
-    out(`said again, in ${plural(sessions, 'session')}: "${oneLine(f.existing)}" (${f.source})`);
-    const rule = oneLine(f.rule);
-    if (held && rule && note.whose !== 'team') {
-      const edit = {from: firstParagraph(held.body), to: rule};
-      await propose(note, held.heading, {edit}, '', `clearer words proposed for "${f.existing}":`);
-    }
-    const file = !note || note.whose === 'team';
-    if ((file && rule) || oneLine(f.check)) forItem.push({...f, sessions, rule: file ? rule : ''});
-  }
-
-  for (const f of findings.filter(f => f.kind === 'new' && oneLine(f.title) && oneLine(f.rule))) {
-    const note = noteFor(f.scope === 'every project' ? 'person' : 'project');
-    const heading = headingOf(f.title);
-    if (!note?.path) {
-      out(`for every project, and this key has no rules note of a person's: ${f.rule}`);
+    if (path && waiting.some(p => p.path === path && p.heading === heading)) continue;
+    const {place, refused: why} = await sent({api, app, name}, offer);
+    if (why) {
+      refused.push(why);
       continue;
     }
-    if (note.rules.some(r => r.heading === heading)) continue;
-    const first = f.turns.find(id => id in run.turns);
-    const why = oneLine(f.why) || 'The person kept having to say it.';
-    const change = {rule: f.rule.trim(), why, day: dayOf(run.turns[first])};
-    const reach = note.whose === 'person' ? 'for every project' : 'for this project';
-    await propose(note, heading, change, f.quote, `proposed ${reach}, "${f.title}": ${f.about}`);
-  }
-
-  const filed = async (title, body) => {
-    const {path} = await fileItem(api, name, {title, section: 'inbox', body});
-    out(`filed in the Inbox: ${title} (${path})`);
-  };
-  if (forItem.length)
-    // The run's own time: an item of the same title would be replaced, another agent's or person's too.
-    await filed(
-      `Rules that had to be said again in ${reader.name} (found ${run.started.slice(0, 16).replace('T', ' ')} UTC)`,
-      repeatItem(forItem)
-    );
-  const question = findings.find(f => f.kind === 'question' && oneLine(f.about));
-  if (question) {
-    const who = personOf(conn, env).person;
-    const readings = (Array.isArray(question.readings) ? question.readings : []).map(oneLine);
-    const words = reader.marksPastes ? ` You said: "${question.quote}"` : '';
-    await filed(
-      `${QUESTION}${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
-      `Found by \`/pc reflect\` in ${reader.name} on ${day}.${words}\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
-    );
-    if (!words) out(keptHere(question.quote));
+    if (path) proposed.push({path, heading, at: day});
+    else ++items;
+    out(`${what} ${place}`);
+    if (quote && !reader.marksPastes) out(keptHere(quote));
   }
 
   const ofProject = repeated.filter(r => r.whose === 'project');
@@ -456,6 +493,7 @@ const file = async ({folder, env, cwd, now, out}) => {
   if (ofProject.length) await keepCounts(api, name, ofProject, headings, day);
 
   // Whether a rule an earlier run proposed, and the person accepted, held since.
+  const person = readState(PERSON, env);
   const accepted = (person.proposed ?? []).filter(p =>
     notes.some(n => n.path === p.path && n.rules.some(r => r.heading === p.heading))
   );
@@ -469,14 +507,12 @@ const file = async ({folder, env, cwd, now, out}) => {
     );
   }
 
-  const once = findings
-    .filter(f => f.kind === 'once' && oneLine(f.about))
-    .map((f, i) => ({
-      id: `O${now.toString(36)}-${i + 1}`,
-      day,
-      project: name,
-      about: oneLine(f.about)
-    }));
+  const met = once.map((about, i) => ({
+    id: `O${now.toString(36)}-${i + 1}`,
+    day,
+    project: name,
+    about
+  }));
   const since = new Date(now - ONCE_KEPT_MS).toISOString().slice(0, 10);
   const own = new Set(noteFor('person').rules.map(r => r.heading));
   // Read again: another agent's run may have written it since.
@@ -484,7 +520,7 @@ const file = async ({folder, env, cwd, now, out}) => {
   saveState(
     PERSON,
     {
-      once: [...(latest.once ?? []), ...once].filter(o => o.day >= since).slice(-ONCE_KEPT),
+      once: [...(latest.once ?? []), ...met].filter(o => o.day >= since).slice(-ONCE_KEPT),
       repeated: countIn(
         latest.repeated,
         repeated.filter(r => r.whose === 'person'),
@@ -500,6 +536,7 @@ const file = async ({folder, env, cwd, now, out}) => {
   const readersUsage = (usage ?? []).filter(row => row.who === 'agents');
   const tokens = readersUsage.reduce((sum, row) => sum + row.input + row.output, 0);
   const kept = new Set(run.kept);
+  const state = readState(stateNameOf(harness, name), env);
   const read = Object.fromEntries(
     Object.entries({...state.read, ...run.read}).filter(([id]) => kept.has(id))
   );
@@ -514,7 +551,7 @@ const file = async ({folder, env, cwd, now, out}) => {
   for (const line of refused) out(`not filed: ${line}`);
   if (dropped)
     out(`${plural(dropped, 'finding')} dropped: the quote or the turns are not in the pages`);
-  if (proposed.length + forItem.length === 0 && !question) out('nothing to propose');
+  if (proposed.length + items === 0) out('nothing to propose');
   for (const {model, agents, cacheRead, input, output} of readersUsage)
     out(
       `${plural(agents, 'reader')} on ${model}: ${about(input)} tokens read, ${about(cacheRead)} of them from the cache, and ${about(output)} written`
