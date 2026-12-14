@@ -4,8 +4,8 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {dirname} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
-import {NO_KEY, connectionOf, removeSpent} from './common.mjs';
-import {jsonOf, request} from './http.mjs';
+import {removeSpent} from './common.mjs';
+import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
 import {reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
@@ -161,8 +161,7 @@ export const run = async (
   }
   const {command, kind, opts} = optionsOf(argv);
   if (command === 'show') return show(opts, out);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
 
   const api = async (method, path, body) => {
     const answer = await request(conn, path, {method, body, env});

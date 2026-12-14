@@ -7,9 +7,9 @@ import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
-import {NO_KEY, connectionOf, fileSafe, readText, removeSpent} from './common.mjs';
+import {fileSafe, readText, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
-import {jsonOf, request} from './http.mjs';
+import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
 import {stopInSandbox} from './sandbox.mjs';
 import {reportPathFor, sweepDir} from './sweep-files.mjs';
@@ -259,8 +259,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   const wanted = command === 'prepare' && opts.records ? listOf(opts.records) : null;
   const limit = opts.limit ?? wanted?.size ?? DEFAULT_LIMIT;
   if (limit > MAX_LIMIT) throw new TypeError(LIMIT_RANGE);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
 
   const api = async (method, path, body, headers) => {
     const answer = await request(conn, path, {method, body, headers, env});

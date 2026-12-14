@@ -2,7 +2,7 @@ import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:f
 import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {callerOf} from './harness.mjs';
-import {cacheDir} from './common.mjs';
+import {NO_KEY, cacheDir, connectionOf} from './common.mjs';
 import {stopInSandbox} from './sandbox.mjs';
 
 // For a server that names no next step: codes of a 503 that applied nothing, so even a write is
@@ -261,6 +261,13 @@ const cutShort = ({status, text, headers}) =>
   status === 200 &&
   text.trim() === '' &&
   (headers.get('content-type') ?? '').startsWith('application/json');
+
+/** The connection a script works on; throws how to get a key when there is none. */
+export const keyedConnection = (env = process.env) => {
+  const conn = connectionOf(env);
+  if (conn === null) throw new Error(NO_KEY);
+  return conn;
+};
 
 // For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for
 // `RATE_WAIT_MS` in all; an outage is waited out until its first failure, which the mark holds for

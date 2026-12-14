@@ -5,17 +5,9 @@
 import {readFileSync} from 'node:fs';
 import {argsOf, asksHelp} from './args.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
-import {
-  NO_KEY,
-  SESSION_ID,
-  connectionOf,
-  holderOf,
-  removeSpent,
-  sessionOf,
-  sessionTagOf
-} from './common.mjs';
+import {SESSION_ID, holderOf, removeSpent, sessionOf, sessionTagOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
-import {request} from './http.mjs';
+import {keyedConnection, request} from './http.mjs';
 import {namedProject, personOf, projectAt, recordedOf} from './project.mjs';
 import {slugOf} from './queue.mjs';
 
@@ -97,8 +89,7 @@ export const run = async (
   const opts = argsOf(argv, {words: 1, ...takes, usage: USAGE});
   const [file] = opts._;
   if (!file) throw new TypeError(USAGE);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (file === 'baseline') {
     const top = topOf(cwd);

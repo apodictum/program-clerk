@@ -1,8 +1,7 @@
 import {argsOf, asksHelp} from './args.mjs';
 import {topOf} from './checkout.mjs';
-import {NO_KEY, connectionOf} from './common.mjs';
 import {driftReport, refreshBaseline} from './drift.mjs';
-import {request} from './http.mjs';
+import {keyedConnection, request} from './http.mjs';
 import {projectAt, recordedOf} from './project.mjs';
 
 export const USAGE = 'usage: check.mjs [--update]';
@@ -17,8 +16,7 @@ export const run = async (
     return 0;
   }
   const {update: updates = false} = argsOf(argv, {flags: ['update'], usage: USAGE});
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
   const top = topOf(cwd);
   if (!top) throw new Error('no checkout here: run this in the project checkout');
   const api = (path, o = {}) => request(conn, path, {...o, env});

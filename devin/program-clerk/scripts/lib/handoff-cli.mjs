@@ -13,16 +13,8 @@ import {
 } from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
-import {
-  NO_KEY,
-  SESSION_ID,
-  cacheDir,
-  connectionOf,
-  holderOf,
-  pruneOlder,
-  sessionOf
-} from './common.mjs';
-import {jsonOf, refusalOf, request} from './http.mjs';
+import {SESSION_ID, cacheDir, holderOf, pruneOlder, sessionOf} from './common.mjs';
+import {jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {STATUS, keysOf, remoteOf, submodulesOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
 import {projectAt} from './project.mjs';
@@ -239,8 +231,7 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
   stopInSandbox(env);
   const resultOf = async () => {
     if (command === 'remove') return removeWorktree(arg);
-    const conn = connectionOf(env);
-    if (!conn) throw new Error(NO_KEY);
+    const conn = keyedConnection(env);
     if (command === 'who') return who({conn, path: arg ?? '.', env});
     if (command === 'attach') return attach({conn, id: arg, opts, env});
     return fetchArtifact({conn, id: arg, file, env});

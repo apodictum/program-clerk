@@ -4,9 +4,9 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {allowanceOf, lowLine} from './allowance.mjs';
 import {asksHelp, commandOf} from './args.mjs';
-import {FRAME_FILES, NO_KEY, connectionOf, holderOf, sessionOf} from './common.mjs';
+import {FRAME_FILES, holderOf, sessionOf} from './common.mjs';
 import {topOf} from './checkout.mjs';
-import {jsonOf, request} from './http.mjs';
+import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
 import {namedProject} from './project.mjs';
 import {logOf} from './wrap.mjs';
@@ -496,8 +496,7 @@ export const run = async (
   const [target] = opts._;
   if (command !== 'all' && !target) throw new TypeError(USAGE);
   if (command === 'archive-stack' && !opts.file) throw new TypeError(USAGE);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
   const api = async (method, path, body) => {
     const answer = await request(conn, path, {method, body, env});
     if (answer === null) throw new Error(`no answer on ${method} ${path}`);

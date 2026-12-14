@@ -9,7 +9,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
 import {addressOf, projectNameOf, topOf} from './checkout.mjs';
 import {
-  NO_KEY,
   SESSION_ID,
   cacheDir,
   connectionOf,
@@ -37,7 +36,7 @@ import {keepShown, mergeEvents, newRuns, shownRuns} from './forge-runs.mjs';
 import {FORGE_KINDS, forgeOf, forgeOfRemote, placeRemote} from './forges/index.mjs';
 import {addressesAt, teamRulesFor} from './account-rules.mjs';
 import {callerOf} from './harness.mjs';
-import {appOf, jsonOf, request} from './http.mjs';
+import {appOf, jsonOf, keyedConnection, request} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
 import {markReflectTold, reflectNotice} from './reflect-notice.mjs';
 import {expectJson, fileItem, itemsFrom, owedFrom, queueOf, wasArchived} from './queue.mjs';
@@ -580,8 +579,7 @@ export const digestRun = async ({
   http,
   wait = false
 } = {}) => {
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
   const here = topOf(cwd);
   const own = here

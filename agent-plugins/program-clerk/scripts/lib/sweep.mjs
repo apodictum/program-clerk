@@ -17,10 +17,10 @@ import {dirname, join, resolve} from 'node:path';
 import {modelFor} from './agents-model.mjs';
 import {allowanceOf} from './allowance.mjs';
 import {asksHelp, commandOf} from './args.mjs';
-import {NO_KEY, connectionOf, fileSafe, holderOf, readText, sessionOf} from './common.mjs';
+import {fileSafe, holderOf, readText, sessionOf} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {callerOf} from './harness.mjs';
-import {request} from './http.mjs';
+import {keyedConnection, request} from './http.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {agentFolder, dropAgentFolder} from './sandbox.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
@@ -142,8 +142,7 @@ export const run = async (
     return;
   }
   const {command, opts} = optionsOf(argv);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
 
   // A route the server may predate answers 404, which skips that one-shot instead of the sweep.
   const api = async (method, path, {optional = false} = {}) => {

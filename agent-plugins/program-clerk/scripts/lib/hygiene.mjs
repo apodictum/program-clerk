@@ -1,8 +1,7 @@
 // It reports and never fixes.
 
 import {argsOf, asksHelp} from './args.mjs';
-import {NO_KEY, connectionOf} from './common.mjs';
-import {request} from './http.mjs';
+import {keyedConnection, request} from './http.mjs';
 import {SECTIONS} from './queue.mjs';
 
 export const CATEGORIES = [
@@ -410,8 +409,7 @@ export const run = async (
     return 0;
   }
   const opts = optionsOf(argv);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
 
   const api = async (path, init = {}) => {
     const answer = await request(conn, path, {...init, env});

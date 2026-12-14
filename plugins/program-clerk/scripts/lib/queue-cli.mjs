@@ -1,18 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {userInfo} from 'node:os';
 import {asksHelp, commandOf} from './args.mjs';
-import {
-  NO_KEY,
-  SESSION_ID,
-  connectionOf,
-  holderOf,
-  removeSpent,
-  secondsNow,
-  sessionOf,
-  shortHost
-} from './common.mjs';
+import {SESSION_ID, holderOf, removeSpent, secondsNow, sessionOf, shortHost} from './common.mjs';
 import {topOf} from './checkout.mjs';
-import {jsonOf, request} from './http.mjs';
+import {jsonOf, keyedConnection, request} from './http.mjs';
 import {
   claimBody,
   dropToken,
@@ -130,8 +121,7 @@ export const run = async (
   const {command, opts} = commandOf(argv, COMMANDS, USAGE);
   const [name, ref] = opts._;
   if (!name && command !== 'all') throw new TypeError(USAGE);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
   const api = (path, o = {}) => request(conn, path, {...o, env});
   const priority = numberOf(opts.priority, 'priority');
   const show = value => out(JSON.stringify(value, null, 2));

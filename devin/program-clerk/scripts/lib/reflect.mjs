@@ -7,9 +7,7 @@ import {teamRulesFor} from './account-rules.mjs';
 import {modelFor} from './agents-model.mjs';
 import {asksHelp, commandOf} from './args.mjs';
 import {
-  NO_KEY,
   cacheDir,
-  connectionOf,
   fileSafe,
   pruneOlder,
   readText,
@@ -19,7 +17,7 @@ import {
 } from './common.mjs';
 import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
-import {appOf, jsonOf, refusalOf, request} from './http.mjs';
+import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
@@ -168,8 +166,7 @@ const rulesText = ({reader, inForce: {notes, files}, open, rejected, questions, 
   ].join('\n\n');
 
 const contextOf = async (env, cwd) => {
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
   const top = topOf(cwd);
   if (!top) throw new Error("run it in the project's checkout: this folder is in none");
   const api = (path, o = {}) => request(conn, path, {...o, env});

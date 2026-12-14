@@ -5,8 +5,8 @@ import {readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {claudeFolderOf, rulesFileOf} from './account-rules.mjs';
 import {asksHelp, commandOf} from './args.mjs';
-import {NO_KEY, connectionOf, readText} from './common.mjs';
-import {appOf, jsonOf, refusalOf, request} from './http.mjs';
+import {readText} from './common.mjs';
+import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 
 export const USAGE = `usage:
   rules.mjs show                                the notes above the project, and the rules each holds
@@ -230,8 +230,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     return 0;
   }
   const pick = optionsOf(argv);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (pick.command === 'show') return show(api, out);
   const state = await fileState(api, env);

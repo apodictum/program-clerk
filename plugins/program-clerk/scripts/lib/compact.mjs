@@ -6,8 +6,8 @@ import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
-import {FRAME_FILES, NO_KEY, connectionOf, fileSafe} from './common.mjs';
-import {jsonOf, request} from './http.mjs';
+import {FRAME_FILES, fileSafe} from './common.mjs';
+import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
 import {agentFolder, dropAgentFolder} from './sandbox.mjs';
 import {sweepDir} from './sweep-files.mjs';
@@ -125,8 +125,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     return 0;
   }
   const {command, opts} = optionsOf(argv);
-  const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
+  const conn = keyedConnection(env);
 
   const api = async (method, path, body) => {
     const answer = await request(conn, path, {method, body, env});
