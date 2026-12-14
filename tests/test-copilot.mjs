@@ -151,10 +151,10 @@ test("Copilot's hooks file in the package runs the plugin's hooks from the packa
         bash: `${OWN} || true`,
         cwd: '${COPILOT_PLUGIN_ROOT}',
         timeoutSec: 5,
-        matcher: 'bash'
+        matcher: ['bash', ...harnessOf(COPILOT).editTools].join('|')
       }
     ],
-    "each runs through a shell that exits 0 when node fails, since Copilot refuses a call whose pre-tool hook fails: the gate on the adapter's edit tools, and the plugin's question on Bash alone"
+    "each runs through a shell that exits 0 when node fails, since Copilot refuses a call whose pre-tool hook fails: the gate on the adapter's edit tools, and the plugin's question on those and Bash"
   );
 });
 

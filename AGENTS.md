@@ -180,9 +180,14 @@ Copilot CLI asks twice about each script call and never offers to remember `node
   headless run, so the log must show two signs that a person is there, and with either gone the hook
   stays silent. Run `STAGE=questions` of `copilot.sh` on each new version of Copilot CLI: it fails
   when a sign it needs changes.
-- **Only the Yes to its own question is kept,** by the call's id, once a session.
+- **The same Yes covers a write whose every file is in a folder `agentFolder` made**
+  (`isInAgentFolder`), by its real path. A patch names its files in its text alone, so
+  `lib/patch.mjs` must read every header that Copilot's parser takes: it trims a header, and ends a
+  line at a bare carriage return.
+- **Only the Yes to its own question is kept,** by the call's id, once a session. A question that
+  comes to cover more keeps its answer in a file of a new name, so an old Yes never grows.
 - **Copilot asks nothing about a read in the checkout, the plugin's own folder, or the temp
-  folder.** It asks about a read elsewhere, about each file written, the temp folder's included, and
+  folder.** It asks about a read elsewhere, about each file written outside an `agentFolder`, and
   about a command that does more than run one script. So a skill tells its agents there to run each
   script alone, and to write with the file tool.
 

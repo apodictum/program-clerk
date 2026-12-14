@@ -24,7 +24,7 @@ const HOME = homedir();
 const PROJECT = 'pc-test-sandbox';
 const COPILOT = join(HOME, '.local', 'bin', 'copilot');
 const COPILOT_HOME = join(HOME, 'copilot-home');
-const ANSWER = join(HOME, '.local', 'state', 'program-clerk', 'copilot-scripts');
+const ANSWER = join(HOME, '.local', 'state', 'program-clerk', 'copilot-allowed');
 const MODEL = 'stub/gpt-5.6-terra';
 const OURS = /Let Program Clerk's scripts run/;
 const QUESTION = /❯ 1\. Yes/;
@@ -300,6 +300,40 @@ for (const [name, holds, tools] of [
     given.join(' ') || r.seen
   );
   check(r.questions.length === 0, 'and reads in the temp folder unasked', r.questions.join());
+}
+
+console.log('\n== the files its agents write');
+const FOLDER = '/tmp/program-clerk-agent-stage';
+const patch = (...lines) => ({
+  type: 'custom_tool_call',
+  name: 'apply_patch',
+  input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n')
+});
+model.steps.set('mine', patch(`*** Add File: ${FOLDER}/findings.json`, '+{}'));
+model.steps.set('writer', agent('go mine', 'program-clerk:reflect'));
+model.steps.set('beside', patch('*** Add File: /tmp/beside.json', '+{}'));
+model.steps.set(
+  'indented',
+  patch(`*** Add File: ${FOLDER}/a.json`, '+{}', '  *** Add File: /tmp/indented.json', '+{}')
+);
+r = await go('writer', {until: 'mine'});
+check(
+  r.questions.length === 0 && existsSync(`${FOLDER}/findings.json`),
+  "in a folder of the plugin's: no question",
+  r.questions.join() + r.seen
+);
+for (const [step, what] of [
+  ['beside', 'elsewhere in the temp folder'],
+  ['indented', 'there and elsewhere, by an indented header']
+]) {
+  r = await go(step, {key: 'Escape'});
+  check(
+    r.questions.join() === "Copilot's" && !existsSync(`/tmp/${step}.json`),
+    `${what}: Copilot asks`,
+    r.questions.join() + r.seen
+  );
+  tui.press('Escape');
+  await sleep(1500);
 }
 tui.stop();
 

@@ -66,7 +66,7 @@
         "bash": "node scripts/hooks/own-scripts.mjs --harness=copilot || true",
         "cwd": "${COPILOT_PLUGIN_ROOT}",
         "timeoutSec": 5,
-        "matcher": "bash"
+        "matcher": "bash|apply_patch|create|edit|str_replace_editor"
       }
     ],
     "postToolUse": [

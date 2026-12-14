@@ -6,6 +6,7 @@ import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync}
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isOwnCommand, wordsOf} from '../plugins/program-clerk/scripts/lib/consent.mjs';
+import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {canAsk} from '../plugins/program-clerk/scripts/lib/copilot-home.mjs';
 import {SCRIPTS, hookEnv, makeRepo, removeAll, runHook, scratch, slashed} from './helpers.mjs';
 
@@ -243,7 +244,7 @@ test(
         'with a redirect'
       );
 
-      const file = join(home, 'state', 'program-clerk', 'copilot-scripts');
+      const file = join(home, 'state', 'program-clerk', 'copilot-allowed');
       t.ok(existsSync(file) && readFileSync(file, 'utf8'));
       rmSync(file);
       t.equal(await before(call(S1)), null, 'taken back by removing the file');
@@ -268,8 +269,75 @@ test('a headless run is never asked, and takes the Yes given before', POSIX, asy
   let r = await runHook('own-scripts.mjs', payload, env, COPILOT);
   t.deepEqual([r.code, r.stdout], [0, '']);
   mkdirSync(join(home, 'state', 'program-clerk'), {recursive: true});
-  writeFileSync(join(home, 'state', 'program-clerk', 'copilot-scripts'), 'yes\n');
+  writeFileSync(join(home, 'state', 'program-clerk', 'copilot-allowed'), 'yes\n');
   r = await runHook('own-scripts.mjs', payload, env, COPILOT);
   t.deepEqual(JSON.parse(r.stdout), {permissionDecision: 'allow'});
   removeAll(home);
 });
+
+test(
+  "a Yes covers the files the plugin's agents write in its own temp folders, and no other",
+  POSIX,
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'repo'));
+    const env = hookEnv(home, null, {COPILOT_HOME: join(home, 'copilot')});
+    const mine = agentFolder('', {COPILOT_AGENT_SESSION_ID: S1});
+    const beside = scratch();
+    const write = async (toolName, toolArgs) => {
+      const payload = {sessionId: S1, cwd: repo, toolCallId: 'w1', toolName, toolArgs};
+      const r = await runHook('own-scripts.mjs', payload, env, COPILOT);
+      t.deepEqual([r.code, r.stderr], [0, '']);
+      return r.stdout === '' ? null : JSON.parse(r.stdout).permissionDecision;
+    };
+    const adds = (...paths) =>
+      [
+        '*** Begin Patch',
+        ...paths.flatMap(path => [`*** Add File: ${path}`, '+x']),
+        '*** End Patch'
+      ].join('\n');
+    try {
+      logOf(home, S1, [TYPED, SYSTEM]);
+      const file = join(mine, 'findings.json');
+      t.equal(await write('apply_patch', adds(file)), null, 'before any Yes, Copilot asks');
+      mkdirSync(join(home, 'state', 'program-clerk'), {recursive: true});
+      writeFileSync(join(home, 'state', 'program-clerk', 'copilot-allowed'), 'yes\n');
+      mkdirSync(join(mine, 'scratch-1'));
+      symlinkSync(home, join(mine, 'out'));
+      symlinkSync(join(home, 'gone'), join(mine, 'broken'));
+      symlinkSync(home, `${mine}-link`);
+      for (const [tool, args] of [
+        ['apply_patch', adds(file)],
+        ['apply_patch', adds(file, join(mine, 'scratch-1', 'decisions.json'))],
+        ['apply_patch', adds(join(mine, 'a folder yet to be made', 'b.json'))],
+        ['create', {path: file, file_text: '{}'}],
+        ['edit', {path: file, old_str: 'a', new_str: 'b'}]
+      ])
+        t.equal(await write(tool, args), 'allow', `${tool}: ${JSON.stringify(args).slice(0, 90)}`);
+      for (const [tool, args] of [
+        ['apply_patch', adds(file, join(repo, 'a.md'))],
+        ['apply_patch', adds(file, 'a.md')],
+        [
+          'apply_patch',
+          `*** Begin Patch\n*** Add File: ${file}\n+x\n  *** Add File: ${repo}/a.md\n+x\n*** End Patch`
+        ],
+        ['apply_patch', adds(`${mine}/../x.json`)],
+        ['apply_patch', adds(join(mine, 'out', 'x.json'))],
+        ['apply_patch', adds(join(mine, 'broken'))],
+        ['apply_patch', adds(`${mine}-link/x.json`)],
+        ['apply_patch', adds(`${mine}-none/x.json`)],
+        ['apply_patch', adds(mine)],
+        ['apply_patch', adds(join(beside, 'x.json'))],
+        ['apply_patch', '*** Begin Patch\n*** End Patch'],
+        ['create', {path: join(repo, 'a.md')}],
+        ['create', {}]
+      ])
+        t.equal(await write(tool, args), null, `${tool}: ${JSON.stringify(args).slice(0, 120)}`);
+    } finally {
+      rmSync(`${mine}-link`, {force: true});
+      dropAgentFolder(mine);
+      removeAll(beside);
+      removeAll(home);
+    }
+  }
+);

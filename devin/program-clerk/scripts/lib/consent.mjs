@@ -1,20 +1,20 @@
 // Copilot CLI asks the person about each script call, once for its path and once for the command, and
-// never offers to remember `node`. The plugin's hook puts one question in their place, and from a Yes
-// on answers for the plugin's own scripts, on this machine. Anything else is left to Copilot: another
+// never offers to remember `node`. It asks about each file an agent writes too. The plugin's hook puts
+// one question in their place, and from a Yes on answers for the plugin's own scripts, and for a write
+// in a folder a script made for its agents, on this machine. Anything else is left to Copilot: another
 // command, one that does more than run a script, or one that names a file the agent would be asked
 // about.
 
-import {lstatSync, realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gitFolderOf} from './checkout.mjs';
 import {SESSION_ID, cacheDir, readText, stateDir, writePrivate} from './common.mjs';
 import {canAsk} from './copilot-home.mjs';
-import {isLaunched, scriptOf} from './sandbox.mjs';
+import {isInAgentFolder, isLaunched, isThere, realOf, scriptOf} from './sandbox.mjs';
 
 export const REASON =
-  "Let Program Clerk's scripts run without asking, on this machine? They read and write your account's notes. After a Yes, Copilot asks about none of them; after a No, it asks about each.";
+  "Let Program Clerk's scripts run, and its agents write their working files in the temp folder, without asking, on this machine? The scripts read and write your account's notes. After a Yes, Copilot asks about none of these; after a No, it asks about each.";
 
 // ── the command ─────────────────────────────────────────────────────────
 
@@ -31,22 +31,6 @@ export const wordsOf = command =>
     : null;
 
 const SCRIPTS = fileURLToPath(new URL('../', import.meta.url));
-
-const realOf = path => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return '';
-  }
-};
-
-const isThere = path => {
-  try {
-    return Boolean(lstatSync(path));
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Whether `command` only runs one of the launcher's scripts, of this copy of the plugin, in a checkout,
@@ -73,16 +57,21 @@ export const isOwnCommand = (command, {cwd, env = process.env, temp = [tmpdir(),
 
 // ── the answer, kept on the machine, and the question, once a session ────
 
-const answerFile = env => join(stateDir(env), 'copilot-scripts');
+const answerFile = env => join(stateDir(env), 'copilot-allowed');
 const askedFile = (session, env) => join(cacheDir(env), 'sessions', `${session}.asked`);
 
 const isOurs = ({session_id: session, call_id: call, command, cwd}, env) =>
   SESSION_ID.test(session) && Boolean(call) && isOwnCommand(command, {cwd, env});
 
+const isOwnWrite = ({editTargets}) => editTargets.length > 0 && editTargets.every(isInAgentFolder);
+
 /** Before a call: 'allow', 'ask', or null to leave it to Copilot. */
 export const decisionOn = (payload, env = process.env) => {
-  if (!isOurs(payload, env)) return null;
+  const isWrite = isOwnWrite(payload);
+  if (!isWrite && !isOurs(payload, env)) return null;
   if (readText(answerFile(env))) return 'allow';
+  // The question comes with a script, which every write follows.
+  if (isWrite) return null;
   const asked = askedFile(payload.session_id, env);
   if (readText(asked) || !canAsk(payload.session_id, env)) return null;
   writePrivate(asked, payload.call_id);

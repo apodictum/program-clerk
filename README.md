@@ -252,24 +252,22 @@ includes it. You need Node.js 22 or later and git on your `PATH`.
    agent what they say.
 
 4. Let the plugin's scripts run. The first skill that runs one, such as the pickup skill, makes
-   Copilot ask whether Program Clerk's scripts may run without asking. Choose **Yes**, and Copilot
-   asks about none of them from then on, in your other projects and in the agents that a skill
-   starts too. After a **No**, it asks about each one.
+   Copilot ask whether Program Clerk's scripts may run, and its agents may write their working
+   files, without asking. Choose **Yes**, and Copilot asks about none of these from then on, in your
+   other projects and in the agents that a skill starts too. After a **No**, it asks about each one.
 
 Your answer in step 4 covers the plugin's own scripts, run in a git checkout on files in that
-checkout, the system's temp folder, or the plugin's cache. Copilot still asks about every other
-command, about a script that works in another folder, and, on Windows, about each script. Nobody can
-answer in autopilot or in a `copilot -p` run, so answer once in an interactive session before you
-use a skill there. To take the answer back, delete `~/.local/state/program-clerk/copilot-scripts`.
+checkout, the system's temp folder, or the plugin's cache. It also covers a file that an agent
+writes in a folder that a script made for it in the temp folder. Copilot still asks about every
+other file and command, about a script that works in another folder, and, on Windows, about each
+script. Nobody can answer in autopilot or in a `copilot -p` run, so answer once in an interactive
+session before you use a skill there. To take the answer back, delete
+`~/.local/state/program-clerk/copilot-allowed`.
 
 What differs there:
 
 - You type a command with the plugin's name in front, such as `/program-clerk:pickup` or
   `/program-clerk:pc reflect`.
-- The agents that `/pc reflect` and `/sweep` start write what they found to files in the system's
-  temp folder, and Copilot asks about each file. To be asked once, choose **Yes, and don't ask again
-  for file operations when in this repo**. That answer covers every file operation Copilot makes in
-  that repository.
 - Your Copilot plan sets how many agents run at once: two on Copilot Free.
 - A `copilot -p` run ends its session after each prompt, so it releases its lease and records its
   end each time.
