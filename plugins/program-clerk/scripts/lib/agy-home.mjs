@@ -1,5 +1,5 @@
-// Antigravity's CLI: whether a person is there to answer. Nothing it keeps of a session says that no one
-// is, so its own process does, above the hook's.
+// Antigravity's CLI: its folder, and whether a person is there to answer. Its files say what was typed,
+// and not whether it asks, so its own process does, above the hook's.
 
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -21,10 +21,13 @@ const processOf = pid => {
   return [Number(parent), stat, args];
 };
 
+/** The CLI's own folder, in the person's home folder. */
+export const cliFolderOf = home => join(home, '.gemini', 'antigravity-cli');
+
 const asksNothing = home => {
   let text;
   try {
-    text = readFileSync(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8');
+    text = readFileSync(join(cliFolderOf(home), 'settings.json'), 'utf8');
   } catch (error) {
     return error.code !== 'ENOENT';
   }

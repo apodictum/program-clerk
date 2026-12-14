@@ -186,9 +186,9 @@ the question, whether someone can answer it, and the answer's form.
   runs the command as if it had a Yes.
   - Copilot documents no sign of a headless run, so the session's log must show two signs that a
     person is there (`copilot-home.mjs`).
-  - Antigravity keeps no sign of one, so `agy-home.mjs` reads the CLI's own process above the hook:
-    in the foreground of a terminal, with no flag that prints and ends or asks nothing, and no such
-    setting.
+  - Antigravity's files say what was typed, and not whether it asks, so `agy-home.mjs` reads the
+    CLI's own process above the hook: in the foreground of a terminal, with no flag that prints and
+    ends or asks nothing, and no such setting.
   - With a sign gone, the hook stays silent. Run `STAGE=questions` of `copilot.sh`, and
     `STAGE=limits` of `agy.sh`, on each new version: they fail when a sign changes.
 - **In Copilot, the same Yes covers a write whose every file is in a folder `agentFolder` made**
@@ -334,9 +334,11 @@ the question, whether someone can answer it, and the answer's form.
     `skills/wrap/references/data-model.md`.
   - `sessions/` holds one reader a harness behind `index.mjs`'s interface, and is the one reader of
     a person's words in a transcript: a row the harness, a hook, or another agent wrote, a paste,
-    and a `!` command are none of theirs. Codex and Copilot mark no paste, so nothing a team reads
-    quotes their sessions (`marksPastes`). `reflect.mjs` is `/pc reflect`; no test or fixture holds
-    a real person's transcript.
+    and a `!` command are none of theirs. Only Claude Code marks a paste, so nothing a team reads
+    quotes another's sessions (`marksPastes`). Antigravity's log has the same rows for a headless
+    run: its terminal's `history.jsonl` says which ones a person typed, and `STAGE=reflect` of
+    `agy.sh` fails when either file's form changes. `reflect.mjs` is `/pc reflect`; no test or
+    fixture holds a real person's transcript.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.
@@ -362,5 +364,5 @@ the question, whether someone can answer it, and the answer's form.
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test
   key.
 - **`pc-test-agy-home` holds a person's own Google sign-in.** Never read that volume. What a
-  stand-in model can show is shown on it (`STAGE=limits`), with no sign-in and no network, since
-  Antigravity's sandbox needs Docker's own limits off.
+  stand-in model can show is shown on it (`STAGE=limits`, `STAGE=reflect`), with no sign-in and no
+  network, since Antigravity's sandbox needs Docker's own limits off.

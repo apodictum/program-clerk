@@ -177,7 +177,7 @@ const contextOf = async (env, cwd) => {
 
 const start = async ({opts, env, cwd, now}) => {
   const harness = callerOf([], env);
-  const reader = readerOf(harness);
+  const reader = readerOf(harness, env);
   if (reader === null)
     return {
       status: 'none',
@@ -352,7 +352,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     throw new Error(`the run is ${run.project}'s: file it from that project's checkout`);
   const {name} = await recordedOf(conn, project, api, env);
   const harness = callerOf([], env);
-  const reader = readerOf(harness);
+  const reader = readerOf(harness, env);
   if (reader === null) throw new Error(`file the run from the agent that started it`);
   const {notes} = await rulesInForce({reader, api, project: name, top, env});
   const waiting = await proposalsOf(api, notes, 'open');

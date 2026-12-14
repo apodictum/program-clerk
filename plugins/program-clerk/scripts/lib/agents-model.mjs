@@ -41,7 +41,7 @@ const currentModel = ({reader, job, env, inherits}) => {
  * one is ''.
  */
 export const modelFor = async (ask, {harness, job, named, env, inherits = false}) => {
-  const reader = readerOf(harness);
+  const reader = readerOf(harness, env);
   if (named === CURRENT)
     return {model: currentModel({reader, job, env, inherits}), from: 'command'};
   if (named !== undefined) {

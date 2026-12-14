@@ -418,6 +418,6 @@ test('an agent whose sessions the plugin does not read names the ones it does', 
   await run(['start'], {env, cwd: tmpdir(), out: line => lines.push(line)});
   t.equal(
     JSON.parse(lines[0]).said,
-    'It reads the sessions of Claude Code, Codex, and Copilot alone: run it in one of them.'
+    'It reads the sessions of Claude Code, Codex, Copilot, and Antigravity CLI alone: run it in one of them.'
   );
 });

@@ -135,7 +135,9 @@ What differs there:
 - OpenCode has no session end, so a session's lease lapses within 20 minutes of quiet, where Claude
   Code releases it when the session ends.
 - `/pickup`, `/wrap`, `/pc`, and `/ingest` are commands that load the skill of the same name.
-  `/sweep` and `/pc reflect` run in Claude Code, in Codex, and in Copilot CLI.
+  `/sweep` and `/pc reflect` don't run there:
+  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
+  in.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 - A sub-agent's session counts as its parent's, so its edits pass the gate when the parent holds the
   lease.
@@ -181,7 +183,9 @@ What differs there:
   Goose to load the `program-clerk:pickup` skill, which tells the model where the project stands and
   gives it your team's rules, your own, and the project's.
 - The skills are named `program-clerk:pickup`, `program-clerk:wrap`, and so on. `/sweep` and
-  `/pc reflect` run in Claude Code, in Codex, and in Copilot CLI.
+  `/pc reflect` don't run there:
+  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
+  in.
 - When Goose names no folder as the session starts, the lease is claimed at the session's first tool
   call, and the start shows the account's lines alone.
 
@@ -220,7 +224,9 @@ What differs there:
 - Kiro has no session end, so a session's lease lapses within 20 minutes of quiet.
 - The Power's hooks run in every session, and its MCP tools and skills load when the conversation
   names one of its keywords, such as "program clerk", "pickup", or "wrap". `/sweep` and
-  `/pc reflect` run in Claude Code, in Codex, and in Copilot CLI.
+  `/pc reflect` don't run there:
+  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
+  in.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In GitHub Copilot CLI
@@ -388,7 +394,9 @@ What differs there:
 - After a `/clear`, Devin gives the agent's shell nothing to tell its session by, so a queue item
   the agent takes from then on is held in your name, as one you take at a terminal is: the session's
   end doesn't release it, and it lapses unless the agent releases it.
-- `/sweep` and `/pc reflect` run in Claude Code, in Codex, and in Copilot CLI.
+- `/sweep` and `/pc reflect` don't run there:
+  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
+  in.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ## What the plugin does
@@ -643,7 +651,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, and in Copilot CLI.
+in Claude Code, in Codex, and in Copilot CLI, and `/pc reflect` in Antigravity CLI too.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -751,13 +759,13 @@ session that wrote it gets the short form.
 ## What you keep telling your agents
 
 Type `/pc reflect` in a project's checkout, in Claude Code. In Codex, type
-`$program-clerk:pc reflect`, and in Copilot CLI, `/program-clerk:pc reflect`. It reads your own
-messages from that project's sessions of the last 30 days in the same agent, finds what you had to
-say more than once, and proposes each as a rule. You accept or reject it on the account's proposed
-rules page, and the next session starts with it, in every agent the plugin serves. It runs only when
-you type it. `/pickup` names it once on each machine, in a project that has rules. After a first run
-in a project, `/pickup` says when the next one is due: two sessions or more wait, the oldest of them
-within a week of the 30 days a run reads back.
+`$program-clerk:pc reflect`, and in Copilot CLI and Antigravity CLI, `/program-clerk:pc reflect`. It
+reads your own messages from that project's sessions of the last 30 days in the same agent, finds
+what you had to say more than once, and proposes each as a rule. You accept or reject it on the
+account's proposed rules page, and the next session starts with it, in every agent the plugin
+serves. It runs only when you type it. `/pickup` names it once on each machine, in a project that
+has rules. After a first run in a project, `/pickup` says when the next one is due: two sessions or
+more wait, the oldest of them within a week of the 30 days a run reads back.
 
 - **Before it reads,** one line says how many sessions and messages are new since the last run, and
   about how many tokens they take. A run has a bound: what doesn't fit waits for the next one.
@@ -767,12 +775,15 @@ within a week of the 30 days a run reads back.
   a check, such as a hook, would look for.
 - **What stays on your machine:** the pages it cuts from the sessions your agent keeps, which it
   removes after the run, and what it met only once. The commands you run with `!` are left out, and
-  in Claude Code the text you paste. Codex and Copilot don't mark a paste, so there the agents that
+  in Claude Code the text you paste. The other agents don't mark a paste, so there the agents that
   read your messages read it too.
 - **What your team can read:** each proposal, and for each of the project's rules the number of
   sessions it had to be repeated in. From Claude Code, a proposal holds one sentence of yours. From
-  Codex and Copilot it holds none, since that could be something you pasted: you see the sentence in
+  the other agents it holds none, since that could be something you pasted: you see the sentence in
   your own session.
+- **In Antigravity,** it reads what you typed in the CLI's terminal, as far back as the CLI keeps
+  its prompt history: 2,000 entries, unless you set `historySize` in the CLI's `settings.json`. It
+  doesn't read the sessions of the Antigravity App or its IDE, and doesn't run in them.
 
 With more than one agent, run it in each: a run reads the sessions of the agent you type it in, and
 sends them to that agent's model alone.
@@ -800,6 +811,8 @@ that is set counts:
    - Codex takes any model it lists for you, as in `$program-clerk:pc reflect --model=gpt-6-luna`.
    - Copilot takes any model that its `/model` lists for you, as in
      `/program-clerk:pc reflect --model=gpt-6-luna`.
+   - Antigravity takes a tier, `flash_lite`, `flash`, or `pro`, as in
+     `/program-clerk:pc reflect --model=flash`.
 2. **Your own setting,** for every agent your agent starts for you.
    - In Claude Code, with any provider's model you connected, in `~/.claude/settings.json`:
 
@@ -817,6 +830,8 @@ that is set counts:
    - In Copilot, type `/subagents`, and pick a model for `reflect` or for `sweep`. The sweep's other
      agents, `sweep-lead` and `sweep-tools`, have their own lines there.
 
+   - Antigravity CLI has no such setting.
+
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they
    are for, since a model's name means something in one agent alone:
@@ -831,6 +846,8 @@ that is set counts:
        sweep: gpt-6-luna
      copilot:
        reflect: gpt-6-luna
+     antigravity:
+       reflect: flash
    ```
 
 With none of them, each runs on your session's model, but for `/sweep` in Claude Code, which runs on

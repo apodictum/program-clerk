@@ -53,7 +53,7 @@ export const reflectNotice = async ({
   env = process.env,
   now = Date.now()
 }) => {
-  const reader = readerOf(harness);
+  const reader = readerOf(harness, env);
   if (reader === null) return null;
   const {read, last} = readState(stateNameOf(harness, project), env);
   if (last === undefined) {

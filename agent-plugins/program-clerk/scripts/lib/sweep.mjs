@@ -498,7 +498,7 @@ export const run = async (
       job: 'sweep',
       named: opts.model,
       env,
-      inherits: readerOf(harness)?.sweepLead === ''
+      inherits: readerOf(harness, env)?.sweepLead === ''
     });
     const allowance = await allowanceNow();
     if (opts.dryRun) {
@@ -628,7 +628,7 @@ export const run = async (
   }
   if (result.status === 'dispatch' && Object.keys(floored).length > 0) result.skipped = floored;
   if (result.status === 'done') {
-    const usage = readerOf(callerOf([], env))?.usageSince(state.started, env) ?? null;
+    const usage = readerOf(callerOf([], env), env)?.usageSince(state.started, env) ?? null;
     // The notes the passes wrote last may still wait for the server's own embed pass.
     const embedAtClose = await api('POST', '/maintenance/embed-pending').catch(error => ({
       error: error.message
