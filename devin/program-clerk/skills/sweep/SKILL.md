@@ -103,12 +103,14 @@ Antigravity says that it cut an output, read the file it names, whole, before yo
 ## In OpenCode
 
 You are the person's session, and you lead the sweep here yourself, since an agent there starts none
-of its own. Start each agent the rest of this file names with `task` or `subagent`, whichever you
-have, by that name, with every path written out in full:
+of its own. Start each agent by the name the rest of this file gives, `program-clerk:sweep` or
+`program-clerk:sweep-tools`, and never as another, such as `general`: it comes with its rules and
+with the model the person chose, so point it at no file in `agents/`, and open none there yourself.
+Write every path out in full, and use `task` or `subagent`, whichever you have:
 
-- `task` takes no model, and answers once its agent is done, so make all of a plan's calls in one
-  message.
-- `subagent` takes the agent by its name, though its list leaves it out, and a model as
+- `task` takes the name as `subagent_type`, and no model. It answers once its agent is done, so make
+  all of a plan's calls in one message.
+- `subagent` takes the name as `agent`, though its list leaves it out, and a model as
   `provider/model`. It answers at once: end your turn, and go on once each agent's result came in a
   message. Do the same when a command moves to the background.
 

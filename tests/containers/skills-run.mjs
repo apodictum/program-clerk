@@ -8,8 +8,8 @@ const MARKER = `marker-${Date.now().toString(36)}`;
 // OpenRouter counts a call a moment after it ends (a guess, read nowhere); a later read is the cost.
 const SETTLE_MS = 5_000;
 
-// The key's usage so far in dollars, or null when OpenRouter does not answer.
-const usageOf = async key => {
+/** The key's usage so far in dollars, or null when OpenRouter does not answer. */
+export const usageOf = async key => {
   if (!key) return null;
   try {
     const answer = await fetch('https://openrouter.ai/api/v1/key', {

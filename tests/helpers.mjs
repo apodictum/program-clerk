@@ -187,7 +187,8 @@ const leaseRoutes = (leases, now) => ({
 // repository's name, or its owner's and its own when another repository holds that.
 const projectRoutes = projects => {
   const find = identity => {
-    const [owner, repo] = identity.split('/').slice(-2);
+    // A checkout with no remote is found by its folder's name alone.
+    const [repo, owner = 'local'] = identity.split('/').reverse();
     const name = repo.replace(/[^a-z0-9.-]/g, '-');
     const own = projects.get(identity);
     const holder = [...projects].find(([, held]) => held === name)?.[0];

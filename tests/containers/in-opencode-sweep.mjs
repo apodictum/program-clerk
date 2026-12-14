@@ -87,6 +87,25 @@ check(
   'and no tool of OpenCode that its file leaves out',
   agent.names.join()
 );
+// Version 2 keeps a server's tools behind `execute`, and its address names none, so the stand-in has one.
+model.steps.set(
+  'split',
+  FIRST
+    ? {type: 'function_call', name: 'program-clerk_split', arguments: '{}'}
+    : {
+        type: 'function_call',
+        name: 'execute',
+        arguments: JSON.stringify({code: 'return await tools["program-clerk"].whoami({})'})
+      }
+);
+model.steps.set('tools', helper('sweep-tools', 'go split'));
+const split = await go('tools', {until: ['split', 'tools']});
+check(
+  String(model.outputs.get('split')).includes('the call came with the key') &&
+    split.questions === 0,
+  'sweep-tools calls a tool of the account unasked',
+  model.outputs.get('split') + split.seen
+);
 if (FIRST) {
   const account = names => names.filter(name => name.startsWith('program-clerk_'));
   check(account(own.names).length > 0, "the session has the account's tools");
@@ -97,21 +116,8 @@ if (FIRST) {
   );
   check(account(agent.names).length === 0, "a pass's agent has none", agent.names.join());
 
-  model.steps.set('split', {
-    type: 'function_call',
-    name: 'program-clerk_split',
-    arguments: '{}'
-  });
-  model.steps.set('tools', helper('sweep-tools', 'go split'));
-  const split = await go('tools', {until: ['split', 'tools']});
   const held = toolsOf('sweep-tools', 'You do one job of a `/sweep`').names;
   check(account(held).includes('program-clerk_split'), 'sweep-tools has its own', held.join());
-  check(
-    String(model.outputs.get('split')).includes('the call came with the key') &&
-      split.questions === 0,
-    'and calls one unasked',
-    split.seen
-  );
 
   // Cut short without the plugin's limit: OpenCode ends a command at the timeout its call names.
   model.steps.set(

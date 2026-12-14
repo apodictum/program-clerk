@@ -52,10 +52,10 @@ You write the enrichment; the harness does the rest.
    Bash tool's output limit, and their output comes back cut.
 
 3. **Judge.** Write the enrichments map as JSON to a file in a folder of your own (in a sweep, the
-   `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), starting from the
-   worksheet's `enrichmentsTemplate`, keyed by each item's `filePath` as the worksheet gives it.
-   `null` skips a note, as does a note the map leaves out. In a sweep, a note you skip goes to no
-   later pass, and the sweep's report lists it as skipped.
+   `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), keyed by each
+   item's path as `show` prints it. Never open the worksheet itself: `show` prints all you need of
+   it. `null` skips a note, as does a note the map leaves out. In a sweep, a note you skip goes to
+   no later pass, and the sweep's report lists it as skipped.
 
 4. **Apply:**
 

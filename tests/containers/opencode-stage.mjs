@@ -1,6 +1,6 @@
-// What the stages on a stand-in model share: one of OpenCode's two versions with the plugin under test and
-// a made-up key, at its default permissions, driven in its terminal interface, with each question it puts
-// counted.
+// What the stages in OpenCode's terminal interface share: one of its two versions with the plugin under test
+// and a made-up key, at its default permissions, on a stand-in model or a real one, with each question it
+// puts counted.
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -18,7 +18,7 @@ export const BIN = '/opencode/opencode';
 const CAP_MS = 60_000;
 const LOAD_MS = 180_000;
 const TRACE = '/tmp/glue.log';
-const ASKED = /Permission required|Allow once/;
+export const ASKED = /Permission required|Allow once/;
 
 // ── the tools, by each version's names ──────────────────────────────────
 
@@ -37,8 +37,11 @@ export const helper = (name, prompt) => {
   return FIRST ? call('task', {...args, subagent_type: agent}) : call('subagent', {...args, agent});
 };
 
-/** `own`: the person's own settings of agents, by their names. */
-export const opencodeStage = async (project, routes, {own = {}} = {}) => {
+/**
+ * `own`: the person's own settings of agents, by their names. `real`: a model of a provider's,
+ * `{model, key}`, in place of the stand-in.
+ */
+export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
   console.log('\n== opencode', run(BIN, ['--version']));
   const tree = pluginTree(process.env.REF);
   const plugin = join(tree, 'plugins', 'program-clerk');
@@ -51,33 +54,54 @@ export const opencodeStage = async (project, routes, {own = {}} = {}) => {
   const model = await standInModel();
   const config = join(homedir(), '.config', 'opencode');
   mkdirSync(config, {recursive: true});
-  const openai = {apiKey: 'made-up', baseURL: model.base};
-  const models = {'stand-in': {name: 'Stand-in'}, 'stand-in-reader': {name: 'For readers'}};
+  const named = real?.model ?? 'openai/stand-in';
+  const [provider, ...rest] = named.split('/');
+  const options = real ? {apiKey: real.key} : {apiKey: 'made-up', baseURL: model.base};
+  const models = real
+    ? {[rest.join('/')]: {}}
+    : {'stand-in': {name: 'Stand-in'}, 'stand-in-reader': {name: 'For readers'}};
   writeFileSync(
     join(config, FIRST ? 'opencode.json' : 'opencode.jsonc'),
     JSON.stringify(
       FIRST
         ? {
-            model: 'openai/stand-in',
-            small_model: 'openai/stand-in',
+            model: named,
+            small_model: named,
             plugin: [tree],
             agent: own,
-            provider: {openai: {options: openai, models}}
+            provider: {[provider]: {options, models}}
           }
         : {
-            model: 'openai/stand-in',
+            model: named,
             plugins: [tree],
             agents: own,
-            providers: {openai: {settings: openai, models}}
+            // A key in place of the sign-in, which needs a person in a browser; none for a real model,
+            // since each of these tools answers one meaningless sentence.
+            ...(real
+              ? {}
+              : {
+                  mcp: {
+                    servers: {
+                      'program-clerk': {
+                        type: 'remote',
+                        url: mcp.url,
+                        headers: {authorization: 'Bearer fake-key'},
+                        oauth: false
+                      }
+                    }
+                  }
+                }),
+            providers: {[provider]: {settings: options, models}}
           }
-    )
+    ),
+    {mode: 0o600}
   );
   const env = {
     PROGRAM_CLERK_URL: api.base,
     TERM: 'xterm-256color',
     LANG: 'C.UTF-8',
     OPENCODE_DISABLE_AUTOUPDATE: '1',
-    OPENCODE_DISABLE_MODELS_FETCH: '1',
+    ...(real ? {} : {OPENCODE_DISABLE_MODELS_FETCH: '1'}),
     PROGRAM_CLERK_OPENCODE_LOG: TRACE
   };
   const tui = terminal();
@@ -88,6 +112,8 @@ export const opencodeStage = async (project, routes, {own = {}} = {}) => {
     cwd,
     env,
     model,
+    api,
+    mcp,
     tui,
     scriptAt: name => `node "${join(plugin, 'scripts', `${name}.mjs`)}"`,
     check: (ok, what, seen = '') => {

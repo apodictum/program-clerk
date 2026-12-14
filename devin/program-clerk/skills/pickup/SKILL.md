@@ -29,7 +29,9 @@ preview of its first 2,000 characters: read that file, the one call to make, bef
 
 ## When it isn't
 
-With no such line, run the script once from the project's directory. It takes a few seconds:
+With no line that starts `[pc] The /pickup digest`, run the script once from the project's
+directory. The `[pc]` lines a session starts with are not the digest, though one of them says
+"Digest only". It takes a few seconds:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs"
@@ -37,9 +39,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs"
 
 To pick up another project than the checkout's, in any folder, with git or without, add its name as
 the argument. When the account has no project of that name, the script says so with the names close
-to it: pass that on, and wait for the person to type the right one, never picking it for them. With
-a digest, tell the person where the project stands, in the digest's order, in a few short lines a
-section. Name items by title, and quote an open question as it was asked.
+to it: pass that on, and wait for the person to type the right one, never picking it for them. The
+person sees none of the digest this way, so tell them where the project stands: how the last session
+finished, by its title, then the rest in the digest's order, in a few short lines a section. Name
+items by title, and quote an open question as it was asked.
 
 ## Linear, Jira, and described tools
 

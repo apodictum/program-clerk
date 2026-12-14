@@ -29,6 +29,12 @@ export const terminal = () => {
         .map(line => line.trimEnd())
         .filter(Boolean)
         .join('\n'),
-    stop: () => tmux('kill-server')
+    stop: () => {
+      try {
+        tmux('kill-server');
+      } catch {
+        // none runs: what it ran has ended, or it was stopped before
+      }
+    }
   };
 };

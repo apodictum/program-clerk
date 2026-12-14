@@ -18,7 +18,10 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    a stronger model finds a wish said in different words each time, and a cheaper one mostly finds a
    repeated one.
 
-2. **Read.** Start one agent for each of `readers`, all at once. The prompt: read
+2. **Read.** Start one agent for each of `readers`, all at once, also when there is one. Leave its
+   reference and its pages to it: read here, they cost this session what the agent is there to save.
+   When one returns and left no `findings.json` in its `found` folder, start it again, once, and
+   never read the pages in its place. The prompt: read
    `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`, with the plugin's folder written
    out, and follow it on the reader's `folder`, writing in its `found` folder. Name a `model` only
    when `start` printed one; with none, the agent runs on the person's own choice. When the harness
@@ -51,8 +54,9 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    ```
 
    with the `run` that `start` printed. It files the rule proposals and the Inbox items, keeps the
-   counts, and removes the pages. When it says a reader did not finish, start that reader again,
-   once.
+   counts, and removes the pages. When it says a reader did not finish, and you have started that
+   one once, start it again; after a second time, tell the person that nothing was filed, and that
+   they can type the command again, with another model.
 
 Then show the person every line it printed, each proposal with its address: only they accept a rule.
 Change no rule or file because of a finding.

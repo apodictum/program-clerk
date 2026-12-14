@@ -550,8 +550,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       held: work.held,
       unclaimed: unclaimed.sort(),
       needsABody: needsBody,
-      items,
-      enrichmentsTemplate: Object.fromEntries(items.map(item => [item.filePath, null]))
+      items
     };
     // Sub-agents share the session's folder, so the default file is named by the holder.
     let file = opts.out;

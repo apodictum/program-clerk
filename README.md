@@ -103,6 +103,9 @@ need Node.js 22 or later and git on your `PATH`, as in Claude Code.
      }
      ```
 
+     The next start takes about a minute longer, while OpenCode sets up its folder for plugins. A
+     message you send before then waits for it.
+
 2. Give the machine its key. A machine where Claude Code already has it needs nothing more: both
    read the same key file. Otherwise, run the pairing in a terminal of your own, with the plugin's
    folder in OpenCode's cache:
@@ -140,6 +143,8 @@ What differs there:
   whole conversation again at each step, so type `/sweep` in a new session.
 - `/pc reflect` and `/sweep` take Node.js 22.13 or later, which can read the database OpenCode keeps
   its sessions in.
+- OpenCode 1 can ask during a sweep whether an agent may look into the plugin's own folder. Choose
+  **Allow always**, and it doesn't ask again in that session.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 - A sub-agent's session counts as its parent's, so its edits pass the gate when the parent holds the
   lease.
@@ -951,8 +956,10 @@ for 276 messages, 500,000 of them from the cache, and `/sweep` read 1.3 million 
 `/pc reflect` used 0.73 AI Credits for 8 made-up messages, and `/sweep` 2.3 for 3 summaries and 5
 suggestions. In Antigravity CLI, on Gemini 4 Hydrogen, `/pc reflect` read 217,000 tokens for the
 same 8 messages, 156,000 of them from the cache, and `/sweep` 1.2 million for 3 summaries and 4
-suggestions, 953,000 of them from the cache. We compared no other models. Each run's report says
-what it used, by model.
+suggestions, 953,000 of them from the cache. In OpenCode, on DeepSeek V4 Pro, `/pc reflect` read
+125,000 tokens for the same 8 messages, 85,000 of them from the cache, and cost $0.04. `/sweep` read
+0.8 to 0.9 million for 3 summaries and 5 suggestions, most of them from the cache, about $0.30 at
+the list price. We compared no other models. Each run's report says what it used, by model.
 
 ## Leases
 

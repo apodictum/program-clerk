@@ -246,11 +246,10 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       needsABody: ['projects/b/empty.md']
     });
     t.notOk('reads' in ws);
-    t.deepEqual(Object.keys(ws.enrichmentsTemplate), [
-      'projects/a/one.md',
-      'projects/a/two.md',
-      'projects/p/log/_about.md'
-    ]);
+    t.deepEqual(
+      ws.items.map(item => item.filePath),
+      ['projects/a/one.md', 'projects/a/two.md', 'projects/p/log/_about.md']
+    );
     t.deepEqual(ws.items[0], {
       recordId: 'r1',
       filePath: 'projects/a/one.md',

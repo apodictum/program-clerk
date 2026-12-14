@@ -27,7 +27,8 @@ You make the judgment; the harness does the rest.
    `--page=<p>` prints. Run each `show` as a call of its own, with no loop, pipe, or redirect: two
    pages pass the Bash tool's output limit, and their output comes back cut. Write the decisions map
    as JSON to a file in a folder of your own: in a sweep, the `scratch` folder your prompt names;
-   run alone, one you make with `mktemp -d`.
+   run alone, one you make with `mktemp -d`. Never open the worksheet itself: `show` prints all you
+   need of it.
 
 3. **Resolve:**
 

@@ -273,8 +273,7 @@ export const run = async (
       holder: claimed ? holder : null,
       claimToken: claimed ? claimToken : null,
       totalPending: totalPending,
-      items: [],
-      decisionsTemplate: {}
+      items: []
     };
 
     if (kind === 'newTag') {
@@ -343,7 +342,6 @@ export const run = async (
         })
       );
       worksheet.items = [...groups.values()];
-      for (const group of worksheet.items) worksheet.decisionsTemplate[group.tag] = null;
     } else if (kind === 'tagSuggestion') {
       worksheet.items = items.map(item => {
         const record = brief(item.context, item.payload.recordId);
@@ -374,7 +372,6 @@ export const run = async (
             : null;
       }
       if (truncated) worksheet.companionScanTruncated = true;
-      for (const item of worksheet.items) worksheet.decisionsTemplate[item.id] = null;
     } else if (kind === 'edgeType') {
       worksheet.items = items.map(item => {
         const from = brief(item.context, item.payload.fromRecord);
@@ -409,7 +406,6 @@ export const run = async (
       for (const item of worksheet.items) {
         const prior = priorOf(fmMaps.get(item.from.recordId) ?? {}, item.toPath);
         if (prior !== undefined) item.prior = prior;
-        worksheet.decisionsTemplate[item.id] = null;
       }
     } else {
       worksheet.items = await pool(
@@ -441,7 +437,6 @@ export const run = async (
           };
         })
       );
-      for (const item of worksheet.items) worksheet.decisionsTemplate[item.id] = null;
     }
 
     if (opts.out) {

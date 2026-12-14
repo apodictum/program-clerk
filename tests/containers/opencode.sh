@@ -11,7 +11,10 @@
 #   with a stand-in model: no key, at no cost. STAGE=sweep runs what a whole /sweep does, the same way.
 #   Version 1 gets a network in both, since it fetches a package of its own from npm before it loads a
 #   plugin.
-#   MODEL=openrouter/<provider>/<model> picks another model; deepseek-v4.1-flash by default.
+#   SIGNED=1 with STAGE=reflect, sweep, or wrap runs that command whole on a real model, on the credit of
+#   the OpenRouter key; NOTES=<n> has the sweep summarize that many notes. DeepSeek's pro model by default.
+#   MODEL=openrouter/<provider>/<model> picks another model; deepseek-v4.1-flash by default elsewhere.
+#   VERSIONS=1 or 2 runs one version alone.
 
 set -euo pipefail
 
@@ -19,7 +22,7 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" | head -n 1 | tr -d "\"'")
-if [[ -z $key && ! ${STAGE:-} =~ ^(reflect|sweep)$ ]]; then
+if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|sweep)$ ) ]]; then
   echo "no OPENROUTER_API_KEY in ~/.env" >&2
   exit 1
 fi
@@ -62,8 +65,20 @@ opencode_of() {
 }
 
 runs=0
-for major in 1 2; do
+read -r -a versions <<< "${VERSIONS:-1 2}"
+for major in "${versions[@]}"; do
   dir=$(opencode_of "$major")
+  if [[ ${SIGNED:-} == 1 ]]; then
+    if OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 \
+      --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
+      -e OPENROUTER_API_KEY -e OPENCODE_MAJOR="$major" -e STAGE -e PROMPT -e NOTES -e LONG -e REF="$ref" \
+      -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4-pro-0813}" \
+      -v "$dir:/opencode:ro" -v "$repo:/src:ro" \
+      pc-test-base node /src/tests/containers/in-opencode-skills.mjs; then
+      runs=$((runs + 1))
+    fi
+    continue
+  fi
   if [[ ${STAGE:-} =~ ^(reflect|sweep)$ ]]; then
     network=(--network none)
     if [[ $major == 1 ]]; then network=(--add-host api.programclerk.dev:127.0.0.1); fi
@@ -87,5 +102,5 @@ for major in 1 2; do
     echo "== OpenCode $major: the container ended with an error"
   fi
 done
-echo "== $runs of 2 versions ran to their end"
-((runs == 2))
+echo "== $runs of ${#versions[@]} versions ran to their end"
+((runs == ${#versions[@]}))

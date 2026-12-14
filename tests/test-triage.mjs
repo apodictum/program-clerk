@@ -154,8 +154,8 @@ test('prepare without a claim prints the worksheet, each prior read from the sou
       claimToken: null,
       totalPending: 2
     });
-    t.deepEqual(worksheet.decisionsTemplate, {e1: null, e2: null});
     const [e1, e2] = worksheet.items;
+    t.deepEqual([e1.id, e2.id, worksheet.items.length], ['e1', 'e2', 2]);
     t.equal(e1.prior, 'derived-from', 'the exact path wins over an earlier basename');
     t.equal(e2.prior, 'revises', 'a basename one entry has stands in');
     t.equal(e1.snippet, 'as [[projects/b/decisions]] says');
@@ -208,7 +208,10 @@ test('prepare with a claim writes the worksheet to the holder file, with compani
       claimToken: store.get('s1').token,
       totalPending: 3
     });
-    t.deepEqual(worksheet.decisionsTemplate, {s1: null, s2: null, s3: null});
+    t.deepEqual(
+      worksheet.items.map(({id}) => id),
+      ['s1', 's2', 's3']
+    );
     const [s1, , s3] = worksheet.items;
     t.match(s1, {
       tag: 'testing',
