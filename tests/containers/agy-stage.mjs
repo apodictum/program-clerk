@@ -75,15 +75,15 @@ export const agyStage = async (project, routes) => {
       while (!isDone() && Date.now() - started < CAP_MS) {
         await sleep(300);
         const now = tui.screen();
-        if (WAITING.test(now)) tui.press('C-k');
-        else if (QUESTION.test(now)) {
-          questions.push(OURS.test(now) ? 'ours' : "Antigravity's");
-          if (OURS.test(now))
-            console.log(now.split(/\r?\n/).slice(-16).join('\n').replace(/^/gm, '    '));
-          tui.press(key);
-          // A No ends the turn, so no output comes.
-          if (key === 'Escape') break;
-        } else continue;
+        const inAgent = WAITING.test(now);
+        if (!inAgent && !QUESTION.test(now)) continue;
+        const ours = OURS.test(now);
+        questions.push(`${ours ? 'ours' : "Antigravity's"}${inAgent ? ' in an agent' : ''}`);
+        if (ours || inAgent)
+          console.log(now.split(/\r?\n/).slice(-18).join('\n').replace(/^/gm, '    '));
+        tui.press(inAgent ? 'C-k' : key);
+        // A No ends the turn, so no output comes.
+        if (!inAgent && key === 'Escape') break;
         await sleep(1500);
       }
       await sleep(1500);

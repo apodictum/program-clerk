@@ -189,6 +189,8 @@ the question, whether someone can answer it, and the answer's form.
   - Antigravity's files say what was typed, and not whether it asks, so `agy-home.mjs` reads the
     CLI's own process above the hook: in the foreground of a terminal, with no flag that prints and
     ends or asks nothing, and no such setting.
+  - For an agent's call, Antigravity shows the person the command and leaves the question out. So
+    the hook stays silent there, and a skill whose agents run scripts has the session run one first.
   - With a sign gone, the hook stays silent. Run `STAGE=questions` of `copilot.sh`, and
     `STAGE=limits` of `agy.sh`, on each new version: they fail when a sign changes.
 - **In Copilot, the same Yes covers a write whose every file is in a folder `agentFolder` made**

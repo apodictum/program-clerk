@@ -70,7 +70,7 @@ export const decisionOn = (payload, consent, env = process.env) => {
   // The question comes with a script, which every write follows.
   if (isWrite) return null;
   const asked = askedFile(payload.session_id, env);
-  if (readText(asked) || !consent.canAsk(payload.session_id, env)) return null;
+  if (readText(asked) || !consent.canAsk(payload.session_id, env, payload.agent_id)) return null;
   writePrivate(asked, payload.call_id);
   return 'ask';
 };

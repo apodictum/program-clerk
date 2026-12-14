@@ -104,7 +104,8 @@ const ANTIGRAVITY = {
   sandbox: {name: "Antigravity's sandbox", ask: () => 'with `BypassSandbox` set to true.'},
   consent: {
     kept: 'antigravity-allowed',
-    canAsk: () => canAskInAgy(),
+    // Where an agent's call asks, the person sees its command alone, so a Yes there is none to ours.
+    canAsk: (session, env, agent) => agent === undefined && canAskInAgy(),
     answer: decision => ({
       ...(decision === 'ask'
         ? {

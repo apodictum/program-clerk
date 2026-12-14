@@ -65,6 +65,14 @@ check(
 const given = JSON.stringify(model.requests.at(-1).contents);
 check(given.includes('[pc] lease:'), "the start's lines reach the model");
 
+console.log("\n== an agent's script before any answer");
+r = await go('helper', {until: 'who'});
+check(
+  r.questions.length === 0 && !holderIn(r.out) && !isAnswered(),
+  'none of our questions, which its panel would not show, and no Yes kept',
+  r.questions.join() + r.out + r.seen
+);
+
 console.log('\n== a No');
 r = await go('queue', {key: 'Escape'});
 check(

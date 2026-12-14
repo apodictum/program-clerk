@@ -97,6 +97,7 @@ test(
     };
     const after = payload => runHook('own-scripts.mjs', payload, env, ['--after', ...AGY]);
     const outside = {overwrite: {BypassSandbox: true}};
+    const answer = join(home, 'state', 'program-clerk', 'antigravity-allowed');
     try {
       above('agy -p list');
       t.equal(await before(call(S1)), null, 'a headless run is never asked');
@@ -109,20 +110,20 @@ test(
       await after(call(S1));
       t.equal(await before(call(S1)), null, "Antigravity's own question is no Yes to ours");
 
-      const second = call(S2, queue, AGENT);
-      t.equal(
-        (await before(second)).decision,
-        'force_ask',
-        "the next session asks, in an agent's call"
-      );
+      const inAgent = call(S2, queue, AGENT);
+      t.equal(await before(inAgent), null, "an agent's panel would not show the question");
+      await after(inAgent);
+      t.notOk(existsSync(answer), 'so a Yes there answers none of ours');
+      const second = call(S2);
+      t.equal((await before(second)).decision, 'force_ask', 'the next session asks');
       const r = await after(second);
       t.deepEqual([r.code, r.stdout, r.stderr], [0, '', '']);
-      t.ok(existsSync(join(home, 'state', 'program-clerk', 'antigravity-allowed')));
-      for (const session of [S1, S2])
+      t.ok(existsSync(answer));
+      for (const [session, agent] of [[S1], [S2], [S2, AGENT]])
         t.deepEqual(
-          await before(call(session)),
+          await before(call(session, queue, agent)),
           {decision: 'auto_approve', ...outside},
-          'a Yes holds'
+          "a Yes holds, for an agent's call too"
         );
       above('agy -p list');
       t.equal((await before(call(S1))).decision, 'auto_approve', 'in a headless run too');
