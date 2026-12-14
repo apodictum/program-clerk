@@ -6,6 +6,7 @@ import {spawn} from 'node:child_process';
 import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
 import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {patchedPaths} from './patch.mjs';
 import {wholeListAddress} from './skill-tools.mjs';
 
 /** A path in Unix form, its backslashes made slashes: the glue joins and compares paths so alone. */
@@ -137,15 +138,7 @@ export const mcpUrlOf = root => {
 };
 
 /** The files an `apply_patch` call writes, from its patch's file headers, against `cwd`. */
-export const patchTargets = (patch, cwd) => {
-  const targets = [];
-  for (const line of String(patch ?? '').split(/\r?\n/)) {
-    const header = /^\*\*\* (?:Add File|Update File|Delete File|Move to):(.*)$/.exec(line);
-    const path = header?.[1].trim();
-    if (path) targets.push(within(cwd, path));
-  }
-  return targets;
-};
+export const patchTargets = (patch, cwd) => patchedPaths(patch).map(path => within(cwd, path));
 
 const commandText = (name, args) =>
   `Load Program Clerk's \`${name}\` skill with the skill tool, and follow it.${args ? `\n\n${args}` : ''}`;

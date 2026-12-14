@@ -6,6 +6,7 @@
 import {isAbsolute, posix, resolve} from 'node:path';
 import {copilotSessionOf} from './copilot-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
+import {patchedPaths} from './patch.mjs';
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -284,21 +285,6 @@ const AGENT_PLUGINS = {
   })
 };
 
-// Copilot's payload is camelCase with no `file.modify`: `apply_patch` names its files in the patch
-// text, relative to the folder, and its other edit tools take a `path`. A refusal is
-// `permissionDecision: "deny"` with exit 0. A `preToolUse` hook that crashes refuses the call, so
-// the gate matches the edit tools alone. An agent's call names the agent as its `sessionId`, and what
-// started it, the session or another agent, as `parentAgentId` (`sessionOfId`).
-const PATCHED_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/;
-
-const patchedPaths = patch =>
-  typeof patch === 'string'
-    ? patch
-        .split(/\r?\n/)
-        .map(line => PATCHED_FILE.exec(line)?.[1].trim())
-        .filter(Boolean)
-    : [];
-
 // Each path once, a relative one from the session's folder; none without a folder to resolve it.
 const targetsIn = (paths, cwd) => [
   ...new Set(
@@ -309,6 +295,11 @@ const targetsIn = (paths, cwd) => [
   )
 ];
 
+// Copilot's payload is camelCase with no `file.modify`: `apply_patch` names its files in the patch
+// text, relative to the folder, and its other edit tools take a `path`. A refusal is
+// `permissionDecision: "deny"` with exit 0. A `preToolUse` hook that crashes refuses the call, so
+// the gate matches the edit tools alone. An agent's call names the agent as its `sessionId`, and what
+// started it, the session or another agent, as `parentAgentId` (`sessionOfId`).
 const COPILOT = {
   name: 'copilot',
   sessionOfId: copilotSessionOf,
