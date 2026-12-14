@@ -7,18 +7,21 @@ import {readText, sessionOf} from '../common.mjs';
 import {copilotHomeOf, sessionsDirOf, typedIn} from '../copilot-home.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
-import {headOf, rowsIn, rowsOf} from './rows.mjs';
+import {filed, headOf, rowsIn, rowsOf} from './rows.mjs';
 
 const fileOf = (id, env) => join(sessionsDirOf(env), id, 'events.jsonl');
 
-const filesFor = (_, env) => {
+const sessionsFor = (_, env) => {
   let names;
   try {
     names = readdirSync(sessionsDirOf(env));
   } catch {
     return [];
   }
-  return names.map(id => ({id, file: fileOf(id, env)})).filter(({file}) => existsSync(file));
+  return names
+    .map(id => ({id, file: fileOf(id, env)}))
+    .filter(({file}) => existsSync(file))
+    .map(filed);
 };
 
 const valueIn = (yaml, name) => {
@@ -60,7 +63,7 @@ export const linesOf = rows => {
   });
 };
 
-const read = (file, tops) => {
+const read = ({file}, tops) => {
   const {cwd, created} = aboutOf(file);
   if (!isInside(cwd, tops)) return null;
   // A fork opens with its parent's rows, their times included.
@@ -68,7 +71,7 @@ const read = (file, tops) => {
   return lines.some(line => 'said' in line) ? lines : null;
 };
 
-const isPersons = (file, tops) =>
+const isPersons = ({file}, tops) =>
   isInside(aboutOf(file).cwd, tops) && typedIn(rowsIn(headOf(file), TALK)).length > 0;
 
 // ── models and tokens ───────────────────────────────────────────────────
@@ -123,7 +126,7 @@ const ownModelOf = (env, job) => {
 export const sessions = {
   name: 'Copilot',
   command: '/program-clerk:pc',
-  filesFor,
+  sessionsFor,
   read,
   isPersons,
   marksPastes: false,

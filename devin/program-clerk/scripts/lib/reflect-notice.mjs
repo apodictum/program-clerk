@@ -2,7 +2,7 @@
 // project, that one is due. By the sessions' dates and their first lines alone, since a busy project's
 // transcripts pass a gigabyte.
 
-import {existsSync, readdirSync, statSync} from 'node:fs';
+import {existsSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {sessionOf, stateDir, writePrivate} from './common.mjs';
 import {readState, stateNameOf, statesDir} from './reflect-state.mjs';
@@ -31,15 +31,14 @@ const isKnown = env => {
 const waiting = ({reader, tops, read = {}, env, now}) => {
   const current = sessionOf(env);
   return reader
-    .filesFor(tops, env)
-    .map(({id, file}) => ({id, file, changed: statSync(file).mtimeMs}))
+    .sessionsFor(tops, env)
     .filter(
       ({id, changed}) =>
         id !== current &&
         now - changed <= PAST_MS &&
         new Date(changed).toISOString() > (read[id] ?? '')
     )
-    .filter(({file}) => reader.isPersons(file, tops))
+    .filter(session => reader.isPersons(session, tops))
     .map(({changed}) => changed)
     .toSorted((a, b) => a - b);
 };

@@ -8,7 +8,7 @@ import {basename, dirname, join} from 'node:path';
 import {cliFolderOf} from '../agy-home.mjs';
 import {SESSION_ID, sessionOf} from '../common.mjs';
 import {isInside} from './inside.mjs';
-import {rowsOf} from './rows.mjs';
+import {filed, rowsOf} from './rows.mjs';
 
 // The folder Antigravity itself takes for the person's.
 const homeOf = env => env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME'] || homedir();
@@ -29,10 +29,11 @@ const typedIn = (cli, tops, wanted = /"conversationId"/) =>
       !type && SESSION_ID.test(conversationId) && isInside(workspace, tops)
   );
 
-const filesFor = (tops, env) =>
+const sessionsFor = (tops, env) =>
   [...new Set(typedIn(cliFolderOf(homeOf(env)), tops).map(row => row.conversationId))]
     .map(id => ({id, file: fileOf(id, env)}))
-    .filter(({file}) => existsSync(file));
+    .filter(({file}) => existsSync(file))
+    .map(filed);
 
 const REQUEST =
   /^<USER_REQUEST>\r?\n([\s\S]*?)\r?\n<\/USER_REQUEST>(?:\r?\n<ADDITIONAL_METADATA>|\s*$)/;
@@ -56,7 +57,7 @@ export const linesOf = (rows, sent) => {
   });
 };
 
-const read = (file, tops) => {
+const read = ({file}, tops) => {
   const folder = join(dirname(file), '..', '..');
   const id = basename(folder);
   const sent = typedIn(join(folder, '..', '..'), tops, new RegExp(id))
@@ -137,9 +138,9 @@ export const sessions = {
   name: 'Antigravity CLI',
   command: '/program-clerk:pc',
   keeps: env => existsSync(folderOf(sessionOf(env), env)),
-  filesFor,
+  sessionsFor,
   read,
-  // `filesFor` names no other.
+  // `sessionsFor` names no other.
   isPersons: () => true,
   marksPastes: false,
   lastModelOf,

@@ -1,8 +1,9 @@
 // What the plugin reads of each harness's own files, behind one interface.
 //
-// `name`: what a person calls the harness. `filesFor` a checkout's folders: `{id, file}` for every session that may be one of its own. `read` a
-// file: its lines as `{at, said}` and `{replied}`, or null for another folder's session or a program's.
-// `isPersons`: whether a file is a session a person typed in there, by its first lines. `command`: how a
+// `name`: what a person calls the harness. `sessionsFor` a checkout's folders: `{id, changed}` for every session that may be one of its own, `changed`
+// the milliseconds of its last change, with what the reader needs to find it again. `read` one of them:
+// its lines as `{at, said}` and `{replied}`, or null for another folder's session or a program's.
+// `isPersons`: whether a person typed in one there, by the little that says so. `command`: how a
 // person types the plugin's `/pc`. `marksPastes`: the lines leave out what the person pasted, so a quote of them is theirs to share.
 // `keeps`, where a harness has apps whose sessions are elsewhere: whether this session is one it reads.
 // `lastModelOf` the session a script runs in, and `usageSince` a time in it.

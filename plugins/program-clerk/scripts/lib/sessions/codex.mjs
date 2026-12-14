@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
-import {rowsOf} from './rows.mjs';
+import {filed, rowsOf} from './rows.mjs';
 
 const ROLLOUT = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 const HEAD_STEP = 65_536;
@@ -92,7 +92,7 @@ const isTyped = source => typeof source === 'string' && source !== 'exec' && sou
 
 const isOf = (meta, tops) => meta !== null && isInside(meta.cwd, tops) && isTyped(meta.source);
 
-const read = (file, tops) => {
+const read = ({file}, tops) => {
   const meta = metaOf(file);
   if (!isOf(meta, tops)) return null;
   const copies = meta.forked_from_id && !meta.history_base;
@@ -154,9 +154,9 @@ const OWN_MODEL = /^(?!\s*#).*\bdefault_subagent_model\s*=\s*["']([^"']+)["']/m;
 export const sessions = {
   name: 'Codex',
   command: '$program-clerk:pc',
-  filesFor,
+  sessionsFor: (tops, env) => filesFor(tops, env).map(filed),
   read,
-  isPersons: (file, tops) => isOf(metaOf(file), tops),
+  isPersons: ({file}, tops) => isOf(metaOf(file), tops),
   marksPastes: false,
   lastModelOf,
   usageSince,

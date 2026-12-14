@@ -1,8 +1,11 @@
 // A log's lines as rows, one JSON object a line.
 
-import {closeSync, openSync, readSync} from 'node:fs';
+import {closeSync, openSync, readSync, statSync} from 'node:fs';
 import {readText} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
+
+/** A session kept in a file, as `sessionsFor` gives it. */
+export const filed = ({id, file}) => ({id, file, changed: statSync(file).mtimeMs});
 
 // The first lines say whose a session is, and the person's first message stands within them.
 const HEAD_BYTES = 262_144;

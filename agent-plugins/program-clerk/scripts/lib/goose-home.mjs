@@ -4,6 +4,7 @@
 import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {isAbsolute, join} from 'node:path';
+import {openSqlite} from './sqlite.mjs';
 
 const dataDirsOf = env => {
   if (isAbsolute(env.GOOSE_PATH_ROOT ?? '')) return [join(env.GOOSE_PATH_ROOT, 'data')];
@@ -15,28 +16,15 @@ const dataDirsOf = env => {
   ];
 };
 
-// Node 22 has it without a flag since 22.13, and warns on stderr as it loads, which a refusal's message
-// is read from.
-const sqliteOf = () => {
-  const {emitWarning} = process;
-  process.emitWarning = () => {};
-  try {
-    return process.getBuiltinModule?.('node:sqlite');
-  } finally {
-    process.emitWarning = emitWarning;
-  }
-};
-
 /** The session an id works for, up to the one a person opened; the id itself with no record of it. */
 export const gooseSessionOf = (id, env = process.env) => {
-  const sqlite = sqliteOf();
   const file = dataDirsOf(env)
     .map(dir => join(dir, 'sessions', 'sessions.db'))
     .find(existsSync);
-  if (!id || !sqlite || file === undefined) return id;
-  let db;
+  if (!id || file === undefined) return id;
+  const db = openSqlite(file);
+  if (db === null) return id;
   try {
-    db = new sqlite.DatabaseSync(file, {readOnly: true});
     const parentOf = db.prepare('SELECT parent_session_id AS parent FROM sessions WHERE id = ?');
     const met = new Set();
     let root = id;
@@ -48,6 +36,6 @@ export const gooseSessionOf = (id, env = process.env) => {
   } catch {
     return id;
   } finally {
-    db?.close();
+    db.close();
   }
 };

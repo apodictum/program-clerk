@@ -7,7 +7,7 @@ import {claudeFolderOf} from '../account-rules.mjs';
 import {SESSION_ID, projectsDirOf, readText, sessionOf, transcriptsDirOf} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
-import {headOf, rowsIn, rowsOf} from './rows.mjs';
+import {filed, headOf, rowsIn, rowsOf} from './rows.mjs';
 
 const namesIn = dir => {
   try {
@@ -96,13 +96,13 @@ const filesFor = (tops, env) => {
     );
 };
 
-const read = (file, tops) => {
+const read = ({file}, tops) => {
   const rows = rowsOf(file, /"(?:user|assistant|queued_command)"/);
   if (!isInside(rows.find(row => row.cwd)?.cwd, tops)) return null;
   return rows.some(row => row.entrypoint === 'sdk-cli') ? null : linesOf(rows);
 };
 
-const isPersons = (file, tops) => {
+const isPersons = ({file}, tops) => {
   const row = rowsIn(headOf(file), /"cwd"/).find(row => row.cwd);
   return isInside(row?.cwd, tops) && row.entrypoint !== 'sdk-cli';
 };
@@ -197,7 +197,7 @@ const AGENTS_MODEL = 'CLAUDE_CODE_SUBAGENT_MODEL';
 export const sessions = {
   name: 'Claude Code',
   command: '/pc',
-  filesFor,
+  sessionsFor: (tops, env) => filesFor(tops, env).map(filed),
   read,
   isPersons,
   marksPastes: true,

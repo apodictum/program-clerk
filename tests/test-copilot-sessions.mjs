@@ -192,14 +192,14 @@ test("Copilot: the checkout's sessions, a fork's and a long log's own words, eac
   );
   t.deepEqual(
     copilot
-      .filesFor([top], env)
-      .filter(({file}) => copilot.isPersons(file, [top]))
+      .sessionsFor([top], env)
+      .filter(session => copilot.isPersons(session, [top]))
       .map(({id}) => id)
       .toSorted(),
     [ids[1], ids[2], ids[5], ids[6], ids[7], ids[8]],
     'by its first lines alone'
   );
-  t.deepEqual(copilot.filesFor([top], {COPILOT_HOME: join(home, 'none')}), []);
+  t.deepEqual(copilot.sessionsFor([top], {COPILOT_HOME: join(home, 'none')}), []);
   removeAll(home);
 });
 

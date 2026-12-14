@@ -1,7 +1,5 @@
 // What a person typed in a checkout's past sessions.
 
-import {statSync} from 'node:fs';
-
 // A transcript written to this lately is a session still open: its end is not there yet.
 const OPEN_MS = 120_000;
 // Some harnesses keep a session for ever.
@@ -51,12 +49,12 @@ export const unreadSessions = ({reader, tops, read, current, env, now = Date.now
   const kept = [];
   const seen = new Set();
   let open = 0;
-  for (const {id, file} of reader.filesFor(tops, env)) {
-    const changed = statSync(file).mtimeMs;
+  for (const session of reader.sessionsFor(tops, env)) {
+    const {id, changed} = session;
     kept.push(id);
     if (id === current || now - changed > PAST_MS) continue;
     if (new Date(changed).toISOString() <= (read[id] ?? '')) continue;
-    const lines = reader.read(file, tops);
+    const lines = reader.read(session, tops);
     if (lines === null) continue;
     if (now - changed < OPEN_MS) {
       ++open;
