@@ -475,6 +475,26 @@ test('in Codex the summary file is one the sandbox lets the agent write, gone on
   }
 });
 
+test('in Antigravity the plan to read is in the temp folder too, with no token in it', async t => {
+  const setup = await setUp();
+  delete setup.env.CLAUDE_CODE_SESSION_ID;
+  setup.env.ANTIGRAVITY_ROOT_CONVERSATION_ID = '154d393b-0176-49cf-8f40-a47552649501';
+  try {
+    t.equal(await setup.compact(['plan', FOLDER, '--holder=H']), 0);
+    const path = /^plan: (\S+)/.exec(setup.lines[0])?.[1];
+    const read = readJson(path);
+    t.equal(dirname(path), dirname(read.summaryFile));
+    t.equal(dirname(dirname(path)), tmpdir());
+    t.ok(read.selected.length > 0 && read.selected.every(piece => piece.body));
+    t.notOk('claim' in read);
+    writeFileSync(read.summaryFile, SUMMARY);
+    t.equal(await setup.compact(['execute', FOLDER]), 0, 'the script finds its own');
+    t.notOk(existsSync(dirname(path)));
+  } finally {
+    await setup.done();
+  }
+});
+
 test('execute refused for a short summary; --dry-run sends nothing; explicit files work', async t => {
   const setup = await setUp();
   const {dir, compact, lines, calls, done} = setup;

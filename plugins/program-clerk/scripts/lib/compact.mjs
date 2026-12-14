@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
 import {FRAME_FILES, fileSafe} from './common.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
@@ -266,9 +266,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
     const claim = await claimSelection(selected.map(p => p.filePath));
     let backlinks;
+    // A copy the agent reads unasked, beside the file it writes, where that is not the plan's folder.
+    const readable = opts.out ?? join(dirname(summaryFile), basename(outPath));
     try {
       backlinks = await gather(selected);
-      writeJson(outPath, {
+      const sheet = {
         folder: opts.folder,
         mode:
           opts.before !== null
@@ -285,16 +287,17 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         summaryFile,
         suggestedGroups: groupsOf(selected),
         inboundBacklinks: backlinks,
-        claim,
         selected
-      });
+      };
+      writeJson(readable, sheet);
+      writeJson(outPath, {...sheet, claim});
     } catch (error) {
       // No file holds the batch's token yet, so it would stay held until it lapses.
       if (claim) await releaseWork(claim).catch(() => null);
       throw error;
     }
     out(
-      `plan: ${outPath} — archive ${selected.length} of ${pieces.length} pieces (${range})${truncated ? ` [capped at ${PASS_CAP} — re-run after this pass]` : ''}, ${backlinks.length} external inbound link(s)${claim ? `; claimed as ${claim.holder}` : ''}`
+      `plan: ${readable} — archive ${selected.length} of ${pieces.length} pieces (${range})${truncated ? ` [capped at ${PASS_CAP} — re-run after this pass]` : ''}, ${backlinks.length} external inbound link(s)${claim ? `; claimed as ${claim.holder}` : ''}`
     );
     out(`summary file: ${summaryFile}`);
     return 0;

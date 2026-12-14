@@ -651,7 +651,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, and in Copilot CLI, and `/pc reflect` in Antigravity CLI too.
+in Claude Code, in Codex, in Copilot CLI, and in Antigravity CLI.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -682,6 +682,12 @@ a script, with no agent, starts each project's lessons' clocks and marks the one
 stale, by the data model in `skills/wrap/references/data-model.md`. The summary names every change
 by note, and what was left for you: an item a pass found ambiguous stays pending, and the summary
 lists it.
+
+In Codex, type `$program-clerk:sweep`, and in Copilot CLI and Antigravity CLI,
+`/program-clerk:sweep`. Antigravity asks you once whether the plugin's scripts can run. It also asks
+about each of the account's tools an agent calls, which a sweep does to split a long note or to
+judge the server's reports: choose the answer that always allows the tool, and it asks about that
+one no more.
 
 ## /ingest and /pc
 
@@ -848,6 +854,7 @@ that is set counts:
        reflect: gpt-6-luna
      antigravity:
        reflect: flash
+       sweep: flash
    ```
 
 With none of them, each runs on your session's model, but for `/sweep` in Claude Code, which runs on

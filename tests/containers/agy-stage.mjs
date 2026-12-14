@@ -65,14 +65,14 @@ export const agyStage = async (project, routes) => {
       await sleep(10_000);
     },
     /** Runs a step in the terminal; answers each question with `key`, and says which were ours. */
-    go: async (step, {key = 'Enter', until = step} = {}) => {
+    go: async (step, {key = 'Enter', until = step, cap = CAP_MS, isDone} = {}) => {
       const ends = [until].flat();
       for (const end of ends) model.outputs.delete(end);
-      const isDone = () => ends.every(end => model.outputs.has(end));
+      const isOver = isDone ?? (() => ends.every(end => model.outputs.has(end)));
       await tui.enter(`go ${step}`);
       const started = Date.now();
       const questions = [];
-      while (!isDone() && Date.now() - started < CAP_MS) {
+      while (!isOver() && Date.now() - started < cap) {
         await sleep(300);
         const now = tui.screen();
         const inAgent = WAITING.test(now);

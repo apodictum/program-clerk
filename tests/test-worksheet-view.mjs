@@ -1,10 +1,12 @@
 import test from 'tape-six';
 import {
   PAGE_CHARS,
+  pageLimitOf,
   pageOf,
   pagesOf,
   renderIndex,
-  renderItem
+  renderItem,
+  showPage
 } from '../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
 
 const tail = 'Step 26 shipped. Next: the last step.';
@@ -161,4 +163,38 @@ test('pagesOf: every text comes whole, in order, and no page passes the size', t
     if (sliced.join('\n').length > 200) t.fail('a page past the size');
   }
   t.deepEqual(seen, texts);
+});
+
+// What Antigravity CLI 1.5.30 gives an agent of a command's output: its own lines, then 10,240 bytes less
+// those, a line break as two.
+const ANTIGRAVITY_SHOWS = 10_240;
+const ITS_LINES =
+  'A pre-tool hook changed the arguments of this tool call before it ran. Changed: BypassSandbox.\n\nThe tool ran.\nCommand exited with code 0.\n\nCommand output:\n';
+
+test('in Antigravity every page comes whole, in any script, and in order', t => {
+  const env = {ANTIGRAVITY_ROOT_CONVERSATION_ID: 'a'};
+  const [size, bytes] = pageLimitOf(env);
+  t.ok(bytes);
+  t.deepEqual(pageLimitOf({}), [PAGE_CHARS, false], "Claude Code's, and a terminal's");
+  const path = `/home/someone/.cache/program-clerk/sweep/${'s'.repeat(36)}/triage-${'h'.repeat(60)}.json`;
+  const texts = [
+    'the list\n'.repeat(900),
+    'short',
+    'é'.repeat(20_000),
+    '漢字かな混じり文\n'.repeat(1500),
+    '🙂'.repeat(5000),
+    '\n'.repeat(12_000),
+    'line\n'.repeat(60)
+  ];
+  const all = pagesOf(texts, size, bytes);
+  const seen = texts.map(() => '');
+  for (const [i, parts] of all.entries()) {
+    for (const {n, from, end} of parts) seen[n] += texts[n].slice(from, end);
+    const lines = [];
+    showPage({path, texts, page: i + 1, env}, line => lines.push(line));
+    const output = (ITS_LINES + lines.join('\n') + '\n').replace(/\n/g, '\r\n');
+    if (Buffer.byteLength(output) > ANTIGRAVITY_SHOWS) t.fail(`page ${i + 1} is cut`);
+  }
+  t.deepEqual(seen, texts);
+  t.ok(all.length < 25, 'and the pages are full');
 });

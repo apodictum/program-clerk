@@ -140,14 +140,14 @@ const today = () => new Date().toISOString().slice(0, 10);
 const AGENT_JUDGED = {source: 'agent', asserted: false};
 const evidenceOf = item => item.payload?.evidence ?? AGENT_JUDGED;
 
-const show = (opts, out) => {
+const show = (opts, env, out) => {
   const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
   const items = worksheet.items ?? [];
   const texts = [
     renderTriageIndex(worksheet),
     ...items.map((item, i) => renderTriageItem(worksheet.kind, item, i + 1, items.length))
   ];
-  showPage({path: opts.worksheet, texts, page: opts.page}, out);
+  showPage({path: opts.worksheet, texts, page: opts.page, env}, out);
   return 0;
 };
 
@@ -160,7 +160,7 @@ export const run = async (
     return 0;
   }
   const {command, kind, opts} = optionsOf(argv);
-  if (command === 'show') return show(opts, out);
+  if (command === 'show') return show(opts, env, out);
   const conn = keyedConnection(env);
 
   const api = async (method, path, body) => {

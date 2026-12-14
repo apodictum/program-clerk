@@ -122,7 +122,7 @@ An item's `read` says what it carries.
 
 The item carries the whole `body`: every `backfill` item, every `refresh` item without an outline,
 and a `stale` item with no baseline to compare against or with a change past the threshold. A body
-past 120,000 characters, five pages of `show`, comes as an outline instead, in every mode.
+past 120,000 characters comes as an outline instead, in every mode.
 
 ### Delta items (`read: "delta"`, `stale` only)
 

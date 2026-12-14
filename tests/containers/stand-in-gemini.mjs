@@ -12,7 +12,11 @@ const LABEL = 'Stand-in';
 
 const textOf = ({parts = []}) => parts.map(part => part.text ?? '').join('\n');
 
-/** `steps` maps a step to its call, `{name, args}`, or to several, and `outputs` gets the last one's answer. */
+/**
+ * `steps` maps a step to its call, `{name, args}`, or to several, the last of which can be `{text}`, what
+ * it ends the turn by saying, or to a `scripted` agent. `outputs` gets the last one's answer, or that
+ * text.
+ */
 export const standInGemini = async () => {
   const steps = new Map();
   const outputs = new Map();
@@ -27,12 +31,18 @@ export const standInGemini = async () => {
     const at = contents.findLastIndex(stepOf);
     if (at < 0) return {text: 'ok'};
     const step = stepOf(contents[at]);
+    if (typeof steps.get(step) === 'function') return steps.get(step)(contents.slice(at), step);
     const calls = [steps.get(step)].flat();
     const answers = contents
       .slice(at)
       .flatMap(({parts = []}) => parts)
       .filter(part => part.functionResponse);
-    if (answers.length < calls.length) return {functionCall: calls[answers.length]};
+    if (answers.length < calls.length) {
+      const call = calls[answers.length];
+      if (call.text === undefined) return {functionCall: call};
+      outputs.set(step, call.text);
+      return call;
+    }
     outputs.set(step, answers.at(-1).functionResponse.response?.output ?? '');
     return {text: `finished ${step}`};
   };
@@ -65,6 +75,42 @@ export const standInGemini = async () => {
       server.close();
     }
   };
+};
+
+const IN_BACKGROUND = /running as a background task with task id: (\S+)/;
+
+// A command that outlasts the wait answers in a message of its own.
+const answerIn = (part, said) => {
+  const output = String(part.functionResponse.response?.output ?? '');
+  const task = IN_BACKGROUND.exec(output)?.[1];
+  if (task === undefined) return output;
+  return said.find(text => text.includes(`Task id "${task}" finished with result`)) ?? null;
+};
+
+/**
+ * An agent whose next call hangs on the answers before it: `script` is a generator that yields a call, for
+ * its output, or `{idle: n}`, to end the turn until `n` of the agents it started are done. What it returns
+ * ends its work. It runs again from the start at each request, so it must do the same for the same answers.
+ */
+export const scripted = script => contents => {
+  const parts = contents.flatMap(({parts = []}) => parts);
+  const answers = parts.filter(part => part.functionResponse);
+  const said = parts.map(part => part.text ?? '');
+  const idle = said.filter(text => /Subagent \S+ has gone idle/.test(text));
+  const run = script();
+  let used = 0;
+  for (let next = run.next(); ;) {
+    if (next.done) return {text: next.value};
+    if (next.value.idle !== undefined) {
+      if (idle.length < next.value.idle) return {text: 'waiting'};
+      next = run.next();
+      continue;
+    }
+    if (used === answers.length) return {functionCall: next.value};
+    const output = answerIn(answers[used++], said);
+    if (output === null) return {text: 'waiting'};
+    next = run.next(output);
+  }
 };
 
 /** Antigravity's settings for the stand-in and `more`, past its first-run screens, in the folder `cwd`. */

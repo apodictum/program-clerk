@@ -321,8 +321,9 @@ the question, whether someone can answer it, and the answer's form.
   would override the person's own choice; a script prints the one the command or the account's
   default names (`modelFor`, `agents-model.mjs`), and none when the person set their own.
   `sweep-lead`, which no call starts in Claude Code, is the exception. Codex takes no agent from a
-  plugin: its sweep's agents are told to read the same files, so what binds an agent is in the
-  file's body. Copilot takes them from the package's `com.github.copilot/agents/`.
+  plugin, and Antigravity none of these files: their sweep's agents are told to read them, so what
+  binds an agent is in the file's body. Copilot takes them from the package's
+  `com.github.copilot/agents/`.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:
@@ -345,7 +346,8 @@ the question, whether someone can answer it, and the answer's form.
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.
   - `sweep.mjs` is `/sweep`'s driver; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are its passes'
-    harnesses.
+    harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that its harness
+    shows whole: an adapter's `pageBytes` says how much, where that is less than Claude Code shows.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no
@@ -366,5 +368,5 @@ the question, whether someone can answer it, and the answer's form.
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test
   key.
 - **`pc-test-agy-home` holds a person's own Google sign-in.** Never read that volume. What a
-  stand-in model can show is shown on it (`STAGE=limits`, `STAGE=reflect`), with no sign-in and no
-  network, since Antigravity's sandbox needs Docker's own limits off.
+  stand-in model can show is shown on it (`STAGE=limits`, `reflect`, `sweep`), with no sign-in and
+  no network, since Antigravity's sandbox needs Docker's own limits off.

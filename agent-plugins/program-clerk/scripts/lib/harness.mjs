@@ -82,7 +82,8 @@ const CLAUDE_CODE = {
 // alone. It ignores a non-zero exit, and reads `{}` from a PreToolUse hook as a refusal, so the
 // gate prints nothing to allow. An agent is a conversation of its own, with the person's as its root.
 // `readsInTemp`: it asks the person about each file an agent reads outside the checkout, the plugin's
-// own folder, and the temp folder.
+// own folder, and the temp folder. `pageBytes`: it shows an agent 10,240 bytes of a command's output,
+// its own words about it among them, and cuts the rest from the middle.
 const ANTIGRAVITY = {
   name: 'antigravity',
   editTools: ['write_file', 'edit_file'],
@@ -101,6 +102,7 @@ const ANTIGRAVITY = {
   backgroundHooks: false,
   startReachesModel: true,
   readsInTemp: true,
+  pageBytes: 9000,
   sandbox: {name: "Antigravity's sandbox", ask: () => 'with `BypassSandbox` set to true.'},
   consent: {
     kept: 'antigravity-allowed',

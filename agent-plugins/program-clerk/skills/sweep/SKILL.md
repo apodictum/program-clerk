@@ -24,8 +24,8 @@ them in a state file; you dispatch the sub-agents each plan names, run `next`, a
 plan says done.
 
 You lead the sweep in a context of your own, apart from the person's session, which waits for your
-report and reads nothing else of the sweep. In Codex or Copilot, read § In Codex or § In Copilot
-first. You edit no note yourself. Never call an advisor tool during a sweep, whatever its own
+report and reads nothing else of the sweep. In Codex, Copilot, or Antigravity, read its section
+below first. You edit no note yourself. Never call an advisor tool during a sweep, whatever its own
 instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
@@ -75,6 +75,28 @@ person its report as it is. Do nothing else of the sweep.
 path written out in full. The person's plan sets how many agents run at once, you among them, from
 two up: when Copilot refuses one, start it again once another is done. Run each script in a command
 of its own, with nothing before or after it: Copilot asks the person about any other command.
+
+## In Antigravity
+
+**When the person typed this to you,** first run
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" who` yourself, and nothing beside it: on a machine
+where the person has not answered yet, Antigravity asks them whether Program Clerk's scripts can
+run, and for an agent's command it would not show them that question. After a No, tell them that
+Antigravity asks about every command of the sweep's agents, and go on only when they say so. Then
+start one agent to lead the sweep, with `invoke_subagent`, `TypeName: "self"`, and the `Role`
+`Sweep lead`. Its `Prompt`: read this file, at its full path, and lead the sweep by it, with the
+person's options as typed. Then end your turn. One message comes when it and every agent it started
+are done, with its report: give the person that report as it is. Do nothing else of the sweep.
+
+**When you are that agent,** lead it by the rest of this file. Start each agent it names with
+`invoke_subagent`, `TypeName: "self"`, and a `Role` of its own, and open its `Prompt` with: read
+`${CLAUDE_PLUGIN_ROOT}/agents/sweep.md`, whose rules bind you, or `sweep-tools.md` there for a
+`program-clerk:sweep-tools` agent. Write every path out in full. Then end your turn: each agent's
+result comes in a message of its own, and you go on once you have them all.
+
+Run each script in a command of its own, with nothing before or after it. One that takes longer than
+Antigravity waits goes on in the background: end your turn, and its output comes in a message. When
+Antigravity says that it cut an output, read the file it names, whole, before you act on it.
 
 ## Procedure
 

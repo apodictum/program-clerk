@@ -209,7 +209,14 @@ for (const {recordId, filePath, stale} of toSummarize.values())
       created: '2026-12-01T00:00:00.000Z',
       payload: {recordId, filePath}
     });
-const summaries = new Map();
+export const summaries = new Map();
+/** What each note decides, in its last line, by its path. */
+export const expected = new Map(
+  [...toSummarize.values()].map(({filePath, body}) => [
+    filePath,
+    /Decided:\*\* (.*)\./.exec(body)[1]
+  ])
+);
 const summarized = ({recordId, filePath}, {frontmatter}) => {
   if (!frontmatter?.agent?.summary) return;
   summaries.set(filePath, frontmatter.agent.summary);
@@ -217,6 +224,8 @@ const summarized = ({recordId, filePath}, {frontmatter}) => {
   if (row) row.status = 'accepted';
 };
 const queue = new Map(ROWS.map(row => [row.id, {claimedBy: null, token: null, ...row}]));
+export const unsettled = () =>
+  [...queue.values()].filter(row => row.status === 'pending').map(row => row.id);
 const unsummarized = () =>
   [...toSummarize.values()].filter(note => !note.stale && !summaries.has(note.filePath));
 const pendingByKind = () => {

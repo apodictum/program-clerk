@@ -4,16 +4,16 @@
 # Docker volume pc-test-agy-home, made once with an interactive `agy` in the image.
 #
 #   tests/containers/agy.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   STAGE=limits runs the plugin's scripts with Antigravity's terminal sandbox on, and STAGE=reflect
-#   what /pc reflect runs over sessions typed there, both in its terminal interface with a stand-in
-#   model: no sign-in and no network, at no cost.
+#   STAGE=limits runs the plugin's scripts with Antigravity's terminal sandbox on, STAGE=reflect what
+#   /pc reflect runs over sessions typed there, and STAGE=sweep what a whole /sweep runs, each in its
+#   terminal interface with a stand-in model: no sign-in and no network, at no cost.
 
 set -euo pipefail
 
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-if [[ ${STAGE:-} == limits || ${STAGE:-} == reflect ]]; then
+if [[ ${STAGE:-} =~ ^(limits|reflect|sweep)$ ]]; then
   # Docker's own limits keep the sandbox from making the namespaces it is, and its /proc.
   exec docker run --rm --label program-clerk.test=1 --name "pc-test-agy-$$" --network none \
     --security-opt seccomp=unconfined --security-opt apparmor=unconfined \

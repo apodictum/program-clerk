@@ -18,6 +18,7 @@ import {
   holdsRefusal,
   renderIndex,
   renderItem,
+  pageLimitOf,
   pagesOf,
   showPage
 } from './worksheet-view.mjs';
@@ -162,9 +163,9 @@ const textsOf = worksheet => {
 };
 
 /** The writes and confirmations an enrichments map asks for; the first fault refuses them all. */
-const jobsOf = (worksheet, enrichments, worksheetPath) => {
+const jobsOf = (worksheet, enrichments, worksheetPath, env) => {
   const shown = shownOf(worksheetPath);
-  const pages = pagesOf(textsOf(worksheet));
+  const pages = pagesOf(textsOf(worksheet), ...pageLimitOf(env));
   const byPath = new Map(worksheet.items.map(item => [item.filePath, item]));
   const unknown = Object.keys(enrichments).filter(key => !byPath.has(key));
   if (unknown.length) {
@@ -243,7 +244,7 @@ const show = (opts, env, out) => {
   // It notes the page in the sweep's folder.
   stopInSandbox(env);
   const texts = textsOf(JSON.parse(readFileSync(opts.worksheet, 'utf8')));
-  showPage({path: opts.worksheet, texts, page: opts.page}, out);
+  showPage({path: opts.worksheet, texts, page: opts.page, env}, out);
   appendFileSync(shownFileOf(opts.worksheet), `${opts.page}\n`);
   return 0;
 };
@@ -571,7 +572,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
     const raw = JSON.parse(readFileSync(opts.enrichments, 'utf8'));
     const enrichments = raw && typeof raw === 'object' && raw.enrichments ? raw.enrichments : raw;
-    const jobs = jobsOf(worksheet, enrichments, opts.worksheet);
+    const jobs = jobsOf(worksheet, enrichments, opts.worksheet, env);
     const judged = new Set(jobs.map(job => job.item.filePath));
     const unjudged = worksheet.items.filter(item => !judged.has(item.filePath));
     const report = {
