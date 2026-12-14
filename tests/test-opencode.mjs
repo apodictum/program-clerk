@@ -14,7 +14,11 @@ import {
   skillsIn,
   unixOf
 } from '../plugins/program-clerk/scripts/lib/opencode.mjs';
-import {wholeListAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
+import {
+  SKILL_TOOLS,
+  SWEEP_TOOLS,
+  wholeListAddress
+} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const ROOT = unixOf(fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url)));
@@ -139,7 +143,7 @@ test('OpenCode 1: the configuration gains the skills, the commands, and the MCP 
   const cfg = {command: {wrap: {template: 'mine'}}, mcp: {other: {type: 'local'}}};
   await hooks.config(cfg);
   t.deepEqual(cfg.skills.paths, [`${ROOT}skills`]);
-  t.deepEqual(Object.keys(cfg.command).sort(), ['ingest', 'pc', 'pickup', 'wrap']);
+  t.deepEqual(Object.keys(cfg.command).sort(), ['ingest', 'pc', 'pickup', 'sweep', 'wrap']);
   t.deepEqual(cfg.command.wrap, {template: 'mine'}, "the person's own command wins");
   t.matchString(cfg.command.pickup.template, /`pickup` skill .*\n\n\$ARGUMENTS$/);
   t.deepEqual(
@@ -150,15 +154,97 @@ test('OpenCode 1: the configuration gains the skills, the commands, and the MCP 
         'node',
         `${ROOT}scripts/mcp-bridge.mjs`,
         '--harness=opencode-1',
-        wholeListAddress('https://api.programclerk.dev/mcp')
+        wholeListAddress('https://api.programclerk.dev/mcp', {sweeps: true})
       ]
     },
-    "the bridge, which sends the key file to the address .mcp.json names, asking for core and the skills' tools, a line each"
+    "the bridge, which sends the key file to the address .mcp.json names, asking for core, the skills' tools, and the sweep's, a line each"
   );
   t.deepEqual(cfg.mcp.other, {type: 'local'});
   const mine = {mcp: {'program-clerk': {type: 'remote', url: 'https://example.test/mcp'}}};
   await hooks.config(mine);
   t.equal(mine.mcp['program-clerk'].type, 'remote', "the person's own entry wins");
+});
+
+// As OpenCode 1 decides it: the last rule that matches, the agent's own after the person's.
+const verdict = (cfg, agent, tool) => {
+  const rules = [{'*': 'allow'}, cfg.permission ?? {}, cfg.agent?.[agent]?.permission ?? {}];
+  const matches = pattern =>
+    new RegExp(`^${pattern.replaceAll('*', '.*').replaceAll('?', '.')}$`).test(tool);
+  return rules.flatMap(Object.entries).findLast(([pattern]) => matches(pattern))[1];
+};
+
+test('OpenCode 1: an agent is sent the tools its file names, and a session none of the sweep alone', async t => {
+  const hooks = await createPlugin({run: recorder().run}).server({directory: '/w'});
+  const account = tool => `program-clerk_${tool}`;
+  const tools = [...SKILL_TOOLS, ...SWEEP_TOOLS];
+  const given = (cfg, agent) => tools.filter(tool => verdict(cfg, agent, account(tool)) !== 'deny');
+
+  const cfg = {mcp: {'my.tracker': {type: 'local'}}};
+  await hooks.config(cfg);
+  t.deepEqual(given(cfg, 'build'), SKILL_TOOLS, "a session's list is as long as without /sweep");
+  for (const agent of ['reflect', 'sweep'])
+    t.deepEqual(given(cfg, `program-clerk:${agent}`), [], `${agent}: none of the account's`);
+  t.deepEqual(
+    given(cfg, 'program-clerk:sweep-tools').sort(),
+    [
+      ...['claim_suggestions', 'lint', 'list_pieces', 'read_file', 'reopen_suggestion', 'replace'],
+      ...['resolve_suggestions_batch', 'split', 'status', 'suggestions_summary']
+    ],
+    'sweep-tools: the ones its file names'
+  );
+  for (const agent of ['reflect', 'sweep', 'sweep-tools'])
+    t.equal(
+      verdict(cfg, `program-clerk:${agent}`, 'my_tracker_search'),
+      'deny',
+      `${agent}: no other server's`
+    );
+  t.equal(verdict(cfg, 'build', 'my_tracker_search'), 'allow');
+  for (const tool of ['bash', 'read', 'edit', 'external_directory'])
+    t.equal(verdict(cfg, 'program-clerk:sweep', tool), 'allow', `${tool} stays as it was`);
+  for (const tool of ['glob', 'grep', 'skill', 'webfetch', 'websearch'])
+    t.equal(verdict(cfg, 'program-clerk:sweep', tool), 'deny', `its file names no ${tool}`);
+  t.equal(verdict(cfg, 'program-clerk:reflect', 'bash'), 'deny', "nor does a reader's a shell");
+  t.equal(verdict(cfg, 'build', 'skill'), 'allow');
+
+  const asks = {permission: {'*': 'allow', 'program-clerk_*': 'ask', bash: 'ask'}};
+  await hooks.config(asks);
+  for (const tool of ['split', 'read_file'])
+    t.equal(
+      verdict(asks, 'program-clerk:sweep-tools', account(tool)),
+      'ask',
+      `${tool}: the person's own rule stands`
+    );
+  t.equal(verdict(asks, 'program-clerk:sweep', 'bash'), 'ask');
+
+  // Its place after their `*` is what makes it count.
+  const denies = {permission: {'*': 'allow', 'program-clerk_split': 'deny'}};
+  await hooks.config(denies);
+  for (const agent of ['build', 'program-clerk:sweep-tools'])
+    t.equal(verdict(denies, agent, 'program-clerk_split'), 'deny', `${agent}: what they deny`);
+
+  const own = {agent: {'program-clerk:sweep': {model: 'a/b', permission: {bash: 'ask'}}}};
+  await hooks.config(own);
+  t.deepEqual(
+    [own.agent['program-clerk:sweep'].model, own.agent['program-clerk:sweep'].permission],
+    ['a/b', {bash: 'ask'}],
+    "the person's own settings of an agent win"
+  );
+});
+
+test("OpenCode 1: a command that runs a script of the plugin's gets ten minutes", async t => {
+  const hooks = await createPlugin({run: recorder().run}).server({directory: '/w'});
+  const timeoutOf = async (command, timeout, tool = 'bash') => {
+    const args = {command, ...(timeout === undefined ? {} : {timeout})};
+    await hooks['tool.execute.before']({tool, sessionID: S1}, {args});
+    return args.timeout;
+  };
+  const sweep = `node "${ROOT}scripts/sweep/sweep.mjs" begin`;
+  t.equal(await timeoutOf(sweep), 600_000, 'where the call names none');
+  t.equal(await timeoutOf(sweep, 120_000), 600_000, 'or a shorter one');
+  t.equal(await timeoutOf(sweep, 900_000), 900_000, 'a longer one stays');
+  t.equal(await timeoutOf(sweep.replaceAll('/', '\\')), 600_000, "in Windows' form too");
+  t.equal(await timeoutOf('npm test'), undefined, 'another command is left alone');
+  t.equal(await timeoutOf(undefined), undefined, 'and a call with none');
 });
 
 test('OpenCode 1: a session starts, its lines reach the model, and its edits pass the gate', async t => {
@@ -372,7 +458,7 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
     [...f.editors.skill.keys()],
     ['handoff', 'ingest', 'notes', 'pc', 'pickup', 'queue', 'sweep', 'wrap']
   );
-  t.deepEqual([...f.editors.command.keys()], ['ingest', 'pc', 'pickup', 'wrap']);
+  t.deepEqual([...f.editors.command.keys()], ['ingest', 'pc', 'pickup', 'sweep', 'wrap']);
   await f.editors.command
     .get('pickup')
     .execute({sessionID: S1, prompt: {text: 'now'}, delivery: 'steer'});
@@ -388,6 +474,46 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
     r.named('lease-release').map(call => call.payload),
     [{session_id: S1, cwd: '/loc'}]
   );
+});
+
+test("OpenCode 2: an agent gets the tools its file names, and the person's own rules stand", async t => {
+  const f = fakeContext();
+  const allow = {action: '*', resource: '*', effect: 'allow'};
+  const envAsks = {action: 'read', resource: '*.env', effect: 'ask'};
+  const theirs = {action: 'webfetch', resource: '*', effect: 'ask'};
+  const agents = new Map([
+    [
+      'program-clerk:sweep',
+      {system: 'mine', mode: 'primary', permissions: [allow, envAsks, theirs]}
+    ]
+  ]);
+  f.ctx.agent = {
+    transform: async edit =>
+      edit({
+        update: (id, change) => {
+          if (!agents.has(id)) agents.set(id, {mode: 'primary', permissions: [allow, envAsks]});
+          change(agents.get(id));
+        }
+      })
+  };
+  await createPlugin({run: recorder().run}).setup(f.ctx);
+  t.deepEqual([...agents.keys()].sort(), [
+    'program-clerk:reflect',
+    'program-clerk:sweep',
+    'program-clerk:sweep-tools'
+  ]);
+  // The last rule that matches decides.
+  const effect = (id, tool) =>
+    agents.get(id).permissions.findLast(({action}) => action === '*' || action === tool).effect;
+  const sweep = 'program-clerk:sweep';
+  for (const tool of ['shell', 'read', 'edit', 'execute'])
+    t.notEqual(effect(sweep, tool), 'deny', `${tool} stays`);
+  for (const tool of ['glob', 'grep', 'question', 'skill', 'subagent', 'websearch'])
+    t.equal(effect(sweep, tool), 'deny', `its file names no ${tool}`);
+  t.equal(effect(sweep, 'webfetch'), 'ask', "the person's own rule stands");
+  t.equal(effect('program-clerk:reflect', 'shell'), 'deny', "a reader's names no shell");
+  t.equal(agents.get(sweep).system, 'mine', "and the person's own prompt");
+  t.deepEqual([agents.get(sweep).mode, agents.get(sweep).hidden], ['subagent', true]);
 });
 
 test('OpenCode 2: a registration it refuses leaves the others on, and the trace says which', async t => {

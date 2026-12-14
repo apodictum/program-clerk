@@ -7,7 +7,7 @@ import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
 import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {patchedPaths} from './patch.mjs';
-import {wholeListAddress} from './skill-tools.mjs';
+import {SKILL_TOOLS, SWEEP_TOOLS, wholeListAddress} from './skill-tools.mjs';
 
 /** A path in Unix form, its backslashes made slashes: the glue joins and compares paths so alone. */
 export const unixOf = path => path.replace(/\\/g, '/');
@@ -37,10 +37,11 @@ export const SESSIONS_KEPT = 256;
 const MCP_NAME = 'program-clerk';
 const LINES_KEY = 'program-clerk';
 // The agents a skill starts, from the files Claude Code's are made of, hidden from the person's menus.
-const AGENTS = ['reflect'];
-// The skills a person starts by name. `sweep` is left out until its agents run in OpenCode, and the
-// agents load the rest by themselves.
-const COMMANDS = ['pickup', 'wrap', 'pc', 'ingest'];
+const AGENTS = ['reflect', 'sweep', 'sweep-tools'];
+// The skills a person starts by name; the agents load the rest by themselves.
+const COMMANDS = ['pickup', 'wrap', 'pc', 'ingest', 'sweep'];
+// OpenCode 1 ends a command at two minutes, and the plugin's scripts bound their own waits.
+const SCRIPT_TIMEOUT_MS = 600_000;
 
 // `{code, stdout}`, or `{failed}` when no process started. A background run answers at once and
 // outlives its caller.
@@ -91,7 +92,7 @@ export const runNode = (
     });
   });
 
-export const skillOf = text => {
+const frontmatterOf = text => {
   const [, head = '', body = text] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text) ?? [];
   const fields = {};
   let key = '';
@@ -102,6 +103,11 @@ export const skillOf = text => {
       fields[key] = field[2].trim();
     } else if (key && /^\s+\S/.test(line)) fields[key] = `${fields[key]} ${line.trim()}`.trim();
   }
+  return {fields, body};
+};
+
+export const skillOf = text => {
+  const {fields, body} = frontmatterOf(text);
   return {name: fields.name ?? '', description: fields.description ?? '', body};
 };
 
@@ -128,14 +134,46 @@ export const skillsIn = root => {
   return skills;
 };
 
-/** The agents of `AGENTS`, by the names the skills give them. */
+const ACCOUNT_TOOL = /\bmcp__program-clerk__(\w+)/g;
+// What each of OpenCode's own tools is called in an agent's file, by the permission it goes by in either
+// version. Left out: `execute`, without which version 2 sends every tool of every server, and `task`,
+// which version 1 keeps from an agent by itself.
+const OWN_TOOLS = {
+  bash: 'Bash',
+  edit: 'Write',
+  glob: 'Glob',
+  grep: 'Grep',
+  question: 'AskUserQuestion',
+  read: 'Read',
+  shell: 'Bash',
+  skill: 'Skill',
+  subagent: 'Agent',
+  webfetch: 'WebFetch',
+  websearch: 'WebSearch'
+};
+
+/**
+ * The agents of `AGENTS`, by the names the skills give them, each with the account's tools its file names
+ * and, in `unnamed`, OpenCode's own that it doesn't: each is sent with every request of the agent's, and
+ * with `skill` the list of every skill on the machine.
+ */
 export const agentsIn = root =>
   AGENTS.flatMap(name => {
     try {
-      const {description, body} = skillOf(
+      const {fields, body} = frontmatterOf(
         readFileSync(posix.join(root, 'agents', `${name}.md`), 'utf8')
       );
-      return [{id: `program-clerk:${name}`, description, prompt: body.trim()}];
+      const {description = '', tools: named = ''} = fields;
+      const names = named.split(/,\s*/);
+      return [
+        {
+          id: `program-clerk:${name}`,
+          description,
+          prompt: body.trim(),
+          tools: [...named.matchAll(ACCOUNT_TOOL)].map(([, tool]) => tool),
+          unnamed: Object.keys(OWN_TOOLS).filter(tool => !names.includes(OWN_TOOLS[tool]))
+        }
+      ];
     } catch {
       return [];
     }
@@ -166,10 +204,30 @@ const remember = (map, key, value) => {
   return value;
 };
 
+const toolName = (server, tool) => `${server.replace(/[^\w-]/g, '_')}_${tool}`;
+const accountTool = tool => toolName(MCP_NAME, tool);
+
+// In OpenCode 1 the last rule that matches a tool decides, and a name the person has a rule on keeps
+// its place among theirs.
+const rulesFor = (names, effect, theirs = {}) =>
+  Object.fromEntries(names.filter(name => !(name in theirs)).map(name => [name, effect]));
+
+// OpenCode 1 sends an agent every tool it may call with each request, so it may call those its file
+// names alone. The person's own rules stand after what this allows.
+const permissionOf = ({tools, unnamed}, servers, theirs) => {
+  const others = servers.filter(server => server !== MCP_NAME).map(server => toolName(server, '*'));
+  const rest = tools.length
+    ? [...SKILL_TOOLS, ...SWEEP_TOOLS].filter(tool => !tools.includes(tool)).map(accountTool)
+    : [accountTool('*')];
+  const own = tools.filter(tool => SWEEP_TOOLS.includes(tool)).map(accountTool);
+  const denied = [...others, ...rest, ...unnamed];
+  return {...rulesFor(own, 'allow', theirs), ...theirs, ...rulesFor(denied, 'deny')};
+};
+
 // Each only where the person's own configuration has none of that name. OpenCode 1 registers an
 // OAuth client only dynamically, which the account system doesn't take, so its tools go through the
 // bridge; and it sends every tool with every request, so it asks for `core` and the skills' tools
-// alone, each described in a line.
+// alone, each described in a line, and keeps those only the sweep's agents call out of a session's.
 const configure = (cfg, {root, skills, agents, url}) => {
   cfg.skills = {...cfg.skills, paths: [...(cfg.skills?.paths ?? []), posix.join(root, 'skills')]};
   const commands = {};
@@ -179,9 +237,19 @@ const configure = (cfg, {root, skills, agents, url}) => {
       description: skill.description
     };
   cfg.command = {...commands, ...cfg.command};
+  const theirs = cfg.permission ?? {};
+  cfg.permission = {...rulesFor(SWEEP_TOOLS.map(accountTool), 'deny', theirs), ...theirs};
+  const servers = Object.keys(cfg.mcp ?? {});
   cfg.agent = {...cfg.agent};
-  for (const {id, description, prompt} of agents)
-    cfg.agent[id] = {description, prompt, mode: 'subagent', hidden: true, ...cfg.agent[id]};
+  for (const agent of agents)
+    cfg.agent[agent.id] = {
+      description: agent.description,
+      prompt: agent.prompt,
+      mode: 'subagent',
+      hidden: true,
+      permission: permissionOf(agent, servers, theirs),
+      ...cfg.agent[agent.id]
+    };
   if (url)
     cfg.mcp = {
       [MCP_NAME]: {
@@ -190,7 +258,7 @@ const configure = (cfg, {root, skills, agents, url}) => {
           'node',
           posix.join(root, 'scripts', 'mcp-bridge.mjs'),
           OPENCODE_1,
-          wholeListAddress(url)
+          wholeListAddress(url, {sweeps: true})
         ]
       },
       ...cfg.mcp
@@ -295,6 +363,9 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     return answer.stdout?.trim() ?? '';
   };
 
+  const scripts = posix.join(root, 'scripts', '/');
+  const runsScript = command => typeof command === 'string' && unixOf(command).includes(scripts);
+
   const server = async input => {
     harness = OPENCODE_1;
     const home = typeof input?.directory === 'string' ? unixOf(input.directory) : '';
@@ -322,9 +393,11 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
         if (lines) o.system.push(lines);
       },
       'tool.execute.before': async (i, o) => {
+        const args = o?.args ?? {};
+        if (i?.tool === 'bash' && runsScript(args.command) && !(args.timeout >= SCRIPT_TIMEOUT_MS))
+          args.timeout = SCRIPT_TIMEOUT_MS;
         if (!i?.sessionID || !EDIT_TOOLS.has(i.tool)) return;
         const place = placeOf(i.sessionID);
-        const args = o?.args ?? {};
         const targets =
           i.tool === 'apply_patch'
             ? patchTargets(args.patchText, place.cwd)
@@ -461,11 +534,15 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     await register('agents', () =>
       ctx.agent.transform(
         editing('agents', editor => {
-          for (const {id, description, prompt} of agents)
+          for (const {id, description, prompt, unnamed} of agents)
             editor.update(id, agent => {
               Object.assign(agent, {mode: 'subagent', hidden: true});
               agent.description ??= description;
               agent.system ??= prompt;
+              // After OpenCode's own rule that allows all, and before the person's, which stand.
+              const at = agent.permissions.findIndex(({action}) => action === '*') + 1;
+              const denied = unnamed.map(action => ({action, resource: '*', effect: 'deny'}));
+              agent.permissions.splice(at, 0, ...denied);
             });
         })
       )

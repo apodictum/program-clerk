@@ -1,0 +1,125 @@
+// Inside opencode.sh's container, STAGE=sweep: a whole `/sweep` in this version of OpenCode, led by the
+// person's own session, at its default permissions. A stand-in model makes the calls the skill names, as the
+// lead and as each pass's agent, so this shows what the agents are given and what the person is asked, and no
+// model's judgment.
+
+import {readFileSync} from 'node:fs';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {SWEEP_TOOLS} from '../../plugins/program-clerk/scripts/lib/skill-tools.mjs';
+import {FIRST, helper, opencodeStage, reads, shell, writes} from './opencode-stage.mjs';
+import {PROJECT, expected, routes, showFiled, summaries, unsettled} from './skills-stand-in.mjs';
+import {scripted} from './stand-in-model.mjs';
+import {sweepScript} from './sweep-script.mjs';
+
+const CUT = /full output saved to:? ([^\s\]]+)/i;
+
+const {model, tui, scriptAt, check, open, go, finish} = await opencodeStage(PROJECT, routes);
+
+// What an agent has of a command: its output whole, after a read of the file where it was cut.
+const cuts = new Set();
+function* told(command) {
+  const given = yield shell(command);
+  const file = CUT.exec(given)?.[1];
+  if (file === undefined) return given;
+  cuts.add(command);
+  yield reads(file);
+  return readFileSync(file, 'utf8');
+}
+// Version 1's call waits for its agent, so a plan's agents start in one message.
+function* startAll(prompts, started) {
+  yield prompts.map(prompt => helper('sweep', prompt));
+  if (!FIRST) yield {idle: started};
+}
+const setStep = (step, script) => model.steps.set(step, scripted(script));
+const {lead, ran} = sweepScript({told, startAll, setStep, scriptAt, writes});
+setStep('sweep', lead);
+
+await open();
+console.log('\n== /sweep');
+await tui.enter('/sweep --dry-run');
+await sleep(6000);
+const asked = model.requests.find(({input}) =>
+  JSON.stringify(input).includes("Load Program Clerk's `sweep` skill")
+);
+check(
+  JSON.stringify(asked?.input ?? '').includes('--dry-run'),
+  'the command names the skill and what was typed after it',
+  tui.screen()
+);
+const r = await go('sweep', {cap: 240_000});
+const done = /REPORT (\{.*\})/.exec(r.out)?.[1];
+check(r.questions === 0, 'no question in the whole sweep', String(r.questions));
+check(done !== undefined, "the session's last words are the report", r.out + r.seen);
+console.log(`  ${done}; ${ran.agents} agents of the passes, ${ran.most} at once at most`);
+check(/"who":"agents"/.test(done ?? ''), 'with what its agents used');
+const shown = [...cuts].filter(command => command.includes(' show '));
+check(shown.length === 0, 'every page came whole', shown.join('\n'));
+console.log(
+  `  cut, and read from the file: ${[...cuts].map(c => c.split('scripts/')[1]).join('; ') || 'none'}`
+);
+const wrong = [...expected].filter(([path, fact]) => summaries.get(path) !== `Decides: ${fact}.`);
+check(wrong.length === 0, 'every note was read to its last line', JSON.stringify(wrong));
+check(unsettled().length === 0, 'every suggestion is settled', unsettled().join());
+
+console.log('\n== what each is sent with every request');
+const sizeOf = value => JSON.stringify(value ?? '').length;
+const asks = text => request => request.tools?.length > 0 && JSON.stringify(request).includes(text);
+const SKILL_LIST = 'Brings the agent up to speed';
+const toolsOf = (who, text) => {
+  const request = model.requests.find(asks(text));
+  const tools = request?.tools ?? [];
+  console.log(
+    `  ${who}: ${sizeOf(request)} bytes at its first, ${sizeOf(tools)} of them ${tools.length} tools`
+  );
+  console.log(`    ${tools.map(tool => `${tool.name} ${sizeOf(tool)}`).join(', ')}`);
+  return {
+    names: tools.map(({name}) => name),
+    hasSkills: JSON.stringify(request).includes(SKILL_LIST)
+  };
+};
+const UNNAMED = ['glob', 'grep', 'question', 'skill', 'subagent', 'task', 'webfetch', 'websearch'];
+const own = toolsOf('the session', '--dry-run');
+const agent = toolsOf("a pass's agent", 'You run one pass of a `/sweep`');
+check(agent.names.length > 0, "a pass's agent has the plugin's own text as its prompt");
+check(own.hasSkills && !agent.hasSkills, 'and no list of skills, which the session has');
+check(
+  !agent.names.some(name => UNNAMED.includes(name)),
+  'and no tool of OpenCode that its file leaves out',
+  agent.names.join()
+);
+if (FIRST) {
+  const account = names => names.filter(name => name.startsWith('program-clerk_'));
+  check(account(own.names).length > 0, "the session has the account's tools");
+  check(
+    !SWEEP_TOOLS.some(tool => own.names.includes(`program-clerk_${tool}`)),
+    "and none that only the sweep's agents call",
+    own.names.join()
+  );
+  check(account(agent.names).length === 0, "a pass's agent has none", agent.names.join());
+
+  model.steps.set('split', {
+    type: 'function_call',
+    name: 'program-clerk_split',
+    arguments: '{}'
+  });
+  model.steps.set('tools', helper('sweep-tools', 'go split'));
+  const split = await go('tools', {until: ['split', 'tools']});
+  const held = toolsOf('sweep-tools', 'You do one job of a `/sweep`').names;
+  check(account(held).includes('program-clerk_split'), 'sweep-tools has its own', held.join());
+  check(
+    String(model.outputs.get('split')).includes('the call came with the key') &&
+      split.questions === 0,
+    'and calls one unasked',
+    split.seen
+  );
+
+  // Cut short without the plugin's limit: OpenCode ends a command at the timeout its call names.
+  model.steps.set(
+    'long',
+    shell(`${scriptAt('handoff')} who; sleep 3; echo to-the-end`, {timeout: 1000})
+  );
+  const long = await go('long');
+  check(long.out.includes('to-the-end'), "a script's call outlasts a short timeout", long.out);
+}
+showFiled();
+await finish();

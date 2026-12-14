@@ -66,4 +66,4 @@ export const toolsetAddress = (url, {sweeps = false} = {}) => {
 
 // For a client that sends every tool to the model with each request (OpenCode 1 and Goose); one
 // that searches its tools searches the whole texts.
-export const wholeListAddress = url => `${toolsetAddress(url)}&texts=short`;
+export const wholeListAddress = (url, asked) => `${toolsetAddress(url, asked)}&texts=short`;

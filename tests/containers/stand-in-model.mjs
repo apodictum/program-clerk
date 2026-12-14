@@ -12,16 +12,8 @@ const USAGE = {
   total_tokens: 2
 };
 
-const eventsOf = (item, model) => {
-  const at = {item_id: item.id, output_index: 0};
-  const response = {
-    id: `r-${item.id}`,
-    object: 'response',
-    model,
-    status: 'in_progress',
-    output: []
-  };
-  const done = {...response, status: 'completed', output: [item], usage: USAGE};
+const itemEventsOf = (item, index) => {
+  const at = {item_id: item.id, output_index: index};
   const parts = {
     message: () => {
       const [{text}] = item.content;
@@ -44,15 +36,35 @@ const eventsOf = (item, model) => {
     ]
   };
   return [
-    ['response.created', {response}],
-    ['response.output_item.added', {output_index: 0, item}],
+    ['response.output_item.added', {output_index: index, item}],
     ...parts[item.type](),
-    ['response.output_item.done', {output_index: 0, item}],
-    ['response.completed', {response: done}]
+    ['response.output_item.done', {output_index: index, item}]
+  ];
+};
+
+const eventsOf = (items, model) => {
+  const response = {
+    id: `r-${items[0].id}`,
+    object: 'response',
+    model,
+    status: 'in_progress',
+    output: []
+  };
+  return [
+    ['response.created', {response}],
+    ...items.flatMap(itemEventsOf),
+    [
+      'response.completed',
+      {response: {...response, status: 'completed', output: items, usage: USAGE}}
+    ]
   ];
 };
 
 const textOf = item => JSON.stringify(item.content ?? item.message ?? '');
+
+// A tool's output, which a harness can send as text or as parts.
+const plainOf = output =>
+  Array.isArray(output) ? output.map(part => part?.text ?? '').join('\n') : String(output ?? '');
 
 const say = text => ({
   type: 'message',
@@ -62,8 +74,47 @@ const say = text => ({
 });
 
 /**
- * `steps` maps a step to its call, an item of the Responses API, or to several in a row, and `outputs`
- * gets the last one's output.
+ * An agent whose next call hangs on the answers before it: `script` is a generator that yields a call, for
+ * its output, or a list of them to make at once, for theirs, or `{idle: n}`, to end the turn until `n` of
+ * the agents it started in the background are done. What it returns ends its work. It runs again from the
+ * start at each request, so it must do the same for the same answers.
+ */
+export const scripted = script => items => {
+  const outputs = new Map(
+    items
+      .filter(({type}) => /_call_output$/.test(type))
+      .map(({call_id: id, output}) => [id, plainOf(output)])
+  );
+  const answers = items
+    .filter(({type}) => /_call$/.test(type))
+    .map(({call_id: id}) => outputs.get(id) ?? '');
+  const idle = items.flatMap(
+    item => textOf(item).match(/<background-result kind=\\"subagent/g) ?? []
+  );
+  const run = script();
+  let used = 0;
+  for (let next = run.next(); ;) {
+    const {value, done} = next;
+    if (done) return {ends: value};
+    if (value.idle !== undefined) {
+      if (idle.length < value.idle) return {items: [say('waiting')]};
+      next = run.next();
+      continue;
+    }
+    if (used === answers.length) return {items: [value].flat()};
+    if (!Array.isArray(value)) {
+      next = run.next(answers[used++]);
+      continue;
+    }
+    const from = used;
+    used += value.length;
+    next = run.next(answers.slice(from, used));
+  }
+};
+
+/**
+ * `steps` maps a step to its call, an item of the Responses API, or to several in a row, or to a `scripted`
+ * agent, and `outputs` gets the last one's output, or what that agent ends with.
  * `isNoAnswer` says that an output means the call has to be made again.
  */
 export const standInModel = async ({isNoAnswer = () => false} = {}) => {
@@ -79,6 +130,12 @@ export const standInModel = async ({isNoAnswer = () => false} = {}) => {
     const at = input.findLastIndex(stepOf);
     if (at < 0) return say('ok');
     const step = stepOf(input[at]);
+    if (typeof steps.get(step) === 'function') {
+      const {items, ends} = steps.get(step)(input.slice(at));
+      if (items) return items;
+      outputs.set(step, ends);
+      return say(ends);
+    }
     const calls = [steps.get(step)].flat();
     const answers = input
       .slice(at + 1)
@@ -98,12 +155,14 @@ export const standInModel = async ({isNoAnswer = () => false} = {}) => {
     }
     const asked = JSON.parse(body);
     requests.push(asked);
-    ++calls;
-    const item = {status: 'completed', ...next(asked.input ?? []), id: `i${calls}`};
-    if (item.type !== 'message') item.call_id = `c${calls}`;
+    const items = [next(asked.input ?? [])].flat().map(item => {
+      ++calls;
+      const own = {status: 'completed', ...item, id: `i${calls}`};
+      return item.type === 'message' ? own : {...own, call_id: `c${calls}`};
+    });
     res.writeHead(200, {'content-type': 'text/event-stream'});
     res.end(
-      eventsOf(item, asked.model)
+      eventsOf(items, asked.model)
         .map(([type, data]) => `event: ${type}\ndata: ${JSON.stringify({type, ...data})}\n\n`)
         .join('')
     );

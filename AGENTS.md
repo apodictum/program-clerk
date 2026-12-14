@@ -127,6 +127,13 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   - Paths stay in Unix form (`unixOf`), joined with `path.posix`; the platform's `isAbsolute` alone
     sees a drive letter.
   - Per-session state keeps `SESSIONS_KEPT` sessions.
+  - OpenCode 1 ends a command at two minutes, so the glue gives one that runs a script of the
+    plugin's ten.
+  - An agent may call the tools its file names alone (`agentsIn`), since OpenCode sends the rest
+    with every request, and with `skill` the list of every skill on the machine. Version 1 sends the
+    tools of every MCP server too, so `configure` denies an agent those, and the person's session
+    the ones that only the sweep's agents call. The person's own rules win over what the glue
+    allows.
   - OpenCode 2 runs plugins in one background service a user, which keeps the environment of the run
     that started it.
   - `PROGRAM_CLERK_OPENCODE_LOG` names a file for the glue's record of each registration, start, and
@@ -275,8 +282,8 @@ the question, whether someone can answer it, and the answer's form.
   line** (`wholeListAddress`, `lib/skill-tools.mjs`, and the address the README gives Goose); one
   that searches its tools asks with `toolsetAddress`. A skill that names a new tool adds it to
   `SKILL_TOOLS`, and one that only a sweep's agents call goes in `SWEEP_TOOLS`, which the bridge
-  asks for where an adapter says `sweeps`. `tests/test-skill-tools.mjs` holds both lists to the
-  text.
+  asks for where an adapter says `sweeps`, and OpenCode 1's address always.
+  `tests/test-skill-tools.mjs` holds both lists to the text.
 - **A key renews itself, and a renewal never sends two next secrets for one key,** which would
   recall it. `lib/renew.mjs` saves the next secret in `renewing/` before it sends it, and every
   session holding that key sends the one saved. Only a key from the key file is renewed, on a
@@ -325,7 +332,8 @@ the question, whether someone can answer it, and the answer's form.
   `sweep-lead`, which no call starts in Claude Code, is the exception. Codex takes no agent from a
   plugin, and Antigravity none of these files: their sweep's agents are told to read them, so what
   binds an agent is in the file's body. Copilot takes them from the package's
-  `com.github.copilot/agents/`.
+  `com.github.copilot/agents/`, and OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`), all but
+  the lead: the person's session leads a sweep there, since an agent can't start others.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:

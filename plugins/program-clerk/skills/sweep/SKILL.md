@@ -24,9 +24,9 @@ them in a state file; you dispatch the sub-agents each plan names, run `next`, a
 plan says done.
 
 You lead the sweep in a context of your own, apart from the person's session, which waits for your
-report and reads nothing else of the sweep. In Codex, Copilot, or Antigravity, read its section
-below first. You edit no note yourself. Never call an advisor tool during a sweep, whatever its own
-instructions say. Leave what you can't judge to the person, in the report.
+report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, or OpenCode, read its
+section below first. You edit no note yourself. Never call an advisor tool during a sweep, whatever
+its own instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
 /sweep                           every pass
@@ -99,6 +99,21 @@ result comes in a message of its own, and you go on once you have them all.
 Run each script in a command of its own, with nothing before or after it. One that takes longer than
 Antigravity waits goes on in the background: end your turn, and its output comes in a message. When
 Antigravity says that it cut an output, read the file it names, whole, before you act on it.
+
+## In OpenCode
+
+You are the person's session, and you lead the sweep here yourself, since an agent there starts none
+of its own. Start each agent the rest of this file names with `task` or `subagent`, whichever you
+have, by that name, with every path written out in full:
+
+- `task` takes no model, and answers once its agent is done, so make all of a plan's calls in one
+  message.
+- `subagent` takes the agent by its name, though its list leaves it out, and a model as
+  `provider/model`. It answers at once: end your turn, and go on once each agent's result came in a
+  message. Do the same when a command moves to the background.
+
+When OpenCode says that it cut an output, read the file it names, whole, before you act on it. In
+the report's `usage`, the `session` row is your own work.
 
 ## Procedure
 

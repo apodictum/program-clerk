@@ -134,11 +134,12 @@ What differs there:
   `opencode service restart` after you change one. A key saved in the key file needs no restart.
 - OpenCode has no session end, so a session's lease lapses within 20 minutes of quiet, where Claude
   Code releases it when the session ends.
-- `/pickup`, `/wrap`, `/pc`, and `/ingest` are commands that load the skill of the same name.
-  `/sweep` doesn't run there: [Tools you run when you want them](#tools-you-run-when-you-want-them)
-  names the agents it runs in.
-- `/pc reflect` takes Node.js 22.13 or later, which can read the database OpenCode keeps its
-  sessions in.
+- `/pickup`, `/wrap`, `/pc`, `/ingest`, and `/sweep` are commands that load the skill of the same
+  name.
+- Your own session leads a sweep there, since an agent in OpenCode can't start others. It reads its
+  whole conversation again at each step, so type `/sweep` in a new session.
+- `/pc reflect` and `/sweep` take Node.js 22.13 or later, which can read the database OpenCode keeps
+  its sessions in.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 - A sub-agent's session counts as its parent's, so its edits pass the gate when the parent holds the
   lease.
@@ -702,7 +703,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, and in Antigravity CLI, and `/pc reflect` in OpenCode too.
+in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, and in OpenCode.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -736,7 +737,8 @@ lists it.
 
 In Codex, type `$program-clerk:sweep`, and in Copilot CLI and Antigravity CLI,
 `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each
-time an agent changes notes, as [In Antigravity](#in-antigravity) says.
+time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, type `/sweep`
+in a new session, which leads the sweep itself.
 
 ## /ingest and /pc
 
@@ -895,6 +897,9 @@ that is set counts:
      ```json
      {"agents": {"program-clerk:reflect": {"model": "openrouter/openai/gpt-6-luna"}}}
      ```
+
+     The sweep's agents are `program-clerk:sweep` and `program-clerk:sweep-tools`, each with an
+     entry of its own.
 
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they
