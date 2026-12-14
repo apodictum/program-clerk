@@ -15,7 +15,7 @@ import {
 } from '../plugins/program-clerk/scripts/lib/sessions/antigravity.mjs';
 import {READ_NAMES, readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const ids = [...'123456789'].map(c => `154d393b-0176-49cf-8f40-a4755264950${c}`);
 const [ROOT] = ids;
@@ -362,8 +362,15 @@ test('/pc reflect in Antigravity: its sessions and rules, its pages in the temp 
       about: 'you asked what others do'
     };
     writeFileSync(join(found, 'findings.json'), JSON.stringify({findings: [finding]}));
-    lines.length = 0;
-    await run(['file', plan.run], {env, cwd: top, now, out});
+    const answers = [given('10:00:00', '/pc reflect')];
+    const list = await fileAfterAnswer(t, {
+      file: () => run(['file', plan.run], {env, cwd: top, now: Date.parse(at('10:01:00')), out}),
+      answer: text => {
+        answers.push(typed(ROOT, `10:0${answers.length + 4}:00`, text));
+        put(ROOT, answers);
+      },
+      ...{sent: filed, lines}
+    });
     t.deepEqual(
       [plan.run, folder, found].map(dir => existsSync(dir)),
       [false, false, false],
@@ -371,7 +378,10 @@ test('/pc reflect in Antigravity: its sessions and rules, its pages in the temp 
     );
     t.equal(filed[0]?.body, 'Look at what others do first.\n\n**Why:** They asked for it.');
     t.notOk(JSON.stringify(filed).includes('My order is late'), 'none of it for the team to read');
-    t.equal(lines.filter(line => line.includes(quote)).length, 1, 'the person sees it');
+    t.ok(
+      list.includes(quote) && list.includes('Look at what others do first.'),
+      'the person sees it'
+    );
   } finally {
     await server.close();
     removeAll(home);

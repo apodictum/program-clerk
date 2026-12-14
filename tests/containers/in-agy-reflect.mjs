@@ -90,7 +90,13 @@ for (const [step, calls] of Object.entries({
   second: readsThenWrites(rules, join(found, 'second.txt'), 'read', pause),
   third: readsThenWrites(rules, join(found, 'third.txt'), 'read', pause),
   readers: ['first', 'second', 'third'].map(step => helper(`go ${step}`)),
-  file: shell(`${scriptAt('reflect')} file ${plan.run}`)
+  // The second call comes with no word of the person's between.
+  file: [
+    shell(`${scriptAt('reflect')} file ${plan.run}`),
+    shell(`${scriptAt('reflect')} file ${plan.run}`)
+  ],
+  wait: shell(`${scriptAt('reflect')} file ${plan.run}`),
+  1: shell(`${scriptAt('reflect')} file ${plan.run}`)
 }))
   model.steps.set(step, calls);
 r = await go('readers', {until: ['readers', 'first', 'second', 'third']});
@@ -108,10 +114,28 @@ check(
   JSON.stringify(times)
 );
 r = await go('file');
+const told = JSON.stringify(model.requests.at(-1));
+check(
+  told.includes('Which do you keep') && told.includes(quote),
+  'the list names what a team would read, with their words behind it',
+  r.out
+);
+check(sent.length === 0, 'and an agent that answers for them files nothing');
+check(r.out.includes('has no message of theirs since'), 'and is told to wait', r.out);
+r = await go('wait');
+check(
+  sent.length === 0 && r.out.includes('is not all, none, or numbers'),
+  'nor does a message that picks nothing',
+  r.out
+);
+r = await go('1', {typed: '1'});
 console.log(r.out.replace(/^/gm, '    '));
-check(r.questions.length === 0, 'and the findings are filed unasked', r.questions.join());
-check(sent.length === 1 && !JSON.stringify(sent).includes(quote), 'with none of their words');
-check(r.out.includes(quote), 'which they see');
+check(r.questions.length === 0, 'what they keep is filed unasked', r.questions.join());
+check(
+  sent.length === 1 && !JSON.stringify(sent).includes(quote),
+  'with none of their words',
+  r.out
+);
 check(/3 readers on stand-in: /.test(r.out), 'and what its readers used');
 check(![plan.run, folder, found].some(existsSync), 'and no page stays');
 tui.stop();

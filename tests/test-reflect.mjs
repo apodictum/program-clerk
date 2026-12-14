@@ -10,7 +10,7 @@ import {
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {transcriptsDirOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
-import {READER_MAX, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
+import {READER_MAX, pickedIn, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {modelOf} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
 import {linesOf, wordsOf} from '../plugins/program-clerk/scripts/lib/sessions/claude-code.mjs';
 import {turnsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
@@ -465,6 +465,19 @@ test('file: each finding goes where a person settles it, and nothing without its
   } finally {
     await s.close();
   }
+});
+
+test("a person's message picks from the list only when it is a pick and nothing else", t => {
+  const offers = ['a', 'b', 'c'];
+  for (const said of ['all', 'All.', 'ALL!']) t.deepEqual(pickedIn(said, offers), offers, said);
+  for (const said of ['none', 'None.']) t.deepEqual(pickedIn(said, offers), [], said);
+  for (const said of ['3, 1', '1 and 3', '1 3', '1, and 3', '1 & 3.', '1,3'])
+    t.deepEqual(pickedIn(said, offers), ['a', 'c'], said);
+  for (const said of [
+    ...['', '4', '0', '1, 4', '1-3', 'yes', 'ok', 'wait, what is this?', '1 and 3, not 2'],
+    ...['not all', 'all but 2', 'all?', 'none of these are mine, why?', 'I keep 1', '1st']
+  ])
+    t.equal(pickedIn(said, offers), null, said);
 });
 
 test('a resumed run proposes nothing twice, a quote like a key stays out, and a folder not ours stays', async t => {

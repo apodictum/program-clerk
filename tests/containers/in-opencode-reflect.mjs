@@ -95,7 +95,13 @@ if (folder) {
     rest: [reads(join(folder, 'rules.md')), reads(reference)],
     readers: [helper('reflect', 'go reading'), helper('reflect', 'go rest')],
     merge: reads(file),
-    file: shell(`${scriptAt('reflect')} file ${plan.run}`)
+    // The second call comes with no word of the person's between.
+    file: [
+      shell(`${scriptAt('reflect')} file ${plan.run}`),
+      shell(`${scriptAt('reflect')} file ${plan.run}`)
+    ],
+    wait: shell(`${scriptAt('reflect')} file ${plan.run}`),
+    1: shell(`${scriptAt('reflect')} file ${plan.run}`)
   }))
     model.steps.set(step, calls);
   r = await go('readers', {until: ['readers', 'reading', 'rest']});
@@ -109,10 +115,28 @@ if (folder) {
   r = await go('merge');
   check(r.questions === 0 && r.out.includes('Compare before'), 'the session reads them', r.seen);
   r = await go('file');
+  const told = JSON.stringify(model.requests.at(-1));
+  check(
+    told.includes('Which do you keep') && told.includes(quote),
+    'the list names what a team would read, with their words behind it',
+    r.out
+  );
+  check(sent.length === 0, 'and an agent that answers for them files nothing');
+  check(r.out.includes('has no message of theirs since'), 'and is told to wait', r.out);
+  r = await go('wait');
+  check(
+    sent.length === 0 && r.out.includes('is not all, none, or numbers'),
+    'nor does a message that picks nothing',
+    r.out
+  );
+  r = await go('1', {typed: '1'});
   console.log(r.out.replace(/^/gm, '    '));
-  check(r.questions === 0, 'and files them unasked', r.seen);
-  check(sent.length === 1 && !JSON.stringify(sent).includes(quote), 'with none of their words');
-  check(r.out.includes(quote), 'which they see');
+  check(r.questions === 0, 'what they keep is filed unasked', r.seen);
+  check(
+    sent.length === 1 && !JSON.stringify(sent).includes(quote),
+    'with none of their words',
+    r.out
+  );
   check(
     r.out.includes('2 readers on openai/stand-in-reader: '),
     'and what its readers used, on the model the person set for them',

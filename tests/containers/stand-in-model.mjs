@@ -1,5 +1,5 @@
-// A stand-in for a model on the Responses API, which runs what each prompt names: `go <step>` is answered
-// with the step's call, and the call's output by ending the turn. It costs nothing, and shows what a
+// A stand-in for a model on the Responses API, which runs what each prompt names: `go <step>`, or a step's
+// name alone, is answered with the step's call, and the call's output by ending the turn. It costs nothing, and shows what a
 // harness does with a call.
 
 import http from 'node:http';
@@ -62,8 +62,8 @@ const eventsOf = (items, model) => {
 
 const textOf = item => JSON.stringify(item.content ?? item.message ?? '');
 
-// A tool's output, which a harness can send as text or as parts.
-const plainOf = output =>
+/** A tool's output, which a harness can send as text or as parts. */
+export const plainOf = output =>
   Array.isArray(output) ? output.map(part => part?.text ?? '').join('\n') : String(output ?? '');
 
 const say = text => ({
@@ -123,8 +123,8 @@ export const standInModel = async ({isNoAnswer = () => false} = {}) => {
   const requests = [];
   let calls = 0;
   const stepOf = item =>
-    [...textOf(item).matchAll(/go (\w+)/g)]
-      .map(([, step]) => step)
+    [...textOf(item).matchAll(/go (\w+)|"text":"(\w+)"/g)]
+      .map(([, step, alone]) => step ?? alone)
       .findLast(step => steps.has(step));
   const next = input => {
     const at = input.findLastIndex(stepOf);

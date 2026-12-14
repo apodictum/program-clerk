@@ -39,6 +39,17 @@ export const turnsOf = (lines, since = '') => {
 };
 
 /**
+ * The person's latest message in the session `current` after `since`, by the harness's own record of it,
+ * '' for none.
+ */
+export const lastTypedSince = (since, {reader, tops, current, env}) => {
+  const session = reader.sessionsFor(tops, env).find(({id}) => id === current);
+  const lines = session ? reader.read(session, tops, env) : null;
+  const last = (lines ?? []).findLast(({said}) => said?.trim());
+  return last && Date.parse(last.at) > Date.parse(since) ? last.said.trim() : '';
+};
+
+/**
  * The sessions of the checkout at `tops`, its path in each form known, that hold turns `read` has not
  * passed: `read` maps a session to the time it was read up to, and `reader` is the harness's entry in
  * `sessions/`. `kept` names every transcript there, and `open` counts the sessions left for a later

@@ -212,6 +212,33 @@ const projectRoutes = projects => {
   };
 };
 
+/**
+ * Files a run of `/pc reflect` where the agent marks no paste: the list, what the person says that picks
+ * nothing, and then their pick. `file` runs the command, and `answer` records their next message. Returns
+ * the list.
+ */
+export const fileAfterAnswer = async (t, {file, answer, sent, lines, pick = 'all'}) => {
+  lines.length = 0;
+  await file();
+  const list = lines.join('\n');
+  t.equal(sent.length, 0, 'nothing goes out before the person answers');
+  t.matchString(list, /Which do you keep\? Answer all, none, or the numbers, such as 1, 3\.$/);
+  lines.length = 0;
+  await file();
+  t.equal(sent.length, 0, 'nor when the agent asks again with no word of theirs');
+  t.matchString(lines.at(-1), /has no message of theirs since the list/);
+  answer('wait, what is this?');
+  lines.length = 0;
+  await file();
+  t.equal(sent.length, 0, 'nor on a message that picks nothing');
+  t.ok(lines.join('\n').startsWith(list), 'the list shows again');
+  t.matchString(lines.at(-1), /"wait, what is this\?", is not all, none, or numbers/);
+  answer(pick);
+  lines.length = 0;
+  await file();
+  return list;
+};
+
 // A key that ends in `*` answers every path under it: the exact key wins, then the longest.
 const routeOf = (routes, key) => {
   if (Object.hasOwn(routes, key)) return routes[key];

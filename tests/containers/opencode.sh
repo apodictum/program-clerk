@@ -13,6 +13,8 @@
 #   plugin.
 #   SIGNED=1 with STAGE=reflect, sweep, or wrap runs that command whole on a real model, on the credit of
 #   the OpenRouter key; NOTES=<n> has the sweep summarize that many notes. DeepSeek's pro model by default.
+#   It ends itself at SPEND_MAX dollars, 1 by default, or at SPEND_UNTIL, the key's usage that several
+#   calls share as one ceiling.
 #   MODEL=openrouter/<provider>/<model> picks another model; deepseek-v4.1-flash by default elsewhere.
 #   VERSIONS=1 or 2 runs one version alone.
 
@@ -64,6 +66,14 @@ opencode_of() {
   echo "$dir"
 }
 
+if [[ ${SIGNED:-} == 1 && -z ${SPEND_UNTIL:-} ]]; then
+  used=$(curl -fsS "${stall_cap[@]}" -H "authorization: Bearer $key" https://openrouter.ai/api/v1/key)
+  SPEND_UNTIL=$(MAX=${SPEND_MAX:-1} node -e '
+    const {data} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    console.log((data.usage + Number(process.env.MAX)).toFixed(4));
+  ' <<< "$used")
+fi
+
 runs=0
 read -r -a versions <<< "${VERSIONS:-1 2}"
 for major in "${versions[@]}"; do
@@ -71,7 +81,7 @@ for major in "${versions[@]}"; do
   if [[ ${SIGNED:-} == 1 ]]; then
     if OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 \
       --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
-      -e OPENROUTER_API_KEY -e OPENCODE_MAJOR="$major" -e STAGE -e PROMPT -e NOTES -e LONG -e REF="$ref" \
+      -e OPENROUTER_API_KEY -e SPEND_UNTIL="$SPEND_UNTIL" -e OPENCODE_MAJOR="$major" -e STAGE -e PROMPT -e NOTES -e LONG -e REF="$ref" \
       -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4-pro-0813}" \
       -v "$dir:/opencode:ro" -v "$repo:/src:ro" \
       pc-test-base node /src/tests/containers/in-opencode-skills.mjs; then

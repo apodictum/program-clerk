@@ -53,10 +53,19 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" file <run>
    ```
 
-   with the `run` that `start` printed. It files the rule proposals and the Inbox items, keeps the
-   counts, and removes the pages. When it says a reader did not finish, and you have started that
-   one once, start it again; after a second time, tell the person that nothing was filed, and that
-   they can type the command again, with another model.
+   with the `run` that `start` printed. In Claude Code, it files the rule proposals and the Inbox
+   items, keeps the counts, and removes the pages. The other agents mark no paste, so there it files
+   nothing yet, and prints a numbered list of what the person's team would read, each with the
+   sentence behind it. Show them the whole list as printed and end your turn: each entry with its
+   text and the sentence behind it, by which they tell their own words from a paste, and the last
+   line, which says how to answer. Once they answered, run the same command again: the script reads
+   their pick from their own latest message, which has to be `all`, `none`, or numbers and nothing
+   else. For any other message it files nothing, and prints the list again with why: answer what
+   they asked, and show them the list's last line again.
+
+   When it says a reader did not finish, and you have started that one once, start it again; after a
+   second time, tell the person that nothing was filed, and that they can type the command again,
+   with another model.
 
 Then show the person every line it printed, each proposal with its address: only they accept a rule.
 Change no rule or file because of a finding.

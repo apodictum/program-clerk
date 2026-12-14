@@ -1,5 +1,7 @@
 // `/pc reflect`: the person's messages in pages for reader agents, then what the readers found as
-// proposals, Inbox items, and counts. No quote is filed that is not in the pages.
+// proposals, Inbox items, and counts. No quote is filed that is not in the pages. Where the harness marks
+// no paste, any of it can be a stranger's words, so nothing is filed before the person picks, and the pick
+// is read from their own message.
 
 import {readdirSync, rmSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
@@ -24,11 +26,13 @@ import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-st
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, dropAgentFolder, pagesFolder} from './sandbox.mjs';
 import {READ_NAMES, readerOf} from './sessions/index.mjs';
-import {unreadSessions} from './turns.mjs';
+import {lastTypedSince, unreadSessions} from './turns.mjs';
 
 export const USAGE = `usage:
   reflect.mjs start [--model=NAME]   write the person's unread messages in pages for the readers
-  reflect.mjs file <run folder>      file what the readers found, and remove the pages`;
+  reflect.mjs file <run folder>      file what the readers found, and remove the pages; where the
+                                     person has to pick first, list it, and once they answered,
+                                     file what they picked`;
 
 const COMMANDS = {start: {values: ['model']}, file: {words: 1}};
 
@@ -268,6 +272,7 @@ const start = async ({opts, env, cwd, now}) => {
 // ── file ────────────────────────────────────────────────────────────────
 
 const oneLine = text => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '');
+const headOf = text => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
 const firstParagraph = body => body.split(/\n\s*\n/)[0];
 const headingOf = title => `## ${oneLine(title).replace(/^#+\s*/, '')}`;
 
@@ -286,10 +291,6 @@ const foundBy = ({folder, found: dir}) => {
     return {...finding, quote, real: quote !== '' && words.some(line => line.includes(quote))};
   });
 };
-
-// A team reads a proposal and an Inbox item, and a paste can hold anyone's words.
-const keptHere = quote =>
-  `  the sentence of yours behind it, which your team doesn't see: "${quote}"`;
 
 const sentFor = async (api, proposal, quoteless) => {
   const answer = await api('/proposals', {method: 'POST', body: proposal});
@@ -366,7 +367,8 @@ const judged = ({findings, run, notes, reader, who, day}) => {
         path: note.path,
         heading: held.heading,
         edit: {from: firstParagraph(held.body), to: rule},
-        quote: '',
+        quotes: [f.quote],
+        offered: `clearer words for the rule "${f.existing}"`,
         what: `clearer words proposed for "${f.existing}":`
       });
     const file = !note || note.whose === 'team';
@@ -389,19 +391,24 @@ const judged = ({findings, run, notes, reader, who, day}) => {
       heading,
       body: `${f.rule.trim()}\n\n**Why:** ${why}`,
       words: reader.marksPastes ? ` Their words on ${dayOf(run.turns[first])}: "${f.quote}"` : '',
-      quote: f.quote,
+      quotes: [f.quote],
+      offered: `a rule ${reach}, "${f.title}": ${f.about}`,
       what: `proposed ${reach}, "${f.title}": ${f.about}`
     });
   }
 
-  const item = (title, body, quote) =>
-    offers.push({title, body, quote, what: `filed in the Inbox: ${title}`});
+  const item = (title, body, quotes) =>
+    offers.push({
+      ...{title, body, quotes},
+      offered: `an item for the project's Inbox, "${title}"`,
+      what: `filed in the Inbox: ${title}`
+    });
   if (forItem.length)
     // The run's own time: an item of the same title would be replaced, another agent's or person's too.
     item(
       `Rules that had to be said again in ${reader.name} (found ${run.started.slice(0, 16).replace('T', ' ')} UTC)`,
       repeatItem(forItem),
-      ''
+      forItem.map(f => f.quote)
     );
   const question = findings.find(f => f.kind === 'question' && oneLine(f.about));
   if (question) {
@@ -410,7 +417,7 @@ const judged = ({findings, run, notes, reader, who, day}) => {
     item(
       `${QUESTION}${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
       `Found by \`/pc reflect\` in ${reader.name} on ${day}.${words}\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`,
-      question.quote
+      [question.quote]
     );
   }
 
@@ -436,13 +443,47 @@ const sent = async ({api, app, name}, {path, heading, edit, body, words, title})
   };
 };
 
+const HELD = 'held.json';
+
+const listOfOffers = ({offers, reader}) => [
+  `Nothing is filed yet: ${reader.name} doesn't mark what you paste, so any of these can come from a text you pasted. Your team can read what you keep.`,
+  ...offers.flatMap(({offered, edit, body, quotes}, i) => [
+    '',
+    `${i + 1}. ${offered}`,
+    '   What your team would read:',
+    ...(edit ? edit.to : body)
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map(line => `     ${line}`),
+    `   The sentence behind it, which your team doesn't see: ${quotes.map(quote => `"${quote}"`).join(', ')}`
+  ]),
+  '',
+  'Which do you keep? Answer all, none, or the numbers, such as 1, 3.'
+];
+
+const PICK = /^(?:all|none|\d+(?:(?:\s*,\s*and\s+|\s*[,&]\s*|\s+and\s+|\s+)\d+)*)[.!]?$/i;
+
+/**
+ * What the person's message picks of the list, null when it is anything but a pick: in "1 and 3, not 2",
+ * a number can mean either.
+ */
+export const pickedIn = (said, offers) => {
+  if (!PICK.test(said)) return null;
+  if (/^all/i.test(said)) return offers;
+  if (/^none/i.test(said)) return [];
+  const picked = said.match(/\d+/g).map(Number);
+  if (picked.some(n => n < 1 || n > offers.length)) return null;
+  return offers.filter((_, i) => picked.includes(i + 1));
+};
+
 const file = async ({folder, env, cwd, now, out}) => {
   // The folder goes at the end, so it is one `start` made.
   const ours = dirname(resolve(folder)) === resolve(runsDir(env));
   const run = ours ? jsonOf(readText(join(folder, 'run.json'))) : null;
   if (run === null) throw new TypeError(`no run is at ${folder}\n${USAGE}`);
   const {readers} = run;
-  const all = readers.flatMap(foundBy);
+  const held = jsonOf(readText(join(folder, HELD)));
+  const all = held ? held.all : readers.flatMap(foundBy);
 
   const {conn, top, api, project} = await contextOf(env, cwd);
   if (project.name !== run.project)
@@ -468,15 +509,39 @@ const file = async ({folder, env, cwd, now, out}) => {
   const dropped = all.length - findings.length;
   const who = personOf(conn, env).person;
   const {offers, said, repeated, once} = judged({findings, run, notes, reader, who, day});
-  for (const line of said) out(line);
+  // One of the same rule waits already, as after a run cut short.
+  const isWaiting = ({path, heading}) =>
+    waiting.some(p => p.path === path && p.heading === heading);
+  let picked = offers;
+  if (held) {
+    const session = {reader, tops: [top, cwd], current: sessionOf(env), env};
+    const answer = lastTypedSince(held.at, session);
+    picked = pickedIn(answer, held.offers);
+    if (picked === null) {
+      for (const line of listOfOffers({offers: held.offers, reader})) out(line);
+      out(
+        answer
+          ? `(Still waiting: their last message, "${headOf(oneLine(answer))}", is not all, none, or numbers of this list.)`
+          : `(Still waiting: ${reader.name}'s record of this session has no message of theirs since the list.)`
+      );
+      return 0;
+    }
+  } else {
+    for (const line of said) out(line);
+    const asked = offers.filter(offer => !isWaiting(offer));
+    if (!reader.marksPastes && asked.length) {
+      const at = new Date(now).toISOString();
+      writePrivate(join(folder, HELD), JSON.stringify({at, all, offers: asked}));
+      for (const line of listOfOffers({offers: asked, reader})) out(line);
+      return 0;
+    }
+  }
 
   const refused = [];
   const proposed = [];
   let items = 0;
-  for (const offer of offers) {
-    const {path, heading, quote, what} = offer;
-    // One of the same rule waits already, as after a run cut short.
-    if (path && waiting.some(p => p.path === path && p.heading === heading)) continue;
+  for (const offer of picked.filter(offer => !isWaiting(offer))) {
+    const {path, heading, what} = offer;
     const {place, refused: why} = await sent({api, app, name}, offer);
     if (why) {
       refused.push(why);
@@ -485,7 +550,6 @@ const file = async ({folder, env, cwd, now, out}) => {
     if (path) proposed.push({path, heading, at: day});
     else ++items;
     out(`${what} ${place}`);
-    if (quote && !reader.marksPastes) out(keptHere(quote));
   }
 
   const ofProject = repeated.filter(r => r.whose === 'project');
@@ -551,7 +615,7 @@ const file = async ({folder, env, cwd, now, out}) => {
   for (const line of refused) out(`not filed: ${line}`);
   if (dropped)
     out(`${plural(dropped, 'finding')} dropped: the quote or the turns are not in the pages`);
-  if (proposed.length + items === 0) out('nothing to propose');
+  if (proposed.length + items === 0) out(held ? 'nothing filed' : 'nothing to propose');
   for (const {model, agents, cacheRead, input, output} of readersUsage)
     out(
       `${plural(agents, 'reader')} on ${model}: ${about(input)} tokens read, ${about(cacheRead)} of them from the cache, and ${about(output)} written`

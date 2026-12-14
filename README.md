@@ -840,9 +840,12 @@ more wait, the oldest of them within a week of the 30 days a run reads back.
   in Claude Code the text you paste. The other agents don't mark a paste, so there the agents that
   read your messages read it too.
 - **What your team can read:** each proposal, and for each of the project's rules the number of
-  sessions it had to be repeated in. From Claude Code, a proposal holds one sentence of yours. From
-  the other agents it holds none, since that could be something you pasted: you see the sentence in
-  your own session.
+  sessions it had to be repeated in. From Claude Code, a proposal holds one sentence of yours.
+- **You pick first in the other agents.** A rule drawn from an email you pasted could carry its
+  words, so there the agent shows you each proposal and question with the sentence behind it, and
+  files only the ones you keep. Answer `all`, `none`, or the numbers, such as `1, 3`, and nothing
+  else in that message: the plugin reads your pick from your own words, never from the agent's.
+  Until then, your team sees nothing, and the next run reads the same messages again.
 - **In Antigravity,** it reads what you typed in the CLI's terminal, as far back as the CLI keeps
   its prompt history: 2,000 entries, unless you set `historySize` in the CLI's `settings.json`. It
   doesn't read the sessions of the Antigravity App or its IDE, and doesn't run in them.

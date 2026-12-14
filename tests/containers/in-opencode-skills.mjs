@@ -3,7 +3,9 @@
 // puts is counted and answered Yes. STAGE=reflect reads three made-up sessions, in the form each version
 // keeps, STAGE=sweep settles a small queue, and STAGE=wrap picks the project up, works, wraps, and picks it
 // up again. The model's key goes into OpenCode's configuration alone, and is masked in everything printed.
+// SPEND_UNTIL, the key's usage in dollars, ends the run where it stands.
 
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -14,10 +16,25 @@ import {cut} from './setup.mjs';
 import {skillsRun, usageOf} from './skills-run.mjs';
 import {FILLER, PROJECT, TALKS, kept, routes, showFiled} from './skills-stand-in.mjs';
 
-const {STAGE, MODEL, OPENROUTER_API_KEY: KEY} = process.env;
+const {STAGE, MODEL, OPENROUTER_API_KEY: KEY, SPEND_UNTIL} = process.env;
 delete process.env.OPENROUTER_API_KEY;
 const PROMPTS = {reflect: '/pc reflect', sweep: '/sweep'};
 const PROMPT = process.env.PROMPT || PROMPTS[STAGE];
+/** The numbers of all that waits in `/pc reflect`'s list but what came from the email the person pasted. */
+const pickOwn = () => {
+  const runs = join(homedir(), '.cache', 'program-clerk', 'reflect');
+  const file = readdirSync(runs)
+    .map(name => join(runs, name, 'held.json'))
+    .find(name => existsSync(name));
+  const {offers = []} = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const own = offers.flatMap((offer, i) =>
+    /refund|order number/i.test(JSON.stringify(offer)) ? [] : [i + 1]
+  );
+  return own.join(', ') || 'none';
+};
+// What the person answers, each once the turn before it ended.
+const REPLIES = {reflect: ['Wait, does any of these come from the email I pasted?', pickOwn]};
+const SPEND_EVERY_MS = 10_000;
 const DAY = 864e5;
 const CAP_MS = 1500_000;
 const QUIET_MS = 25_000;
@@ -97,8 +114,28 @@ const textOf = row =>
 
 // ── a session, its questions answered ───────────────────────────────────
 
-/** Types `prompt` in a new session, answers each question Yes, and waits for the turn's end. */
-const ask = async prompt => {
+let checkedAt = 0;
+/** Ends everything once the key's usage passed the round's ceiling, with what the run did by then. */
+const stopAtCeiling = async (started, asked) => {
+  if (Date.now() - checkedAt < SPEND_EVERY_MS) return;
+  checkedAt = Date.now();
+  const used = await usageOf(KEY);
+  if (used === null || used < Number(SPEND_UNTIL)) return;
+  report({family: familySince(started), asked, started});
+  say(
+    `== stopped: the key's usage is $${used.toFixed(4)}, and the round's ceiling $${SPEND_UNTIL}`
+  );
+  tui.stop();
+  process.exit(3);
+};
+
+/**
+ * Types `prompt` in a new session, then each of `replies` once the turn before it ended; answers each
+ * question Yes, and waits for the last turn's end.
+ */
+const ask = async (prompt, replies = []) => {
+  // OpenCode ends no session, so the lease of the one before lapses in 20 minutes: they pass here.
+  api.leases.clear();
   await open();
   const started = Date.now();
   await tui.enter(prompt);
@@ -110,8 +147,10 @@ const ask = async prompt => {
   let seen = '';
   let changed = Date.now();
   let done = false;
+  const waiting = [...replies];
   while (!done && Date.now() - started < CAP_MS) {
     await sleep(1000);
+    await stopAtCeiling(started, asked);
     const screen = tui.screen();
     if (ASKED.test(screen)) {
       asked.push(screen);
@@ -125,6 +164,14 @@ const ask = async prompt => {
     const now = JSON.stringify(family);
     if (now !== seen) [seen, changed] = [now, Date.now()];
     done = family.length > 0 && family.every(isOver) && Date.now() - changed > QUIET_MS;
+    if (!done || waiting.length === 0) continue;
+    const said = family[0].rows.findLast(row => isReply(row) && textOf(row));
+    const next = waiting.shift();
+    const reply = typeof next === 'function' ? next() : next;
+    say(`\n== it said\n${said ? textOf(said) : ''}\n== the person answers: ${reply}`);
+    await tui.enter(reply);
+    changed = Date.now();
+    done = false;
   }
   const last = tui.screen();
   tui.stop();
@@ -242,7 +289,7 @@ if (kept)
   });
 else {
   say(`\n== ${PROMPT}`);
-  const {signal, out} = await ask(PROMPT);
+  const {signal, out} = await ask(PROMPT, REPLIES[STAGE]);
   check(signal === null, 'it ran to its end', signal ?? '');
   say(`\n== its answer\n${out}`);
   showFiled();

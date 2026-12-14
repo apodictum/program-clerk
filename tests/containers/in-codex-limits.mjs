@@ -208,6 +208,17 @@ check(
   exec.out
 );
 
+console.log("\n== the person's answer, as a script finds it in the session's own record");
+const TYPED = 'node /src/tests/containers/typed-since.mjs';
+const found = await go('typed', shell(`${TYPED} ${new Date().toISOString()}`));
+check(
+  found.out.includes('typed since: [go typed]'),
+  'the message that started the turn',
+  found.out
+);
+const none = await go('untyped', shell(`${TYPED} ${new Date(Date.now() + 600_000).toISOString()}`));
+check(none.out.includes('typed since: []'), 'and none since a later time', none.out);
+
 console.log('\n== an edit by an agent the session starts');
 model.steps.set('agentedit', added('agent.txt', 'hi'));
 const edit = await go('editor', agent('go agentedit', 'editor'), {until: 'agentedit'});

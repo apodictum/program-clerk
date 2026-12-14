@@ -10,7 +10,7 @@ import {readText} from '../../plugins/program-clerk/scripts/lib/common.mjs';
 import {fakeServer} from '../helpers.mjs';
 import {makeSandbox, pluginTree, pointMcpAt, run, saveKey} from './setup.mjs';
 import {mcpStandIn} from './stand-in.mjs';
-import {standInModel} from './stand-in-model.mjs';
+import {plainOf, standInModel} from './stand-in-model.mjs';
 import {terminal} from './terminal.mjs';
 
 export const FIRST = process.env.OPENCODE_MAJOR === '1';
@@ -128,9 +128,9 @@ export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
       await sleep(15_000);
     },
     /** Runs a step in the terminal, allows what it asks, and says how often it asked. */
-    go: async (step, {until = [step], cap = CAP_MS} = {}) => {
+    go: async (step, {until = [step], cap = CAP_MS, typed = `go ${step}`} = {}) => {
       for (const end of until) model.outputs.delete(end);
-      await tui.enter(`go ${step}`);
+      await tui.enter(typed);
       const started = Date.now();
       let questions = 0;
       while (!until.every(end => model.outputs.has(end)) && Date.now() - started < cap) {
@@ -143,7 +143,7 @@ export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
         await sleep(1500);
       }
       await sleep(2000);
-      return {questions, out: String(model.outputs.get(until.at(-1)) ?? ''), seen: tui.screen()};
+      return {questions, out: plainOf(model.outputs.get(until.at(-1))), seen: tui.screen()};
     },
     finish: async () => {
       tui.stop();

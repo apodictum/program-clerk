@@ -23,8 +23,8 @@ export const standInGemini = async () => {
   const requests = [];
   const stepOf = content =>
     content.role === 'user'
-      ? [...textOf(content).matchAll(/go (\w+)/g)]
-          .map(([, step]) => step)
+      ? [...textOf(content).matchAll(/go (\w+)|<USER_REQUEST>\s*(\w+)\s*</g)]
+          .map(([, step, alone]) => step ?? alone)
           .findLast(step => steps.has(step))
       : undefined;
   const next = contents => {

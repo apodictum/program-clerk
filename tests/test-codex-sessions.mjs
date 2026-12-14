@@ -9,7 +9,7 @@ import {linesOf} from '../plugins/program-clerk/scripts/lib/sessions/codex.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {run as sweep} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const ROOT = '01a26d54-4d72-7672-9367-0e7451b608a4';
 const CHILD = '01a26d54-7b6e-7380-958a-5bc8866ccdb4';
@@ -333,17 +333,24 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
         ]
       })
     );
-    lines.length = 0;
-    await run(['file', plan.run], {env, cwd: top, now, out});
+    const answers = [];
+    const list = await fileAfterAnswer(t, {
+      file: () =>
+        run(['file', plan.run], {
+          ...{env, cwd: top, out},
+          now: Date.parse('2026-12-10T10:01:00Z')
+        }),
+      answer: text => {
+        answers.push(said(`2026-12-10T10:0${answers.length + 5}:00Z`, text));
+        put(ROOT, [meta(ROOT, {cwd: top}), ...answers]);
+      },
+      ...{sent, lines, pick: '1 and 2'}
+    });
     t.equal(sent.length, 2, 'the proposal and the question');
     t.deepEqual([existsSync(plan.run), existsSync(found)], [false, false], 'both folders go');
     t.equal(sent[0].body, 'Look at what others do first.\n\n**Why:** They asked for it.');
     t.notOk(JSON.stringify(sent).includes('My order is late'), 'none of it for the team to read');
-    t.equal(
-      lines.filter(line => line.includes(quote)).length,
-      2,
-      'the person sees it in their own session'
-    );
+    t.equal(list.split(quote).length - 1, 2, 'the person sees it in their own session');
   } finally {
     await server.close();
     removeAll(home);

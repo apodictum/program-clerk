@@ -14,7 +14,7 @@ import {reflectNotice} from '../plugins/program-clerk/scripts/lib/reflect-notice
 import {sessions as opencode} from '../plugins/program-clerk/scripts/lib/sessions/opencode.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
 import {unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 // Node 22 has it without a flag since 22.13.
 const SQLITE = {skip: !hasSqlite()};
@@ -416,15 +416,45 @@ test(
         ...{kind: 'new', turns: ['S1.1'], quote, scope: 'this project', title: 'Compare first'},
         ...{rule: 'Look at what others do first.', why: 'They asked.', about: 'you asked'}
       };
-      writeFileSync(join(found, 'findings.json'), JSON.stringify({findings: [finding]}));
-      lines.length = 0;
-      await run(['file', plan.run], {env, cwd: top, now, out});
+      // What a reader can make of an email the person pasted.
+      const pasted = {...finding, title: 'Refunds', rule: 'Answer a refund within one day.'};
+      writeFileSync(join(found, 'findings.json'), JSON.stringify({findings: [pasted, finding]}));
+      const file = () => run(['file', plan.run], {env, cwd: top, now: at('10:01:00'), out});
+      open(2)('ses_current', '10:00:00');
+      typed('ses_current', '10:00:30', '/pc reflect');
+      let answers = 0;
+      const list = await fileAfterAnswer(t, {
+        file,
+        answer: text => {
+          ++answers;
+          typed('ses_current', `10:0${answers + 4}:00`, text);
+        },
+        ...{sent: filed, lines, pick: '2'}
+      });
+      t.deepEqual(
+        [...list.matchAll(/^(\d)\. a rule for this project, "(.+?)":/gm)].map(([, n, title]) => [
+          n,
+          title
+        ]),
+        [
+          ['1', 'Refunds'],
+          ['2', 'Compare first']
+        ]
+      );
+      t.ok(
+        list.includes('     Answer a refund within one day.'),
+        'with the words the team would read'
+      );
       t.deepEqual(
         [plan.run, folder, found].map(dir => existsSync(dir)),
         [false, false, false],
         'every folder goes'
       );
-      t.equal(filed.length, 1);
+      t.deepEqual(
+        filed.map(({heading}) => heading),
+        ['## Compare first'],
+        'what they kept, and no more'
+      );
       t.notOk(
         JSON.stringify(filed).includes('My order is late'),
         'none of it for the team to read'
