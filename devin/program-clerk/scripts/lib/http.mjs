@@ -262,11 +262,12 @@ const cutShort = ({status, text, headers}) =>
   text.trim() === '' &&
   (headers.get('content-type') ?? '').startsWith('application/json');
 
-/** The connection a script works on; throws how to get a key when there is none. */
+/** The connection a script works on; throws how to get a key when there is none, or what hides it. */
 export const keyedConnection = (env = process.env) => {
   const conn = connectionOf(env);
-  if (conn === null) throw new Error(NO_KEY);
-  return conn;
+  if (conn !== null) return conn;
+  stopInSandbox(env);
+  throw new Error(NO_KEY);
 };
 
 // For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for

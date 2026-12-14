@@ -193,22 +193,31 @@ test("Antigravity's hooks: one named group, run from the plugin's folder, the ad
   const groups = JSON.parse(readFileSync(join(PLUGIN, 'hooks.json'), 'utf8'));
   t.deepEqual(Object.keys(groups), ['program-clerk'], 'one group, never one named "hooks"');
   const events = groups['program-clerk'];
-  t.deepEqual(Object.keys(events).sort(), ['PreInvocation', 'PreToolUse', 'SessionStart']);
+  t.deepEqual(Object.keys(events).sort(), [
+    'PostToolUse',
+    'PreInvocation',
+    'PreToolUse',
+    'SessionStart'
+  ]);
   t.deepEqual(
     events.PreToolUse.map(group => group.matcher),
-    [harnessOf(AGY).editTools.join('|')],
-    'the gate matches the tools the adapter reads'
+    [harnessOf(AGY).editTools.join('|'), 'run_command'],
+    'the gate matches the tools the adapter reads, and the one question the shell'
+  );
+  t.deepEqual(
+    events.PostToolUse.map(group => group.matcher),
+    ['run_command']
   );
   const commands = [
     ...events.SessionStart,
     ...events.PreInvocation,
-    ...events.PreToolUse.flatMap(group => group.hooks)
+    ...[...events.PreToolUse, ...events.PostToolUse].flatMap(group => group.hooks)
   ];
   for (const hook of commands) {
     t.equal(hook.type, 'command');
     // A shell runs the line as written; on Windows, cmd.exe skips one with double quotes.
     const script =
-      /^node \.\/scripts\/hooks\/([a-z-]+\.mjs)(?: --whose=(?:team|me))? --harness=antigravity$/.exec(
+      /^node \.\/scripts\/hooks\/([a-z-]+\.mjs)(?: --whose=(?:team|me)| --after)? --harness=antigravity$/.exec(
         hook.command
       )?.[1];
     t.ok(script && existsSync(join(PLUGIN, 'scripts/hooks', script)), hook.command);

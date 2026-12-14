@@ -42,6 +42,28 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hooks/own-scripts.mjs --harness=antigravity",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hooks/own-scripts.mjs --after --harness=antigravity",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PreInvocation": [

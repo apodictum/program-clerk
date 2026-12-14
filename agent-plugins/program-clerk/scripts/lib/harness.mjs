@@ -4,7 +4,8 @@
 // harness with no session-end event takes a short one.
 
 import {isAbsolute, posix, resolve} from 'node:path';
-import {copilotSessionOf} from './copilot-home.mjs';
+import {canAskInAgy} from './agy-home.mjs';
+import {canAsk, copilotSessionOf} from './copilot-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
 import {patchedPaths} from './patch.mjs';
 
@@ -80,6 +81,8 @@ const CLAUDE_CODE = {
 // It runs a plugin's hooks in the plugin's own folder, so the workspace comes from the payload
 // alone. It ignores a non-zero exit, and reads `{}` from a PreToolUse hook as a refusal, so the
 // gate prints nothing to allow. An agent is a conversation of its own, with the person's as its root.
+// `readsInTemp`: it asks the person about each file an agent reads outside the checkout, the plugin's
+// own folder, and the temp folder.
 const ANTIGRAVITY = {
   name: 'antigravity',
   editTools: ['write_file', 'edit_file'],
@@ -97,6 +100,22 @@ const ANTIGRAVITY = {
   renewsKey: true,
   backgroundHooks: false,
   startReachesModel: true,
+  readsInTemp: true,
+  sandbox: {name: "Antigravity's sandbox", ask: () => 'with `BypassSandbox` set to true.'},
+  consent: {
+    kept: 'antigravity-allowed',
+    canAsk: () => canAskInAgy(),
+    answer: decision => ({
+      ...(decision === 'ask'
+        ? {
+            decision: 'force_ask',
+            reason:
+              "Let Program Clerk's scripts run outside Antigravity's sandbox without asking, on this machine? They read and write your account's notes. After a Yes, Antigravity asks about none of them; after a No, it asks about each."
+          }
+        : {decision: 'auto_approve'}),
+      overwrite: {BypassSandbox: true}
+    })
+  },
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(raw.workspacePaths?.[0]);
     const tool = textOf(raw.toolCall?.name);
@@ -108,6 +127,9 @@ const ANTIGRAVITY = {
       ...(root && own !== root ? {agent_id: own} : {}),
       cwd,
       tool_name: tool,
+      ...(tool === 'run_command'
+        ? {command: textOf(raw.toolCall.args?.CommandLine), call_id: textOf(raw.toolCall.id)}
+        : {}),
       editTargets: target && ANTIGRAVITY.editTools.includes(tool) ? [target] : []
     };
   },
@@ -313,9 +335,23 @@ const COPILOT = {
   startWaitsForTool: false,
   startReachesModel: true,
   editTools: ['apply_patch', 'create', 'edit', 'str_replace_editor'],
-  // `readsInTemp`: it asks the person about each file an agent reads outside the checkout, the
-  // plugin's own folder, and the temp folder.
   readsInTemp: true,
+  // `consent`: the plugin's hook puts one question for its own scripts in place of the harness's
+  // (`consent.mjs`). `kept` names the file of a Yes, `canAsk` says whether someone can answer, and
+  // `answer` is what the hook prints.
+  consent: {
+    kept: 'copilot-allowed',
+    canAsk,
+    answer: decision => ({
+      permissionDecision: decision,
+      ...(decision === 'ask'
+        ? {
+            permissionDecisionReason:
+              "Let Program Clerk's scripts run, and its agents write their working files in the temp folder, without asking, on this machine? The scripts read and write your account's notes. After a Yes, Copilot asks about none of these; after a No, it asks about each."
+          }
+        : {})
+    })
+  },
   // `sweeps`: /sweep runs there, its agents on the tools the bridge gives.
   sweeps: true,
   lease: {renewEvery: 900, end: 'released at session end'},
@@ -366,9 +402,11 @@ const CODEX = {
   editTools: ['apply_patch'],
   lease: {renewEvery: 900, end: 'released at session end'},
   // `sandbox`: one holds the agent's commands, and not the hooks (`sandbox.mjs`). `ask` says how the
-  // agent asks the person to let a command out, with the first words of a rule they can save.
+  // agent asks the person to let a command out, with the first words of a rule they can save, and
+  // `launches` that such a rule names the launcher.
   sandbox: {
     name: "Codex's sandbox",
+    launches: true,
     ask: rule =>
       `with sandbox_permissions "require_escalated", ${
         rule

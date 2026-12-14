@@ -149,17 +149,21 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 
 ### A sandbox around the agent's commands
 
-Codex runs the agent's commands with no network, and lets them write in the checkout and the temp
-folder alone. Its hooks run outside.
+Codex and Antigravity run the agent's commands with no network, and let them write in the checkout
+and the temp folder alone, Antigravity in the cache too. Antigravity hides the state folder, the key
+in it included. Their hooks run outside.
 
 - **An adapter's `sandbox` says the harness has one,** and how the agent asks the person to let a
   command out. In such a harness, `request` stops before its first call and says how to run the
-  command again (`stopInSandbox`, `lib/sandbox.mjs`). A script that writes in the cache or the state
-  folder before its first request calls it first.
-- **The person saves one rule, for the launcher `run.mjs` in the state folder,** which a session's
-  start keeps (`lib/launchers.mjs`). It runs what `isLaunched` takes, in the checkout on record as
-  the one the session opened in. Add a script there only when no argument of it names a folder to
-  work in, the key, or a file to write or to delete outside the temp folder.
+  command again (`stopInSandbox`, `lib/sandbox.mjs`), and so does `keyedConnection` before it says
+  that there is no key. A script that writes in the cache or the state folder before its first
+  request calls it first.
+- **In Antigravity, the plugin's hook asks once** and then runs its scripts outside, as the next
+  section says.
+- **In Codex, the person saves one rule, for the launcher `run.mjs` in the state folder,** which a
+  session's start keeps (`lib/launchers.mjs`). It runs what `isLaunched` takes, in the checkout on
+  record as the one the session opened in. Add a script there only when no argument of it names a
+  folder to work in, the key, or a file to write or to delete outside the temp folder.
 - **The launcher never asks git where it is:** a repository the agent makes can name any folder as
   its work tree, and git runs the programs a repository's configuration names.
 - **What an agent writes for a script to read goes in an `agentFolder`,** which is in the temp
@@ -167,29 +171,36 @@ folder alone. Its hooks run outside.
   for what an agent opens by itself: pages go in a `pagesFolder`, and a sweep's lists in its scratch
   folder.
 
-### Copilot's questions about the plugin's scripts
+### One question for the plugin's scripts
 
-Copilot CLI asks twice about each script call and never offers to remember `node`, so
-`own-scripts.mjs` puts one question in their place (`lib/consent.mjs`).
+Copilot CLI asks twice about each script call and never offers to remember `node`. Antigravity's
+sandbox holds each script, and what it remembers is one exact command. So `own-scripts.mjs` puts one
+question in their place (`lib/consent.mjs`), and an adapter's `consent` holds the harness's side:
+the question, whether someone can answer it, and the answer's form.
 
 - **It answers for one plain call of a script `isLaunched` takes,** from this copy of the plugin, in
   a checkout, whose file arguments are in the checkout, the temp folder, or the cache. `wordsOf`
   reads a command only as Bash would, and gives null for the rest.
-- **It asks only where Copilot would,** by the session's own log (`canAsk`): in a headless run and
-  in autopilot, Copilot takes a hook's question for a refusal. Copilot documents no sign of a
-  headless run, so the log must show two signs that a person is there, and with either gone the hook
-  stays silent. Run `STAGE=questions` of `copilot.sh` on each new version of Copilot CLI: it fails
-  when a sign it needs changes.
-- **The same Yes covers a write whose every file is in a folder `agentFolder` made**
+- **It asks only where a person would see it** (`canAsk`). In a headless run and in Copilot's
+  autopilot, the harness takes a hook's question for a refusal, and Antigravity, set to ask nothing,
+  runs the command as if it had a Yes.
+  - Copilot documents no sign of a headless run, so the session's log must show two signs that a
+    person is there (`copilot-home.mjs`).
+  - Antigravity keeps no sign of one, so `agy-home.mjs` reads the CLI's own process above the hook:
+    in the foreground of a terminal, with no flag that prints and ends or asks nothing, and no such
+    setting.
+  - With a sign gone, the hook stays silent. Run `STAGE=questions` of `copilot.sh`, and
+    `STAGE=limits` of `agy.sh`, on each new version: they fail when a sign changes.
+- **In Copilot, the same Yes covers a write whose every file is in a folder `agentFolder` made**
   (`isInAgentFolder`), by its real path. A patch names its files in its text alone, so
   `lib/patch.mjs` must read every header that Copilot's parser takes: it trims a header, and ends a
-  line at a bare carriage return.
+  line at a bare carriage return. Antigravity asks nothing about a file in the temp folder.
 - **Only the Yes to its own question is kept,** by the call's id, once a session. A question that
   comes to cover more keeps its answer in a file of a new name, so an old Yes never grows.
-- **Copilot asks nothing about a read in the checkout, the plugin's own folder, or the temp
-  folder.** It asks about a read elsewhere, about each file written outside an `agentFolder`, and
-  about a command that does more than run one script. So a skill tells its agents there to run each
-  script alone, and to write with the file tool.
+- **Neither asks about a read in the checkout, the plugin's own folder, or the temp folder.**
+  Copilot asks about a read elsewhere, about each file written outside an `agentFolder`, and about a
+  command that does more than run one script. So a skill tells its agents there to run each script
+  alone, and to write with the file tool.
 
 ### What is read, and what an outage means
 
@@ -350,4 +361,6 @@ Copilot CLI asks twice about each script call and never offers to remember `node
   throwaway project `pc-test-sandbox`; the others run on a stand-in. They stop before saving the key
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test
   key.
-- **Keep `agy-skills.sh` on the stand-in:** the agent under test has a shell there.
+- **`pc-test-agy-home` holds a person's own Google sign-in.** Never read that volume. What a
+  stand-in model can show is shown on it (`STAGE=limits`), with no sign-in and no network, since
+  Antigravity's sandbox needs Docker's own limits off.

@@ -2,18 +2,19 @@
 // its terminal interface. A stand-in model runs the command each prompt names, so it needs no sign-in, no
 // network, and no cost.
 
-import {rmSync} from 'node:fs';
+import {existsSync, rmSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fakeServer} from '../helpers.mjs';
-import {makeSandbox, pluginTree, run, saveKey} from './setup.mjs';
+import {makeSandbox, pluginTree, run, saveKey, session} from './setup.mjs';
 import {settleAgy, standInGemini} from './stand-in-gemini.mjs';
 import {BRIEF} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
 const PROJECT = 'pc-test-sandbox';
 const PLUGIN = join(homedir(), '.gemini', 'config', 'plugins', 'program-clerk');
+const ANSWER = join(homedir(), '.local', 'state', 'program-clerk', 'antigravity-allowed');
 const CAP_MS = 45_000;
 
 let failed = 0;
@@ -34,37 +35,45 @@ const api = await fakeServer({
   'POST /notes/query': {body: {items: [], total: 0}}
 });
 const model = await standInGemini();
-settleAgy(cwd, {enableTerminalSandbox: true, toolPermission: 'proceed-in-sandbox'});
+const env = {
+  ...model.env,
+  PROGRAM_CLERK_URL: api.base,
+  TERM: 'xterm-256color',
+  LANG: 'C.UTF-8'
+};
 
 const shell = (command, more) => ({
   name: 'run_command',
   args: {CommandLine: command, WaitMsBeforeAsync: 10_000, toolSummary: 'Stage step', ...more}
 });
 const OUTSIDE = {BypassSandbox: true};
-const who = `node "${join(PLUGIN, 'scripts', 'handoff.mjs')}" who`;
-const queue = `node "${join(PLUGIN, 'scripts', 'queue.mjs')}" list ${PROJECT}`;
+const scriptAt = name => `node "${join(PLUGIN, 'scripts', `${name}.mjs`)}"`;
+const queue = `${scriptAt('queue')} list ${PROJECT}`;
+const who = `${scriptAt('handoff')} who`;
+const helper = prompt => ({
+  name: 'invoke_subagent',
+  args: {TypeName: 'self', Role: 'Stage helper', Prompt: prompt, Workspace: 'inherit'}
+});
 for (const [step, call] of Object.entries({
   reach: shell(
     'ls ~/.local/state 2>&1; touch /tmp/x && echo temp; touch ~/.cache/x && echo cache; cat /proc/1/comm'
   ),
-  held: shell(queue),
-  outside: shell(queue, OUTSIDE),
-  mine: shell(who, OUTSIDE),
-  agents: shell(who, OUTSIDE),
-  helper: {
-    name: 'invoke_subagent',
-    args: {TypeName: 'self', Role: 'Stage helper', Prompt: 'go agents', Workspace: 'inherit'}
-  },
-  edit: {name: 'write_file', args: {Path: join(cwd, 'a.txt'), Content: 'hi'}}
+  queue: shell(queue),
+  bypassed: shell(queue, OUTSIDE),
+  who: shell(who),
+  mine: shell(who),
+  redirect: shell(`${queue} > /tmp/list.txt`),
+  helper: helper('go who')
 }))
   model.steps.set(step, call);
 
 const tui = terminal();
 const QUESTION = /> 1\. Yes/;
+const OURS = /Let Program Clerk's scripts run/;
 const WAITING = /needs approval/;
 
-/** Runs a step in the terminal, a Yes to each question, and gives the questions and the last call's output. */
-const go = async (step, {until = step} = {}) => {
+/** Runs a step in the terminal; answers each question with `key`, and says which were ours. */
+const go = async (step, {key = 'Enter', until = step} = {}) => {
   model.outputs.delete(until);
   await tui.enter(`go ${step}`);
   const started = Date.now();
@@ -72,23 +81,58 @@ const go = async (step, {until = step} = {}) => {
   while (!model.outputs.has(until) && Date.now() - started < CAP_MS) {
     await sleep(300);
     const now = tui.screen();
-    if (!QUESTION.test(now) && !WAITING.test(now)) continue;
-    questions.push(now);
-    tui.press(QUESTION.test(now) ? 'Enter' : 'C-k');
+    if (WAITING.test(now)) tui.press('C-k');
+    else if (QUESTION.test(now)) {
+      questions.push(OURS.test(now) ? 'ours' : "Antigravity's");
+      if (OURS.test(now))
+        console.log(now.split(/\r?\n/).slice(-16).join('\n').replace(/^/gm, '    '));
+      tui.press(key);
+      // A No ends the turn, so no output comes.
+      if (key === 'Escape') break;
+    } else continue;
     await sleep(1500);
   }
   await sleep(1500);
   return {questions, out: model.outputs.get(until) ?? '', seen: tui.screen()};
 };
 
-tui.start(['agy', ...model.flags], {
-  cwd,
-  env: {...model.env, PROGRAM_CLERK_URL: api.base, TERM: 'xterm-256color', LANG: 'C.UTF-8'}
-});
-await sleep(10_000);
+const BOXED = {enableTerminalSandbox: true, toolPermission: 'proceed-in-sandbox'};
+const open = async (more = BOXED, flags = []) => {
+  settleAgy(cwd, more);
+  tui.start(['agy', ...model.flags, ...flags], {cwd, env});
+  await sleep(10_000);
+};
+
+const headless = async (flags = [], more = BOXED) => {
+  settleAgy(cwd, more);
+  model.outputs.delete('queue');
+  await session(['-p', 'go queue', ...model.flags, ...flags], {
+    cwd,
+    command: 'agy',
+    env,
+    cap: 40_000
+  });
+  return model.outputs.get('queue') ?? '';
+};
+const ran = out => out.includes('0 items');
+const holderIn = out => /^holder: (\S+)/m.exec(out)?.[1];
+
+console.log('\n== with no one to ask');
+check(!ran(await headless()), 'a headless run reaches no server');
+check(ran(await headless(['--dangerously-skip-permissions'], {})), 'one that asks nothing does');
+await open({}, ['--dangerously-skip-permissions']);
+let r = await go('queue');
+check(ran(r.out) && r.questions.length === 0, 'in the terminal too', r.out + r.seen);
+tui.stop();
+await open({toolPermission: 'always-proceed'});
+r = await go('queue');
+check(ran(r.out) && r.questions.length === 0, 'and where the settings say so', r.out + r.seen);
+tui.stop();
+check(!existsSync(ANSWER), 'none is taken for a Yes');
 
 console.log("\n== the sandbox's reach");
-let r = await go('reach');
+await open();
+r = await go('reach');
 check(
   r.questions.length === 0 && /cannot access/.test(r.out) && !/^node/m.test(r.out),
   'a command runs unasked, the state folder and the other processes out of sight',
@@ -102,27 +146,54 @@ check(
 const given = JSON.stringify(model.requests.at(-1).contents);
 check(given.includes('[pc] lease:'), "the start's lines reach the model");
 
-console.log("\n== the plugin's scripts");
-r = await go('held');
-check(!r.out.includes('0 items'), 'one in the sandbox reaches no server', r.out);
-console.log(r.out.trim().slice(0, 700).replace(/^/gm, '    '));
-r = await go('outside');
-check(r.out.includes('0 items'), 'one outside it runs', r.out + r.seen);
-console.log(`  asked ${r.questions.length} times:`);
-console.log((r.questions[0] ?? '').split(/\r?\n/).slice(-13).join('\n').replace(/^/gm, '    '));
-
-console.log("\n== an agent's shell");
-const holderIn = out => /holder\S*\s+(\S+)/.exec(out)?.[1];
-r = await go('mine');
-const mine = holderIn(r.out);
-check(Boolean(mine), "a script names the session's holder", r.out);
-r = await go('helper', {until: 'agents'});
+console.log('\n== a No');
+r = await go('queue', {key: 'Escape'});
 check(
-  Boolean(mine) && holderIn(r.out) === mine,
-  "and in an agent's shell the same one",
-  `${mine} against ${r.out}${r.seen}`
+  r.questions.join() === 'ours' && !ran(r.out),
+  'one question, ours',
+  r.questions.join() + r.seen
+);
+r = await go('queue');
+check(
+  r.questions.length === 0 &&
+    r.out.includes("Antigravity's sandbox keeps this command") &&
+    r.out.includes('`BypassSandbox`') &&
+    !r.out.includes('no key'),
+  'asked again, the script says what held it, and how to run it',
+  r.out
+);
+r = await go('bypassed');
+check(
+  ran(r.out) && r.questions.join() === "Antigravity's" && !existsSync(ANSWER),
+  "on Antigravity's own question, which is no Yes to ours",
+  r.questions.join() + r.out
 );
 tui.stop();
+
+console.log('\n== a Yes');
+await open();
+r = await go('queue');
+check(
+  ran(r.out) && r.questions.join() === 'ours',
+  'one question, ours',
+  r.questions.join() + r.out
+);
+check(existsSync(ANSWER), 'the Yes is kept');
+r = await go('mine');
+const mine = holderIn(r.out);
+check(Boolean(mine) && r.questions.length === 0, 'another script: no question', r.out + r.seen);
+r = await go('helper', {until: 'who'});
+check(
+  Boolean(mine) && holderIn(r.out) === mine && r.questions.length === 0,
+  "one in an agent: none, and it names the person's session",
+  `${mine} against ${r.out}${r.seen}`
+);
+r = await go('redirect');
+check(r.questions.length === 0 && !ran(r.out), 'one with a redirect stays in the sandbox', r.out);
+tui.stop();
+check(ran(await headless()), 'a headless run takes the Yes given before');
+rmSync(ANSWER);
+check(!ran(await headless()), 'and none once it is removed');
 
 model.close();
 await api.close();

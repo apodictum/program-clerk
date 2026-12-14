@@ -186,6 +186,7 @@ export const stopInSandbox = (env = process.env, argv = process.argv, cwd = proc
   const [, path = '', ...args] = argv;
   const name = scriptOf(path);
   const held = `[pc] ${sandbox.name} keeps this command from Program Clerk's server and folders, so it did nothing.`;
+  if (!sandbox.launches) throw new Error(`${held} Run the same command again, ${sandbox.ask()}`);
   const launcher = launcherOf(LAUNCHER, env);
   const top = existsSync(launcher) ? openedIn(env) : '';
   if (top && top === gitFolderOf(cwd) && isLaunched(name, args, env))

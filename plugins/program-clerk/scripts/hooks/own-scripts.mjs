@@ -1,23 +1,18 @@
-// Copilot's preToolUse on its shell and its edit tools, and with `--after` its postToolUse on the shell:
-// one question for the plugin's own scripts and its agents' files (`lib/consent.mjs`). It fails open, to
-// Copilot's own questions.
+// Before a call, and with `--after` once it ran: one question for the plugin's own scripts and, in
+// Copilot, its agents' files (`lib/consent.mjs`). It fails open, to the harness's own questions.
 
 import {readPayload} from '../lib/common.mjs';
-import {REASON, decisionOn, keepAnswer} from '../lib/consent.mjs';
+import {decisionOn, keepAnswer} from '../lib/consent.mjs';
+import {harnessOf} from '../lib/harness.mjs';
 
 try {
+  const {consent} = harnessOf();
   const payload = readPayload();
-  if (process.argv.includes('--after')) keepAnswer(payload);
+  if (process.argv.includes('--after')) keepAnswer(payload, consent);
   else {
-    const permissionDecision = decisionOn(payload);
-    if (permissionDecision !== null)
-      process.stdout.write(
-        JSON.stringify({
-          permissionDecision,
-          ...(permissionDecision === 'ask' ? {permissionDecisionReason: REASON} : {})
-        })
-      );
+    const decision = decisionOn(payload, consent);
+    if (decision !== null) process.stdout.write(JSON.stringify(consent.answer(decision)));
   }
 } catch {
-  // left to Copilot
+  // left to the harness
 }
