@@ -57,11 +57,11 @@ lead the sweep by it, with the person's options as typed. Wait for it with `wait
 several minutes, then give the person its report as it is. Do nothing else of the sweep.
 
 **When you are that agent,** lead it by the rest of this file. Start each agent it names with
-`spawn_agent` and `fork_turns: "none"`, and open its task with: read
-`${CLAUDE_PLUGIN_ROOT}/agents/sweep.md`, whose rules bind you, or `sweep-tools.md` there for a
-`program-clerk:sweep-tools` agent. Write every path out in full. Codex runs four agents at once, the
-person's session and you among them, so keep two at work: start the next as `wait_agent` says one is
-done.
+`spawn_agent` and `fork_turns: "none"`, its task the `prompt` the driver prints, or for a split or a
+trim: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules bind you, then the brief, with
+every path written out in full. When a blocked script told you what to pass on to your agents, open
+the task with it. Codex runs four agents at once, the person's session and you among them, so keep
+two at work: start the next as `wait_agent` says one is done.
 
 ## In Copilot
 
@@ -72,9 +72,10 @@ person its report as it is. Do nothing else of the sweep.
 
 **When you are that agent,** lead it by the rest of this file. Start each agent it names with
 `task`, that name as the `agent_type`, a short `name` of its own, and `mode: "sync"`, with every
-path written out in full. The person's plan sets how many agents run at once, you among them, from
-two up: when Copilot refuses one, start it again once another is done. Run each script in a command
-of its own, with nothing before or after it: Copilot asks the person about any other command.
+path written out in full. It comes with its rules, so point it at no file in `agents/`, and open
+none there yourself. The person's plan sets how many agents run at once, you among them, from two
+up: when Copilot refuses one, start it again once another is done. Run each script in a command of
+its own, with nothing before or after it: Copilot asks the person about any other command.
 
 ## In Antigravity
 
@@ -91,9 +92,9 @@ your turn. One message comes when it and every agent it started are done, with i
 person that report as it is. Do nothing else of the sweep.
 
 **When you are that agent,** lead it by the rest of this file. Start each agent it names with
-`invoke_subagent`, `TypeName: "self"`, and a `Role` of its own, and open its `Prompt` with: read
-`${CLAUDE_PLUGIN_ROOT}/agents/sweep.md`, whose rules bind you, or `sweep-tools.md` there for a
-`program-clerk:sweep-tools` agent. Write every path out in full. Then end your turn: each agent's
+`invoke_subagent`, `TypeName: "self"`, and a `Role` of its own, its `Prompt` the `prompt` the driver
+prints, or for a split or a trim: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules
+bind you, then the brief, with every path written out in full. Then end your turn: each agent's
 result comes in a message of its own, and you go on once you have them all.
 
 Run each script in a command of its own, with nothing before or after it. One that takes longer than
@@ -165,18 +166,12 @@ the report's `usage`, the `session` row is your own work.
    line saying whose: report that line and stop. When the allowance got that low since step 0, it
    prints `done` at once: go to the report.
 
-2. **Dispatch** every agent entry of the plan's `dispatch` list in one message, one Agent call each,
-   `subagent_type: "program-clerk:sweep"`, or `"program-clerk:sweep-tools"` for the `reports` pass,
-   labeled with its kind. The prompt: the entry's `pass` names the reference to follow,
-   `${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/<pass>.md`, whose sub-agent prompt takes the
-   agent's fields: its `holder`; its `scratch`, the folder the driver made for its files and removes
-   at `next`; its `recordsFile` or its `limit`; for the `enrich` pass its `mode` and `outline`; for
-   a triage pass its `triageKind` as `<kind>`; and, for the `reports` pass, the project the session
-   works in as `<project>`, the queue an accepted report's follow-up goes on, which the `project:`
-   line of `node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" who` names. An entry with `candidates`
-   and no agents is compaction: follow `references/compact.md` yourself for each folder it lists,
-   and treat a folder whose `plan` exits 3, another holder having one of its pieces, as skipped,
-   naming the folder and the holder.
+2. **Dispatch** every agent of the plan's `dispatch` list in one message, one Agent call each: its
+   `agent` as the `subagent_type`, its `description`, and its `prompt` as printed, which holds all
+   it needs. Open no pass's reference yourself: the agents read them. An entry with `candidates` and
+   no agents is compaction: follow `references/compact.md` yourself for each folder it lists, and
+   treat a folder whose `plan` exits 3, another holder having one of its pieces, as skipped, naming
+   the folder and the holder.
 
 3. **`next`** after every agent returns:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" next`. It measures again, floors a kind

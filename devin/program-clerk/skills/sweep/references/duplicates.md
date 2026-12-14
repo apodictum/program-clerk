@@ -31,8 +31,8 @@ main session.
    `--page=<p>` prints. Run each `show` as a call of its own, with no loop, pipe, or redirect: two
    pages pass the Bash tool's output limit, and their output comes back cut. Write the decisions map
    as JSON to a file in a folder of your own: in a sweep, the `scratch` folder your prompt names;
-   run alone, one you make with `mktemp -d`. Never open the worksheet itself: `show` prints all you
-   need of it.
+   run alone, the one `node "${CLAUDE_PLUGIN_ROOT}/scripts/folder.mjs"` prints. Never open the
+   worksheet itself: `show` prints all you need of it.
 
 3. **Resolve:**
 
@@ -40,8 +40,8 @@ main session.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve duplicate --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
-   nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it.
+   Run alone, the script removes the file once it has served, and that folder when nothing else is
+   in it, so remove nothing yourself; in a sweep, the driver removes it.
 
 Each worksheet item carries the pair's `distance` and both notes' briefs: title, type, status,
 dates, summary, and the first 30 or so lines of the body (`bodyHead`). That is usually enough to
@@ -123,22 +123,3 @@ confidence, and after the person confirms it. Then:
    history.
 5. **Accept the suggestion** with `accept_suggestion` and its id.
 6. **Release the lease** with `lease_release`, your holder, and the `claimToken`.
-
-## Sub-agent prompt
-
-A sweep dispatches this pass to a `program-clerk:sweep` agent, which never merges:
-
-```text
-subagent_type: program-clerk:sweep
-description: Triage <limit> duplicate suggestions
-prompt: |
-  Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/duplicates.md. Run its steps: prepare
-  duplicate with --claim --holder=<holder> --limit=<limit>, judge every pair by its Judgment
-  table, write the decisions file in <scratch>, and resolve. Keep the worksheet where the script
-  puts it: the script names it by the holder, so agents beside you never collide. Remove no
-  file or folder.
-  Never merge: mark a true duplicate "merge-candidate" for the main session. When in doubt between
-  "related" and "reject", answer "reject": a cross-reference must reflect real kinship, not a
-  coincidence of embeddings.
-  Return the harness's JSON report and at most five lines on skips and failures.
-```

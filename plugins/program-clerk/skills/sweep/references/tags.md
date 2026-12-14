@@ -34,8 +34,9 @@ You make the judgment; the harness does the rest.
    `--page=<p>` prints. Run each `show` as a call of its own, with no loop, pipe, or redirect: two
    pages pass the Bash tool's output limit, and their output comes back cut. Write the decisions map
    as JSON to a file in a folder of your own (in a sweep, the `scratch` folder your prompt names;
-   run alone, one you make with `mktemp -d`), keyed by each item's tag or id as `show` prints it.
-   Never open the worksheet itself: `show` prints all you need of it. `null` leaves an item pending.
+   run alone, the one `node "${CLAUDE_PLUGIN_ROOT}/scripts/folder.mjs"` prints), keyed by each
+   item's tag or id as `show` prints it. Never open the worksheet itself: `show` prints all you need
+   of it. `null` leaves an item pending.
 
 3. **Resolve:**
 
@@ -43,8 +44,8 @@ You make the judgment; the harness does the rest.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve <kind> --worksheet=<worksheet> --decisions=<file>
    ```
 
-   Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
-   nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it.
+   Run alone, the script removes the file once it has served, and that folder when nothing else is
+   in it, so remove nothing yourself; in a sweep, the driver removes it.
 
 The worksheet carries what the judgment needs. For `newTag`: each tag's note briefs, its `taxonomy`
 status, and its `neighbors`, the nearest canonical tags, closest first. For `tagSuggestion`: each
@@ -147,24 +148,6 @@ verdict may be missing: read `null` there as unknown, not absent.
 that are clearly relevant, so reject only a clear misframing. The harness keeps the taxonomy first:
 `resolve` refuses, before any write and with exit 3, to accept a tag that is neither a canonical nor
 an alias. Mint it through a `newTag` decision first, or defer.
-
-## Sub-agent prompt
-
-A sweep dispatches this pass to a `program-clerk:sweep` agent, once per kind, with the plan entry's
-`triageKind` as the kind:
-
-```text
-subagent_type: program-clerk:sweep
-description: Triage <limit> <kind> suggestions
-prompt: |
-  Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/tags.md. Run its steps for kind <kind>:
-  prepare with --claim --holder=<holder> --limit=<limit>, judge every worksheet item by its
-  Judgment sections, whose leanings bind you, write the decisions file in <scratch>, and resolve.
-  Keep the worksheet where the script puts it: the script names it by the holder, so agents beside
-  you never collide. Remove no file or folder. Answer "defer" or null for an item you can't
-  decide, never a forced answer: resolve reopens it.
-  Return the harness's JSON report and at most five lines on skips and failures.
-```
 
 ## Outside this pass
 

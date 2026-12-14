@@ -16,7 +16,7 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fakeServer} from '../helpers.mjs';
 import {makeSandbox, pluginTree, run, saveKey, session} from './setup.mjs';
-import {standInModel} from './stand-in-model.mjs';
+import {scripted, standInModel} from './stand-in-model.mjs';
 import {BRIEF, mcpStandIn} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
@@ -191,6 +191,22 @@ check(
 );
 tui.stop();
 
+console.log("\n== the person's answer, as a script finds it in the session's own record");
+await open();
+const typedStep = since =>
+  shell(`node /src/tests/containers/typed-since.mjs ${since.toISOString()}`);
+model.steps.set('typed', typedStep(new Date()));
+r = await go('typed');
+check(
+  r.out.includes('typed since: [go typed]'),
+  'the message that started the turn',
+  r.out + r.seen
+);
+model.steps.set('untyped', typedStep(new Date(Date.now() + 600_000)));
+r = await go('untyped');
+check(r.out.includes('typed since: []'), 'and none since a later time', r.out + r.seen);
+tui.stop();
+
 console.log('\n== a message sent while Copilot works');
 await open();
 await tui.enter('go busy');
@@ -315,6 +331,21 @@ model.steps.set('beside', patch('*** Add File: /tmp/beside.json', '+{}'));
 model.steps.set(
   'indented',
   patch(`*** Add File: ${FOLDER}/a.json`, '+{}', '  *** Add File: /tmp/indented.json', '+{}')
+);
+model.steps.set(
+  'wraps',
+  scripted(function* () {
+    const printed = yield shell(`node "${join(pkg, 'scripts', 'folder.mjs')}"`);
+    const folder = /\/\S+program-clerk-agent-\w+/.exec(printed)?.[0];
+    yield patch(`*** Add File: ${folder}/log.txt`, '+title: a log');
+    return folder;
+  })
+);
+r = await go('wraps');
+check(
+  r.questions.length === 0 && existsSync(`${JSON.parse(r.out)}/log.txt`),
+  'one for a script, in the folder the plugin prints: no question',
+  r.questions.join() + r.out + r.seen
 );
 r = await go('writer', {until: 'mine'});
 check(

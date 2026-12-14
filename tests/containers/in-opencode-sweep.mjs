@@ -3,7 +3,8 @@
 // lead and as each pass's agent, so this shows what the agents are given and what the person is asked, and no
 // model's judgment.
 
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {SWEEP_TOOLS} from '../../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {FIRST, helper, opencodeStage, reads, shell, writes} from './opencode-stage.mjs';
@@ -87,6 +88,18 @@ check(
   'and no tool of OpenCode that its file leaves out',
   agent.names.join()
 );
+setStep('wraps', function* () {
+  const folder = /(\/\S+program-clerk-agent-\w+)/.exec(yield shell(scriptAt('folder')))?.[1];
+  yield writes(join(folder, 'log.txt'), 'title: a log');
+  return folder;
+});
+const wraps = await go('wraps');
+check(
+  wraps.questions === 0 && existsSync(join(wraps.out, 'log.txt')),
+  'a file for a script is written unasked, in the folder the plugin prints',
+  wraps.out + wraps.seen
+);
+
 // Version 2 keeps a server's tools behind `execute`, and its address names none, so the stand-in has one.
 model.steps.set(
   'split',

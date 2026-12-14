@@ -19,11 +19,14 @@ import {allowanceOf} from './allowance.mjs';
 import {asksHelp, commandOf} from './args.mjs';
 import {fileSafe, holderOf, readText, sessionOf} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
+import {identityOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
 import {keyedConnection, request} from './http.mjs';
+import {findProject, isUndecided} from './project.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {agentFolder, dropAgentFolder} from './sandbox.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
+import {startOf} from './sweep-prompts.mjs';
 
 export const STAGES = [
   ['enrichBackfill', 'enrichStale', 'enrichOversized'],
@@ -135,7 +138,12 @@ const jsonOf = text => {
 
 export const run = async (
   argv,
-  {env = process.env, out = text => console.log(text), now = () => new Date()} = {}
+  {
+    env = process.env,
+    cwd = process.cwd(),
+    out = text => console.log(text),
+    now = () => new Date()
+  } = {}
 ) => {
   if (asksHelp(argv)) {
     out(USAGE);
@@ -156,6 +164,7 @@ export const run = async (
   };
 
   const holder = holderOf(sessionOf(env) || 'manual');
+  const {readsRules} = callerOf([], env);
 
   /** The account's sweep lease, taken or renewed with `token`; its token, or an Error saying whose. */
   const takeLease = async token => {
@@ -398,6 +407,19 @@ export const run = async (
       kind => counts[kind] > 0 && (!(kind in state.floors) || counts[kind] > state.floors[kind])
     );
 
+  // Whose queue takes a report's follow-up: the checkout's project, '' for none the account has.
+  const projectHere = async () => {
+    const top = topOf(cwd);
+    if (!top) return '';
+    const project = await findProject(
+      conn,
+      identityOf(top),
+      path => request(conn, path, {env}),
+      env
+    );
+    return project && !isUndecided(project) ? project.name : '';
+  };
+
   // Advances through the stages; a plan, or null when the round is complete.
   const plan = async (state, counts, lists) => {
     while (state.stage < STAGES.length) {
@@ -417,9 +439,11 @@ export const run = async (
             state.floors[kind] = counts[kind];
             continue;
           }
+          const project = entry.pass === 'reports' ? await projectHere() : '';
           for (const agent of entry.agents) {
             agent.scratch = scratchFor(state, agent.holder);
             mkdirSync(agent.scratch, {recursive: true, mode: 0o700});
+            Object.assign(agent, startOf(entry.pass, agent, {readsRules, project}));
           }
           dispatch.push(entry);
           state.holders[kind] = entry.agents.map(agent => agent.holder).filter(Boolean);

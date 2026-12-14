@@ -4,7 +4,7 @@
 
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
 import {
   installPlugin,
@@ -45,8 +45,9 @@ const wrapRules = [
   'Write',
   'Write(//tmp/**)',
   'Skill',
-  'Bash(mktemp:*)',
-  ...scripts.flatMap(script => [`Bash(node ${script}:*)`, `Bash(node "${script}":*)`]),
+  ...scripts
+    .flatMap(script => [script, join(dirname(script), 'folder.mjs')])
+    .flatMap(script => [`Bash(node ${script}:*)`, `Bash(node "${script}":*)`]),
   `${MCP}__resume_bundle`
 ];
 // Both lists take every argument up to the next flag.

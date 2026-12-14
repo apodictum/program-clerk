@@ -45,8 +45,8 @@ This pass has no harness: call the tools directly.
      compaction or split target for a note that grew too many links, or tuning how long notes are
      kept, and say where the item came from: the report's id, signal, current level, and threshold.
      Write the item's text to a file in a folder of your own (in a sweep, the `scratch` folder your
-     prompt names; run alone, one you make with `mktemp -d`, which `file` removes once the item is
-     written, so remove nothing yourself), then run:
+     prompt names; run alone, the one `node "${CLAUDE_PLUGIN_ROOT}/scripts/folder.mjs"` prints,
+     which `file` removes once the item is written, so remove nothing yourself), then run:
 
      ```bash
      node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" file <project> --title "<title>" --body-file <file>
@@ -67,24 +67,3 @@ This pass has no harness: call the tools directly.
 
 5. **Report** one line for each item: the signal, current level and threshold, the decision, the
    reason, and for an accept, the queue item.
-
-## Sub-agent prompt
-
-A sweep dispatches this pass to a `program-clerk:sweep-tools` agent, last of all, so a backlog
-report is judged against the queue the sweep left. Fill `<project>` with the project the session
-works in:
-
-```text
-subagent_type: program-clerk:sweep-tools
-description: Triage the server's reports
-prompt: |
-  Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/reports.md. Claim up to <limit> pending
-  suggestions of each kind, inefficiencyDetected and infrastructureUpgrade, with
-  claim_suggestions and holder <holder>, keeping each claim's claimToken. Check each signal
-  against live data, then resolve with resolve_suggestions_batch, resolvedBy "<holder>", and
-  that claim's claimToken: reject a by-design condition with a reason; accept a real one only
-  after filing its remediation as a Backlog item on the queue of project <project>, its text
-  written to a file in <scratch>; remove no file or folder. Never resolve
-  infrastructureUpgrade: reopen it with reopen_suggestion and list it in your report.
-  Return one line for each item: signal, current and threshold, decision, and reason.
-```

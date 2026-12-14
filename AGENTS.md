@@ -177,8 +177,10 @@ in it included. Their hooks run outside.
   its work tree, and git runs the programs a repository's configuration names.
 - **What an agent writes for a script to read goes in an `agentFolder`,** which is in the temp
   folder there and where an adapter says `readsInTemp`, in the one folder of it that `tempFolder`
-  names where the harness asks about the rest. What a script writes stays in the cache, but for what
-  an agent opens by itself: pages go in a `pagesFolder`, and a sweep's lists in its scratch folder.
+  names where the harness asks about the rest. A skill whose agent writes such a file by itself has
+  it ask `folder.mjs` for the folder, never `mktemp`, whose folder Copilot and OpenCode 1 ask about.
+  What a script writes stays in the cache, but for what an agent opens by itself: pages go in a
+  `pagesFolder`, and a sweep's lists in its scratch folder.
 
 ### One question for the plugin's scripts
 
@@ -352,13 +354,18 @@ the question, whether someone can answer it, and the answer's form.
     run: its terminal's `history.jsonl` says which ones a person typed, and `STAGE=reflect` of
     `agy.sh` fails when either file's form changes. OpenCode's two versions keep theirs in one
     database (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each.
-    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript.
+    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript. Where a
+    paste has no mark, its `file` lists and files nothing until the person's latest message in the
+    session's own record is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call
+    carries no pick, so it can neither give one for the person nor misstate theirs.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.
-  - `sweep.mjs` is `/sweep`'s driver; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are its passes'
-    harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that its harness
-    shows whole: an adapter's `pageBytes` says how much, where that is less than Claude Code shows.
+  - `sweep.mjs` is `/sweep`'s driver, and `sweep-prompts.mjs` each agent's whole task, which the
+    plan prints, so the lead opens no reference; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are
+    its passes' harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that
+    its harness shows whole: an adapter's `pageBytes` says how much, where that is less than Claude
+    Code shows.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no

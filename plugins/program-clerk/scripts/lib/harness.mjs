@@ -82,6 +82,7 @@ const CLAUDE_CODE = {
 // It runs a plugin's hooks in the plugin's own folder, so the workspace comes from the payload
 // alone. It ignores a non-zero exit, and reads `{}` from a PreToolUse hook as a refusal, so the
 // gate prints nothing to allow. An agent is a conversation of its own, with the person's as its root.
+// `readsRules`: its agents are none of the plugin's, so each reads the rules in the plugin's file.
 // `readsInTemp`: it asks the person about each file an agent reads outside the checkout, the plugin's
 // own folder, and the temp folder. `pageBytes`: it shows an agent 10,240 bytes of a command's output,
 // its own words about it among them, and cuts the rest from the middle.
@@ -104,6 +105,7 @@ const ANTIGRAVITY = {
   startReachesModel: true,
   readsInTemp: true,
   pageBytes: 9000,
+  readsRules: true,
   sandbox: {name: "Antigravity's sandbox", ask: () => 'with `BypassSandbox` set to true.'},
   consent: {
     kept: 'antigravity-allowed',
@@ -409,6 +411,7 @@ const CODEX = {
   startWaitsForTool: false,
   startReachesModel: true,
   contextMax: 100_000,
+  readsRules: true,
   editTools: ['apply_patch'],
   lease: {renewEvery: 900, end: 'released at session end'},
   // `sandbox`: one holds the agent's commands, and not the hooks (`sandbox.mjs`). `ask` says how the

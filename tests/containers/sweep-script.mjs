@@ -31,13 +31,13 @@ export const sweepScript = ({told, startAll, setStep, scriptAt, writes}) => {
     return text.replace(/\r/g, '');
   }
 
-  const enrichAgent = ({holder, scratch, recordsFile, limit, mode, outline}) =>
+  // The one command the printed task holds.
+  const prepareIn = prompt => /`(node [^`]+ prepare [^`]+)`/.exec(prompt)[1];
+
+  const enrichAgent = ({prompt, scratch}) =>
     function* () {
       const harness = scriptAt('sweep/enrich');
-      const how = {backfill: '', stale: '--stale', refresh: '--refresh'}[mode];
-      const prepared = yield* told(
-        `${harness} prepare ${how} ${outline ? '--outline' : ''} --holder=${holder} ${recordsFile ? `--records=${recordsFile}` : `--limit=${limit}`}`
-      );
+      const prepared = yield* told(prepareIn(prompt));
       const worksheet = worksheetIn(prepared);
       const text = yield* pagesOf(harness, worksheet);
       const items = text.split(/^item \d+ of \d+: /m).slice(1);
@@ -60,12 +60,10 @@ export const sweepScript = ({told, startAll, setStep, scriptAt, writes}) => {
       return `enriched ${items.length}`;
     };
 
-  const triageAgent = ({holder, scratch, limit, triageKind}) =>
+  const triageAgent = ({prompt, scratch, triageKind}) =>
     function* () {
       const harness = scriptAt('sweep/triage');
-      const prepared = yield* told(
-        `${harness} prepare ${triageKind} --claim --holder=${holder} --limit=${limit}`
-      );
+      const prepared = yield* told(prepareIn(prompt));
       const worksheet = worksheetIn(prepared);
       const text = yield* pagesOf(harness, worksheet);
       const ids = [...text.matchAll(/^item \d+ of \d+: (\S+)/gm)].map(([, id]) => id);
@@ -92,7 +90,7 @@ export const sweepScript = ({told, startAll, setStep, scriptAt, writes}) => {
         const prompts = agents.map(agent => {
           const step = `pass_${++started}`;
           setStep(step, (agent.pass === 'enrich' ? enrichAgent : triageAgent)(agent));
-          return `go ${step}`;
+          return `${agent.prompt}\n\ngo ${step}`;
         });
         ran.most = Math.max(ran.most, agents.length);
         ran.agents = Math.max(ran.agents, started);

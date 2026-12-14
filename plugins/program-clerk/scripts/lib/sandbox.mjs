@@ -19,6 +19,7 @@ import {tmpdir} from 'node:os';
 import {basename, dirname, join, relative, resolve, sep} from 'node:path';
 import {gitFolderOf} from './checkout.mjs';
 import {
+  MADE,
   SESSION_ID,
   cacheDir,
   pruneOlder,
@@ -36,6 +37,7 @@ export const LAUNCHER = 'run.mjs';
 const LAUNCHED = new Set([
   'check',
   'digest',
+  'folder',
   'key-scan',
   'lint',
   'queue',
@@ -84,7 +86,6 @@ export const openedIn = (env = process.env) => {
   return SESSION_ID.test(sessionId) ? readText(checkoutFile(sessionId, env)) : '';
 };
 
-const MADE = 'program-clerk-agent-';
 const MADE_KEPT_MS = 864e5;
 
 const folderAt = (folder, inTemp, tempFolder = '') => {
@@ -98,6 +99,9 @@ const folderAt = (folder, inTemp, tempFolder = '') => {
   mkdirSync(folder, {recursive: true, mode: 0o700});
   return folder;
 };
+
+/** A new folder in the temp folder, where the agent writes a file for one script to take. */
+export const workFolder = (env = process.env) => folderAt('', true, callerOf([], env).tempFolder);
 
 /** A folder an agent writes in for a script to read: `folder`, or a new one it can write in. */
 export const agentFolder = (folder, env = process.env) => {

@@ -67,6 +67,7 @@ test("a command takes its own options, not another's", t => {
 const WORDS = {
   'check.mjs': [],
   'digest.mjs': [],
+  'folder.mjs': [],
   'forge.mjs': ['token', 'show'],
   'handoff.mjs': ['who'],
   'key.mjs': ['show'],

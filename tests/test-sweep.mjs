@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {ALL_KINDS, optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
+import {startOf} from '../plugins/program-clerk/scripts/lib/sweep-prompts.mjs';
 import {fakeServer, removeAll, runHook, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
@@ -118,7 +119,7 @@ test("step 0 keeps a topic's title and reads its pieces back; the report's count
   t.matchString(report, /`embedAtClose`/, 'a closing embed that failed reaches the person');
 });
 
-test('each agent names its tools one by one, and the reference names an agent that exists', t => {
+test('each agent names its tools one by one', t => {
   const plugin = new URL('../plugins/program-clerk/', import.meta.url);
   const textOf = path => readFileSync(new URL(path, plugin), 'utf8');
   const tools = {};
@@ -145,11 +146,51 @@ test('each agent names its tools one by one, and the reference names an agent th
     named('mcp__plugin_program-clerk_program-clerk__'),
     'the same tools under either name of the server'
   );
-  for (const pass of ['enrich', 'tags', 'edges', 'duplicates', 'reports']) {
-    const text = textOf(`skills/sweep/references/${pass}.md`);
-    const type = /^subagent_type: program-clerk:(\S+)$/m.exec(text)[1];
-    t.equal(type, pass === 'reports' ? 'sweep-tools' : 'sweep', pass);
+});
+
+test("an agent's printed task holds all it needs: files that are there, its own names, its command", t => {
+  const common = {holder: 'h-1', scratch: '/tmp/scratch-h-1', limit: 100};
+  const listed = {...common, limit: undefined, recordsFile: '/tmp/a b/list.txt', records: 4};
+  const kinds = {tags: ['newTag', 'tagSuggestion'], edges: ['edgeType'], duplicates: ['duplicate']};
+  const starts = [
+    ['enrich', {...common, mode: 'backfill'}, /enrich\.mjs" prepare --holder=h-1 --limit=100`/],
+    [
+      'enrich',
+      {...listed, mode: 'stale'},
+      /enrich\.mjs" prepare --stale --holder=h-1 "--records=\/tmp\/a b\/list\.txt"`/
+    ],
+    [
+      'enrich',
+      {...listed, mode: 'refresh', outline: true},
+      /prepare --refresh --outline --holder=h-1 /
+    ],
+    ...Object.entries(kinds).flatMap(([pass, all]) =>
+      all.map(triageKind => [
+        pass,
+        {...common, triageKind},
+        new RegExp(`triage\\.mjs" prepare ${triageKind} --claim --holder=h-1 --limit=100\``)
+      ])
+    ),
+    ['reports', common, /claim_suggestions and holder h-1/]
+  ];
+  for (const [pass, fields, command] of starts) {
+    const {agent, description, prompt} = startOf(pass, fields, {readsRules: true, project: 'shop'});
+    const what = `${pass} ${fields.mode ?? fields.triageKind ?? ''}`;
+    t.equal(agent, `program-clerk:${pass === 'reports' ? 'sweep-tools' : 'sweep'}`, what);
+    t.matchString(prompt, command, what);
+    t.ok(prompt.includes('/tmp/scratch-h-1'), what);
+    t.notOk(/undefined|\$\{|<\w+>/.test(prompt + description), what);
+    const files = [...prompt.matchAll(/(?:^|[ "])((?:\/|[A-Z]:\/)[^"`]*?\.(?:md|mjs))/g)].map(
+      m => m[1]
+    );
+    t.ok(files.length >= 2 && files.every(file => existsSync(file)), `${what}: ${files}`);
   }
+  const [none, some] = ['', 'shop'].map(project => startOf('reports', common, {project}).prompt);
+  t.ok(some.includes('the queue of project shop') && !none.includes('the queue of project'));
+  t.notOk(
+    none.includes('agents/sweep-tools.md'),
+    'its rules come with it, but for the two that read them'
+  );
 });
 
 test('options: a pass by the name /sweep takes, a kind by its own, and a TypeError for anything else', t => {
@@ -733,6 +774,11 @@ test("the done report holds each harness pass's own report, so a reply that drop
     world.by = {inefficiencyDetected: 1};
     plan = await sweep(['next']);
     t.match(plan, {status: 'dispatch', dispatch: [{kind: 'report'}]});
+    t.matchString(
+      plan.dispatch[0].agents[0].prompt,
+      /the queue of project program-clerk,/,
+      "the checkout's own, where the follow-up goes"
+    );
 
     world.by = {};
     plan = await sweep(['next']);

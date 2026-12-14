@@ -215,10 +215,12 @@ export const readText = file => {
 
 export const secondsNow = () => Math.floor(Date.now() / 1000);
 
-// The form `mktemp -d` gives a name on Linux, macOS, and BusyBox.
-const MADE_FOLDER = /^tmp\.[A-Za-z0-9]{6,}$/;
+/** What the name of a folder the plugin makes in the temp folder opens with. */
+export const MADE = 'program-clerk-agent-';
+// Ours, and the form `mktemp -d` gives a name on Linux, macOS, and BusyBox.
+const MADE_FOLDER = new RegExp(`^(?:${MADE}|tmp\\.)[A-Za-z0-9]{6,}$`);
 
-/** Removes the folder `mktemp -d` made for a file, once it is empty. */
+/** Removes the folder made for a file, once it is empty. */
 const removeMadeFolder = (folder, temp = tmpdir()) => {
   // any other folder was there before the file, as a session's scratchpad is
   if (!MADE_FOLDER.test(basename(folder))) return;

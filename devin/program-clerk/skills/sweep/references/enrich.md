@@ -52,10 +52,11 @@ You write the enrichment; the harness does the rest.
    Bash tool's output limit, and their output comes back cut.
 
 3. **Judge.** Write the enrichments map as JSON to a file in a folder of your own (in a sweep, the
-   `scratch` folder your prompt names; run alone, one you make with `mktemp -d`), keyed by each
-   item's path as `show` prints it. Never open the worksheet itself: `show` prints all you need of
-   it. `null` skips a note, as does a note the map leaves out. In a sweep, a note you skip goes to
-   no later pass, and the sweep's report lists it as skipped.
+   `scratch` folder your prompt names; run alone, the one
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/folder.mjs"` prints), keyed by each item's path as `show`
+   prints it. Never open the worksheet itself: `show` prints all you need of it. `null` skips a
+   note, as does a note the map leaves out. In a sweep, a note you skip goes to no later pass, and
+   the sweep's report lists it as skipped.
 
 4. **Apply:**
 
@@ -63,9 +64,9 @@ You write the enrichment; the harness does the rest.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" apply --worksheet=<worksheet> --enrichments=<file>
    ```
 
-   Run alone, the script removes the file once it has served, and the folder `mktemp -d` made when
-   nothing else is in it, so remove nothing yourself; in a sweep, the driver removes it. With
-   `--dry-run`, `apply` lists what it would write and confirm, and writes nothing.
+   Run alone, the script removes the file once it has served, and that folder when nothing else is
+   in it, so remove nothing yourself; in a sweep, the driver removes it. With `--dry-run`, `apply`
+   lists what it would write and confirm, and writes nothing.
 
 A pass that stops before `apply` gives its notes back with
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/enrich.mjs" release --worksheet=<worksheet>`.
@@ -264,24 +265,3 @@ Enriched <n> notes: <new> new, <stale> refreshed (<delta> from a delta), <skippe
 
 The written, confirmed, skipped, `needsABody`, and `failures` figures come from the apply report;
 `remaining` comes from the `lint` tool's `coverage.enrichment.unenriched`.
-
-## Sub-agent prompt
-
-A sweep dispatches this pass to `program-clerk:sweep` agents, one Agent call for each agent of the
-plan's entry. Fill `<mode>` with the agent's `mode`, written `refresh with outline` when it has
-`outline: true`; `<holder>` with its `holder`; `<scratch>` with its `scratch`; and `<count>` with
-its `records` or its `limit`. Keep `--records=<recordsFile>` when the agent has a `recordsFile`, and
-put `--limit=<limit>` in its place when it has a `limit` instead.
-
-```text
-subagent_type: program-clerk:sweep
-description: Enrich <count> notes, mode <mode>
-prompt: |
-  Follow ${CLAUDE_PLUGIN_ROOT}/skills/sweep/references/enrich.md. Run its steps in mode <mode>:
-  prepare with that mode's options, --holder=<holder>, and --records=<recordsFile>. Keep the
-  worksheet where the script puts it. Read every page with show, each in a call of its own, with no
-  loop, pipe, or redirect. Write the enrichment for every item by the field guide, whose
-  rules bind you, and judge each kind of item as its section says. Answer null only for a note
-  you can't judge. Write the enrichments file in <scratch>, and remove no file or folder. Apply.
-  Return the apply report and at most five lines on skips and failures.
-```

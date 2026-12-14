@@ -1,4 +1,5 @@
-import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import test from 'tape-six';
 import {
@@ -16,6 +17,7 @@ import {
 } from '../plugins/program-clerk/scripts/lib/queue.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
 // The repositories a declaration names on the forge of `kind`.
@@ -516,6 +518,15 @@ test('a spent input goes, with the folder made for it once empty, only under the
     writeFileSync(join(two, 'other.txt'), 'x');
     t.ok(removeSpent(join(two, 'f.json'), {temp: root}));
     t.ok(existsSync(join(two, 'other.txt')), 'a folder with more in it stays');
+    const ours = workFolder({
+      ...process.env,
+      OPENCODE_SESSION_ID: 'ses_a',
+      CLAUDE_CODE_SESSION_ID: ''
+    });
+    t.equal(dirname(ours), join(tmpdir(), 'opencode'), 'where that agent writes unasked');
+    writeFileSync(join(ours, 'f.json'), '{}');
+    t.ok(removeSpent(join(ours, 'f.json')));
+    t.notOk(existsSync(ours), "and one of the plugin's own");
     for (const name of ['scratchpad', 'tmp.one', 'my.tmp.Ab3dE6']) {
       const own = join(root, name);
       mkdirSync(own);
