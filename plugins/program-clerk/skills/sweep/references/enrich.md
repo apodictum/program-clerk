@@ -255,13 +255,10 @@ agent:
 
 ## Report
 
-When you run the pass yourself, report it in this form:
+`apply`'s report ends the pass: look nothing else up. In a sweep, your prompt says what to return of
+it. Outside one, report in this form, each figure from that report:
 
 ```text
 Enriched <n> notes: <new> new, <stale> refreshed (<delta> from a delta), <skipped> skipped,
   needs a body: <paths>, errors: <count>
-<remaining> still without a summary: run /sweep enrich for the next batch.
 ```
-
-The written, confirmed, skipped, `needsABody`, and `failures` figures come from the apply report;
-`remaining` comes from the `lint` tool's `coverage.enrichment.unenriched`.

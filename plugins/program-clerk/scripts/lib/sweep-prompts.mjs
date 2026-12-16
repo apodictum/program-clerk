@@ -19,7 +19,7 @@ const enrich = ({mode, outline, holder, scratch, recordsFile, records, limit}) =
       `Run its steps in mode ${mode}${outline ? ' with outline' : ''}. Prepare with \`${scriptAt('enrich')} prepare${how}${outline ? ' --outline' : ''} --holder=${holder} ${which}\`.`,
       HARNESSED,
       "Write the enrichment for every item by the field guide, whose rules bind you, and judge each kind of item as its section says. Answer null only for a note you can't judge.",
-      `Write the enrichments file in ${scratch}, remove no file or folder, and apply.`,
+      `Write the enrichments to ${scratch}/enrichments.json, remove no file or folder, and apply.`,
       REPORT
     ]
   };
@@ -41,7 +41,7 @@ const triage = ({triageKind: kind, holder, scratch, limit}) => ({
     `Run its steps for kind ${kind}. Prepare with \`${scriptAt('triage')} prepare ${kind} --claim --holder=${holder} --limit=${limit}\`.`,
     HARNESSED,
     JUDGE[kind],
-    `Write the decisions file in ${scratch}, remove no file or folder, and resolve.`,
+    `Write the decisions to ${scratch}/decisions.json, remove no file or folder, and resolve.`,
     REPORT
   ]
 });
@@ -52,7 +52,7 @@ const reports = ({holder, scratch, limit, project}) => ({
     `Claim up to ${limit} pending suggestions of each kind, inefficiencyDetected and infrastructureUpgrade, with claim_suggestions and holder ${holder}, keeping each claim's claimToken.`,
     `Check each signal against live data, then resolve with resolve_suggestions_batch, resolvedBy "${holder}", and that claim's claimToken: reject a by-design condition with a reason.`,
     project
-      ? `Accept a real one only after filing its remediation as a Backlog item on the queue of project ${project}, its text written to a file in ${scratch}. Remove no file or folder.`
+      ? `Accept a real one only after filing its remediation as a Backlog item on the queue of project ${project}, its text written to a file such as ${scratch}/item-1.txt. Remove no file or folder.`
       : 'Reopen a real one with reopen_suggestion, and give its remediation in your report: this session works in no project whose queue could hold it.',
     'Never resolve infrastructureUpgrade: reopen it with reopen_suggestion and list it in your report.',
     'Return one line for each item: signal, current and threshold, decision, and reason.'

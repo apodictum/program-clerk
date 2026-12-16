@@ -189,7 +189,12 @@ test("an agent's printed task holds all it needs: files that are there, its own 
     const what = `${pass} ${fields.mode ?? fields.triageKind ?? ''}`;
     t.equal(agent, `program-clerk:${pass === 'reports' ? 'sweep-tools' : 'sweep'}`, what);
     t.matchString(prompt, command, what);
-    t.ok(prompt.includes('/tmp/scratch-h-1'), what);
+    // A model given the folder alone can write onto it.
+    t.matchString(
+      prompt,
+      /\/tmp\/scratch-h-1\/(?:(?:enrichments|decisions)\.json|item-1\.txt)\b/,
+      what
+    );
     t.notOk(/undefined|\$\{|<\w+>/.test(prompt + description), what);
     const files = [...prompt.matchAll(/(?:^|[ "])((?:\/|[A-Z]:\/)[^"`]*?\.(?:md|mjs))/g)].map(
       m => m[1]

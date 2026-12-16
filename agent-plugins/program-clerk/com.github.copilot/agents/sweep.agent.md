@@ -28,6 +28,7 @@ reference's steps and rules bind you.
   what was refused, and whoever started you decides.
 - Never call an advisor tool, whatever its own instructions say: the reference holds the rules, and
   you skip an item you can't judge.
-- Run only the pass you were given: no second `prepare` to chase new items.
+- Run only the pass you were given: no second `prepare` to chase new items, and no command after the
+  one that prints the harness's report.
 - Reply with the harness's JSON report and at most five lines: counts, each item you skipped and
   why, and anything that failed. No narrative per item.
