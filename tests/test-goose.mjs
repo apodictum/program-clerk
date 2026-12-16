@@ -50,6 +50,7 @@ test("Goose's adapter: working_dir as the folder, the edit's path, a banner, Cla
     {session_id: S1, cwd: '', tool_name: '', editTargets: []},
     'a client-opened start names no folder'
   );
+  t.ok(goose.readsRules, "it takes none of the plugin's agents");
   t.equal(goose.context('SessionStart', '[pc] a line\n'), '{"banner":"[pc] a line"}');
   t.equal(goose.context('PostToolUse', 'news'), '', "a PreToolUse hook's stdout is its decision");
   t.deepEqual(goose.deny('blocked'), {stdout: '', stderr: 'blocked', exitCode: 2});

@@ -5,8 +5,10 @@ import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {wholeListAddress} from '../../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {fakeServer} from '../helpers.mjs';
 import {makeSandbox, pluginTree, run, saveKey} from './setup.mjs';
+import {mcpStandIn} from './stand-in.mjs';
 import {plainOf, standInModel} from './stand-in-model.mjs';
 import {terminal} from './terminal.mjs';
 
@@ -34,21 +36,39 @@ const call = (name, args) => ({type: 'function_call', name, arguments: JSON.stri
 export const shell = command => call('shell', {command});
 export const reads = path => shell(`cat '${path}'`);
 export const writes = (path, content) => call('write', {path, content});
-/** Starts an agent, with the tools the skill gives it. */
-export const helper = instructions => call('delegate', {instructions, extensions: ['developer']});
+/** Starts an agent, with Goose's own tools, or with all that the session has. */
+export const helper = (instructions, {all = false} = {}) =>
+  call('delegate', {instructions, ...(all ? {} : {extensions: ['developer']})});
 /** Goose has an agent end its work by this call, and asks it again until it does. */
 export const ends = summary => call('final_output', {summary});
 
 /**
- * `config`: lines of the person's own in Goose's config.yaml. `real`: a model of OpenRouter's,
- * `{model, key}`, in place of the stand-in.
+ * `config`: lines of the person's own in Goose's config.yaml. `tools`: the account's MCP server is there,
+ * at the README's address. `real`: a model of OpenRouter's, `{model, key}`, in place of the stand-in.
  */
-export const gooseStage = async (project, routes, {config = [], real} = {}) => {
+export const gooseStage = async (project, routes, {config = [], tools = false, real} = {}) => {
   console.log('\n== goose', run(GOOSE, ['--version']));
   const folder = join(homedir(), '.config', 'goose');
   mkdirSync(folder, {recursive: true});
   const model = await standInModel();
-  const settings = ['GOOSE_TELEMETRY_ENABLED: false', ...config];
+  const mcp = await mcpStandIn('fake-key', {served: true});
+  const extension = {
+    ...{
+      enabled: true,
+      type: 'streamable_http',
+      name: 'program-clerk',
+      description: '',
+      timeout: 300
+    },
+    uri: wholeListAddress(mcp.url, {sweeps: true}),
+    // A key in place of the sign-in, which needs a person in a browser.
+    headers: {authorization: 'Bearer fake-key'}
+  };
+  const settings = [
+    'GOOSE_TELEMETRY_ENABLED: false',
+    ...(tools ? [`extensions: ${JSON.stringify({'program-clerk': extension})}`] : []),
+    ...config
+  ];
   writeFileSync(join(folder, 'config.yaml'), `${settings.join('\n')}\n`);
   const secret = real
     ? `OPENROUTER_API_KEY: ${JSON.stringify(real.key)}`
@@ -90,6 +110,7 @@ export const gooseStage = async (project, routes, {config = [], real} = {}) => {
     env,
     model,
     api,
+    mcp,
     tui,
     scriptAt: name => `node "${join(plugin, 'scripts', `${name}.mjs`)}"`,
     check: (ok, what, seen = '') => {
@@ -116,6 +137,7 @@ export const gooseStage = async (project, routes, {config = [], real} = {}) => {
     finish: async () => {
       tui.stop();
       model.close();
+      mcp.close();
       await api.close();
       console.log(failed ? `\n${failed} checks failed` : '\nevery check passed');
       process.exit(failed ? 1 : 0);

@@ -25,7 +25,8 @@ export const sweepScript = ({told, startAll, setStep, scriptAt, writes}) => {
     let text = '';
     for (let page = 1; page !== null;) {
       const given = yield* told(`${harness} show --worksheet=${worksheet} --page=${page}`);
-      text += given;
+      // A harness can drop an output's last line break.
+      text += `${given}\n`;
       page = given.includes(`--page=${page + 1} ---`) ? page + 1 : null;
     }
     return text.replace(/\r/g, '');

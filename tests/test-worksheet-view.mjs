@@ -173,8 +173,8 @@ const ITS_LINES =
 
 // A page in each script, printed as the harness named by `env` prints it, and cut by `isCut`.
 const everyPage = (t, env, isCut) => {
-  const [size, bytes] = pageLimitOf(env);
-  t.ok(bytes);
+  const [size, breakBytes] = pageLimitOf(env);
+  t.ok(breakBytes);
   const path = `/home/someone/.cache/program-clerk/sweep/${'s'.repeat(36)}/triage-${'h'.repeat(60)}.json`;
   const texts = [
     'the list\n'.repeat(900),
@@ -185,7 +185,7 @@ const everyPage = (t, env, isCut) => {
     '\n'.repeat(12_000),
     'line\n'.repeat(60)
   ];
-  const all = pagesOf(texts, size, bytes);
+  const all = pagesOf(texts, size, breakBytes);
   const seen = texts.map(() => '');
   for (const [i, parts] of all.entries()) {
     for (const {n, from, end} of parts) seen[n] += texts[n].slice(from, end);
@@ -198,7 +198,7 @@ const everyPage = (t, env, isCut) => {
 };
 
 test('in Antigravity every page comes whole, in any script, and in order', t => {
-  t.deepEqual(pageLimitOf({}), [PAGE_CHARS, false], "Claude Code's, and a terminal's");
+  t.deepEqual(pageLimitOf({}), [PAGE_CHARS, 0], "Claude Code's, and a terminal's");
   const isCut = output =>
     Buffer.byteLength((ITS_LINES + output).replace(/\n/g, '\r\n')) > ANTIGRAVITY_SHOWS;
   const pages = everyPage(t, {ANTIGRAVITY_ROOT_CONVERSATION_ID: 'a'}, isCut);
@@ -209,5 +209,12 @@ test('in Antigravity every page comes whole, in any script, and in order', t => 
 // had in fewer than a thousand.
 test('in Devin too, whose limit is in characters', t => {
   const pages = everyPage(t, {DEVIN_SESSION_ID: 'a'}, output => output.length > 19_000);
+  t.ok(pages < 16, 'and the pages are full');
+});
+
+// Goose 1.63.0 shows 50,000 bytes of an output and 2,000 lines, and past either its last 50 lines alone.
+test('in Goose too, whose limits are in bytes and in lines', t => {
+  const isCut = output => Buffer.byteLength(output) > 50_000 || output.split(/\r?\n/).length > 2000;
+  const pages = everyPage(t, {AGENT_SESSION_ID: 'a'}, isCut);
   t.ok(pages < 16, 'and the pages are full');
 });

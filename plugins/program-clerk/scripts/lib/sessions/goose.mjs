@@ -119,6 +119,7 @@ export const sessions = {
     env.GOOSE_SUBAGENT_MODEL
       ? 'Goose takes the model in your environment, GOOSE_SUBAGENT_MODEL, over one named for a run: change it there, or leave --model out'
       : '',
+  sweepLead: '',
   ruleFiles: (top, env) => [
     ['~/.config/goose/.goosehints', gooseFile('config', '.goosehints', env)],
     ['~/.config/goose/AGENTS.md', gooseFile('config', 'AGENTS.md', env)],

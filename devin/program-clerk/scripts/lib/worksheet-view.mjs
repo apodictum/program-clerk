@@ -6,10 +6,13 @@ import {callerOf} from './harness.mjs';
 /** The most characters one page prints, under the Bash tool's output limit. */
 export const PAGE_CHARS = 24000;
 
-/** What bounds a page where this runs, as `pagesOf` takes it: a size, and whether it is in bytes. */
+/**
+ * What bounds a page where this runs, as `pagesOf` takes it: a size, and the bytes a line break counts for,
+ * 0 for a size in characters. A terminal writes two.
+ */
 export const pageLimitOf = env => {
-  const {pageBytes} = callerOf([], env);
-  return pageBytes ? [pageBytes, true] : [PAGE_CHARS, false];
+  const {pageBytes, breakBytes = 2} = callerOf([], env);
+  return pageBytes ? [pageBytes, breakBytes] : [PAGE_CHARS, 0];
 };
 
 const toWhat = item => {
@@ -99,20 +102,21 @@ export const renderItem = (item, n, total) => {
 
 const isHighSurrogate = code => code >= 0xd800 && code <= 0xdbff;
 
-// In bytes, a line break counts as the two a terminal writes.
-const lengthOf = (text, bytes) =>
-  bytes ? Buffer.byteLength(text) + (text.match(/\n/g)?.length ?? 0) : text.length;
+const lengthOf = (text, breakBytes) =>
+  breakBytes
+    ? Buffer.byteLength(text) + (breakBytes - 1) * (text.match(/\n/g)?.length ?? 0)
+    : text.length;
 
 // Where `size` is full, never inside a surrogate pair.
-const fullAt = (text, from, size, bytes) => {
-  if (!bytes) {
+const fullAt = (text, from, size, breakBytes) => {
+  if (!breakBytes) {
     const end = Math.min(from + size, text.length);
     return end < text.length && isHighSurrogate(text.charCodeAt(end - 1)) ? end - 1 : end;
   }
   let end = from;
   for (let left = size; end < text.length;) {
     const char = String.fromCodePoint(text.codePointAt(end));
-    left -= lengthOf(char, bytes);
+    left -= lengthOf(char, breakBytes);
     if (left < 0) break;
     end += char.length;
   }
@@ -121,8 +125,8 @@ const fullAt = (text, from, size, bytes) => {
 
 // Ends at the last line break inside `size`, or, for a longer line, where it is full. `next` is null
 // after the last page.
-export const pageOf = (text, from = 0, size = PAGE_CHARS, bytes = false) => {
-  const full = fullAt(text, from, size, bytes);
+export const pageOf = (text, from = 0, size = PAGE_CHARS, breakBytes = 0) => {
+  const full = fullAt(text, from, size, breakBytes);
   if (full === text.length) return {page: text.slice(from), next: null};
   const lineEnd = text.lastIndexOf('\n', full - 1);
   const end = lineEnd >= from ? lineEnd + 1 : full;
@@ -132,21 +136,21 @@ export const pageOf = (text, from = 0, size = PAGE_CHARS, bytes = false) => {
 // An agent reads several short items in one call, so they share a page. A text longer than what is
 // left of a page starts its own.
 /** The pages of `texts`, each a list of `{n, from, end}`, the part it holds of `texts[n]`. */
-export const pagesOf = (texts, size = PAGE_CHARS, bytes = false) => {
+export const pagesOf = (texts, size = PAGE_CHARS, breakBytes = 0) => {
   const pages = [];
   let room = 0;
   texts.forEach((text, n) => {
     // with the line break that joins it to the one before
-    const joined = lengthOf(`\n${text}`, bytes);
+    const joined = lengthOf(`\n${text}`, breakBytes);
     if (joined <= room) {
       pages.at(-1).push({n, from: 0, end: text.length});
       room -= joined;
       return;
     }
     for (let from = 0; from !== null;) {
-      const {page, next} = pageOf(text, from, size, bytes);
+      const {page, next} = pageOf(text, from, size, breakBytes);
       pages.push([{n, from, end: from + page.length}]);
-      room = size - lengthOf(page, bytes);
+      room = size - lengthOf(page, breakBytes);
       from = next;
     }
   });

@@ -4,7 +4,8 @@ import http from 'node:http';
 export const BRIEF = {body: {lint: {ok: true}}};
 
 // As the account's endpoint answers, which keeps no session: a 202 for a notification or a
-// response, and a request's result as an event stream after a keepalive comment.
+// response, and a request's result as an event stream after a keepalive comment, or an error for a method
+// that it doesn't have.
 export const answerAsMcp = (res, message, resultOf) => {
   if (typeof message?.method !== 'string' || message.id == null) {
     res.writeHead(202, {'cache-control': 'no-store'}).end();
@@ -15,7 +16,12 @@ export const answerAsMcp = (res, message, resultOf) => {
     'cache-control': 'no-cache, no-transform'
   });
   res.write(': keepalive\n\n');
-  const answer = {result: resultOf(message), jsonrpc: '2.0', id: message.id};
+  const result = resultOf(message);
+  const answer = {
+    ...(result === undefined ? {error: {code: -32601, message: 'Method not found'}} : {result}),
+    jsonrpc: '2.0',
+    id: message.id
+  };
   res.end(`event: message\ndata: ${JSON.stringify(answer)}\n\n`);
 };
 
@@ -31,12 +37,10 @@ const MCP_RESULTS = {
     capabilities: {tools: {listChanged: false}},
     serverInfo: {name: 'program-clerk', version: '0'}
   }),
-  'tools/list': (_, tools) => ({tools: tools.map(toolOf)})
+  'tools/list': (_, tools) => ({tools: tools.map(toolOf)}),
+  'tools/call': () => ({content: [{type: 'text', text: 'the call came with the key'}]})
 };
-const mcpResultOf = (message, tools) =>
-  MCP_RESULTS[message.method]?.(message, tools) ?? {
-    content: [{type: 'text', text: 'the call came with the key'}]
-  };
+const mcpResultOf = (message, tools) => MCP_RESULTS[message.method]?.(message, tools);
 
 const askedIn = url =>
   (new URL(url, 'http://127.0.0.1').searchParams.get('tools') ?? '').split(',').filter(Boolean);

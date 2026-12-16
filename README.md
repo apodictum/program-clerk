@@ -179,7 +179,7 @@ later, for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
    given with each request:
 
    ```text
-   https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,rule_proposals,search,similar,status,supersede,tag_create,withdraw_proposal,write_file&texts=short
+   https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,rule_proposals,search,similar,status,supersede,tag_create,withdraw_proposal,write_file,claim_suggestions,reopen_suggestion,resolve_suggestions_batch,split,suggestions_summary&texts=short
    ```
 
 4. Start a session with `goose session`. Its `[pc]` lines show on your screen before the first
@@ -192,13 +192,18 @@ What differs there:
 - The `[pc]` lines reach you and never Goose's model, so start each session with
   `/program-clerk:pickup`, which tells the model where the project stands and gives it your team's
   rules, your own, and the project's.
-- Type the plugin's other commands with its name too, as in `/program-clerk:wrap`. `/sweep` doesn't
-  run there: [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents
-  it runs in.
+- Type the plugin's other commands with its name too, as in `/program-clerk:wrap`.
 - `/program-clerk:pc reflect` takes Goose 1.55 or later, which notes that you opened a session in
   its terminal, and Node.js 22.13 or later, which can read the database Goose keeps its sessions in.
+- Your own session leads a sweep there, since an agent in Goose can't start others. It reads its
+  whole conversation again at each step, so type `/program-clerk:sweep` in a new session.
+- A sweep's agents call the account's tools to split a long note or to check one of the server's
+  reports. If one reports that it has no such tool, the address in step 3 has changed since you
+  pasted it: in `~/.config/goose/config.yaml`, put the new one in the `uri` line of `program-clerk`.
 - When Goose names no folder as the session starts, the lease is claimed at the session's first tool
   call, and the start shows the account's lines alone.
+- Goose runs its agent's commands without asking you, unless you type `/mode approve` in a session,
+  so the agent can read the file that holds the key, as it can read your other files.
 
 ### In Kiro
 
@@ -736,8 +741,8 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, and in the Devin CLI, and
-`/pc reflect` in the Goose CLI too.
+in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, and in
+the Goose CLI.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -769,10 +774,10 @@ stale, by the data model in `skills/wrap/references/data-model.md`. The summary 
 by note, and what was left for you: an item a pass found ambiguous stays pending, and the summary
 lists it.
 
-In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, and Devin,
+In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
 `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each
 time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, where you type
-`/sweep`, and in Devin, start it in a new session, which leads the sweep itself.
+`/sweep`, and in Devin and Goose, start it in a new session, which leads the sweep itself.
 
 ## /ingest and /pc
 
@@ -1018,7 +1023,9 @@ the list price. In Devin, on its Free plan, `/pc reflect` read 162,000 to 225,00
 same 8 messages, most of them from the cache. `/sweep` read 0.6 to 0.7 million for 3 summaries and 5
 suggestions, and 0.8 million for 14 and 5, most of them from the cache. In Goose, on NVIDIA's
 Nemotron 3 Ultra, `/pc reflect` read 236,000 to 406,000 tokens for the same 8 messages, most of them
-from the cache. We compared no other models. Each run's report says what it used, by model.
+from the cache. `/sweep` read 0.5 million for 3 summaries and 5 suggestions, and 0.6 million for 14
+and 5, over half of them from the cache. We compared no other models. Each run's report says what it
+used, by model.
 
 ## Leases
 

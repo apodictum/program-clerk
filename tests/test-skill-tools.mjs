@@ -130,11 +130,11 @@ test("the sweep's own list is every tool its agents hold and no other skill name
   t.deepEqual(SWEEP_TOOLS, [...held].filter(tool => !SKILL_TOOLS.includes(tool)).sort());
 });
 
-test("the address asks the server for core and the skills' tools, each by a line for Goose", t => {
+test("the address asks the server for core and the skills' tools, each by a line for Goose, with the sweep's", t => {
   const fetched = toolsetAddress('https://api.programclerk.dev/mcp');
   t.equal(fetched, `https://api.programclerk.dev/mcp?toolsets=core&tools=${SKILL_TOOLS.join(',')}`);
-  const address = wholeListAddress('https://api.programclerk.dev/mcp');
-  t.equal(address, `${fetched}&texts=short`);
+  t.equal(wholeListAddress('https://api.programclerk.dev/mcp'), `${fetched}&texts=short`);
+  const address = wholeListAddress('https://api.programclerk.dev/mcp', {sweeps: true});
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   t.ok(
     readme.split(/\r?\n/).includes(`   ${address}`),

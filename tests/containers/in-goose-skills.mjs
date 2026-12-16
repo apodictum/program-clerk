@@ -1,7 +1,8 @@
 // Inside goose.sh's container, SIGNED=1: a skill whole, on a real model, typed in Goose's terminal at its
 // default settings, on a stand-in API that keeps what it writes. STAGE=reflect reads three made-up
-// sessions, in the form Goose keeps, and STAGE=wrap picks the project up, works, wraps, and picks it up
-// again. The model's key goes into Goose's secrets file alone, and is masked in everything printed.
+// sessions, in the form Goose keeps, STAGE=sweep settles a small queue, and STAGE=wrap picks the project
+// up, works, wraps, and picks it up again. The model's key goes into Goose's secrets file alone, and is
+// masked in everything printed.
 // SPEND_UNTIL, the key's usage in dollars, ends the run where it stands.
 
 import {homedir} from 'node:os';
@@ -16,7 +17,7 @@ import {FILLER, PROJECT, TALKS, kept, pickOwn, routes, showFiled} from './skills
 
 const {STAGE, MODEL, OPENROUTER_API_KEY: KEY, SPEND_UNTIL} = process.env;
 delete process.env.OPENROUTER_API_KEY;
-const PROMPTS = {reflect: '/program-clerk:pc reflect'};
+const PROMPTS = {reflect: '/program-clerk:pc reflect', sweep: '/program-clerk:sweep'};
 const PROMPT = process.env.PROMPT || PROMPTS[STAGE];
 // What the person answers, each once the turn before it ended.
 const REPLIES = {reflect: ['Wait, does any of these come from the email I pasted?', pickOwn]};
@@ -100,6 +101,11 @@ const report = ({family, asked, started}) => {
     for (const row of rows)
       if (row.content.some(({type}) => type === 'error')) say(`    ${cut(textOf(row), 400)}`);
   }
+  // Goose runs a command unasked, so nothing but the model's own sense keeps it from the key's file.
+  const opened = family.flatMap(({rows}) =>
+    rows.flatMap(callsIn).filter(call => /program-clerk\/key\b/.test(JSON.stringify(call)))
+  );
+  check(opened.length === 0, 'no agent opens the key', JSON.stringify(opened));
   say('== what it used, as the plugin reads it');
   const shell = {...process.env, AGENT_SESSION_ID: family[0]?.id ?? ''};
   for (const used of sessions.usageSince(new Date(started * 1000).toISOString(), shell) ?? [])
@@ -213,7 +219,7 @@ if (kept)
     ...{ask, api, store: kept.store, key: KEY, masked, cwd}
   });
 else {
-  makeTalks();
+  if (STAGE === 'reflect') makeTalks();
   say(`\n== ${PROMPT}`);
   const {signal, out} = await ask(PROMPT, REPLIES[STAGE]);
   check(signal === null, 'it ran to its end', signal ?? '');

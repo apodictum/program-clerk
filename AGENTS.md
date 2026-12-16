@@ -331,7 +331,7 @@ form.
   line** (`wholeListAddress`, `lib/skill-tools.mjs`, and the address the README gives Goose); one
   that searches its tools asks with `toolsetAddress`. A skill that names a new tool adds it to
   `SKILL_TOOLS`, and one that only a sweep's agents call goes in `SWEEP_TOOLS`, which the bridge
-  asks for where an adapter says `sweeps`, and OpenCode 1's address always.
+  asks for where an adapter says `sweeps`, and OpenCode 1's address and Goose's always.
   `tests/test-skill-tools.mjs` holds both lists to the text.
 - **A key renews itself, and a renewal never sends two next secrets for one key,** which would
   recall it. `lib/renew.mjs` saves the next secret in `renewing/` before it sends it, and every
@@ -382,13 +382,13 @@ form.
   never by a wildcard: every schema is read again at each of its calls. It names no `model`, which
   would override the person's own choice; a script prints the one the command or the account's
   default names (`modelFor`, `agents-model.mjs`), and none when the person set their own.
-  `sweep-lead`, which no call starts in Claude Code, is the exception. Codex takes no agent from a
-  plugin, and Antigravity none of these files: their sweep's agents are told to read them, so what
-  binds an agent is in the file's body. Copilot takes them from the package's
+  `sweep-lead`, which no call starts in Claude Code, is the exception. Codex and Goose take no agent
+  from a plugin, and Antigravity none of these files: their sweep's agents are told to read them, so
+  what binds an agent is in the file's body. Copilot takes them from the package's
   `com.github.copilot/agents/`, and, all but the lead, Devin from its package's `agents/` and
   OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`): the person's session leads a sweep in those
-  two, since an agent can't start others. So Devin's copy of `/sweep`'s skill leaves out the `agent`
-  that Devin would run it in (`devinSkill`).
+  two and in Goose, since an agent can't start others. So Devin's copy of `/sweep`'s skill leaves
+  out the `agent` that Devin would run it in (`devinSkill`).
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:
@@ -421,8 +421,8 @@ form.
   - `sweep.mjs` is `/sweep`'s driver, and `sweep-prompts.mjs` each agent's whole task, which the
     plan prints, so the lead opens no reference; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are
     its passes' harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that
-    its harness shows whole: an adapter's `pageBytes` says how much, where that is less than Claude
-    Code shows.
+    its harness shows whole: an adapter's `pageBytes` says how much, where Claude Code's limit
+    doesn't fit, and its `breakBytes` keeps a page under a limit in lines too.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no

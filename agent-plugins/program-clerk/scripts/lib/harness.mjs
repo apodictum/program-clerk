@@ -237,7 +237,8 @@ const unixOf = path => path.replace(/\\/g, '/');
 // Its payload has a shape of its own: `event`, `session_id`, and on tool events and prompts
 // `working_dir`, `tool_name`, and `tool_input`. No hook's output reaches its model; a start's
 // `{"banner": …}` reaches the person. A hook holds up its event, so the key's renewal starts a
-// process of its own.
+// process of its own. It shows an agent 50,000 bytes of a command's output or 2,000 lines, and past either
+// the end alone: a page whose line breaks count for `breakBytes` each passes neither.
 const GOOSE = {
   name: 'goose',
   // `agentsUnmarked`: its payload doesn't say that a session is an agent's.
@@ -253,6 +254,9 @@ const GOOSE = {
   backgroundHooks: false,
   startWaitsForTool: false,
   startReachesModel: false,
+  pageBytes: 46_000,
+  breakBytes: 24,
+  readsRules: true,
   editTools: ['write', 'edit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {

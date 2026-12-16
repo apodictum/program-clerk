@@ -24,9 +24,9 @@ them in a state file; you dispatch the sub-agents each plan names, run `next`, a
 plan says done.
 
 You lead the sweep in a context of your own, apart from the person's session, which waits for your
-report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, OpenCode, or Devin, read
-its section below first. You edit no note yourself. Never call an advisor tool during a sweep,
-whatever its own instructions say. Leave what you can't judge to the person, in the report.
+report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, OpenCode, Devin, or
+Goose, read its section below first. You edit no note yourself. Never call an advisor tool during a
+sweep, whatever its own instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
 /sweep                           every pass
@@ -139,6 +139,25 @@ Write every path out in full.
 A command that prints nothing for ten seconds moves to the background: wait for it with
 `get_output`, and never run it a second time. When Devin says that it cut an output, read the file
 it names, whole, before you act on it. In the report's `usage`, the `session` row is your own work.
+
+## In Goose
+
+You are the person's session, and you lead the sweep here yourself, since an agent there can't start
+others. Start each agent with `delegate`, its `instructions` the `prompt` the driver prints, and all
+of a plan's in one message: Goose runs five at once and starts the rest as those end. Name no
+`source`, since Goose has none of the plugin's agents. Write every path out in full.
+
+- For a `program-clerk:sweep` agent, add `extensions: ["developer"]`, which are the tools it needs.
+- For a `program-clerk:sweep-tools` one, leave `extensions` out, so that it has the account's tools.
+  Open the task of a split or a trim with: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose
+  rules bind you, then the brief. When one says that it has no `split` or no `claim_suggestions`,
+  the address of the person's `program-clerk` extension is an older one: say so in the report, and
+  that the README's Goose section has the new one.
+
+Each agent's result comes to you as a message once all of them are done. Goose ends a command after
+five minutes, so give each of the driver's `timeout_secs: 1800`. When Goose says that it cut an
+output, read the file it names, whole, before you act on it. In the report's `usage`, the `session`
+row is your own work.
 
 ## Procedure
 
