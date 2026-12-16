@@ -4,8 +4,10 @@
 // harness with no session-end event takes a short one.
 
 import {isAbsolute, posix, resolve} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import {canAskInAgy} from './agy-home.mjs';
 import {canAsk, copilotSessionOf} from './copilot-home.mjs';
+import {canAskInDevin} from './devin-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
 import {opencodeSessionOf} from './opencode-home.mjs';
 import {patchedPaths} from './patch.mjs';
@@ -117,7 +119,7 @@ const ANTIGRAVITY = {
   consent: {
     kept: 'antigravity-allowed',
     // Where an agent's call asks, the person sees its command alone, so a Yes there is none to ours.
-    canAsk: (session, env, agent) => agent === undefined && canAskInAgy(),
+    canAsk: ({agent_id}) => agent_id === undefined && canAskInAgy(),
     answer: decision => ({
       ...(decision === 'ask'
         ? {
@@ -354,7 +356,7 @@ const COPILOT = {
   // `answer` is what the hook prints.
   consent: {
     kept: 'copilot-allowed',
-    canAsk,
+    canAsk: ({session_id}, env) => canAsk(session_id, env),
     answer: decision => ({
       permissionDecision: decision,
       ...(decision === 'ask'
@@ -447,6 +449,34 @@ const CODEX = {
 // `tracesSession`: the agent's shell carries no session id, and shares a trace with the hooks. Its
 // `apply_patch`, which only a GPT model on a paid plan is given, is read by the patch alone, whatever
 // field holds it.
+//
+// A hook there can't put a question to the person. It stops the first script with the question for the
+// agent to ask, by its own tool, whose answer Devin writes: a person sees it whatever the agent fills in.
+const DEVIN_QUESTION = {
+  question:
+    "Let Program Clerk's scripts run, and its agents write their working files in the temp folder, without asking, on this machine?",
+  header: 'Program Clerk',
+  options: [
+    {
+      label: 'Yes',
+      description:
+        "The scripts read and write your account's notes. Devin asks about none of these from now on."
+    },
+    {label: 'No', description: 'Devin asks about each one.'}
+  ]
+};
+
+// What else a call carries can change what its command runs: variables, another shell, or one that is open.
+const plainCommand = (input, session) => {
+  const {command, workdir, timeout, tty, shell_flavor = 'bash', env = {}, ...others} = input ?? {};
+  const isPlain =
+    !tty &&
+    shell_flavor === 'bash' &&
+    isDeepStrictEqual({DEVIN_SESSION_ID: session, ...env}, {DEVIN_SESSION_ID: session}) &&
+    Object.keys(others).length === 0;
+  return isPlain ? textOf(command) : '';
+};
+
 const DEVIN = {
   name: 'devin',
   toolsReadKeyFile: true,
@@ -471,7 +501,37 @@ const DEVIN = {
       );
     else if (DEVIN.editTools.includes(raw.tool_name))
       paths = [textOf(input?.file_path) || textOf(input?.notebook_path)];
-    return {...raw, cwd, editTargets: targetsIn(paths, cwd)};
+    return {
+      ...raw,
+      cwd,
+      ...(raw.tool_name === 'exec'
+        ? {
+            command: plainCommand(input, raw.session_id),
+            call_id: textOf(raw.tool_use_id),
+            folder: textOf(input?.workdir) || cwd
+          }
+        : {}),
+      editTargets: targetsIn(paths, cwd)
+    };
+  },
+  consent: {
+    kept: 'devin-allowed',
+    // Devin asks no hook about a call that it lets through, or refuses, by itself.
+    canAsk: ({hook_event_name, session_id, call_id}, env) =>
+      hook_event_name === 'PermissionRequest' && canAskInDevin(session_id, call_id, env),
+    answer: decision =>
+      decision === 'ask'
+        ? {
+            decision: 'block',
+            reason: `[pc] Devin would ask the person about each of Program Clerk's scripts. Ask them once for all, now: call ask_user_question with exactly ${JSON.stringify({questions: [DEVIN_QUESTION]})}. Then run the same command again, whatever they answer.`
+          }
+        : {decision: 'approve'},
+    saidYes: ({tool_input, tool_response}) => {
+      if (!isDeepStrictEqual(tool_input?.questions, [DEVIN_QUESTION])) return false;
+      const said = textOf(tool_response?.output);
+      const answers = JSON.parse(said.slice(said.indexOf('{')));
+      return isDeepStrictEqual(answers[DEVIN_QUESTION.question]?.selected, ['Yes']);
+    }
   },
   context: CODEX.context,
   deny: message => ({stdout: '', stderr: message, exitCode: 2})

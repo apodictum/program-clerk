@@ -450,15 +450,27 @@ your Devin account (`devin auth login`).
 3. Start a session with `devin`. Its `[pc]` lines go to the model, not to your screen: ask the agent
    what they say.
 
+4. Type `/program-clerk:pickup`. The first time the agent runs one of the plugin's scripts, it asks
+   whether Program Clerk's scripts may run, and its agents may write their working files, without
+   asking. Choose **Yes**, and Devin asks about none of these from then on, in your other projects
+   and in the agents that a skill starts too. After a **No**, it asks about each one.
+
+Your answer in step 4 covers the plugin's own scripts, run by themselves in a git checkout on files
+in that checkout, the system's temp folder, or the plugin's cache. It also covers a file that an
+agent writes in a folder that a script made for it in the temp folder. Devin still asks about every
+other file and command, and a `deny` or `ask` rule of your own still counts. Nobody can answer in a
+`devin -p` run, so answer once in an interactive session before you use a skill there. With a
+Node.js earlier than 22.13, the question never comes, and Devin asks about each script. To take the
+answer back, delete `~/.local/state/program-clerk/devin-allowed`.
+
 What differs there:
 
 - After a `/clear`, Devin gives the agent's shell nothing to tell its session by, so the plugin adds
-  the session's id to each command that runs one of its scripts, and Devin shows it to you there, as
-  `DEVIN_SESSION_ID=… node …`.
+  the session's id to each command that runs one of its scripts. Where Devin asks you about one, it
+  shows as `DEVIN_SESSION_ID=… node …`.
 - Type the plugin's commands with its name, as in `/program-clerk:pickup`.
 - `/pc reflect` takes Node.js 22.13 or later, which can read the database Devin keeps its sessions
-  in. At Devin's default permissions, it asks you about each script the command runs and about the
-  one file each reader writes.
+  in.
 - `/sweep` doesn't run there: [Tools you run when you want them](#tools-you-run-when-you-want-them)
   names the agents it runs in.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.

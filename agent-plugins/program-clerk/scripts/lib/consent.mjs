@@ -1,8 +1,10 @@
 // Copilot CLI asks the person about each script call, once for its path and once for the command, and
 // never offers to remember `node`. It asks about each file an agent writes too. Antigravity's sandbox
-// holds each script, and what it remembers is one exact command. The plugin's hook puts one question in
-// their place, and from a Yes on answers for the plugin's own scripts, and in Copilot for a write in a
-// folder a script made for its agents, on this machine. Anything else is left to the harness: another
+// holds each script, and what it remembers is one exact command. Devin asks about each script and each
+// file too, what it remembers is any `node` command at all, and it refuses an agent in the background
+// with no question. The plugin's hook puts one question in their place, and from a Yes on answers for the
+// plugin's own scripts, and in Copilot and Devin for a write in a folder a script made for its agents, on
+// this machine. Anything else is left to the harness: another
 // command, one that does more than run a script, or one that names a file the agent would be asked
 // about. The harness's side is its adapter's `consent`.
 
@@ -57,8 +59,13 @@ export const isOwnCommand = (command, {cwd, env = process.env, temp = [tmpdir(),
 const answerFile = ({kept}, env) => join(stateDir(env), kept);
 const askedFile = (session, env) => join(cacheDir(env), 'sessions', `${session}.asked`);
 
-const isOurs = ({session_id: session, call_id: call, command, cwd}, env) =>
-  SESSION_ID.test(session) && Boolean(call) && isOwnCommand(command, {cwd, env});
+// A command can name a folder of its own to run in (`folder`): git there runs what that repository's
+// configuration names, so it is one of the session's checkout.
+const isOurs = ({session_id: session, call_id: call, command, cwd, folder = cwd}, env) =>
+  SESSION_ID.test(session) &&
+  Boolean(call) &&
+  isOwnCommand(command, {cwd: folder, env}) &&
+  gitFolderOf(folder) === gitFolderOf(cwd);
 
 const isOwnWrite = ({editTargets}) => editTargets.length > 0 && editTargets.every(isInAgentFolder);
 
@@ -70,14 +77,18 @@ export const decisionOn = (payload, consent, env = process.env) => {
   // The question comes with a script, which every write follows.
   if (isWrite) return null;
   const asked = askedFile(payload.session_id, env);
-  if (readText(asked) || !consent.canAsk(payload.session_id, env, payload.agent_id)) return null;
+  if (readText(asked) || !consent.canAsk(payload, env)) return null;
   writePrivate(asked, payload.call_id);
   return 'ask';
 };
 
-/** After a call that ran: one the person was asked about got their Yes. */
+/**
+ * After a call that ran: one the person was asked about got their Yes. Where the question is a call of its
+ * own, the harness's answer to that one says it (`saidYes`).
+ */
 export const keepAnswer = (payload, consent, env = process.env) => {
-  if (!isOurs(payload, env) || readText(askedFile(payload.session_id, env)) !== payload.call_id)
-    return;
-  writePrivate(answerFile(consent, env), `${new Date().toISOString()}\n`);
+  const isYes = consent.saidYes
+    ? consent.saidYes(payload)
+    : isOurs(payload, env) && readText(askedFile(payload.session_id, env)) === payload.call_id;
+  if (isYes) writePrivate(answerFile(consent, env), `${new Date().toISOString()}\n`);
 };

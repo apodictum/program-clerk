@@ -105,8 +105,8 @@ export const workFolder = (env = process.env) => folderAt('', true, callerOf([],
 
 /** A folder an agent writes in for a script to read: `folder`, or a new one it can write in. */
 export const agentFolder = (folder, env = process.env) => {
-  const {sandbox, readsInTemp, tempFolder} = callerOf([], env);
-  return folderAt(folder, Boolean(sandbox || readsInTemp), tempFolder);
+  const {sandbox, readsInTemp, consent, tempFolder} = callerOf([], env);
+  return folderAt(folder, Boolean(sandbox || readsInTemp || consent), tempFolder);
 };
 
 /** A folder a script writes in for an agent to read: `folder`, or a new one it can read unasked. */

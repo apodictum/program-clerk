@@ -141,14 +141,16 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
   const {hooks, ...others} = JSON.parse(readFileSync(join(PACKAGE, 'hooks.json'), 'utf8'));
   t.deepEqual(others, {});
   t.deepEqual(Object.keys(hooks).sort(), [
+    'PermissionRequest',
     'PostToolUse',
     'PreToolUse',
     'SessionEnd',
-    'SessionStart'
+    'SessionStart',
+    'UserPromptSubmit'
   ]);
   t.deepEqual(
     hooks.PreToolUse.map(group => group.matcher),
-    [`^(${harnessOf(DEVIN).editTools.join('|')})$`, '^exec$'],
+    [`^(${harnessOf(DEVIN).editTools.join('|')})$`, '^(exec|write|edit)$'],
     'the gate matches the tools the adapter names, and no tool whose name holds one, as write_to_process'
   );
   const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
@@ -157,7 +159,7 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
     t.equal(type, 'command');
     t.equal(timeout, 5, 'an explicit timeout');
     const name =
-      /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)"(?: --whose=(?:team|me))? --harness=devin$/.exec(
+      /^node "\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)"(?: --whose=(?:team|me)| --after)? --harness=devin$/.exec(
         command
       )?.[1];
     t.ok(name && existsSync(join(PACKAGE, 'scripts/hooks', name)), command);
@@ -258,7 +260,7 @@ test("after a /clear, a script of the plugin's is told its session, and no other
   const env = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: '', DEVIN_PROJECT_DIR: repo});
   const given = async (tool_input, more = {}) => {
     const call = toolCall(S1, 'exec', tool_input);
-    const r = await runHook('session-name.mjs', call, {...env, ...more}, DEVIN);
+    const r = await runHook('own-scripts.mjs', call, {...env, ...more}, DEVIN);
     t.equal(r.code, 0);
     return r.stdout && JSON.parse(r.stdout);
   };
@@ -286,6 +288,48 @@ test("after a /clear, a script of the plugin's is told its session, and no other
     t.matchString(who.stdout, new RegExp(`${host}/${S1}\\b`));
   } finally {
     await server.close();
+    removeAll(home);
+  }
+});
+
+test("the agent is told the plugin's folder as one of its skills comes in, and at no other time", async t => {
+  const home = scratch();
+  const env = hookEnv(home, null);
+  const told = async payload => {
+    const r = await runHook('skill-folder.mjs', {session_id: S1, ...payload}, env, DEVIN);
+    t.deepEqual([r.code, r.stderr], [0, '']);
+    return r.stdout && JSON.parse(r.stdout).hookSpecificOutput;
+  };
+  const typed = prompt => told({hook_event_name: 'UserPromptSubmit', prompt, source: 'user'});
+  const loaded = skill =>
+    told({hook_event_name: 'PostToolUse', tool_name: 'skill', tool_input: {skill}});
+  const folder = PLUGIN.replace(/\\/g, '/');
+  try {
+    const {hookEventName, additionalContext} = await typed('/program-clerk:pc reflect');
+    t.equal(hookEventName, 'UserPromptSubmit', 'Devin reads an answer that names its event alone');
+    t.equal(
+      additionalContext,
+      `[pc] The person typed: /program-clerk:pc reflect\n[pc] Program Clerk's plugin is in ${folder}: write that folder wherever its skills say \${CLAUDE_PLUGIN_ROOT}. Run each of its scripts in a command of its own, with nothing before or after it: Devin asks the person about any other.\n`
+    );
+    const long = (await typed(`/program-clerk:wrap a\nb ${'c'.repeat(5000)}`)).additionalContext;
+    t.matchString(
+      long,
+      /^\[pc\] The person typed: \/program-clerk:wrap a b c{276}\n\[pc\] Program/
+    );
+    for (const name of ['wrap', 'program-clerk:pickup']) {
+      const {hookEventName, additionalContext} = await loaded(name);
+      t.equal(hookEventName, 'PostToolUse', name);
+      t.matchString(additionalContext, /^\[pc\] Program Clerk's plugin is in /);
+    }
+    for (const prompt of ['go on', '/other:pc', 'run /program-clerk:pc', '/program-clerk:none'])
+      t.equal(await typed(prompt), '', prompt);
+    t.equal(await loaded('another'), '');
+    t.equal(
+      await told({hook_event_name: 'PostToolUse', tool_name: 'skill'}),
+      '',
+      'a list of skills'
+    );
+  } finally {
     removeAll(home);
   }
 });

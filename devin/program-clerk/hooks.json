@@ -41,6 +41,17 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/skill-folder.mjs\" --harness=devin",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "^(write|edit|notebook_edit|apply_patch)$",
@@ -53,11 +64,23 @@
         ]
       },
       {
+        "matcher": "^(exec|write|edit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/own-scripts.mjs\" --harness=devin",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
         "matcher": "^exec$",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/session-name.mjs\" --harness=devin",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/own-scripts.mjs\" --harness=devin",
             "timeout": 5
           }
         ]
@@ -69,6 +92,26 @@
           {
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/scripts/hooks/after-tool.mjs\" --harness=devin",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^ask_user_question$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/own-scripts.mjs\" --after --harness=devin",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "^skill$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/skill-folder.mjs\" --harness=devin",
             "timeout": 5
           }
         ]

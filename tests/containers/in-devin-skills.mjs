@@ -1,6 +1,6 @@
 // Inside devin.sh's container: a skill whole, in a signed-in Devin CLI, typed in its terminal interface at
 // its default permissions, on a stand-in API that keeps what it writes. Every question Devin puts is
-// counted and answered Allow, once. STAGE=reflect reads three made-up sessions, in the form Devin writes,
+// counted and answered Yes, or Allow, once. STAGE=reflect reads three made-up sessions, in the form Devin writes,
 // and answers the list with `all`. STAGE=wrap picks the project up, works, wraps, and picks it up again.
 // The sessions are in a database of the container's own, so none stays on the sign-in's volume.
 
@@ -63,9 +63,14 @@ const all = (sql, ...values) => {
 // ── a session, its questions answered ───────────────────────────────────
 
 const tui = terminal();
-const QUESTION = /❭ Allow\b/;
+const QUESTION = /❭ (?:Allow\b|1 Yes)/;
+const OURS = "the plugin's one question";
+// An answered question stays on the screen above the next one.
 const kindOf = screen => {
-  if (/Exec\(/.test(screen)) return /program-clerk/.test(screen) ? 'a script' : 'another command';
+  if (/❭ 1 Yes/.test(screen))
+    return /Program Clerk's scripts run/.test(screen) ? OURS : 'a question';
+  if (/Exec\(/.test(screen))
+    return /Exec\([^)]*\bnode\)/.test(screen) ? 'a script' : 'another command';
   return /Write\(|Editing|Creating/.test(screen) ? 'a file written' : 'something else';
 };
 const LAST = `SELECT created_at AS at, json_extract(chat_message, '$.role') AS role,
@@ -136,7 +141,8 @@ const ask = async (...prompts) => {
   return {
     code: out === null ? 1 : 0,
     signal: out === null ? 'cut at the cap' : null,
-    out: out ?? ''
+    out: out ?? '',
+    asked
   };
 };
 
@@ -193,12 +199,14 @@ if (kept)
   });
 else {
   makeUp();
-  const {signal} = await ask(PROMPT, ...(process.env.PROMPT ? [] : ['all']));
+  const {signal, asked} = await ask(PROMPT, ...(process.env.PROMPT ? [] : ['all']));
   showFiled();
   // The pick counts only when the reader sees that a person typed it.
   const filed = sent.some(({path}) => path);
   if (!filed) console.log('\nNOT OK: nothing was filed');
-  failed = signal !== null || !(filed || process.env.PROMPT);
+  const ours = asked.filter(kind => kind === OURS).length;
+  if (ours !== 1) console.log(`\nNOT OK: the plugin's question came ${ours} times`);
+  failed = signal !== null || ours !== 1 || !(filed || process.env.PROMPT);
 }
 devin(['plugins', 'remove', plugin]);
 mcp.close();

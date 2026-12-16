@@ -1,45 +1,29 @@
-// The Devin CLI's sessions, in one database. A message is a node that Devin stores again, under the same
+// The Devin CLI's sessions (`devin-home.mjs`). Devin stores a message again, in a new node under the same
 // id, each time it builds the context anew. An agent's messages are in the session that started it, in
 // a chain of their own that its task opens.
 
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {sessionOf} from '../common.mjs';
+import {TYPED, devinRows, of} from '../devin-home.mjs';
 import {jsonOf} from '../http.mjs';
-import {hasSqlite, openSqlite} from '../sqlite.mjs';
+import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
 
-// Devin's shell names the file, which a setting of the person's can move.
-const fileOf = env =>
-  env.CHISEL_SESSION_DB || join(homedir(), '.local', 'share', 'devin', 'cli', 'sessions.db');
-
-const rowsOf = (env, sql, ...values) => {
-  const db = openSqlite(fileOf(env));
-  if (db === null) return [];
-  try {
-    return db.prepare(sql).all(...values);
-  } catch {
-    return [];
-  } finally {
-    db.close();
-  }
-};
-
 const sessionsFor = (tops, env) =>
-  rowsOf(env, 'SELECT id, working_directory AS directory, last_activity_at AS active FROM sessions')
+  devinRows(
+    env,
+    'SELECT id, working_directory AS directory, last_activity_at AS active FROM sessions'
+  )
     .filter(({directory}) => isInside(directory, tops))
     // Devin keeps whole seconds, and its last message came within one.
     .map(({id, active}) => ({id, changed: active * 1000 + 999}));
-
-const of = path => `json_extract(chat_message, '$.${path}')`;
-// What the terminal sends has an id of the terminal's own. A headless run's prompt, a `!` command, and an
-// agent's task have none.
-const TYPED = `json_type(chat_message, '$.metadata.extensions."chisel/client-message-id"') IS NOT NULL`;
 
 // The text of a person and of the model alone: a tool's output can be as long as a file.
 const MESSAGES = `SELECT node_id AS node, parent_node_id AS parent,
     ${of('message_id')} AS id, ${of('role')} AS role, ${of('metadata.telemetry.source')} AS source,
     ${of('metadata.created_at')} AS at, ${TYPED} AS typed,
+    ${of('metadata.extensions."chisel/acp-content-blocks"')} AS blocks,
     json_type(chat_message, '$.content') AS kind,
     CASE WHEN ${of('role')} IN ('user', 'assistant') THEN ${of('content')} END AS content,
     ${of('metadata.request_id')} AS request, ${of('metadata.generation_model')} AS model,
@@ -53,7 +37,7 @@ const MESSAGES = `SELECT node_id AS node, parent_node_id AS parent,
 const messagesOf = (session, env) => {
   const agents = new Map();
   const met = new Set();
-  return rowsOf(env, MESSAGES, session)
+  return devinRows(env, MESSAGES, session)
     .map(row => {
       const agent = row.source === 'subagent_task' ? row.id : (agents.get(row.parent) ?? '');
       agents.set(row.node, agent);
@@ -62,13 +46,17 @@ const messagesOf = (session, env) => {
     .filter(({id}) => !met.has(id) && met.add(id));
 };
 
-const textOf = ({kind, content}) =>
-  kind === 'array'
-    ? jsonOf(content)
-        .filter(part => part.type === 'text')
-        .map(part => part.text)
-        .join('\n')
-    : (content ?? '');
+const textIn = parts =>
+  parts
+    .filter(({type}) => type === 'text')
+    .map(({text}) => text)
+    .join('\n');
+
+// The content of a command a person typed is the skill's whole text: `blocks` has it as typed.
+const textOf = ({kind, content, blocks}) => {
+  if (blocks) return textIn(jsonOf(blocks));
+  return kind === 'array' ? textIn(jsonOf(content)) : (content ?? '');
+};
 
 const read = ({id}, _, env) => {
   const lines = messagesOf(id, env)
@@ -81,8 +69,8 @@ const read = ({id}, _, env) => {
 };
 
 const isPersons = ({id}, _, env) =>
-  rowsOf(env, `SELECT 1 FROM message_nodes WHERE session_id = ? AND ${TYPED} LIMIT 1`, id).length >
-  0;
+  devinRows(env, `SELECT 1 FROM message_nodes WHERE session_id = ? AND ${TYPED} LIMIT 1`, id)
+    .length > 0;
 
 const usageSince = (since, env) => {
   const messages = messagesOf(sessionOf(env), env);

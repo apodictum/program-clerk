@@ -40,10 +40,11 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
      message. `subagent` takes the agent by its name, though its list leaves it out, takes a model
      as `provider/model`, and answers at once: end your turn, and go on once each one's result came
      in a message.
-   - In Devin, with `run_subagent`, `profile: "program-clerk:reflect"`, and `is_background: false`,
-     one after another, since Devin refuses an agent in the background the file it writes. Devin
-     picks the model its agents run on, or `agent.subagent_model` in the person's `config.json`
-     does, so on a first run say that in place of `--model=NAME`.
+   - In Devin, with `run_subagent`, `profile: "program-clerk:reflect"`, and `is_background: true`,
+     then `read_subagent` with `block: true` for each. When Devin refused one the file it writes,
+     start that one again with `is_background: false`, where Devin asks the person. Devin picks the
+     model its agents run on, or `agent.subagent_model` in the person's `config.json` does, so on a
+     first run say that in place of `--model=NAME`.
 
 3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each reader's
    `<found>/findings.json`, and no page. Where two say the same, keep the better one in its own

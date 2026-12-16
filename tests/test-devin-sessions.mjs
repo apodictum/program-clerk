@@ -116,7 +116,18 @@ test("Devin: a person's words, and none of a program's, an agent's, or a hook's"
       id: 'task'
     });
     answer('cliff-unicorn', '09:01:40', "an agent's own reply", undefined, {parent: task});
-    typed('cliff-unicorn', '09:02:00', '/program-clerk:notes keep it short', {parent: reply});
+    // A command the person types is stored as the skill's whole text, and as typed beside it.
+    const typedAs = blocks => ({
+      'chisel/client-message-id': 'b1',
+      'chisel/acp-content-blocks': blocks
+    });
+    typed('cliff-unicorn', '09:02:00', '# /wrap\n\nWhat the skill says. keep it short', {
+      parent: reply,
+      extensions: typedAs([
+        {type: 'text', text: '/program-clerk:wrap keep it short'},
+        {type: 'image'}
+      ])
+    });
     add('cliff-unicorn', '09:03:00', 'user', 'echo typed with !', {is_user_input: true});
     add('cliff-unicorn', '09:04:00', 'user', 'added by devin -c -p', {is_user_input: true});
     // Devin stores the context again: the same messages in new nodes.
@@ -142,7 +153,7 @@ test("Devin: a person's words, and none of a program's, an agent's, or a hook's"
       [
         'cliff-unicorn',
         ['', 'compare first'],
-        ['Which port?', '/program-clerk:notes keep it short'],
+        ['Which port?', '/program-clerk:wrap keep it short'],
         ['Which port?', 'as in this picture']
       ],
       ['grape-brownie', ['', 'in a folder']]

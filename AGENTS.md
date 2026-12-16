@@ -103,7 +103,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=codex`, with `commandWindows` naming
   `%PLUGIN_ROOT%`. Every answer is JSON, since a plain one that opens with `[` fails.
 - **Devin** drops `args` too: `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=devin`.
-  Context reaches its model only as JSON whose `hookEventName` names the event.
+  Context reaches its model only as JSON whose `hookEventName` names the event. It puts a typed
+  command's arguments after the skill's whole text, and leaves `${CLAUDE_PLUGIN_ROOT}` in it, so
+  `skill-folder.mjs` says both as a skill comes in.
 - **Goose:** `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=goose`
   through `sh -c`. No output reaches its model; a start answers `{"banner": …}`, which the person
   sees, and other events print nothing.
@@ -150,8 +152,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   (`harness.mjs`), by which `callerOf` also names a script's harness to the server and gives its
   claims that harness's lease, and `sessionTagOf` says how its ids are cut. Devin gives its
   process's trace alone, which its start hook maps to the session (`markTrace`); after a `/clear` it
-  gives none, so `session-name.mjs` adds `DEVIN_SESSION_ID` to a call that runs a script of the
-  plugin's, and the person sees it in Devin's question.
+  gives none, so `own-scripts.mjs` adds `DEVIN_SESSION_ID` to a call that runs a script of the
+  plugin's (`lib/session-name.mjs`), and the person sees it in Devin's question.
 - **An agent's call is its session's, whatever id it carries:** the gate would refuse the agent's
   edits otherwise. An adapter's payload gives the session as `session_id` and the agent as
   `agent_id`. Where the harness keeps the link in its own files, `sessionOfId` finds it, for a
@@ -193,9 +195,11 @@ in it included. Their hooks run outside.
 ### One question for the plugin's scripts
 
 Copilot CLI asks twice about each script call and never offers to remember `node`. Antigravity's
-sandbox holds each script, and what it remembers is one exact command. So `own-scripts.mjs` puts one
-question in their place (`lib/consent.mjs`), and an adapter's `consent` holds the harness's side:
-the question, whether someone can answer it, and the answer's form.
+sandbox holds each script, and what it remembers is one exact command. Devin asks about each script,
+what it remembers is any `node` command, and it refuses an agent in the background with no question.
+So `own-scripts.mjs` puts one question in their place (`lib/consent.mjs`), and an adapter's
+`consent` holds the harness's side: the question, whether someone can answer it, and the answer's
+form.
 
 - **It answers for one plain call of a script `isLaunched` takes,** from this copy of the plugin, in
   a checkout, whose file arguments are in the checkout, the temp folder, or the cache. `wordsOf`
@@ -212,10 +216,23 @@ the question, whether someone can answer it, and the answer's form.
     the hook stays silent there, and a skill whose agents run scripts has the session run one first.
   - With a sign gone, the hook stays silent. Run `STAGE=questions` of `copilot.sh`, and
     `STAGE=limits` of `agy.sh`, on each new version: they fail when a sign changes.
-- **In Copilot, the same Yes covers a write whose every file is in a folder `agentFolder` made**
-  (`isInAgentFolder`), by its real path. A patch names its files in its text alone, so
+- **In Devin, a hook has no question of its own, so it has the agent ask one.** At the first script
+  Devin would ask about (`PermissionRequest`), the hook stops the call with the question, which the
+  agent asks by `ask_user_question`. The Yes is read from the answer Devin writes
+  (`tool_response.output`), to that question word for word, and from then on `PreToolUse` approves.
+  - It asks only for a call whose nearest message above, in Devin's database, came from the terminal
+    (`canAskInDevin`): a headless run cancels a question, and an agent has no tool to ask one.
+  - A call can carry variables, another shell, one that is open, or a folder. `plainCommand` gives a
+    command only with none of the first three, and `isOurs` takes a folder in the session's checkout
+    alone.
+  - The person's own `deny` and `ask` rules win over the hook's approval.
+  - Run `STAGE=reflect` of `devin.sh` on each new version: it fails when the question doesn't come
+    once.
+- **In Copilot and Devin, the same Yes covers a write whose every file is in a folder `agentFolder`
+  made** (`isInAgentFolder`), by its real path. A patch names its files in its text alone, so
   `lib/patch.mjs` must read every header that Copilot's parser takes: it trims a header, and ends a
-  line at a bare carriage return. Antigravity asks nothing about a file in the temp folder.
+  line at a bare carriage return. In Devin the hook takes `write` and `edit` alone, since nobody has
+  seen what its `apply_patch` sends. Antigravity asks nothing about a file in the temp folder.
 - **Only the Yes to its own question is kept,** by the call's id, once a session. A question that
   comes to cover more keeps its answer in a file of a new name, so an old Yes never grows.
 - **Neither asks about a read in the checkout, the plugin's own folder, or the temp folder.**
