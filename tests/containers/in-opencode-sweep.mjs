@@ -14,7 +14,10 @@ import {sweepScript} from './sweep-script.mjs';
 
 const CUT = /full output saved to:? ([^\s\]]+)/i;
 
-const {model, tui, scriptAt, check, open, go, finish} = await opencodeStage(PROJECT, routes);
+const {plugin, model, tui, scriptAt, check, open, go, finish} = await opencodeStage(
+  PROJECT,
+  routes
+);
 
 // What an agent has of a command: its output whole, after a read of the file where it was cut.
 const cuts = new Set();
@@ -99,6 +102,26 @@ check(
   'a file for a script is written unasked, in the folder the plugin prints',
   wraps.out + wraps.seen
 );
+
+// Version 1 downloads ripgrep before its first skill loads, where the machine has none.
+const FOLDER = '${CLAUDE_PLUGIN_ROOT}';
+model.steps.set('load', {
+  type: 'function_call',
+  name: 'skill',
+  arguments: JSON.stringify(FIRST ? {name: 'wrap'} : {id: 'wrap'})
+});
+model.steps.set('refer', reads(join(plugin, 'skills', 'wrap', 'references', 'data-model.md')));
+for (const [step, what] of [
+  ['load', "a skill's text"],
+  ['refer', 'and its reference']
+]) {
+  const {out, seen} = await go(step, {cap: 150_000});
+  check(
+    out.includes(join(plugin, 'scripts')) && !out.includes(FOLDER),
+    `${what} names the plugin's folder by its path`,
+    out + seen
+  );
+}
 
 // Version 2 keeps a server's tools behind `execute`, and its address names none, so the stand-in has one.
 model.steps.set(

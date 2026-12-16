@@ -131,6 +131,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
     `beside`, `{id, idle}`: version 1 says it by `session.status` events, version 2 by a session's
     `time.busy` and `time.idle`. One whose agent works is not idle, and one whose state is unknown
     is left out.
+  - Claude Code alone writes out `${CLAUDE_PLUGIN_ROOT}` in a skill's text, so the glue does it
+    (`withFolder`) in a skill, in an agent's prompt, and in a file under `skills/` that the read
+    tool opens. An agent that reads one by a command still sees it as written.
   - OpenCode 1 ends a command at two minutes, so the glue gives one that runs a script of the
     plugin's ten.
   - An agent may call the tools its file names alone (`agentsIn`), since OpenCode sends the rest

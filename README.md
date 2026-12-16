@@ -540,14 +540,14 @@ repository now, and who saved a note or a log in it in the past week. The digest
 
 - **How we finished:** the last session log's title, summary, and the path of its data file, and any
   session that ended after it with no log of its own.
-- **Upcoming:** the log's next steps, the queue's Active items, the plan or the first Backlog items,
-  what entered the Backlog since the last session, and up to five of the Backlog items filed since
-  the plan was written that the plan doesn't name.
-- **Open:** the log's open questions, handoffs waiting, each version a person marked wrong in a draw
-  and has not marked fixed (the account's, read from its newest 100 draws), with the notes that link
-  to it, which may repeat what was wrong, items that mirror a ticket, the Inbox, and the checkout's
-  drift: commits, tags, and npm publishes since its baseline, unpushed commits, the working tree,
-  and git tags without a publish.
+- **Upcoming:** the last log's next steps, the queue's Active items, the plan or the first Backlog
+  items, what entered the Backlog since the last session, and up to five of the Backlog items filed
+  since the plan was written that the plan doesn't name.
+- **Open:** the last log's open questions, handoffs waiting, each version a person marked wrong in a
+  draw and has not marked fixed (the account's, read from its newest 100 draws), with the notes that
+  link to it, which may repeat what was wrong, items that mirror a ticket, the Inbox, and the
+  checkout's drift: commits, tags, and npm publishes since its baseline, unpushed commits, the
+  working tree, and git tags without a publish.
 - **Outside:** the project's trackers, and for its GitHub, GitLab, Forgejo, or Gitea repository the
   last CI result, what moved since the last look, and each open thread's title.
 - **Changed since the last session:** the notes written since, by title.
@@ -561,6 +561,10 @@ repository now, and who saved a note or a log in it in the past week. The digest
   dashboard shows. It is left out when nothing waits.
 - **This account is to be deleted:** when an admin asked the account system to delete the account,
   when it runs and where an admin stops it, last so the end of the output keeps it in view.
+
+When another session on the project wrote its log while the last log's session was running, that
+session may not have read it. The digest then shows that log's next steps and open questions as
+well, under its title, for the three newest such logs.
 
 Nothing in the digest is a task until you pick it. When you pick a line, the agent does what its
 kind asks: places a new Backlog item by the plan, triages the Inbox, fixes a note marked wrong in a

@@ -92,6 +92,10 @@ export const runNode = (
     });
   });
 
+// How a skill's text names the plugin's folder, which Claude Code alone writes out.
+const FOLDER = '${CLAUDE_PLUGIN_ROOT}';
+const withFolder = (text, root) => text.replaceAll(FOLDER, () => root.replace(/\/$/, ''));
+
 const frontmatterOf = text => {
   const [, head = '', body = text] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text) ?? [];
   const fields = {};
@@ -129,7 +133,7 @@ export const skillsIn = root => {
       continue;
     }
     const {name, description, body} = skillOf(text);
-    if (name) skills.push({id: name, name, description, path, content: body});
+    if (name) skills.push({id: name, name, description, path, content: withFolder(body, root)});
   }
   return skills;
 };
@@ -169,7 +173,7 @@ export const agentsIn = root =>
         {
           id: `program-clerk:${name}`,
           description,
-          prompt: body.trim(),
+          prompt: withFolder(body.trim(), root),
           tools: [...named.matchAll(ACCOUNT_TOOL)].map(([, tool]) => tool),
           unnamed: Object.keys(OWN_TOOLS).filter(tool => !names.includes(OWN_TOOLS[tool]))
         }
@@ -263,6 +267,17 @@ const configure = (cfg, {root, skills, agents, url}) => {
       },
       ...cfg.mcp
     };
+};
+
+// A completed tool's result with each text the model reads of it given to `change`.
+const changed = (result, change) => {
+  const {content} = result ?? {};
+  if (typeof content === 'string') return {...result, content: change(content)};
+  if (!Array.isArray(content)) return result;
+  const texts = content.map(part =>
+    typeof part?.text === 'string' ? {...part, text: change(part.text)} : part
+  );
+  return {...result, content: texts};
 };
 
 // A completed tool's result with `text` after what the model reads of it.
@@ -378,6 +393,10 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     return answer.stdout?.trim() ?? '';
   };
 
+  // A skill's folder, or a file of one, which an agent reads by itself.
+  const ours = posix.join(root, 'skills', '/');
+  const isOurs = path => typeof path === 'string' && unixOf(path).startsWith(ours);
+
   const scripts = posix.join(root, 'scripts', '/');
   const runsScript = command => typeof command === 'string' && unixOf(command).includes(scripts);
 
@@ -435,6 +454,9 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
         if (refusal) throw new Error(refusal);
       },
       'tool.execute.after': async (i, o) => {
+        const path =
+          i?.tool === 'skill' ? o?.metadata?.dir : i?.tool === 'read' && i.args?.filePath;
+        if (isOurs(path) && typeof o?.output === 'string') o.output = withFolder(o.output, root);
         if (!i?.sessionID) return;
         const text = await afterTool(i.sessionID, placeOf(i.sessionID), i.tool);
         if (text && typeof o?.output === 'string') o.output += `\n\n${text}`;
@@ -543,6 +565,8 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     await register('execute.after', () =>
       ctx.tool.hook('execute.after', async event => {
         if (event.status !== 'completed') return;
+        if (event.tool === 'read' && isOurs(event.input?.path))
+          event.result = changed(event.result, text => withFolder(text, root));
         const text = await afterTool(event.sessionID, await ensure(event.sessionID), event.tool);
         if (text) event.result = withText(event.result, text);
       })

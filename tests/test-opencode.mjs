@@ -6,6 +6,7 @@ import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/script
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {
   SESSIONS_KEPT,
+  agentsIn,
   createPlugin,
   mcpUrlOf,
   patchTargets,
@@ -332,6 +333,43 @@ test('OpenCode 1: a session starts, its lines reach the model, and its edits pas
     [[{session_id: S1, cwd: '/w'}, true]],
     'unloading releases each root session'
   );
+});
+
+test("a skill's text and its references hold the plugin's folder, in both versions", async t => {
+  const FOLDER = '${CLAUDE_PLUGIN_ROOT}';
+  const script = `node "${FOLDER}/scripts/wrap.mjs"`;
+  const real = `node "${ROOT}scripts/wrap.mjs"`;
+  for (const skill of skillsIn(ROOT)) t.notOk(skill.content.includes(FOLDER), skill.id);
+  t.ok(skillsIn(ROOT).some(skill => skill.content.includes(`"${ROOT}scripts/`)));
+  for (const agent of agentsIn(ROOT)) t.notOk(agent.prompt.includes(FOLDER), agent.id);
+
+  const first = await createPlugin({run: recorder().run}).server({directory: '/w'});
+  const after = async (tool, args, more) => {
+    const result = {output: script, ...more};
+    await first['tool.execute.after']({tool, sessionID: S1, args}, result);
+    return result.output;
+  };
+  const reference = `${ROOT}skills/wrap/references/data-model.md`;
+  t.equal(await after('skill', {name: 'wrap'}, {metadata: {dir: `${ROOT}skills/wrap`}}), real);
+  t.equal(await after('read', {filePath: reference}), real);
+  t.equal(await after('read', {filePath: '/w/hooks.json'}), script, "the person's own file stays");
+  t.equal(await after('skill', {name: 'mine'}, {metadata: {dir: '/h/skills/mine'}}), script);
+  t.equal(await after('bash', {command: script}), script);
+
+  const f = fakeContext();
+  await createPlugin({run: recorder().run}).setup(f.ctx);
+  const read = async (path, content) => {
+    const event = {sessionID: S1, tool: 'read', input: {path}, status: 'completed'};
+    event.result = {content};
+    await f.hooks['tool.execute.after'](event);
+    return event.result.content;
+  };
+  t.equal(await read(reference, script), real);
+  t.deepEqual(await read(reference, [{type: 'text', text: script}, {type: 'file'}]), [
+    {type: 'text', text: real},
+    {type: 'file'}
+  ]);
+  t.equal(await read('/loc/hooks.json', script), script);
 });
 
 test('OpenCode 1: a resumed session starts at its first model call; a missing node is said', async t => {
