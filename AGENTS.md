@@ -40,9 +40,9 @@ What each harness loads:
 - **Lines a session reads start with `[pc]`.**
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The packages' `scripts/` and `skills/` are copies, and Copilot's agent files are written from
-  the plugin's** (`copilot-agents.mjs`). Change the plugin's, then run `npm run packages`;
-  `tests/test-agent-plugins.mjs`, `tests/test-devin.mjs`, and `tests/test-copilot.mjs` fail while a
-  byte differs.
+  the plugin's** (`copilot-agents.mjs`), as is the one Devin takes (`devin-agents.mjs`). Change the
+  plugin's, then run `npm run packages`; `tests/test-agent-plugins.mjs`, `tests/test-devin.mjs`, and
+  `tests/test-copilot.mjs` fail while a byte differs.
 - **claude-config reads some of the plugin's files from the installed copy.**
   `tests/test-claude-config.mjs` pins each file, export, and command line it takes. Change one of
   those together with claude-config's readers and its own test, before the release that carries it.
@@ -150,7 +150,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   (`harness.mjs`), by which `callerOf` also names a script's harness to the server and gives its
   claims that harness's lease, and `sessionTagOf` says how its ids are cut. Devin gives its
   process's trace alone, which its start hook maps to the session (`markTrace`); after a `/clear` it
-  gives none, and a script runs as a person's at a terminal.
+  gives none, so `session-name.mjs` adds `DEVIN_SESSION_ID` to a call that runs a script of the
+  plugin's, and the person sees it in Devin's question.
 - **An agent's call is its session's, whatever id it carries:** the gate would refuse the agent's
   edits otherwise. An adapter's payload gives the session as `session_id` and the agent as
   `agent_id`. Where the harness keeps the link in its own files, `sessionOfId` finds it, for a
@@ -359,8 +360,9 @@ the question, whether someone can answer it, and the answer's form.
   `sweep-lead`, which no call starts in Claude Code, is the exception. Codex takes no agent from a
   plugin, and Antigravity none of these files: their sweep's agents are told to read them, so what
   binds an agent is in the file's body. Copilot takes them from the package's
-  `com.github.copilot/agents/`, and OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`), all but
-  the lead: the person's session leads a sweep there, since an agent can't start others.
+  `com.github.copilot/agents/`, Devin the reader of `/pc reflect` from its package's `agents/`, and
+  OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`), all but the lead: the person's session
+  leads a sweep there, since an agent can't start others.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:
@@ -378,11 +380,13 @@ the question, whether someone can answer it, and the answer's form.
     quotes another's sessions (`marksPastes`). Antigravity's log has the same rows for a headless
     run: its terminal's `history.jsonl` says which ones a person typed, and `STAGE=reflect` of
     `agy.sh` fails when either file's form changes. OpenCode's two versions keep theirs in one
-    database (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each.
-    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript. Where a
-    paste has no mark, its `file` lists and files nothing until the person's latest message in the
-    session's own record is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call
-    carries no pick, so it can neither give one for the person nor misstate theirs.
+    database (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each. In
+    Devin's, an id that its terminal gives a message is the one sign that a person typed it, and
+    `STAGE=reflect` of `devin.sh` fails when that changes. `reflect.mjs` is `/pc reflect`; no test
+    or fixture holds a real person's transcript. Where a paste has no mark, its `file` lists and
+    files nothing until the person's latest message in the session's own record is a pick and
+    nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so it can neither
+    give one for the person nor misstate theirs.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

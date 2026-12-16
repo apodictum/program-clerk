@@ -32,6 +32,7 @@ test("a script's harness is the one whose agent ran it, by the variable its sess
     KIRO_SESSION_ID: 'agent-plugins',
     COPILOT_AGENT_SESSION_ID: 'copilot',
     CODEX_SESSION_ID: 'codex',
+    DEVIN_SESSION_ID: 'devin',
     AGENT_SESSION_ID: 'goose'
   };
   for (const [name, harness] of Object.entries(names)) {

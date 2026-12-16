@@ -1,9 +1,11 @@
 // Copies the plugin's scripts and skills into the packages whose format refuses a path outside
 // them: the Agent Plugins package and Devin's, and writes the plugin's agents in Copilot's form into
-// the first. Their tests fail until this runs.
+// the first, and the reader of `/pc reflect` in Devin's into the second. Their tests fail until this
+// runs.
 
 import {cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {copilotAgent, copilotFile} from './copilot-agents.mjs';
+import {devinAgent} from './devin-agents.mjs';
 
 const plugin = new URL('plugins/program-clerk/', import.meta.url);
 const PACKAGES = ['agent-plugins/program-clerk/', 'devin/program-clerk/'];
@@ -28,3 +30,11 @@ for (const name of readdirSync(agents))
     copilotAgent(readFileSync(new URL(name, agents), 'utf8'))
   );
 console.log(`Copilot's agents: ${readdirSync(into).length} files`);
+
+const forDevin = new URL('devin/program-clerk/agents/', import.meta.url);
+rmSync(forDevin, {recursive: true, force: true});
+mkdirSync(forDevin);
+writeFileSync(
+  new URL('reflect.md', forDevin),
+  devinAgent(readFileSync(new URL('reflect.md', agents), 'utf8'))
+);

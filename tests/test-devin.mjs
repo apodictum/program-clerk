@@ -134,7 +134,7 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
   t.deepEqual(rest, ['--harness=devin', '--toolset', 'https://api.programclerk.dev/mcp']);
   t.deepEqual(
     readdirSync(PACKAGE).sort(),
-    ['.devin-plugin', 'hooks.json', 'scripts', 'skills'],
+    ['.devin-plugin', 'agents', 'hooks.json', 'scripts', 'skills'],
     'no AGENTS.md, which Devin injects as a rule, and no hooks/hooks.json, which it also runs'
   );
 
@@ -148,7 +148,7 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
   ]);
   t.deepEqual(
     hooks.PreToolUse.map(group => group.matcher),
-    [`^(${harnessOf(DEVIN).editTools.join('|')})$`],
+    [`^(${harnessOf(DEVIN).editTools.join('|')})$`, '^exec$'],
     'the gate matches the tools the adapter names, and no tool whose name holds one, as write_to_process'
   );
   const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
@@ -244,6 +244,46 @@ test("a script in Devin's shell finds its session by the trace its start hook re
 
     await runHook('session-mark.mjs', start('aaaa1111-0000'), env(T1));
     t.equal(sessionOf(env(T1)), S1, "a claude run in Devin's shell names no session of Devin's");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test("after a /clear, a script of the plugin's is told its session, and no other command is", async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer();
+  const TRACE = '00-c888091628d69636aad91acbb3c8d7a7-140c6d79316f0c52-01';
+  const env = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: '', DEVIN_PROJECT_DIR: repo});
+  const given = async (tool_input, more = {}) => {
+    const call = toolCall(S1, 'exec', tool_input);
+    const r = await runHook('session-name.mjs', call, {...env, ...more}, DEVIN);
+    t.equal(r.code, 0);
+    return r.stdout && JSON.parse(r.stdout);
+  };
+  const script = join(PLUGIN, 'scripts', 'handoff.mjs').replace(/\\/g, '/');
+  const named = more => ({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      updatedInput: {env: {...more, DEVIN_SESSION_ID: S1}}
+    }
+  });
+  try {
+    const answer = await given({command: `node "${script}" who`});
+    t.deepEqual(answer, named());
+    t.deepEqual(await given({command: `cd lib && node ${script} who | head -1`}), named());
+    t.deepEqual(await given({command: `node ${script} who`, env: {A: '1'}}), named({A: '1'}));
+    const none = {DEVIN_TRACEPARENT: TRACE};
+    t.equal(await given({command: `node ${script} who`}, none), '', 'the trace says it');
+    t.equal(await given({command: `node ${script} who`, shell_id: 'main'}), '', 'an open shell');
+    t.equal(await given({command: 'node scripts/build.mjs && npm test'}), '');
+    t.equal(await given({command: `cat ${script}.txt`}), '');
+    t.equal(await given({}), '', 'no command');
+
+    const {env: variables} = answer.hookSpecificOutput.updatedInput;
+    const who = await runScript('handoff.mjs', ['who'], {cwd: repo, env: {...env, ...variables}});
+    t.matchString(who.stdout, new RegExp(`${host}/${S1}\\b`));
   } finally {
     await server.close();
     removeAll(home);

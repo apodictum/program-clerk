@@ -452,12 +452,15 @@ your Devin account (`devin auth login`).
 
 What differs there:
 
-- After a `/clear`, Devin gives the agent's shell nothing to tell its session by, so a queue item
-  the agent takes from then on is held in your name, as one you take at a terminal is: the session's
-  end doesn't release it, and it lapses unless the agent releases it.
-- `/sweep` and `/pc reflect` don't run there:
-  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
-  in.
+- After a `/clear`, Devin gives the agent's shell nothing to tell its session by, so the plugin adds
+  the session's id to each command that runs one of its scripts, and Devin shows it to you there, as
+  `DEVIN_SESSION_ID=… node …`.
+- Type the plugin's commands with its name, as in `/program-clerk:pickup`.
+- `/pc reflect` takes Node.js 22.13 or later, which can read the database Devin keeps its sessions
+  in. At Devin's default permissions, it asks you about each script the command runs and about the
+  one file each reader writes.
+- `/sweep` doesn't run there: [Tools you run when you want them](#tools-you-run-when-you-want-them)
+  names the agents it runs in.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ## What the plugin does
@@ -717,7 +720,8 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, and in OpenCode.
+in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, and in OpenCode, and `/pc reflect` in
+the Devin CLI too.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -831,13 +835,14 @@ session that wrote it gets the short form.
 ## What you keep telling your agents
 
 Type `/pc reflect` in a project's checkout, in Claude Code or OpenCode. In Codex, type
-`$program-clerk:pc reflect`, and in Copilot CLI and Antigravity CLI, `/program-clerk:pc reflect`. It
-reads your own messages from that project's sessions of the last 30 days in the same agent, finds
-what you had to say more than once, and proposes each as a rule. You accept or reject it on the
-account's proposed rules page, and the next session starts with it, in every agent the plugin
-serves. It runs only when you type it. `/pickup` names it once on each machine, in a project that
-has rules. After a first run in a project, `/pickup` says when the next one is due: two sessions or
-more wait, the oldest of them within a week of the 30 days a run reads back.
+`$program-clerk:pc reflect`, and in Copilot CLI, Antigravity CLI, and Devin,
+`/program-clerk:pc reflect`. It reads your own messages from that project's sessions of the last 30
+days in the same agent, finds what you had to say more than once, and proposes each as a rule. You
+accept or reject it on the account's proposed rules page, and the next session starts with it, in
+every agent the plugin serves. It runs only when you type it. `/pickup` names it once on each
+machine, in a project that has rules. After a first run in a project, `/pickup` says when the next
+one is due: two sessions or more wait, the oldest of them within a week of the 30 days a run reads
+back.
 
 - **Before it reads,** one line says how many sessions and messages are new since the last run, and
   about how many tokens they take. A run has a bound: what doesn't fit waits for the next one.
@@ -891,6 +896,7 @@ that is set counts:
    - OpenCode 2 takes any model you connected, with its provider, as in
      `/pc reflect --model=openrouter/openai/gpt-6-luna`. OpenCode 1 takes none here: set the agent's
      own, below.
+   - Devin takes none here either: its own setting, below, is the one choice there.
 2. **Your own setting,** for every agent your agent starts for you.
    - In Claude Code, with any provider's model you connected, in `~/.claude/settings.json`:
 
@@ -919,6 +925,12 @@ that is set counts:
      The sweep's agents are `program-clerk:sweep` and `program-clerk:sweep-tools`, each with an
      entry of its own.
 
+   - In Devin, in `~/.config/devin/config.json`, for every agent it starts but its general one:
+
+     ```json
+     {"agent": {"subagent_model": "swe-2-flash-medium"}}
+     ```
+
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they
    are for, since a model's name means something in one agent alone:
@@ -939,8 +951,8 @@ that is set counts:
    ```
 
 With none of them, each runs on your session's model, but for `/sweep` in Claude Code, which runs on
-what that calls `sonnet`. When your Copilot session is on **Auto**, Auto picks each agent's model
-too.
+what that calls `sonnet`, and for Devin, which picks its agents' model itself. When your Copilot
+session is on **Auto**, Auto picks each agent's model too.
 
 In Claude Code, the small agent that leads a sweep stays on `sonnet`, whatever you choose for the
 others. It was a tenth to a quarter of the cost in the sweeps we measured. To move it too, set
@@ -972,7 +984,9 @@ same 8 messages, 156,000 of them from the cache, and `/sweep` 1.2 million for 3 
 suggestions, 953,000 of them from the cache. In OpenCode, on DeepSeek V4 Pro, `/pc reflect` read
 125,000 tokens for the same 8 messages, 85,000 of them from the cache, and cost $0.04. `/sweep` read
 0.8 to 0.9 million for 3 summaries and 5 suggestions, most of them from the cache, about $0.30 at
-the list price. We compared no other models. Each run's report says what it used, by model.
+the list price. In Devin, on its Free plan, `/pc reflect` read 162,000 to 225,000 tokens for the
+same 8 messages, most of them from the cache. We compared no other models. Each run's report says
+what it used, by model.
 
 ## Leases
 

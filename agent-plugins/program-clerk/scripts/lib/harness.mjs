@@ -499,7 +499,8 @@ export const harnessOf = (argv = process.argv.slice(2), env = process.env) =>
 
 // The variable each harness names a session by in its agent's shell. Claude Code's is first, since
 // its hooks have it too, whatever shell started it; Goose's is last, a name another could give.
-// Antigravity's second names the agent in an agent's own shell.
+// Antigravity's second names the agent in an agent's own shell. Devin's is the plugin's own, from the hook
+// `session-name.mjs`.
 const SESSION_VARIABLES = {
   CLAUDE_CODE_SESSION_ID: CLAUDE_CODE,
   ANTIGRAVITY_ROOT_CONVERSATION_ID: ANTIGRAVITY,
@@ -509,6 +510,7 @@ const SESSION_VARIABLES = {
   KIRO_SESSION_ID: AGENT_PLUGINS,
   COPILOT_AGENT_SESSION_ID: COPILOT,
   CODEX_SESSION_ID: CODEX,
+  DEVIN_SESSION_ID: DEVIN,
   AGENT_SESSION_ID: GOOSE
 };
 

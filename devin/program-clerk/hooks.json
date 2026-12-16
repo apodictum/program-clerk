@@ -51,6 +51,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "^exec$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/session-name.mjs\" --harness=devin",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [

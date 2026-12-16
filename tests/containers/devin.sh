@@ -9,6 +9,10 @@
 #
 #   tests/containers/devin.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=check, STAGE=recorder, STAGE=session, or STAGE=port runs that one alone.
+#   STAGE=reflect runs /pc reflect whole, over three made-up sessions, in Devin's terminal interface at its
+#   default permissions, and STAGE=wrap three prompts, each in a session of its own: /pickup, a small
+#   piece of work with /wrap, and /pickup again. Each spends the account's quota, and lists the questions
+#   Devin put. PROMPT replaces the prompt, and MODEL the model, swe-2-flash-medium by default.
 
 set -euo pipefail
 
@@ -28,11 +32,13 @@ if ! docker run --rm "${mount[@]}" pc-test-devin test -f "$data/credentials.toml
   echo "  docker run -it --rm ${mount[*]} pc-test-devin $cli auth login --force-manual-token-flow --process-model in-process" >&2
   exit 1
 fi
+inside=in-devin.mjs
+[[ ${STAGE:-} =~ ^(reflect|wrap)$ ]] && inside=in-devin-skills.mjs
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 docker run --rm --label program-clerk.test=1 --name "pc-test-devin-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   "${mount[@]}" \
-  -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" \
-  pc-test-devin node /src/tests/containers/in-devin.mjs
+  -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" -e PROMPT="${PROMPT:-}" -e MODEL="${MODEL:-}" \
+  pc-test-devin node "/src/tests/containers/$inside"
