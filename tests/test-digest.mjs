@@ -11,6 +11,7 @@ import {
   sectionOf,
   threadLines,
   threadsToFile,
+  unplacedIn,
   upkeepLines
 } from '../plugins/program-clerk/scripts/lib/digest.mjs';
 
@@ -408,6 +409,7 @@ test('every section the digest owes, in order, from the log, the queue, and GitH
         {kind: 'read', target: 'projects/p/decisions.md', why: 'its summary predates its body'}
       ],
       plans: ['projects/p/plans/order'],
+      unplaced: ['Fresh item.', ...Array.from({length: 7}, (_, i) => `Left ${i}.`)],
       logBody: '## Open\n\n- Is X right?\n\n## Next\n\nBuild Y.\n',
       drift: {drifted: true, report: 'two new commits'},
       github: {
@@ -432,7 +434,7 @@ test('every section the digest owes, in order, from the log, the queue, and GitH
     'Next, from the last log:\nBuild Y.',
     '- Doing.',
     'Plan: projects/p/plans/order\nBacklog: 12 items, the plan orders them.',
-    'New in the Backlog since the last session:\n- Fresh item.',
+    'New in the Backlog since the last session:\n- Fresh item.\nFiled since the plan was written, and not named in it:\n- Left 0.\n- Left 1.\n- Left 2.\n- Left 3.\n- Left 4.\n- and 2 more',
     'Watching: 1 items',
     'From the last log:\n- Is X right?',
     '- A handoff waiting: a run-check from x',
@@ -871,6 +873,40 @@ test('a described tool is named with what it lacks and how to read it', t => {
   );
 });
 
+test('a Backlog item filed since the plan was written stays in view until the plan names it', t => {
+  const item = (title, filed, extra = {}) => ({
+    title,
+    filed,
+    section: 'backlog',
+    path: `projects/p/queue/${title.toLowerCase().replace(/[^a-z]+/g, '-')}.md`,
+    ...extra
+  });
+  const plan = (created, body) => `---\ntitle: Order\ncreated: ${created}\n---\n${body}\n`;
+  const items = [
+    item('Read before the plan was written', '2026-12-01'),
+    item('Fix the export, which drops a column when a name holds a comma', '2026-12-14'),
+    item('A title the plan gives whole', '2026-12-14'),
+    item('An item the plan links to', '2026-12-14'),
+    item('Waits for a trigger', '2026-12-15', {section: 'watching'}),
+    item('Nobody placed this', '2026-12-14'),
+    item('Nor this, the newest', '2026-12-15')
+  ];
+  const text = plan(
+    '2026-12-13',
+    'Arc 1 (item "Fix the **export**, which drops a…"), then "A title the plan gives whole", and [[projects/p/queue/an-item-the-plan-links-to]].'
+  );
+  const left = ['Nor this, the newest', 'Nobody placed this'];
+  t.deepEqual(unplacedIn(items, [text]), left, 'by its first words, its title, or its link');
+  t.deepEqual(
+    unplacedIn(items, [text, plan('2026-12-15', 'Another plan. Nobody placed this.')]),
+    ['Nor this, the newest'],
+    'any plan can name it, and the oldest says since when'
+  );
+  t.deepEqual(unplacedIn(items, []), [], 'no plan: the queue shows its own order');
+  t.deepEqual(unplacedIn(items, ['A plan with no date.']), [], 'nor where no plan says since when');
+  t.deepEqual(unplacedIn(items, [text, null]), [], 'nor where one could not be read');
+});
+
 const planWith = (extra = {}) => ({
   first: false,
   lessons: {total: 3, stale: [], due: []},
@@ -883,7 +919,7 @@ test("the upkeep lines name the data model's symptoms, each with its cost and it
   t.deepEqual(upkeepLines(null), [], 'no plan read: no line');
   t.deepEqual(upkeepLines(planWith()), [], 'a healthy project: no line');
   t.deepEqual(upkeepLines(planWith({first: true})), [
-    "- Retirement has not run here, so no lesson's clock has started: run `/sweep retire`."
+    {text: "Retirement has not run here, so no lesson's clock has started: run `/sweep retire`."}
   ]);
   t.deepEqual(
     upkeepLines(
@@ -900,15 +936,23 @@ test("the upkeep lines name the data model's symptoms, each with its cost and it
     })
   );
   t.equal(lines.length, 4);
-  t.matchString(lines[0], /^- 2 lessons unused long enough to go stale: run `\/sweep retire`/);
-  t.matchString(
-    lines[1],
-    /^- 1 stale lesson unused through the grace period, due for an agent's review/
+  t.deepEqual(
+    lines.map(({once}) => once),
+    [undefined, 'review', 'marks', undefined],
+    'the ones with nothing for the person to do say so'
   );
-  t.matchString(lines[2], /^- Only 2 of 6 wraps .* tell your agent, at each `\/wrap`, to mark/);
+  t.matchString(lines[0].text, /^2 lessons unused long enough to go stale: run `\/sweep retire`/);
   t.matchString(
-    lines[3],
-    /^- The stack reads as a log, 169 dated entries in 241 KB, .* rewrite the stack/
+    lines[1].text,
+    /^1 stale lesson unused through the grace period, due for an agent's review.* Nothing for you to do\.$/
+  );
+  t.matchString(
+    lines[2].text,
+    /^Only 2 of 6 wraps .* Nothing for you to do: `\/wrap` has your agent mark/
+  );
+  t.matchString(
+    lines[3].text,
+    /^The stack reads as a log, 169 dated entries in 241 KB, .* rewrite the stack/
   );
   t.deepEqual(
     upkeepLines(planWith({use: {wraps: 4, marking: 0}})),
@@ -918,7 +962,7 @@ test("the upkeep lines name the data model's symptoms, each with its cost and it
 });
 
 test('the upkeep section comes after what changed and before what waits for the person', t => {
-  const upkeep = ['- A symptom: its way out.'];
+  const upkeep = ['A symptom: its way out.'];
   const text = digestOf(inputs({upkeep, proposals: {count: 1, app: null}}));
   const order = headings(text);
   t.ok(

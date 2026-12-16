@@ -6,6 +6,7 @@ import {forgeOf} from './forges/index.mjs';
 import {BULLET, withoutControls} from './style.mjs';
 
 const BACKLOG_SHOWN = 10;
+const UNPLACED_SHOWN = 5;
 const THREADS_SHOWN = 20;
 const CHANGES_SHOWN = 15;
 const FIRST_LINE_MAX = 120;
@@ -129,7 +130,36 @@ const finishedLines = ({project: p, logBody, lastMessage}) => {
   return {lines, next};
 };
 
-const upcomingLines = ({items, owed, plans, next}) => {
+// A plan names an item by its title, often cut short.
+const NAMED_BY = 24;
+
+const plainOf = text =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+const createdOf = text =>
+  /^---\r?\n[\s\S]*?^created: *['"]?(\d{4}-\d\d-\d\d)/m.exec(text ?? '')?.[1] ?? '';
+
+/**
+ * The titles of the Backlog items that no plan names, of those filed since the oldest plan was written, the
+ * newest first: whoever wrote it read the ones before. `plans` are the notes' texts, null for one unread.
+ */
+export const unplacedIn = (items, plans) => {
+  const [since] = plans.map(createdOf).toSorted();
+  if (!since) return [];
+  const words = plans.map(plainOf).join(' ');
+  const isNamed = ({title, path}) =>
+    words.includes(plainOf(title).slice(0, NAMED_BY)) ||
+    plans.some(text => text.includes(path.slice(0, -'.md'.length)));
+  return items
+    .filter(item => item.section === 'backlog' && item.filed >= since && !isNamed(item))
+    .toSorted((a, b) => b.filed.localeCompare(a.filed))
+    .map(({title}) => title);
+};
+
+const upcomingLines = ({items, owed, plans, unplaced, next}) => {
   const lines = [];
   if (next !== null) lines.push('Next, from the last log:', next);
   const of = section => items.filter(item => item.section === section).map(item => item.title);
@@ -156,6 +186,13 @@ const upcomingLines = ({items, owed, plans, next}) => {
     lines.push(
       'New in the Backlog since the last session:',
       ...bullets(fresh.map(entry => entry.why))
+    );
+  }
+  const left = unplaced.filter(title => !fresh.some(({why}) => why === title));
+  if (left.length > 0) {
+    lines.push(
+      'Filed since the plan was written, and not named in it:',
+      ...bullets(capped(left, UNPLACED_SHOWN, n => `and ${n} more`))
     );
   }
   if (watching.length > 0) lines.push(`Watching: ${watching.length} items`);
@@ -432,37 +469,40 @@ export const peopleLine = (people, now = new Date()) => {
 // Wraps since retirement started before their share of lesson marks reads as a symptom.
 const USE_FLOOR = 5;
 
-// Each with what it costs and its way out; none for no plan.
+// Each with what it costs and its way out; none for no plan. `once` names the kind of one with nothing for
+// the person to do, which `sayUpkeep` says once.
 export const upkeepLines = plan => {
   if (!plan) return [];
   const {lessons, stack, use} = plan;
   const lines = [];
   if (plan.first && (lessons.total > 0 || stack.notes > 0)) {
-    lines.push(
-      "Retirement has not run here, so no lesson's clock has started: run `/sweep retire`."
-    );
+    lines.push({
+      text: "Retirement has not run here, so no lesson's clock has started: run `/sweep retire`."
+    });
   }
   if (lessons.stale.length > 0) {
-    lines.push(
-      `${counted(lessons.stale.length, 'lesson')} unused long enough to go stale: run \`/sweep retire\` to mark them.`
-    );
+    lines.push({
+      text: `${counted(lessons.stale.length, 'lesson')} unused long enough to go stale: run \`/sweep retire\` to mark them.`
+    });
   }
   if (lessons.due.length > 0) {
-    lines.push(
-      `${counted(lessons.due.length, 'stale lesson')} unused through the grace period, due for an agent's review, which the plugin does not run yet.`
-    );
+    lines.push({
+      once: 'review',
+      text: `${counted(lessons.due.length, 'stale lesson')} unused through the grace period, due for an agent's review, which the plugin does not run yet. Nothing for you to do.`
+    });
   }
   if (use.wraps >= USE_FLOOR && use.marking * 2 < use.wraps) {
-    lines.push(
-      `Only ${use.marking} of ${use.wraps} wraps since retirement started marked a lesson used, and a lesson no wrap marks ages as if unused: tell your agent, at each \`/wrap\`, to mark the lessons it relied on.`
-    );
+    lines.push({
+      once: 'marks',
+      text: `Only ${use.marking} of ${use.wraps} wraps since retirement started marked a lesson used, and a lesson no wrap marks ages as if unused. Nothing for you to do: \`/wrap\` has your agent mark the ones it relied on.`
+    });
   }
   if (stack.log) {
-    lines.push(
-      `The stack reads as a log, ${stack.dated} dated entries in ${Math.round(stack.bytes / 1024)} KB, history that version control already holds: tell your agent to rewrite the stack as a current view, by the data model.`
-    );
+    lines.push({
+      text: `The stack reads as a log, ${stack.dated} dated entries in ${Math.round(stack.bytes / 1024)} KB, history that version control already holds: tell your agent to rewrite the stack as a current view, by the data model.`
+    });
   }
-  return bullets(lines);
+  return lines;
 };
 
 const digestText = ({
@@ -471,6 +511,7 @@ const digestText = ({
   items,
   owed,
   plans,
+  unplaced = [],
   logBody,
   lastMessage,
   drift,
@@ -513,11 +554,11 @@ const digestText = ({
     `# ${project}`,
     ...here,
     ...titled('How we finished', finished),
-    ...titled('Upcoming', upcomingLines({items: items ?? [], owed, plans, next})),
+    ...titled('Upcoming', upcomingLines({items: items ?? [], owed, plans, unplaced, next})),
     ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift, pastBound})]),
     ...titled('Outside', externalLines({project: p, github})),
     ...titled('Changed since the last session', changeLines(p)),
-    ...titled('Upkeep', [...upkeep, ...(tool?.kind === 'due' ? bullets([tool.text]) : [])]),
+    ...titled('Upkeep', bullets([...upkeep, ...(tool?.kind === 'due' ? [tool.text] : [])])),
     ...titled('A tool to try', tool?.kind === 'new' ? [tool.text] : []),
     ...titled('Waiting for you', waitingLines({proposals, owed, inbox, undecided})),
     ...deletion

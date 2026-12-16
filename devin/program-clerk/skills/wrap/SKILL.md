@@ -73,9 +73,9 @@ Then put each thing worth keeping where the next session reads it:
 - This session's new or changed memories (Claude Code's memory files on this machine) that hold a
   durable rule or fact go to the notes above, once each. Leave the memory as a short pointer to the
   note.
-- What the wrap notices and does not do itself (a lesson it judged wrong, a stack fact it could not
-  check, a note past its size bound) goes in the project's Inbox with the `queue` skill, so the next
-  `/pickup` shows it.
+- What the wrap notices and does not do itself goes on the queue with the `queue` skill: in the
+  Backlog when its next step is known, or in the Inbox when it needs the person's decision or more
+  reading to judge. The next `/pickup` shows either.
 
 What each note holds, and how its entries retire, is the data model in `references/data-model.md`,
 beside this file; a rule of the person's own, in the project's `feedback.md` or their instructions,

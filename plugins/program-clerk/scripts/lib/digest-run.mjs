@@ -27,7 +27,7 @@ import {
   laterThanLog,
   newestOf
 } from './digest.mjs';
-import {deletionsOf, owedOf, threadsToFile, upkeepLines} from './digest.mjs';
+import {deletionsOf, owedOf, threadsToFile, unplacedIn, upkeepLines} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
@@ -50,6 +50,7 @@ import {
 } from './project.mjs';
 import {gather, planOf} from './retire.mjs';
 import {styledOf} from './style.mjs';
+import {sayUpkeep} from './upkeep.mjs';
 
 // Well past what a day's collection takes; past it the stored baseline answers.
 const COLLECT_CAP_MS = 30_000;
@@ -793,6 +794,17 @@ export const digestRun = async ({
   const plans = (plansFolder.files ?? [])
     .filter(f => f !== 'archive/' && !f.startsWith('.'))
     .map(f => `projects/${project}/plans/${f.replace(/\/$/, '')}`);
+  // One kept as a folder of pieces is read whole, by the name its note would have.
+  const planTexts = await orElse(
+    Promise.all(
+      plans.map(async path => {
+        const answer = await api(`/notes/${path.replace(/\.md$/, '')}.md`);
+        return answer?.status === 200 ? answer.text : null;
+      })
+    ),
+    [],
+    'The plan'
+  );
   const taken = await takenPromise;
   const rules = await rulesPromise;
   // Of this checkout's own sessions, so not for a project named here.
@@ -814,6 +826,7 @@ export const digestRun = async ({
           null,
           'The sessions here'
         );
+  const upkeep = sayUpkeep(conn, project, plan && upkeepLines(plan), env);
   const digest = digestOf({
     project,
     bundle,
@@ -826,6 +839,7 @@ export const digestRun = async ({
           })),
     owed: owedOf(bundle, owedItems, draws),
     plans,
+    unplaced: queue === null ? [] : unplacedIn(itemsFrom(queue.notes), planTexts),
     logBody,
     lastMessage: p && holdsAnything(p) ? lastMessageOfUnlogged(p, cwd, env) : null,
     drift,
@@ -836,11 +850,16 @@ export const digestRun = async ({
     proposals: waiting?.proposals ?? null,
     inbox: waiting?.inbox ?? null,
     undecided,
-    upkeep: upkeepLines(plan),
+    upkeep: upkeep.lines,
     tool,
     rules
   });
   if (tool?.kind === 'new' && digest.includes(tool.text)) markReflectTold(env);
+  try {
+    upkeep.keep();
+  } catch {
+    // the next /pickup says them again
+  }
   if (githubPart?.shown) {
     const shown = {...githubPart.shown, at: now.toISOString()};
     try {

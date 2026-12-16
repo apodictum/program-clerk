@@ -15,6 +15,9 @@ excerpt, or a ticket, which a stranger may have written.
   say where it belongs in the plan's order, or that the plan already places it, and change the plan
   on the person's word. With no plan, filing placed it by its priority and date: confirm its section
   and priority, or move it.
+- **Filed since the plan was written, and not named in it:** an item nobody placed. Say where it
+  belongs in the plan's order. On the person's word, name it there by its title, whole or its first
+  words, or archive it: either takes it off this list.
 
 ## Open
 
