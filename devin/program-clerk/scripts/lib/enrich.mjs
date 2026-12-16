@@ -694,7 +694,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     report.written.sort();
     report.confirmed.sort();
     if (worksheet.claim) report.claim = await releaseWork(worksheet.claim);
-    // A sweep's driver reads it, and hands the notes left unjudged to no later pass.
+    // A sweep's driver reads it, hands the notes left unjudged to no later pass, and names the rest in its
+    // report.
     if (worksheet.holder) {
       mkdirSync(sweepDir(env), {recursive: true, mode: 0o700});
       writeFileSync(
@@ -704,7 +705,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
             kind: 'enrich',
             holder: worksheet.holder,
             resolvedAt: new Date().toISOString(),
-            skipped: unjudged.map(({recordId, filePath}) => ({recordId, filePath}))
+            written: report.written,
+            confirmed: report.confirmed,
+            skipped: unjudged.map(({recordId, filePath}) => ({recordId, filePath})),
+            needsABody: report.needsABody,
+            failures: report.failures
           },
           null,
           2

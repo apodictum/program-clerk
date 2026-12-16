@@ -693,7 +693,7 @@ const ENRICHMENTS = {
 };
 
 test('apply: If-Match at the current path, a 412 read again, a composed view refused', async t => {
-  const {w, server, enrich, lines, calls, file, done} = await setUp();
+  const {w, env, server, enrich, lines, calls, file, done} = await setUp();
   let etag = 1;
   const ifMatch = [];
   const puts = new Map();
@@ -723,13 +723,19 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
   };
   server.routes['PUT /notes/projects/p/log/_about.md'] = put('about');
   server.routes['POST /sections/r2/summary-checked'] = {body: {ok: true}};
-  const ws = file('ws.json', WORKSHEET);
+  const ws = file('ws.json', {...WORKSHEET, holder: 'h1'});
   const enrichments = file('enr.json', {enrichments: ENRICHMENTS});
   try {
     await enrich(['show', `--worksheet=${ws}`]);
     lines.length = 0;
     t.equal(await enrich(['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`]), 1);
     t.ok(existsSync(enrichments), 'an apply with a failure keeps its input for the run again');
+    const {written, confirmed, needsABody, failures} = JSON.parse(lines.at(-1));
+    t.match(
+      json(reportPathFor('h1', env)),
+      {written, confirmed, needsABody, failures},
+      "the sweep's report has each note by name from here"
+    );
     t.deepEqual(JSON.parse(lines.at(-1)), {
       mode: 'stale',
       written: ['projects/a/one.md'],

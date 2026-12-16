@@ -117,6 +117,17 @@ test("step 0 keeps a topic's title and reads its pieces back; the report's count
   t.matchString(report, words('Every count in it comes from the done report'), 'none of its own');
   t.matchString(report, words('heading with no body'), 'an empty heading reaches the person');
   t.matchString(report, /`embedAtClose`/, 'a closing embed that failed reaches the person');
+  const harnesses = ['enrich', 'triage']
+    .map(name =>
+      readFileSync(
+        new URL(`../plugins/program-clerk/scripts/lib/${name}.mjs`, import.meta.url),
+        'utf8'
+      )
+    )
+    .join('\n');
+  const named = /from `passReports`([\s\S]*?)marked `missing`/.exec(report)[1];
+  for (const [, field] of named.matchAll(/`(\w+)`/g))
+    t.ok(new RegExp(`\\b${field}: `).test(harnesses), `a pass's report holds ${field}`);
 });
 
 test('each agent names its tools one by one', t => {

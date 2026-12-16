@@ -450,6 +450,11 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
     });
     t.ok(report.resolvedAt >= started, 'resolvedAt is this run');
     t.deepEqual(
+      report.tagsAdded,
+      [{tag: 'testing', record: 'projects/a/new.md'}],
+      'the change by name, for the report of a sweep'
+    );
+    t.deepEqual(
       report.evidence,
       [
         {source: 'vector', asserted: false, judged: 1, skipped: 0},
@@ -458,6 +463,25 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
       'what the pass judged and what it left, by how each finding was made'
     );
     t.deepEqual(JSON.parse(readFileSync(reportPathFor('h1', env), 'utf8')), report);
+  } finally {
+    await done();
+  }
+});
+
+test('the report names each link a pass typed, and none it left as it was', async t => {
+  const setup = await setUp(EDGE_ROWS);
+  const {dir, triage, lines, done} = setup;
+  try {
+    const out = join(dir, 'ws.json');
+    await triage(['prepare', 'edgeType', `--out=${out}`]);
+    const decisions = decide(dir, {e1: 'derived-from', e2: 'cites'});
+    t.equal(
+      await triage(['resolve', 'edgeType', `--worksheet=${out}`, `--decisions=${decisions}`]),
+      0
+    );
+    t.deepEqual(JSON.parse(lines.at(-1)).linksTyped, [
+      {from: 'projects/a/x.md', to: 'projects/b/decisions.md', edgeType: 'derived-from'}
+    ]);
   } finally {
     await done();
   }
@@ -506,6 +530,7 @@ test('a claim taken before resolve: its items fail, the report is still written,
     );
     const report = JSON.parse(lines.at(-1));
     t.match(report, {accepted: 0, rejected: 1, skipped: 1, reopened: []});
+    t.deepEqual(report.tagsAdded, [], 'no change that was refused');
     t.deepEqual(
       report.failures.map(f => [f.where, f.status, f.code]),
       [

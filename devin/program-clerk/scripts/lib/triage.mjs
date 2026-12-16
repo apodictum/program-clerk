@@ -502,7 +502,9 @@ export const run = async (
         taxonomyAdded: [],
         aliased: [],
         descriptionsUpdated: [],
+        tagsAdded: [],
         tagsStripped: [],
+        linksTyped: [],
         relatedAdded: [],
         mergeCandidates: [],
         contradictions: [],
@@ -510,6 +512,8 @@ export const run = async (
       }
     };
     const relatedOf = new Map();
+    // What each accepted item changes, named in the report once the server took it.
+    const changeOf = new Map();
 
     const skipItem = item => {
       ++plan.report.skipped;
@@ -553,6 +557,7 @@ export const run = async (
         if (decision === 'accept') {
           if (item.inTaxonomy === false && !item.canonical) blocked.push(`${id} (${item.tag})`);
           plan.batch.push({id, decision: 'accept'});
+          changeOf.set(id, ['tagsAdded', {tag: item.tag, record: item.record.filePath}]);
         } else if (decision === 'reject') plan.batch.push({id, decision: 'reject'});
         else throw refused(`unknown decision "${decision}" for ${id}`);
       }
@@ -572,6 +577,8 @@ export const run = async (
           plan.batch.push({id, decision: 'reject'});
         } else if (EDGE_TYPES.includes(decision)) {
           plan.batch.push({id, decision: 'accept', edgeType: decision});
+          const [from, to] = [item.from.filePath, item.to.filePath ?? item.toPath];
+          changeOf.set(id, ['linksTyped', {from, to, edgeType: decision}]);
         } else {
           throw refused(
             `unknown edge decision "${decision}" for ${id} (valid: ${EDGE_TYPES.join(', ')}, reject, cites, skip)`
@@ -721,7 +728,9 @@ export const run = async (
         plan.report.accepted += response.accepted;
         plan.report.rejected += response.rejected;
         for (const result of response.results) {
+          const [list, change] = changeOf.get(result.id) ?? [];
           if (result.error) failure(`resolve:${result.id}`, {status: 200, ...result.error});
+          else if (list) plan.report[list].push(change);
         }
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
