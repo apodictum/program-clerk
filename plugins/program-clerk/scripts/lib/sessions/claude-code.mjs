@@ -109,13 +109,17 @@ const isPersons = ({file}, tops) => {
 
 // ── models and tokens ───────────────────────────────────────────────────
 
+// The model of a row no model wrote, such as a tool's that a `REPL` script called.
+const NO_MODEL = '<synthetic>';
+
 // A call's rows, one for each block of its answer, repeat its usage: the last one stands for it.
 const callsOf = (file, since) => {
   const calls = new Map();
   for (const line of readText(file).split(/\r?\n/)) {
     const entry = jsonOf(line);
-    if (entry?.type === 'assistant' && entry.timestamp >= since && entry.message?.usage)
-      calls.set(entry.message.id, entry.message);
+    if (entry?.type !== 'assistant' || !(entry.timestamp >= since)) continue;
+    const {message} = entry;
+    if (message?.usage && message.model !== NO_MODEL) calls.set(message.id, message);
   }
   return [...calls.values()];
 };
@@ -135,7 +139,7 @@ const modelIn = row => {
   if (row?.isSidechain) return '';
   if (row?.type === 'user') return SWITCHED.exec(row.message?.content)?.[1] ?? '';
   const model = row?.type === 'assistant' ? row.message?.model : '';
-  return typeof model === 'string' && model !== '<synthetic>' ? model : '';
+  return typeof model === 'string' && model !== NO_MODEL ? model : '';
 };
 
 /** `{model, at}` of the session's last reply or `/model`, whichever came later; null for neither. */

@@ -59,6 +59,10 @@ test('usage since a time: the session, the agents, and the advisor apart, by mod
     [`${SESSION}/subagents/agent-b.jsonl`]: [
       call('b1', '2026-12-04T10:01:00.000Z', 'small', [1, 2, 3, 4])
     ],
+    // A tool called from a `REPL` script leaves a row of its own, on no model.
+    [`${SESSION}/subagents/agent-lead.jsonl`]: [
+      call('a1', '2026-12-04T10:01:00.000Z', '<synthetic>', [0, 0, 0, 0])
+    ],
     [`${SESSION}/subagents/agent-old.jsonl`]: [
       call('c1', '2026-12-04T09:00:00.000Z', 'small', [1, 2, 3, 4])
     ],
