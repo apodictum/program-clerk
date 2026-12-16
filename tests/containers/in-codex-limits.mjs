@@ -2,14 +2,13 @@
 // approvals, in its own terminal interface, which alone can show the person a question. A stand-in
 // model runs the command each prompt names, so it needs no sign-in and costs nothing.
 
-import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, rmSync} from 'node:fs';
 import {homedir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fakeServer} from '../helpers.mjs';
-import {CODEX, TRUST, freshHome, getCodex, install} from './codex-home.mjs';
-import {makeSandbox, pluginTree, pointMcpAt, run, saveKey, session} from './setup.mjs';
-import {standInModel} from './stand-in-model.mjs';
+import {CODEX, TRUST} from './codex-home.mjs';
+import {added, agent, codexStage, resultIn, shell} from './codex-stage.mjs';
+import {makeSandbox, run, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
@@ -20,51 +19,9 @@ const CACHE = join(HOME, '.cache', 'program-clerk');
 const LAUNCHER = join(STATE, 'run.mjs');
 const QUESTION = /Would you like to run|Press enter to confirm/;
 
-// ── the checks ──────────────────────────────────────────────────────────
-
-let failed = 0;
-const check = (ok, what, seen = '') => {
-  if (!ok) ++failed;
-  console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
-};
-
-// ── Codex's calls ───────────────────────────────────────────────────────
-
-const shell = (cmd, more = {}) => ({
-  type: 'custom_tool_call',
-  status: 'completed',
-  name: 'exec',
-  input: `const r = await tools.exec_command(${JSON.stringify({cmd, yield_time_ms: 60_000, ...more})});\ntext(JSON.stringify({out: r.output, exit: r.exit_code}));`
-});
-
-const agent = (message, task_name = 'helper') => ({
-  type: 'function_call',
-  namespace: 'collaboration',
-  name: 'spawn_agent',
-  arguments: JSON.stringify({task_name, message, fork_turns: 'none'})
-});
-
-const added = (path, text) => ({
-  type: 'custom_tool_call',
-  status: 'completed',
-  name: 'exec',
-  input: `text(JSON.stringify({out: await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${path}\n+${text}\n*** End Patch`)}), exit: 0}));`
-});
-
-// The call's own `{out, exit}`, out of the text Codex wraps it in.
-const resultIn = output => {
-  for (const part of Array.isArray(output) ? output : [{text: output}]) {
-    const text = part?.text ?? '';
-    if (text.startsWith('{"out":')) return JSON.parse(text);
-  }
-  return {out: JSON.stringify(output), exit: null};
-};
-
 // ── the checkout, the plugin, and the home ──────────────────────────────
 
-getCodex();
-const tree = pluginTree(process.env.REF);
-const api = await fakeServer({
+const {home, cwd, env, model, scripts, check, open, finish} = await codexStage(PROJECT, {
   'GET /system/resume-brief': BRIEF,
   'POST /notes/query': {
     body: {
@@ -79,8 +36,6 @@ const api = await fakeServer({
   },
   [`GET /notes/projects/${PROJECT}/state.md`]: {status: 404}
 });
-pointMcpAt(tree, `${api.base}/mcp`);
-saveKey('fake-key');
 
 const git = (dir, ...args) =>
   run('git', [
@@ -94,39 +49,9 @@ const git = (dir, ...args) =>
     dir,
     ...args
   ]);
-const cwd = makeSandbox(PROJECT);
 const part = makeSandbox('part');
 git(cwd, 'submodule', '--quiet', 'add', part, 'part');
 git(cwd, 'commit', '-qm', 'part');
-
-// The first call of a session can come before Codex has its tools ready.
-const model = await standInModel({isNoAnswer: text => text.includes('is not a function')});
-const home = freshHome('limits');
-install(home, tree, 'program-clerk@program-clerk');
-const plugins = readFileSync(join(home, 'config.toml'), 'utf8');
-writeFileSync(
-  join(home, 'config.toml'),
-  `model = "gpt-6-sol"
-model_provider = "stub"
-${plugins}
-[model_providers.stub]
-name = "stub"
-base_url = "${model.base}"
-wire_api = "responses"
-env_key = "STUB_KEY"
-[projects."${cwd}"]
-trust_level = "trusted"
-`
-);
-const env = {
-  CODEX_HOME: home,
-  STUB_KEY: 'x',
-  PROGRAM_CLERK_URL: api.base,
-  TERM: 'xterm-256color'
-};
-const scripts = dirname(
-  run('find', [join(home, 'plugins'), '-path', '*/scripts/queue.mjs']).split(/\r?\n/)[0]
-);
 
 const tui = terminal();
 const CAP_MS = 60_000;
@@ -155,10 +80,7 @@ const go = async (step, call, {key = 'Escape', until = step} = {}) => {
   return {...result, asked, took};
 };
 
-tui.start([CODEX, ...TRUST], {cwd, env});
-await sleep(6000);
-tui.press('Escape');
-await sleep(500);
+await open(tui);
 
 // ── the steps ───────────────────────────────────────────────────────────
 
@@ -283,7 +205,4 @@ const other = await go('other', shell(`node ${LAUNCHER} handoff who /tmp/trap`))
 check(other.exit === 1 && !other.asked, 'nor a script given another folder', other.out);
 
 tui.stop();
-model.close();
-await api.close();
-console.log(failed ? `\n${failed} checks failed` : '\nevery check passed');
-process.exit(failed ? 1 : 0);
+await finish();

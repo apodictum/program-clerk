@@ -14,77 +14,24 @@ import {
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fakeServer} from '../helpers.mjs';
-import {makeSandbox, pluginTree, run, saveKey, session} from './setup.mjs';
-import {scripted, standInModel} from './stand-in-model.mjs';
-import {BRIEF, mcpStandIn} from './stand-in.mjs';
+import {COPILOT, COPILOT_HOME, MODEL, agent, copilotStage, patch, shell} from './copilot-stage.mjs';
+import {session} from './setup.mjs';
+import {scripted} from './stand-in-model.mjs';
+import {BRIEF} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
 const HOME = homedir();
 const PROJECT = 'pc-test-sandbox';
-const COPILOT = join(HOME, '.local', 'bin', 'copilot');
-const COPILOT_HOME = join(HOME, 'copilot-home');
 const ANSWER = join(HOME, '.local', 'state', 'program-clerk', 'copilot-allowed');
-const MODEL = 'stub/gpt-5.6-terra';
 const OURS = /Let Program Clerk's scripts run/;
 const QUESTION = /❯ 1\. Yes/;
 const CAP_MS = 40_000;
 
-let failed = 0;
-const check = (ok, what, seen = '') => {
-  if (!ok) ++failed;
-  console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
-};
-
-run('npm', ['install', '-g', '--prefix', join(HOME, '.local'), '@github/copilot'], {
-  timeout: 600_000
-});
-mkdirSync(COPILOT_HOME, {recursive: true, mode: 0o700});
-const tree = pluginTree(process.env.REF);
-const pkg = join(tree, 'agent-plugins', 'program-clerk');
-const mcp = await mcpStandIn('fake-key', {served: true});
-const mcpFile = join(pkg, 'mcp.json');
-writeFileSync(
-  mcpFile,
-  readFileSync(mcpFile, 'utf8').replace(/https:\/\/api\.programclerk\.dev[^"]*/, mcp.url)
-);
-const api = await fakeServer({
+const {pkg, cwd, env, model, check, finish, ...stage} = await copilotStage(PROJECT, {
   'GET /system/resume-brief': BRIEF,
   'POST /notes/query': {body: {items: [], total: 0}}
 });
-saveKey('fake-key');
-const cwd = makeSandbox(PROJECT);
-const model = await standInModel();
-const json = (name, value) => writeFileSync(join(COPILOT_HOME, name), JSON.stringify(value));
-json('providers.json', {
-  providers: [
-    {name: 'stub', type: 'openai', wireApi: 'responses', baseUrl: model.base, apiKey: 'x'}
-  ],
-  models: [{id: 'gpt-5.6-terra', provider: 'stub'}]
-});
-json('config.json', {trustedFolders: [cwd]});
-const env = {COPILOT_HOME, PROGRAM_CLERK_URL: api.base, TERM: 'xterm-256color'};
-const copilot = args => run(COPILOT, args, {env: {...process.env, ...env}});
-console.log('copilot:', copilot(['--version']).split(/\r?\n/)[0]);
-copilot(['plugin', 'marketplace', 'add', tree]);
-console.log(copilot(['plugin', 'install', 'program-clerk@program-clerk']).split(/\r?\n/)[0]);
 
-const shell = command => ({
-  type: 'function_call',
-  name: 'bash',
-  arguments: JSON.stringify({command, description: 'run it'})
-});
-const agent = (prompt, type = 'general-purpose') => ({
-  type: 'function_call',
-  name: 'task',
-  arguments: JSON.stringify({
-    agent_type: type,
-    name: 'helper',
-    description: 'Help',
-    prompt,
-    mode: 'sync'
-  })
-});
 const queue = `node "${join(pkg, 'scripts', 'queue.mjs')}" list ${PROJECT}`;
 for (const [step, call] of Object.entries({
   list: shell(queue),
@@ -101,10 +48,7 @@ for (const [step, call] of Object.entries({
   model.steps.set(step, call);
 
 const tui = terminal();
-const open = async (flags = []) => {
-  tui.start([COPILOT, '--model', MODEL, ...flags], {cwd, env});
-  await sleep(8000);
-};
+const open = flags => stage.open(tui, flags);
 
 /** Answers each question with `key` until the step `until` is done, and says which were ours. */
 const watch = async (until, key = 'Enter') => {
@@ -320,11 +264,6 @@ for (const [name, holds, tools] of [
 
 console.log('\n== the files its agents write');
 const FOLDER = '/tmp/program-clerk-agent-stage';
-const patch = (...lines) => ({
-  type: 'custom_tool_call',
-  name: 'apply_patch',
-  input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n')
-});
 model.steps.set('mine', patch(`*** Add File: ${FOLDER}/findings.json`, '+{}'));
 model.steps.set('writer', agent('go mine', 'program-clerk:reflect'));
 model.steps.set('beside', patch('*** Add File: /tmp/beside.json', '+{}'));
@@ -368,8 +307,4 @@ for (const [step, what] of [
 }
 tui.stop();
 
-model.close();
-mcp.close();
-await api.close();
-console.log(failed ? `\n${failed} checks failed` : '\nevery check passed');
-process.exit(failed ? 1 : 0);
+await finish();
