@@ -267,14 +267,14 @@ test('OpenCode 1: a session starts, its lines reach the model, and its edits pas
   t.deepEqual(
     r.calls.map(call => [call.name, call.background, ...call.args]),
     [
+      ['key-renew', true],
+      ['digest-prepare', true],
       ['lease-claim', false],
       ['brief', false],
       ['account-rules', false, '--whose=team'],
       ['account-rules', false, '--whose=me'],
       ['rules', false],
-      ['session-mark', false],
-      ['key-renew', true],
-      ['digest-prepare', true]
+      ['session-mark', false]
     ],
     'the start hooks, two in the background; a child session starts nothing'
   );
@@ -296,6 +296,7 @@ test('OpenCode 1: a session starts, its lines reach the model, and its edits pas
     session_id: S1,
     cwd: '/w',
     tool_name: 'write',
+    beside: [],
     editTargets: ['/w/ok.md']
   });
   let error = null;
@@ -570,62 +571,169 @@ const realRun = async (script, payload, opts) =>
     ? {code: null, stdout: ''}
     : runNode(script, payload, {...opts, command: process.execPath});
 
-test('the real hooks through the glue: OpenCode 1 refuses an edit in a checkout another session holds', async t => {
-  const home = scratch();
-  const repo = makeRepo(join(home, 'repo'));
-  const key = `repo:github.com/example/repo@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute);
-  try {
-    const env = hookEnv(home, server.base);
-    const hooks = await createPlugin({env, run: realRun}).server({directory: repo});
-    const out = {system: []};
-    await hooks['experimental.chat.system.transform']({sessionID: S1}, out);
-    t.equal(server.holderOf(key), `${host}/aaaa1111`, 'the first session claims its checkout');
-    t.matchString(out.system[0] ?? '', /\[pc\] lease: .*claimed \(cwd\)/);
-    const claim = server.requests.find(q => q.path === '/leases/claim');
-    t.equal(claim?.json.ttlSeconds, 1200, "OpenCode's short lease");
-    t.matchString(claim?.agent ?? '', /^program-clerk-plugin\/\d+\.\d+\.\d+ \(opencode\)$/);
-
-    await hooks['experimental.chat.system.transform']({sessionID: S2}, {system: []});
-    let error = null;
-    try {
-      await hooks['tool.execute.before'](
-        {tool: 'write', sessionID: S2},
-        {args: {filePath: join(repo, 'a.md')}}
-      );
-    } catch (e) {
-      error = e;
+// What each version's person does over one checkout, with the real hooks: `turn` starts or ends a
+// session's turn as that OpenCode says it, and `edits` gives a refusal's text, or '' for an edit that goes
+// through, with what the model is told after it.
+const firstGlue = async (opts, repo) => {
+  const hooks = await createPlugin(opts).server({directory: repo});
+  return {
+    starts: async id => {
+      const out = {system: []};
+      await hooks['experimental.chat.system.transform']({sessionID: id}, out);
+      return out.system.join('\n');
+    },
+    agentOf: (id, parentID) =>
+      hooks.event({event: {type: 'session.created', properties: {info: {id, parentID}}}}),
+    turn: (id, type) =>
+      hooks.event({
+        event: {type: 'session.status', properties: {sessionID: id, status: {type}}}
+      }),
+    edits: async id => {
+      const call = {tool: 'write', sessionID: id};
+      try {
+        await hooks['tool.execute.before'](call, {args: {filePath: join(repo, 'a.md')}});
+      } catch (error) {
+        return {refusal: error.message};
+      }
+      const result = {output: ''};
+      await hooks['tool.execute.after'](call, result);
+      return {refusal: '', news: result.output.trim()};
     }
-    t.matchString(error?.message ?? '', /^Edit blocked: .* is held by .*\/aaaa1111\./);
-    await hooks['tool.execute.before'](
-      {tool: 'write', sessionID: S1},
-      {args: {filePath: join(repo, 'a.md')}}
-    );
-    t.pass("the holder's own edit goes through");
-  } finally {
-    await server.close();
-    removeAll(home);
-  }
-});
+  };
+};
 
-test('the real hooks through the glue: OpenCode 2 denies the edit by its permission hook', async t => {
+const secondGlue = async (opts, repo) => {
+  const sessions = {};
+  const f = fakeContext({sessions});
+  f.ctx.location = {directory: repo};
+  await createPlugin(opts).setup(f.ctx);
+  const told = {};
+  f.ctx.session.instructions.entry.put = async ({sessionID, value}) => (told[sessionID] = value);
+  let clock = 1000;
+  const known = id => (sessions[id] ??= {id, location: {directory: repo}, time: {}});
+  return {
+    starts: async id => {
+      Object.assign(known(id).time, {busy: ++clock, idle: ++clock});
+      await f.hooks['session.prompt']({sessionID: id, prompt: {text: 'hi'}});
+      return told[id];
+    },
+    agentOf: async (id, parentID) => {
+      known(id).parentID = parentID;
+      await f.hooks['session.prompt']({sessionID: id, prompt: {text: 'hi'}});
+    },
+    turn: async (id, type) => (known(id).time[type] = ++clock),
+    edits: async id => {
+      const event = {sessionID: id, action: 'edit', resources: ['a.md'], effect: 'allow'};
+      await f.hooks['permission.evaluate'](event);
+      if (event.effect === 'deny') return {refusal: event.message};
+      const after = {sessionID: id, tool: 'write', status: 'completed', result: {content: ''}};
+      await f.hooks['tool.execute.after'](after);
+      return {refusal: '', news: after.result.content.trim()};
+    }
+  };
+};
+
+for (const [version, glue] of [
+  [1, firstGlue],
+  [2, secondGlue]
+])
+  test(`the real hooks through the glue: in OpenCode ${version}, an idle session hands its checkout over, and one at work keeps it`, async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'repo'));
+    const key = `repo:github.com/example/repo@${host}:${repo}`;
+    const server = await fakeServer(settingsRoute);
+    const [one, two] = [S1, S2].map(holderOf);
+    try {
+      const opts = {env: hookEnv(home, server.base), run: realRun};
+      const {starts, agentOf, turn, edits} = await glue(opts, repo);
+      t.matchString(await starts(S1), /\[pc\] lease: .*claimed \(cwd\)/);
+      t.equal(server.holderOf(key), one, 'the first session claims its checkout');
+      const claim = server.requests.find(q => q.path === '/leases/claim');
+      t.equal(claim?.json.ttlSeconds, 1200, "OpenCode's short lease");
+      t.matchString(claim?.agent ?? '', /^program-clerk-plugin\/\d+\.\d+\.\d+ \(opencode\)$/);
+      t.equal((await edits(S1)).refusal, '', 'and edits there');
+
+      t.matchString(
+        await starts(S2),
+        new RegExp(
+          `claimed \\(cwd\\) as ${two} \\(TTL 20m\\), handed over by ${one}, an idle session`
+        ),
+        'a second one takes it at its start, and is told from whom'
+      );
+      const {token, ...lease} = server.leases.get(key);
+      t.deepEqual(
+        [lease.holder, lease.holderKind, lease.rank, lease.takeoverAfter],
+        [two, 'agent', 10, 3600],
+        'as a claim of its own'
+      );
+      t.equal((await edits(S2)).refusal, '', 'its first edit goes through');
+
+      const back = await edits(S1);
+      t.equal(back.refusal, '', 'the person goes back to the first one, and edits');
+      t.equal(server.holderOf(key), one);
+      t.matchString(
+        back.news,
+        new RegExp(`while this session was idle, .* went to ${two}.*read one again`),
+        'which learns that the files may have changed'
+      );
+      t.equal((await edits(S1)).news, '', 'once');
+
+      await turn(S1, 'busy');
+      const held = await edits(S2);
+      t.matchString(
+        held.refusal,
+        new RegExp(`^Edit blocked: .* is held by ${one}, another session .* at work now`),
+        'a session at work keeps its checkout'
+      );
+      t.matchString(held.refusal, /Once its turn ends, your next edit\s+here goes through/);
+      await agentOf(CHILD, S1);
+      await turn(CHILD, 'busy');
+      await turn(S1, 'idle');
+      t.matchString((await edits(S2)).refusal, /at work now/, 'and while its agent works');
+      t.equal(server.holderOf(key), one);
+      await turn(CHILD, 'idle');
+      t.equal((await edits(S2)).refusal, '', "and hands it over once the agent's turn ends");
+      t.equal(server.holderOf(key), two);
+
+      const other = await glue(opts, repo);
+      const third = 'ses_dddd4444beef';
+      await turn(S2, 'idle');
+      t.matchString(
+        await other.starts(third),
+        new RegExp(`held by ${two} \\(cwd, .*SUBORDINATE`),
+        'another OpenCode takes nothing: it can not tell whether the holder is idle'
+      );
+      t.matchString(
+        (await other.edits(third)).refusal,
+        new RegExp(`^Edit blocked: .* is held by ${two}\\.`)
+      );
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  });
+
+test('a session that starts while another is at work is told when its edits go through', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const server = await fakeServer(settingsRoute);
   try {
-    const env = hookEnv(home, server.base);
-    const f = fakeContext();
-    f.ctx.location = {directory: repo};
-    await createPlugin({env, run: realRun}).setup(f.ctx);
-    await f.hooks['session.prompt']({sessionID: S1, prompt: {text: 'hi'}});
-    await f.hooks['session.prompt']({sessionID: S2, prompt: {text: 'hi'}});
-    const event = {sessionID: S2, action: 'edit', resources: ['a.md'], effect: 'allow'};
-    await f.hooks['permission.evaluate'](event);
-    t.equal(event.effect, 'deny');
-    t.matchString(event.message ?? '', /^Edit blocked: /);
-    const own = {sessionID: S1, action: 'edit', resources: ['a.md'], effect: 'allow'};
-    await f.hooks['permission.evaluate'](own);
-    t.equal(own.effect, 'allow');
+    const {starts, turn, edits} = await firstGlue(
+      {env: hookEnv(home, server.base), run: realRun},
+      repo
+    );
+    await starts(S1);
+    await turn(S1, 'busy');
+    const lines = await starts(S2);
+    t.matchString(
+      lines,
+      new RegExp(
+        `held by ${holderOf(S1)}, another session .* at work now.*your first edit after that`
+      )
+    );
+    t.doesNotMatchString(lines, /SUBORDINATE/, 'since the lines stay for the whole session');
+    await turn(S1, 'idle');
+    t.equal((await edits(S2)).refusal, '');
   } finally {
     await server.close();
     removeAll(home);

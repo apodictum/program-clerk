@@ -1,13 +1,22 @@
 // SessionStart: claim the session's checkout for its life, and say where the session stands. Fails
 // open: a session never waits on Program Clerk, and only a line it prints tells it its standing.
 
-import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, holderOf, readPayload} from '../lib/common.mjs';
+import {
+  HOOK_BUDGET_MS,
+  SESSION_ID,
+  connectionOf,
+  holderOf,
+  readPayload,
+  secondsNow
+} from '../lib/common.mjs';
 import {appOf, call, jsonOf} from '../lib/http.mjs';
 import {keysOf, outsideLease, remoteOf, topOf} from '../lib/checkout.mjs';
 import {
+  besideAs,
   claimBody,
   claimLine,
   dropPendingFile,
+  keepClaim,
   listLeases,
   modeClause,
   pendingHolders,
@@ -15,10 +24,8 @@ import {
   readMode,
   readSession,
   releaseHeld,
-  saveHolder,
   saveSession,
-  saveStamp,
-  saveToken,
+  takeFromIdle,
   tellStart,
   tokenOf,
   unreadLine,
@@ -80,21 +87,23 @@ const main = async () => {
     return;
   }
 
-  const answer = await call(conn, '/leases/claim', {
+  let answer = await call(conn, '/leases/claim', {
     method: 'POST',
     body: claimBody(resource, me, tokenOf(me, resource)),
     deadline
   });
   if (!answer) return;
-  if (answer.status === 200) {
-    saveToken(me, resource, jsonOf(answer.text)?.claimToken);
-    const now = Math.floor(Date.now() / 1000);
-    saveHolder(resource, {at: now, holder: me, kind: 'agent'});
-    saveStamp(resource, now);
+  const now = secondsNow();
+  let other;
+  if (answer.status === 200) keepClaim(resource, me, answer.text, now);
+  else if (answer.status === 409) {
+    other = besideAs(payload, jsonOf(answer.text)?.details?.current?.holder);
+    if (other?.idle)
+      answer = (await takeFromIdle(conn, resource, other.id, me, now, deadline)) ?? answer;
   }
   // Only another holder's line links a page, the Agents page.
   const app = answer.status === 409 ? await appOf(conn, {deadline}) : null;
-  const line = claimLine(answer, {resource, role, me, app});
+  const line = claimLine(answer, {resource, role, me, app, other});
   if (line) tellStart(sessionId, `${line} ${modeClause(mode, resource)}\n`);
 };
 

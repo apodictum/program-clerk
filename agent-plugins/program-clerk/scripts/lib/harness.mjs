@@ -177,10 +177,11 @@ const GROK = {
 
 // `opencode.mjs` runs each hook on OpenCode's events, with a payload in Claude Code's shape that
 // names the edit's targets, and reads the context on stdout and a refusal as exit 2. A child
-// session comes as its root's `session_id` with its own as `agent_id`. It has no session end.
-// OpenCode 1's MCP tools read the key file through the bridge; OpenCode 2's sign in with OAuth.
-// `tempFolder`: the one in the temp folder that version 1 lets an agent read and write unasked. It
-// shows an agent 50 KB of a command's output.
+// session comes as its root's `session_id` with its own as `agent_id`. It has no session end, so
+// `beside` names the other sessions of the same OpenCode, `{id, idle}`, for an idle one's lease to
+// pass to the one the person works in. OpenCode 1's MCP tools read the key file through the bridge;
+// OpenCode 2's sign in with OAuth. `tempFolder`: the one in the temp folder that version 1 lets an
+// agent read and write unasked. It shows an agent 50 KB of a command's output.
 const OPENCODE = {
   name: 'opencode',
   sessionOfId: opencodeSessionOf,
@@ -201,7 +202,7 @@ const OPENCODE = {
   lease: {
     ttlSeconds: 1200,
     renewEvery: 300,
-    end: 'lapses within 20 minutes once the session goes quiet'
+    end: 'while this session is idle, another one here can take it, and it lapses within 20 minutes of quiet'
   },
   payload: raw => {
     const agent = textOf(raw.agent_id);
@@ -211,6 +212,7 @@ const OPENCODE = {
       ...(agent ? {agent_id: agent} : {}),
       cwd: textOf(raw.cwd),
       tool_name: textOf(raw.tool_name),
+      ...(Array.isArray(raw.beside) ? {beside: raw.beside} : {}),
       editTargets: targets.filter(target => typeof target === 'string' && isAbsolute(target))
     };
   },

@@ -20,12 +20,14 @@ import {
   LEASE_TTL,
   RENEW_EVERY,
   addNote,
+  besideAs,
   claimOwn,
   lookup,
   readSession,
   refusedStamp,
   renewIfDue,
-  sessionMode
+  sessionMode,
+  takeFromIdle
 } from '../lib/lease.mjs';
 
 const EDIT_TOOLS = harnessOf()?.editTools;
@@ -48,6 +50,17 @@ const noteRefused = (payload, me, resource, refused, now) => {
     `[pc] lease: the check of ${resource} was refused (HTTP ${refused.status}${code ? `, ${code}` : ''}), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${resource}, move the change to a worktree and a handoff addressed to it (the handoff skill). Said once per ${RENEW_EVERY / 60} minutes a checkout.`
   );
 };
+
+const workingMessage = ({resource, role, top, holder}) =>
+  `Edit blocked: ${resource} is held by ${holder}, another session on this machine that is at work now.
+
+Editing the working tree now would mix your changes into its own. Once its turn ends, your next edit
+here goes through.
+
+Tell the person that, so they can wait for that session or stop it. To go on meanwhile, work in a
+linked worktree (git -C "${top}" worktree add <folder> -b <topic>), and send the change as a handoff
+addressed to "${role}": the handoff skill says how.
+`;
 
 const blockMessage = ({resource, role, top, holder, kind, me}) =>
   kind === 'human'
@@ -103,7 +116,10 @@ const refusalFor = async (conn, payload, target) => {
     await renewIfDue(conn, resource, me, now, deadline);
     return null;
   }
-  return blockMessage({resource, role, top, holder: seen.holder, kind: seen.kind, me});
+  const other = besideAs(payload, seen.holder);
+  if (other?.idle && (await takeFromIdle(conn, resource, other.id, me, now, deadline))) return null;
+  const held = {resource, role, top, holder: seen.holder, kind: seen.kind, me};
+  return other?.idle === false ? workingMessage(held) : blockMessage(held);
 };
 
 const main = async () => {

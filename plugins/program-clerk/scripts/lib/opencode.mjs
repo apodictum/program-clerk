@@ -302,8 +302,17 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   const agents = agentsIn(root);
   const url = mcpUrlOf(root);
 
-  // A root session's folder and its start lines; a child session's root, with its own folder.
+  // A root session's folder and its start lines.
   const sessions = new Map();
+  // Whether a root session's turn, and its agents', have ended; undefined where its OpenCode can't say.
+  let isIdle = async () => undefined;
+  const besides = async id => {
+    const others = [...sessions.keys()].filter(other => other !== id);
+    const states = await Promise.all(
+      others.map(async other => ({id: other, idle: await isIdle(other)}))
+    );
+    return states.filter(({idle}) => idle !== undefined);
+  };
   let failure = '';
   const noteFailure = result => {
     if (result.failed && !failure)
@@ -316,16 +325,18 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     if (known) return known.lines;
     const payload = {session_id: id, cwd};
     trace('start', {session: id, cwd});
-    const lines = Promise.all(
-      START_HOOKS.map(([name, ...args]) => hook(name, payload, {args}))
-    ).then(results => {
-      results.forEach(noteFailure);
-      const text = results
-        .map(result => result.stdout ?? '')
-        .join('')
-        .trim();
-      return [failure, text].filter(Boolean).join('\n');
-    });
+    const lines = besides(id)
+      .then(beside =>
+        Promise.all(START_HOOKS.map(([name, ...args]) => hook(name, {...payload, beside}, {args})))
+      )
+      .then(results => {
+        results.forEach(noteFailure);
+        const text = results
+          .map(result => result.stdout ?? '')
+          .join('')
+          .trim();
+        return [failure, text].filter(Boolean).join('\n');
+      });
     remember(sessions, id, {cwd, lines});
     hook('key-renew', payload, {background: true}).then(noteFailure);
     hook('digest-prepare', payload, {background: true}).then(noteFailure);
@@ -350,8 +361,12 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   const gate = async (id, place, tool, targets) => {
     if (!targets.length) return null;
     await start(place.root, sessions.get(place.root)?.cwd ?? place.cwd);
+    const beside = await besides(place.root);
     const answer = noteFailure(
-      await hook('lease-gate', payloadOf(id, place, {tool_name: tool, editTargets: targets}))
+      await hook(
+        'lease-gate',
+        payloadOf(id, place, {tool_name: tool, beside, editTargets: targets})
+      )
     );
     trace('gate', {session: place.root, agent: id, targets, code: answer.code ?? answer.failed});
     return answer.code === 2 ? answer.stdout.trim() : null;
@@ -366,8 +381,14 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   const scripts = posix.join(root, 'scripts', '/');
   const runsScript = command => typeof command === 'string' && unixOf(command).includes(scripts);
 
+  // OpenCode 1: the sessions at work, each with its root.
+  const working = new Map();
+  // OpenCode 2: a session's root and its own folder.
+  const places = new Map();
+
   const server = async input => {
     harness = OPENCODE_1;
+    isIdle = async id => ![...working.values()].includes(id);
     const home = typeof input?.directory === 'string' ? unixOf(input.directory) : '';
     trace('server', {home, url: env.PROGRAM_CLERK_URL ?? ''});
     const parents = new Map();
@@ -380,6 +401,12 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
         if (cfg && typeof cfg === 'object') configure(cfg, {root, skills, agents, url});
       },
       event: async ({event} = {}) => {
+        if (event?.type === 'session.status') {
+          const {sessionID, status} = event.properties;
+          if (status.type === 'idle') working.delete(sessionID);
+          else remember(working, sessionID, placeOf(sessionID).root);
+          return;
+        }
         const info = event?.properties?.info;
         if (typeof info?.id !== 'string') return;
         if (event.type === 'session.created') {
@@ -424,8 +451,23 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
       return undefined;
     harness = OPENCODE_2;
     const home = unixOf(ctx.location?.directory ?? '');
-    const places = new Map();
     const published = new Set();
+    // A session keeps the start of its last turn and the end of the last one that ended.
+    isIdle = async id => {
+      const agents = [...places.keys()].filter(
+        other => other !== id && places.get(other).root === id
+      );
+      const [own, ...theirs] = await Promise.all(
+        [id, ...agents].map(sessionID =>
+          ctx.session.get({sessionID}).then(
+            info => info.time,
+            () => undefined
+          )
+        )
+      );
+      if (own?.busy === undefined) return undefined;
+      return [own, ...theirs].every(time => time?.busy === undefined || time.idle >= time.busy);
+    };
     const placeOf = async id => {
       const known = places.get(id);
       if (known) return known;

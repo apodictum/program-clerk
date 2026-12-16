@@ -173,6 +173,27 @@ const leaseRoutes = (leases, now) => ({
     current.expiresAt = expiryOf(now(), json.ttlSeconds);
     return {body: {status: 'ok'}};
   },
+  'POST /leases/transfer': ({json}) => {
+    const current = leases.get(json.resource);
+    if (!current) return {status: 404, body: {code: 'leaseNotFound'}};
+    if (current.holder !== json.holder) return {status: 409, body: {code: 'claimedByOther'}};
+    if (current.token !== json.claimToken) return {status: 409, body: {code: 'claimTokenMismatch'}};
+    const at = new Date(now()).toISOString();
+    const lease = {
+      ...current,
+      holder: json.toHolder,
+      holderKind: json.toKind ?? 'agent',
+      rank: json.toRank ?? null,
+      takeoverAfter: json.toTakeoverAfter ?? null,
+      claimedAt: at,
+      renewedAt: at,
+      expiresAt: expiryOf(now(), json.ttlSeconds),
+      token: randomUUID()
+    };
+    leases.set(json.resource, lease);
+    const {token, ...shown} = lease;
+    return {body: {status: 'ok', lease: shown, claimToken: token}};
+  },
   'POST /leases/release': ({json}) => {
     const current = leases.get(json.resource);
     if (!current) return {status: 404, body: {code: 'leaseNotFound'}};

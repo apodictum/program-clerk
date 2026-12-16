@@ -63,6 +63,10 @@ edits: `lease_list` with the same `resource` must still name your holder id. A l
 case it falls in now: send the work as a handoff, or claim again where the tree is still clean and
 unclaimed.
 
+Where a `[pc] lease:` line or a refusal says that the holder is another session on this machine at
+work now, tell the person: once its turn ends, your next edit goes through. Send a handoff only for
+work that can't wait.
+
 A session that the start line or a later `[pc] lease:` line calls subordinate is in the second case
 for its own checkout: read freely, and send every edit as a handoff. Taking a lease back is a
 person's act, on the account's Agents page (`https://app.programclerk.dev/ui/agents`, or for a

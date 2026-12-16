@@ -135,8 +135,12 @@ What differs there:
 - OpenCode 2 runs the plugin in its shared background service, so a setting in your environment,
   such as `PROGRAM_CLERK_KEY`, reaches it only when that service starts: run
   `opencode service restart` after you change one. A key saved in the key file needs no restart.
-- OpenCode has no session end, so a session's lease lapses within 20 minutes of quiet, where Claude
-  Code releases it when the session ends.
+- OpenCode has no session end, where Claude Code releases a session's lease. So an idle session
+  hands its checkout over: type `/new`, and the new session edits at once. While a session or an
+  agent of its works, another session's edits are refused, and the refusal says so. With no other
+  session, the lease lapses within 20 minutes of quiet.
+- In OpenCode 1, each terminal runs an OpenCode of its own, which can't see the other's sessions. A
+  session in a second terminal waits until you quit the first, or its lease lapses.
 - `/pickup`, `/wrap`, `/pc`, `/ingest`, and `/sweep` are commands that load the skill of the same
   name.
 - Your own session leads a sweep there, since an agent in OpenCode can't start others. It reads its

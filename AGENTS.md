@@ -127,6 +127,10 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   - Paths stay in Unix form (`unixOf`), joined with `path.posix`; the platform's `isAbsolute` alone
     sees a drive letter.
   - Per-session state keeps `SESSIONS_KEPT` sessions.
+  - The payload of a start and of the gate names the other sessions of the same OpenCode in
+    `beside`, `{id, idle}`: version 1 says it by `session.status` events, version 2 by a session's
+    `time.busy` and `time.idle`. One whose agent works is not idle, and one whose state is unknown
+    is left out.
   - OpenCode 1 ends a command at two minutes, so the glue gives one that runs a script of the
     plugin's ten.
   - An agent may call the tools its file names alone (`agentsIn`), since OpenCode sends the rest
@@ -264,6 +268,10 @@ the question, whether someone can answer it, and the answer's form.
 - **A session's lease lives as long as its adapter's `lease` says.** A harness with no session-end
   event sends `ttlSeconds` with its claims and renewals, since a renewal without it resets the lease
   to the server's default.
+- **An idle session's lease passes to the one the person works in,** at that one's start and at its
+  edit (`takeFromIdle`, `lib/lease.mjs`), by the server's `/leases/transfer`, which moves it in one
+  step. The session that lost it learns at its next tool's result, and takes it back the same way.
+  Queue items it took stay its own.
 - **A private repository is collected only when an admin opts it in,** by its address under
   `private_repositories` in `projects/<project>/_admin/settings.md` (`optedInOf`,
   `lib/digest-run.mjs`), since its threads reach every member. An agent proposes that note whole

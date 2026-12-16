@@ -16,6 +16,7 @@ import {
   connectionTag,
   fileSafe,
   hashOf,
+  holderOf,
   pageAt,
   pruneOlder,
   readText,
@@ -208,12 +209,15 @@ export const dropToken = (holder, resource, env = process.env) =>
   rmSync(tokenFile(holder, resource, env), {force: true});
 
 // rank 10 takes a side lease at once; another session takes this one only after an hour unrenewed.
+const RANK = 10;
+const TAKEOVER_AFTER = 3600;
+
 export const claimBody = (resource, holder, token) => ({
   resource,
   holder,
   kind: 'agent',
-  rank: 10,
-  takeoverAfter: 3600,
+  rank: RANK,
+  takeoverAfter: TAKEOVER_AFTER,
   ...TTL,
   ...(token ? {claimToken: token} : {})
 });
@@ -393,6 +397,45 @@ export const lookup = async (conn, resource, now, deadline) => {
   return seen;
 };
 
+/** Records a lease `me` got, from the server's answer. */
+export const keepClaim = (resource, me, text, now) => {
+  saveToken(me, resource, jsonOf(text)?.claimToken);
+  saveHolder(resource, {at: now, holder: me, kind: 'agent'});
+  saveStamp(resource, now);
+};
+
+/** The session `holder` is among those the harness names beside this one: `{id, idle}`, or undefined. */
+export const besideAs = (payload, holder) =>
+  payload.beside?.find(({id}) => holderOf(id) === holder);
+
+/**
+ * Moves the lease of session `from`, which is idle, to `me` in one step, and leaves `from` a note for its
+ * next tool's result. The server's answer, or null where the lease stayed.
+ */
+export const takeFromIdle = async (conn, resource, from, me, now, deadline) => {
+  const holder = holderOf(from);
+  const answer = await call(conn, '/leases/transfer', {
+    method: 'POST',
+    body: {
+      ...tokenBody(resource, holder, tokenOf(holder, resource)),
+      toHolder: me,
+      toRank: RANK,
+      toTakeoverAfter: TAKEOVER_AFTER,
+      ...TTL
+    },
+    deadline
+  });
+  if (answer?.status !== 200) return null;
+  dropToken(holder, resource);
+  keepClaim(resource, me, answer.text, now);
+  addNote(
+    from,
+    undefined,
+    `[pc] lease: while this session was idle, ${resource} went to ${me}, another session on this machine. Files here may have changed since: read one again before you edit it. Your next edit here takes the checkout back, once that session's turn has ended.`
+  );
+  return answer;
+};
+
 export const claimOwn = async (conn, resource, me, now, deadline) => {
   const answer = await call(conn, '/leases/claim', {
     method: 'POST',
@@ -401,9 +444,7 @@ export const claimOwn = async (conn, resource, me, now, deadline) => {
   });
   if (!answer) return null;
   if (answer.status === 200) {
-    saveToken(me, resource, jsonOf(answer.text)?.claimToken);
-    saveHolder(resource, {at: now, holder: me, kind: 'agent'});
-    saveStamp(resource, now);
+    keepClaim(resource, me, answer.text, now);
     return {holder: me, kind: 'agent'};
   }
   if (answer.status === 409) {
@@ -457,7 +498,7 @@ const timeLeft = (expiresAt, now) => {
 export const worktreeLine = role =>
   `[pc] lease: none claimed: this session works in a linked worktree of ${role}, and the repository's lease stays with its main checkout. Edits here need no lease.`;
 
-export const claimLine = ({status, text}, {resource, role, me, app, now = Date.now()}) => {
+export const claimLine = ({status, text}, {resource, role, me, app, other, now = Date.now()}) => {
   const body = jsonOf(text) ?? {};
   if (status === 200) {
     const ttl = timeLeft(body.lease?.expiresAt, now);
@@ -467,6 +508,8 @@ export const claimLine = ({status, text}, {resource, role, me, app, now = Date.n
       return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, taking over from ${prior.holder}, unrenewed since ${prior.renewedAt} (a cwd lease yields after an hour without renewal). ${after}`;
     if (body.status === 'preempted')
       return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, preempting a side holder, which learns at its next edit. ${after}`;
+    if (other)
+      return `[pc] lease: ${resource} — claimed (cwd) as ${me}${ttl}, handed over by ${holderOf(other.id)}, an idle session on this machine: files it changed may be uncommitted here. ${after}`;
     const verb = body.status === 'renewed' ? 'renewed' : 'claimed';
     return `[pc] lease: ${resource} — ${verb} (cwd) as ${me}${ttl}. Yours; renews on activity; ${POLICY.end}.`;
   }
@@ -477,6 +520,9 @@ export const claimLine = ({status, text}, {resource, role, me, app, now = Date.n
     if (!current.holder) return '';
     if (current.holderKind === 'human')
       return `[pc] lease: ${resource} is held by ${current.holder} (a person). Ask before editing this working tree; work goes in a worktree and a handoff to "${role}" (the handoff skill).`;
+    // Said so that it stays true once that turn ends: a start's lines can stay for the whole session.
+    if (other?.idle === false)
+      return `[pc] lease: ${resource} is held by ${current.holder}, another session on this machine that is at work now. Read freely: an edit here is refused until that session's turn ends, and your first edit after that takes the checkout. To edit sooner, work in a linked worktree and send the change as a handoff to "${role}" (the handoff skill).`;
     const how = current.takeoverAfter != null ? 'cwd' : 'side';
     return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimedAt ?? '?'}, renewed ${current.renewedAt ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking the lease is a person's act, on the account's Agents page${pageAt(app, '/ui/agents')}. A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
   }
