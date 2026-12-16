@@ -39,10 +39,10 @@ What each harness loads:
   numbers. No shipped text names the product's earlier name or a machine.
 - **Lines a session reads start with `[pc]`.**
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
-- **The packages' `scripts/` and `skills/` are copies, and Copilot's agent files are written from
-  the plugin's** (`copilot-agents.mjs`), as is the one Devin takes (`devin-agents.mjs`). Change the
-  plugin's, then run `npm run packages`; `tests/test-agent-plugins.mjs`, `tests/test-devin.mjs`, and
-  `tests/test-copilot.mjs` fail while a byte differs.
+- **The packages' `scripts/` and `skills/` are copies, and Copilot's and Devin's agent files are
+  written from the plugin's** (`copilot-agents.mjs`, `devin-agents.mjs`), as is Devin's `/sweep`
+  skill. Change the plugin's, then run `npm run packages`; `tests/test-agent-plugins.mjs`,
+  `tests/test-devin.mjs`, and `tests/test-copilot.mjs` fail while a byte differs.
 - **claude-config reads some of the plugin's files from the installed copy.**
   `tests/test-claude-config.mjs` pins each file, export, and command line it takes. Change one of
   those together with claude-config's readers and its own test, before the release that carries it.
@@ -106,6 +106,13 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   Context reaches its model only as JSON whose `hookEventName` names the event. It puts a typed
   command's arguments after the skill's whole text, and leaves `${CLAUDE_PLUGIN_ROOT}` in it, so
   `skill-folder.mjs` says both as a skill comes in.
+  - It stops waiting for a command ten seconds after its last output, and after 30 in all when the
+    call names no time, and then only `get_output` reads it. So `own-scripts.mjs` gives each
+    script's call the longest wait (`consent.adds`), and a script that waits for the server prints a
+    line on the way (`at-work.mjs`).
+  - An agent whose profile lists its tools gets none of an MCP server's and no `get_output`, by any
+    name, and one with no list every tool, about 5,000 tokens more at each call. So `devinAgent`
+    gives a list to each agent but the one that calls the account's tools.
 - **Goose:** `node "${PLUGIN_ROOT}/plugins/program-clerk/scripts/hooks/<name>.mjs" --harness=goose`
   through `sh -c`. No output reaches its model; a start answers `{"banner": …}`, which the person
   sees, and other events print nothing.
@@ -226,8 +233,9 @@ form.
     command only with none of the first three, and `isOurs` takes a folder in the session's checkout
     alone.
   - The person's own `deny` and `ask` rules win over the hook's approval.
-  - Run `STAGE=reflect` of `devin.sh` on each new version: it fails when the question doesn't come
-    once.
+  - Run `STAGE=reflect` and `STAGE=sweep` of `devin.sh` on each new version: they fail when the
+    question doesn't come once, and the second when an agent loses a page or a slow command's
+    output.
 - **In Copilot and Devin, the same Yes covers a write whose every file is in a folder `agentFolder`
   made** (`isInAgentFolder`), by its real path. A patch names its files in its text alone, so
   `lib/patch.mjs` must read every header that Copilot's parser takes: it trims a header, and ends a
@@ -377,9 +385,10 @@ form.
   `sweep-lead`, which no call starts in Claude Code, is the exception. Codex takes no agent from a
   plugin, and Antigravity none of these files: their sweep's agents are told to read them, so what
   binds an agent is in the file's body. Copilot takes them from the package's
-  `com.github.copilot/agents/`, Devin the reader of `/pc reflect` from its package's `agents/`, and
-  OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`), all but the lead: the person's session
-  leads a sweep there, since an agent can't start others.
+  `com.github.copilot/agents/`, and, all but the lead, Devin from its package's `agents/` and
+  OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`): the person's session leads a sweep in those
+  two, since an agent can't start others. So Devin's copy of `/sweep`'s skill leaves out the `agent`
+  that Devin would run it in (`devinSkill`).
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:

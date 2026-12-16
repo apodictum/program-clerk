@@ -1,7 +1,7 @@
 // Devin's sessions, read for `/pc reflect`. The tables and the rows are cut from those the Devin CLI
 // 3000.17.20 wrote.
 
-import {existsSync, mkdirSync, readFileSync, realpathSync} from 'node:fs';
+import {mkdirSync, readFileSync, readdirSync, realpathSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -250,20 +250,27 @@ test("Devin: no database, a model for one run, and the person's rules", SQLITE, 
   }
 });
 
-test("Devin's package has the reader in Devin's form", t => {
+test("Devin's package has the plugin's agents in Devin's form, and no lead for a sweep", t => {
   // A checkout on Windows has its own line ends.
   const textOf = file => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
-  const source = textOf(join(ROOT, 'plugins/program-clerk/agents/reflect.md'));
-  const file = join(ROOT, 'devin/program-clerk/agents/reflect.md');
-  t.ok(existsSync(file));
-  t.equal(textOf(file), devinAgent(source), 'run npm run packages');
-  t.equal(
-    devinAgent(source.replaceAll('\n', '\r\n')),
-    devinAgent(source),
-    'whatever its line ends'
-  );
-  const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(devinAgent(source));
-  t.matchString(head, /\nallowed-tools:\n  - read\n  - write$/);
-  t.doesNotMatchString(head, /^(?:model|effort|omitClaudeMd|tools):/m, "nothing of Claude Code's");
-  t.matchString(body, /You are one reader of `\/pc reflect`\./);
+  const folder = join(ROOT, 'devin/program-clerk/agents');
+  t.deepEqual(readdirSync(folder).sort(), ['reflect.md', 'sweep-tools.md', 'sweep.md']);
+  const tools = {};
+  for (const name of readdirSync(folder)) {
+    const source = textOf(join(ROOT, 'plugins/program-clerk/agents', name));
+    const agent = devinAgent(source);
+    t.equal(textOf(join(folder, name)), agent, `${name}: run npm run packages`);
+    t.equal(devinAgent(source.replaceAll('\n', '\r\n')), agent, 'whatever its line ends');
+    const [, head, body] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(agent);
+    t.doesNotMatchString(
+      head,
+      /^(?:model|effort|omitClaudeMd|tools):/m,
+      "nothing of Claude Code's"
+    );
+    t.ok(source.endsWith(body), 'its rules as they are');
+    tools[name] = /^allowed-tools:\n((?:  - .+\n?)+)$/m.exec(head)?.[1].match(/\w+(?=\n|$)/g);
+  }
+  t.deepEqual(tools['reflect.md'], ['read', 'write']);
+  t.deepEqual(tools['sweep.md'], ['exec', 'read', 'write']);
+  t.equal(tools['sweep-tools.md'], undefined, "a list would cost it the account's tools");
 });

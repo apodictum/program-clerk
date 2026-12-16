@@ -1,6 +1,7 @@
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {sayAtWork} from './at-work.mjs';
 import {callerOf} from './harness.mjs';
 import {NO_KEY, cacheDir, connectionOf} from './common.mjs';
 import {stopInSandbox} from './sandbox.mjs';
@@ -291,6 +292,7 @@ export const request = async (
   } = {}
 ) => {
   stopInSandbox(env);
+  sayAtWork(env);
   const isRead = method === 'GET' || method === 'HEAD';
   const headers = {...extra, authorization: `Bearer ${conn.key}`, 'user-agent': USER_AGENT};
   let payload;

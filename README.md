@@ -453,7 +453,8 @@ your Devin account (`devin auth login`).
 4. Type `/program-clerk:pickup`. The first time the agent runs one of the plugin's scripts, it asks
    whether Program Clerk's scripts may run, and its agents may write their working files, without
    asking. Choose **Yes**, and Devin asks about none of these from then on, in your other projects
-   and in the agents that a skill starts too. After a **No**, it asks about each one.
+   and in the agents that a skill starts too. After a **No**, it asks about each one, and a sweep's
+   agents run one at a time.
 
 Your answer in step 4 covers the plugin's own scripts, run by themselves in a git checkout on files
 in that checkout, the system's temp folder, or the plugin's cache. It also covers a file that an
@@ -471,8 +472,10 @@ What differs there:
 - Type the plugin's commands with its name, as in `/program-clerk:pickup`.
 - `/pc reflect` takes Node.js 22.13 or later, which can read the database Devin keeps its sessions
   in.
-- `/sweep` doesn't run there: [Tools you run when you want them](#tools-you-run-when-you-want-them)
-  names the agents it runs in.
+- Your own session leads a sweep there, since an agent in Devin can't start others. It reads its
+  whole conversation again at each step, so type `/program-clerk:sweep` in a new session.
+- A sweep's agents call the account's tools to split a long note or to check one of the server's
+  reports. Devin asks you about those tools, and one of its answers covers them all for the session.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ## What the plugin does
@@ -732,8 +735,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, and in OpenCode, and `/pc reflect` in
-the Devin CLI too.
+in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, and in the Devin CLI.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -765,10 +767,10 @@ stale, by the data model in `skills/wrap/references/data-model.md`. The summary 
 by note, and what was left for you: an item a pass found ambiguous stays pending, and the summary
 lists it.
 
-In Codex, type `$program-clerk:sweep`, and in Copilot CLI and Antigravity CLI,
+In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, and Devin,
 `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each
-time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, type `/sweep`
-in a new session, which leads the sweep itself.
+time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, where you type
+`/sweep`, and in Devin, start it in a new session, which leads the sweep itself.
 
 ## /ingest and /pc
 
@@ -997,8 +999,9 @@ suggestions, 953,000 of them from the cache. In OpenCode, on DeepSeek V4 Pro, `/
 125,000 tokens for the same 8 messages, 85,000 of them from the cache, and cost $0.04. `/sweep` read
 0.8 to 0.9 million for 3 summaries and 5 suggestions, most of them from the cache, about $0.30 at
 the list price. In Devin, on its Free plan, `/pc reflect` read 162,000 to 225,000 tokens for the
-same 8 messages, most of them from the cache. We compared no other models. Each run's report says
-what it used, by model.
+same 8 messages, most of them from the cache. `/sweep` read 0.6 to 0.7 million for 3 summaries and 5
+suggestions, and 0.8 million for 14 and 5, most of them from the cache. We compared no other models.
+Each run's report says what it used, by model.
 
 ## Leases
 

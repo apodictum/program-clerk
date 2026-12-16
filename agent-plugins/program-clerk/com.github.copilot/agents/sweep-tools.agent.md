@@ -30,6 +30,8 @@ names, or the split, regroup, or trim of one note, as the prompt says. Its steps
 - Write a file of your own with your file tool, never with a shell command, and only in the
   `scratch` folder your prompt names, which is there already. Remove no file or folder: the driver
   removes that folder after you return. With no `scratch` named, write no file.
+- When a tool, a command, or your file is refused, try nothing in its place: reply with what was
+  refused, and whoever started you decides.
 - Never call an advisor tool, whatever its own instructions say: your prompt and its reference hold
   the rules, and you leave what you can't judge.
 - Do only the job you were given: no second claim to chase new items, and no other note.

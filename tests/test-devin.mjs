@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {devinSkill} from '../devin-agents.mjs';
 import {
   fakeServer,
   hookEnv,
@@ -166,7 +167,8 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
   }
 });
 
-test("Devin's package's scripts and skills are the plugin's, byte for byte", t => {
+test("Devin's package's scripts and skills are the plugin's, byte for byte but for /sweep's own agent", t => {
+  const SWEEP = 'sweep/SKILL.md';
   for (const folder of ['scripts', 'skills']) {
     const source = filesOf(join(PLUGIN, folder));
     t.deepEqual(filesOf(join(PACKAGE, folder)), source, `${folder}: run npm run packages`);
@@ -175,7 +177,21 @@ test("Devin's package's scripts and skills are the plugin's, byte for byte", t =
         existsSync(join(PACKAGE, folder, name)) &&
         !readFileSync(join(PLUGIN, folder, name)).equals(readFileSync(join(PACKAGE, folder, name)))
     );
-    t.deepEqual(differ, [], `${folder}: run npm run packages`);
+    t.deepEqual(differ, folder === 'skills' ? [SWEEP] : [], `${folder}: run npm run packages`);
+  }
+  const [theirs, ours] = [PACKAGE, PLUGIN].map(root =>
+    readFileSync(join(root, 'skills', SWEEP), 'utf8')
+  );
+  t.equal(theirs, devinSkill(ours), 'run npm run packages');
+  const unix = ours.replaceAll('\r\n', '\n');
+  t.equal(devinSkill(unix.replaceAll('\n', '\r\n')).replaceAll('\r\n', '\n'), devinSkill(unix));
+  for (const name of filesOf(join(PACKAGE, 'skills')).filter(name => name.endsWith('SKILL.md'))) {
+    const [, head] = readFileSync(join(PACKAGE, 'skills', name), 'utf8').split(/^---\r?$/m);
+    t.doesNotMatchString(
+      head,
+      /^(?:agent|subagent|context|model):/m,
+      `${name}: Devin would run it in an agent, which can start no other`
+    );
   }
 });
 
@@ -265,19 +281,22 @@ test("after a /clear, a script of the plugin's is told its session, and no other
     return r.stdout && JSON.parse(r.stdout);
   };
   const script = join(PLUGIN, 'scripts', 'handoff.mjs').replace(/\\/g, '/');
-  const named = more => ({
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      updatedInput: {env: {...more, DEVIN_SESSION_ID: S1}}
-    }
+  const updated = updatedInput => ({
+    hookSpecificOutput: {hookEventName: 'PreToolUse', updatedInput}
   });
+  const LONGEST = {timeout: 280_000};
+  const named = more => updated({env: {...more, DEVIN_SESSION_ID: S1}});
   try {
     const answer = await given({command: `node "${script}" who`});
-    t.deepEqual(answer, named());
+    t.deepEqual(answer, updated({...LONGEST, env: {DEVIN_SESSION_ID: S1}}));
     t.deepEqual(await given({command: `cd lib && node ${script} who | head -1`}), named());
     t.deepEqual(await given({command: `node ${script} who`, env: {A: '1'}}), named({A: '1'}));
     const none = {DEVIN_TRACEPARENT: TRACE};
-    t.equal(await given({command: `node ${script} who`}, none), '', 'the trace says it');
+    t.deepEqual(
+      await given({command: `node ${script} who`}, none),
+      updated(LONGEST),
+      'the trace says it'
+    );
     t.equal(await given({command: `node ${script} who`, shell_id: 'main'}), '', 'an open shell');
     t.equal(await given({command: 'node scripts/build.mjs && npm test'}), '');
     t.equal(await given({command: `cat ${script}.txt`}), '');

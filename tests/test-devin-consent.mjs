@@ -111,11 +111,18 @@ test(
       });
     const kept = join(home, 'state', 'program-clerk', 'devin-allowed');
     const APPROVED = {decision: 'approve'};
+    const longer = (updatedInput = {}) => ({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        updatedInput: {timeout: 280_000, ...updatedInput}
+      }
+    });
+    const approved = updatedInput => ({...APPROVED, ...longer(updatedInput)});
     try {
-      t.equal(
+      t.deepEqual(
         await before(S1, {command: queue}),
-        null,
-        'no question before Devin has one of its own'
+        longer(),
+        'the longest wait, and no question before Devin has one of its own'
       );
       t.equal(await request(S1, {command: queue}, asked(S1, 'user')), null, 'a headless run');
       t.equal(await request(S1, {command: queue}, asked(S1, 'subagent_task')), null, 'an agent');
@@ -146,7 +153,7 @@ test(
       await answered(questions, ['Other']);
       await answered(questions, null, 'The user declined to answer.');
       t.notOk(existsSync(kept), 'only a Yes to the whole question, as it is');
-      t.equal(await before(S1, {command: queue}), null);
+      t.deepEqual(await before(S1, {command: queue}), longer());
       // Devin gives the options' fields in an order of its own.
       const ordered = options.map(({label, description}) => ({description, label}));
       t.equal(await answered([{header, options: ordered, question}], ['Yes']), null);
@@ -154,13 +161,13 @@ test(
 
       for (const input of [
         {command: queue},
-        {command: queue, workdir: repo, timeout: 60_000},
+        {command: queue, workdir: repo, timeout: 0},
         {command: queue, tty: false, shell_flavor: 'bash', env: {}}
       ]) {
-        t.deepEqual(await before(S1, input), APPROVED, JSON.stringify(input));
+        t.deepEqual(await before(S1, input), approved(), JSON.stringify(input));
         t.deepEqual(
           await before(S2, input),
-          APPROVED,
+          approved(),
           'in every session, an agent in the background too'
         );
       }
@@ -189,13 +196,12 @@ test(
         cleared,
         DEVIN
       );
-      t.deepEqual(JSON.parse(r.stdout), {
-        ...APPROVED,
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          updatedInput: {env: {DEVIN_SESSION_ID: S1}}
-        }
-      });
+      t.deepEqual(JSON.parse(r.stdout), approved({env: {DEVIN_SESSION_ID: S1}}));
+      t.deepEqual(
+        await request(S1, {command: queue}, 'c3'),
+        APPROVED,
+        'where the person has a rule to ask, with nothing to rewrite'
+      );
     } finally {
       done();
     }

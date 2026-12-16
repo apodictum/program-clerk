@@ -20,10 +20,5 @@ export const sessionGiven = ({hook_event_name, tool_name, tool_input, session_id
   traceFileOf() === null &&
   !tool_input.shell_id &&
   runsOurs(tool_input, cwd)
-    ? {
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          updatedInput: {env: {...tool_input.env, DEVIN_SESSION_ID: session_id}}
-        }
-      }
+    ? {env: {...tool_input.env, DEVIN_SESSION_ID: session_id}}
     : null;

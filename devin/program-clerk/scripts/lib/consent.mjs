@@ -61,7 +61,10 @@ const askedFile = (session, env) => join(cacheDir(env), 'sessions', `${session}.
 
 // A command can name a folder of its own to run in (`folder`): git there runs what that repository's
 // configuration names, so it is one of the session's checkout.
-const isOurs = ({session_id: session, call_id: call, command, cwd, folder = cwd}, env) =>
+export const isOurs = (
+  {session_id: session, call_id: call, command, cwd, folder = cwd},
+  env = process.env
+) =>
   SESSION_ID.test(session) &&
   Boolean(call) &&
   isOwnCommand(command, {cwd: folder, env}) &&

@@ -1,8 +1,9 @@
 // Inside devin.sh's container: a skill whole, in a signed-in Devin CLI, typed in its terminal interface at
 // its default permissions, on a stand-in API that keeps what it writes. Every question Devin puts is
 // counted and answered Yes, or Allow, once. STAGE=reflect reads three made-up sessions, in the form Devin writes,
-// and answers the list with `all`. STAGE=wrap picks the project up, works, wraps, and picks it up again.
-// The sessions are in a database of the container's own, so none stays on the sign-in's volume.
+// and answers the list with `all`. STAGE=sweep settles a small queue, led by the session, and then has the
+// agent that calls the account's tools call one. STAGE=wrap picks the project up, works, wraps, and picks it
+// up again. The sessions are in a database of the container's own, so none stays on the sign-in's volume.
 
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -12,15 +13,29 @@ import {sessions} from '../../plugins/program-clerk/scripts/lib/sessions/devin.m
 import {fakeServer} from '../helpers.mjs';
 import {cut, makeSandbox, pluginTree, run, saveKey} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
-import {FILLER, PROJECT, TALKS, kept, routes, sent, showFiled} from './skills-stand-in.mjs';
+import {
+  FILLER,
+  PROJECT,
+  TALKS,
+  expected,
+  kept,
+  routes,
+  sent,
+  showFiled,
+  summaries,
+  unsettled
+} from './skills-stand-in.mjs';
 import {mcpStandIn} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
-const PROMPT = process.env.PROMPT || '/program-clerk:pc reflect';
+const SWEEPS = process.env.STAGE === 'sweep';
+const PROMPT =
+  process.env.PROMPT || (SWEEPS ? '/program-clerk:sweep' : '/program-clerk:pc reflect');
 const MODEL = process.env.MODEL || 'swe-2-flash-medium';
 const DAY = 864e5;
 const CAP_MS = 1500_000;
-const QUIET_MS = 15_000;
+// An agent in the background can think for longer than the session's own last words take.
+const QUIET_MS = SWEEPS ? 45_000 : 15_000;
 
 const DEVIN = join(homedir(), '.local', 'bin', 'devin');
 const SESSIONS_DIR = join(homedir(), 'devin-sessions');
@@ -34,8 +49,25 @@ try {
   });
 } catch {}
 mkdirSync(SESSIONS_DIR);
-const api = await fakeServer(routes);
-const mcp = await mcpStandIn('fake-key');
+// One answer of a sweep's takes longer than Devin waits for a command that says nothing, or names no time.
+const SLOW = 'POST /suggestions/resolve-batch';
+const SLOW_MS = 35_000;
+let isSlow = true;
+const api = await fakeServer(
+  SWEEPS
+    ? {
+        ...routes,
+        [SLOW]: async request => {
+          if (isSlow) {
+            isSlow = false;
+            await sleep(SLOW_MS);
+          }
+          return routes[SLOW](request);
+        }
+      }
+    : routes
+);
+const mcp = await mcpStandIn('fake-key', {served: SWEEPS});
 const env = {DEVIN_SESSIONS_DIR: SESSIONS_DIR, PROGRAM_CLERK_URL: api.base, TERM: 'xterm-256color'};
 const devin = args => run(DEVIN, args, {env: {...process.env, ...env}});
 console.log('devin:', devin(['--version']));
@@ -69,14 +101,30 @@ const OURS = "the plugin's one question";
 const kindOf = screen => {
   if (/❭ 1 Yes/.test(screen))
     return /Program Clerk's scripts run/.test(screen) ? OURS : 'a question';
+  if (/mcp__|\bMCP\b/.test(screen)) return 'a tool of the account';
   if (/Exec\(/.test(screen))
     return /Exec\([^)]*\bnode\)/.test(screen) ? 'a script' : 'another command';
   return /Write\(|Editing|Creating/.test(screen) ? 'a file written' : 'something else';
 };
-const LAST = `SELECT created_at AS at, json_extract(chat_message, '$.role') AS role,
+const NODES = `SELECT node_id AS node, parent_node_id AS parent, created_at AS at,
+    json_extract(chat_message, '$.role') AS role,
+    json_extract(chat_message, '$.metadata.telemetry.source') AS source,
     json_extract(chat_message, '$.metadata.finish_reason') AS finish,
     json_extract(chat_message, '$.content') AS content
-  FROM message_nodes WHERE session_id = ? ORDER BY node_id DESC LIMIT 1`;
+  FROM message_nodes WHERE session_id = ? ORDER BY node_id`;
+const rowsOf = session => {
+  const agents = new Set();
+  return all(NODES, session).map(row => {
+    const isAgents = row.source === 'subagent_task' || agents.has(row.parent);
+    if (isAgents) agents.add(row.node);
+    return {...row, isAgents};
+  });
+};
+/** The last message of the session's own, and when it or an agent of its wrote last. */
+const lastOf = session => {
+  const rows = rowsOf(session);
+  return {...rows.findLast(row => !row.isAgents), at: Math.max(...rows.map(({at}) => at))};
+};
 const newest = () =>
   all("SELECT id FROM sessions WHERE id NOT LIKE 'made-up-%' ORDER BY created_at DESC LIMIT 1")[0]
     ?.id;
@@ -93,16 +141,24 @@ const turn = async (text, asked) => {
       asked.push(kindOf(screen.split(/\r?\n/).slice(-14).join('\n')));
       console.log(`  question ${asked.length}, ${asked.at(-1)}:`);
       console.log(screen.split(/\r?\n/).slice(-9).join('\n').replace(/^/gm, '    '));
+      if (asked.at(-1) === OURS && process.env.ANSWER === 'No') tui.press('Down');
       tui.press('Enter');
       await sleep(2000);
       continue;
     }
-    const last = newest() && all(LAST, newest())[0];
+    const last = newest() && lastOf(newest());
     const ended = last?.role === 'assistant' && last.finish === 'stop' && last.content;
     if (ended && Date.now() - last.at * 1000 > QUIET_MS) return last.content;
   }
   return null;
 };
+
+// The stand-in answers every tool with the same words.
+const TOOL_PROMPT =
+  "Call run_subagent once, with the profile program-clerk:sweep-tools and is_background false. Its task: call the tool suggestions_summary of the program-clerk MCP server, with no arguments, and reply with its answer word for word. Then give me that agent's reply word for word, and do nothing else.";
+// What Devin puts in an output that it cut, or stopped waiting for.
+const CUT = /truncated|overflow/i;
+const LEFT = /Command running in background/;
 
 const CALLS = `SELECT json_extract(chat_message, '$.tool_calls') AS calls,
     json_extract(chat_message, '$.metadata.generation_model') AS model
@@ -197,7 +253,38 @@ if (kept)
     masked: text => text,
     cwd
   });
-else {
+else if (SWEEPS) {
+  const {signal, asked} = await ask(PROMPT);
+  showFiled();
+  const wrong = [];
+  const check = (ok, what) => ok || wrong.push(what);
+  check(signal === null, `the sweep ended: ${signal}`);
+  const ours = asked.filter(kind => kind === OURS).length;
+  check(ours === 1, `the plugin's question came ${ours} times`);
+  // A PROMPT of one pass leaves the others' work.
+  const unread = [...expected.keys()].filter(path => !summaries.has(path));
+  check(unread.length === 0 || process.env.PROMPT, `no summary for ${unread.join(', ')}`);
+  const given = rowsOf(newest()).filter(({role, isAgents}) => role === 'tool' && isAgents);
+  const pages = given.filter(({content}) => /--- page \d+ of \d+/.test(content));
+  const cuts = pages.filter(({content}) => CUT.test(content));
+  check(pages.length > 0 && cuts.length === 0, `${cuts.length} of ${pages.length} pages came cut`);
+  const left = given.filter(({content}) => LEFT.test(content));
+  check(!isSlow && left.length === 0, `${left.length} commands of its agents' lost their output`);
+  if (unsettled().length) console.log(`\n== left pending: ${unsettled().join(', ')}`);
+  if (!process.env.PROMPT) {
+    const tool = await ask(TOOL_PROMPT);
+    check(tool.out.includes('the call came with the key'), "no answer from the account's tool");
+    console.log(
+      `\n== the tools the bridge asked for: ${new Set(mcp.seen.map(line => line.split(' ')[1])).size} address(es)`
+    );
+    check(
+      mcp.seen.length > 0 && mcp.seen.every(line => /[=,]split\b/.test(line)),
+      "the bridge left out the sweep's tools"
+    );
+  }
+  for (const what of wrong) console.log(`\nNOT OK: ${what}`);
+  failed = wrong.length > 0;
+} else {
   makeUp();
   const {signal, asked} = await ask(PROMPT, ...(process.env.PROMPT ? [] : ['all']));
   showFiled();

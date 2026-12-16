@@ -413,13 +413,15 @@ test('the script on stdio: the address from its argument, and the harness in its
       t.matchString(asked.headers['user-agent'], /^program-clerk-plugin\/\S+ \(grok\)$/);
 
       // Copilot and Kiro start the bridge by one line, and /sweep runs in the first alone.
-      for (const [variable, sweeps] of [
+      for (const [variable, sweeps, harness = 'agent-plugins'] of [
         ['COPILOT_AGENT_SESSION_ID', true],
-        ['KIRO_SESSION_ID', false]
+        ['KIRO_SESSION_ID', false],
+        // Devin's own line names it, whatever variable its process has.
+        ['UNRELATED', true, 'devin']
       ]) {
         const shared = spawn(
           process.execPath,
-          [SCRIPT, '--harness=agent-plugins', '--toolset', api.url],
+          [SCRIPT, `--harness=${harness}`, '--toolset', api.url],
           {
             env: {...env, CLAUDE_CODE_SESSION_ID: '', [variable]: 'x'},
             stdio: ['pipe', 'ignore', 'ignore']

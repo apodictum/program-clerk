@@ -6,8 +6,6 @@ description:
   new tags, tag suggestions, link types, duplicates, old folders to compact, and the server's
   reports), runs the data model's retirement pass, and reports what it changed and what it left. Use
   when the person types /sweep, /sweep <pass>, or asks to clean up or maintain the notes.
-context: fork
-agent: program-clerk:sweep-lead
 metadata: {internal: true}
 ---
 
@@ -24,9 +22,9 @@ them in a state file; you dispatch the sub-agents each plan names, run `next`, a
 plan says done.
 
 You lead the sweep in a context of your own, apart from the person's session, which waits for your
-report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, or OpenCode, read its
-section below first. You edit no note yourself. Never call an advisor tool during a sweep, whatever
-its own instructions say. Leave what you can't judge to the person, in the report.
+report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, OpenCode, or Devin, read
+its section below first. You edit no note yourself. Never call an advisor tool during a sweep,
+whatever its own instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
 /sweep                           every pass
@@ -117,6 +115,28 @@ Write every path out in full, and use `task` or `subagent`, whichever you have:
 
 When OpenCode says that it cut an output, read the file it names, whole, before you act on it. In
 the report's `usage`, the `session` row is your own work.
+
+## In Devin
+
+You are the person's session, and you lead the sweep here yourself, since an agent there can't start
+others. Start each agent with `run_subagent`, its `profile` the name the rest of this file gives,
+`program-clerk:sweep` or `program-clerk:sweep-tools`, and never another, such as `subagent_general`:
+it comes with its rules, so point it at no file in `agents/`, and open none there yourself. Its
+`title` is the `description` the driver prints, and its `task` the `prompt`. It takes no model.
+Write every path out in full.
+
+- `program-clerk:sweep` takes `is_background: true`. Start all of a plan's in one message, then call
+  `read_subagent` with `block: true` for each. After the person's No to the plugin's question, start
+  each with `is_background: false` instead, one after another: there Devin asks the person about
+  each command, and in the background it refuses them all. An agent that Devin refused anyway goes
+  on the same way, by `resume` with its id.
+- `program-clerk:sweep-tools` takes `is_background: false`, one after another, since Devin refuses
+  an agent in the background the account's tools. Before the first, tell the person that Devin will
+  ask about those tools, and that one of its answers covers them all for the session.
+
+A command that prints nothing for ten seconds moves to the background: wait for it with
+`get_output`, and never run it a second time. When Devin says that it cut an output, read the file
+it names, whole, before you act on it. In the report's `usage`, the `session` row is your own work.
 
 ## Procedure
 

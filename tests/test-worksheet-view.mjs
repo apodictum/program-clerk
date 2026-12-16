@@ -171,11 +171,10 @@ const ANTIGRAVITY_SHOWS = 10_240;
 const ITS_LINES =
   'A pre-tool hook changed the arguments of this tool call before it ran. Changed: BypassSandbox.\n\nThe tool ran.\nCommand exited with code 0.\n\nCommand output:\n';
 
-test('in Antigravity every page comes whole, in any script, and in order', t => {
-  const env = {ANTIGRAVITY_ROOT_CONVERSATION_ID: 'a'};
+// A page in each script, printed as the harness named by `env` prints it, and cut by `isCut`.
+const everyPage = (t, env, isCut) => {
   const [size, bytes] = pageLimitOf(env);
   t.ok(bytes);
-  t.deepEqual(pageLimitOf({}), [PAGE_CHARS, false], "Claude Code's, and a terminal's");
   const path = `/home/someone/.cache/program-clerk/sweep/${'s'.repeat(36)}/triage-${'h'.repeat(60)}.json`;
   const texts = [
     'the list\n'.repeat(900),
@@ -192,9 +191,23 @@ test('in Antigravity every page comes whole, in any script, and in order', t => 
     for (const {n, from, end} of parts) seen[n] += texts[n].slice(from, end);
     const lines = [];
     showPage({path, texts, page: i + 1, env}, line => lines.push(line));
-    const output = (ITS_LINES + lines.join('\n') + '\n').replace(/\n/g, '\r\n');
-    if (Buffer.byteLength(output) > ANTIGRAVITY_SHOWS) t.fail(`page ${i + 1} is cut`);
+    if (isCut(lines.join('\n') + '\n')) t.fail(`page ${i + 1} is cut`);
   }
   t.deepEqual(seen, texts);
-  t.ok(all.length < 25, 'and the pages are full');
+  return all.length;
+};
+
+test('in Antigravity every page comes whole, in any script, and in order', t => {
+  t.deepEqual(pageLimitOf({}), [PAGE_CHARS, false], "Claude Code's, and a terminal's");
+  const isCut = output =>
+    Buffer.byteLength((ITS_LINES + output).replace(/\n/g, '\r\n')) > ANTIGRAVITY_SHOWS;
+  const pages = everyPage(t, {ANTIGRAVITY_ROOT_CONVERSATION_ID: 'a'}, isCut);
+  t.ok(pages < 25, 'and the pages are full');
+});
+
+// The Devin CLI 3000.17.20 shows 20,000 characters of an output, its own words among them, which the runs
+// had in fewer than a thousand.
+test('in Devin too, whose limit is in characters', t => {
+  const pages = everyPage(t, {DEVIN_SESSION_ID: 'a'}, output => output.length > 19_000);
+  t.ok(pages < 16, 'and the pages are full');
 });
