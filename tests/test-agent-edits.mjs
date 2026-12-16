@@ -26,7 +26,8 @@ const claudeForm = ({session, agent}, cwd) => ({
 });
 
 // `edit` is the gate's payload for a session's own call, or its agent's; `seen` writes what the harness
-// keeps on disk of an agent by then.
+// keeps on disk of an agent by then. `start`, where the harness runs a session's start hooks for an agent
+// too, is their payload.
 const FORMS = {
   'claude-code': {edit: claudeForm},
   codex: {
@@ -62,6 +63,11 @@ const FORMS = {
       rootConversationId: session,
       workspacePaths: [cwd],
       toolCall: {name: 'write_file', args: {Path: join(cwd, 'a.md')}}
+    }),
+    start: ({session, agent}, cwd) => ({
+      conversationId: agent ?? session,
+      rootConversationId: session,
+      workspacePaths: [cwd]
     })
   },
   grok: {
@@ -93,6 +99,11 @@ const FORMS = {
       session_id: agent ?? session,
       tool_name: 'write',
       tool_input: {path: 'a.md', content: 'hi'},
+      working_dir: cwd
+    }),
+    start: ({session, agent}, cwd) => ({
+      event: 'SessionStart',
+      session_id: agent ?? session,
       working_dir: cwd
     }),
     seen: ({home, session, agent, data = join(home, 'goose', 'data')}) => {
@@ -145,6 +156,30 @@ for (const [name, {ids = IDS, env: own = {}, skip = false, edit, seen}] of Objec
     }
   );
 }
+
+for (const [name, {ids = IDS, skip = false, start, seen}] of Object.entries(FORMS).filter(
+  ([, {start}]) => start
+))
+  test(`${name}: an agent's start asks for no brief, which is its session's`, {skip}, async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'repo'));
+    const server = await fakeServer({'GET /system/resume-brief': {body: {}}});
+    const env = hookEnv(home, server.base, {GOOSE_PATH_ROOT: join(home, 'goose')});
+    const brief = who => runHook('brief.mjs', start(who, repo), env, [`--harness=${name}`]);
+    const {session, agent} = ids;
+    try {
+      const own = await brief({session});
+      t.matchString(own.stdout, /Digest only/, 'the session is told where the project stands');
+      const asked = server.requests.length;
+      seen?.({home, session, agent});
+      const its = await brief({session, agent});
+      t.deepEqual([its.code, its.stdout], [0, ''], 'its agent is told nothing');
+      t.equal(server.requests.length, asked, 'and nothing is asked of the server');
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  });
 
 test(
   "a script in a Goose agent's shell finds its session, a nested agent's too",

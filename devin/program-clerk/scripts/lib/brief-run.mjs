@@ -52,6 +52,8 @@ const queueCounts = async (conn, project, deadline) => {
 const tellBrief = async () => {
   const deadline = Date.now() + HOOK_BUDGET_MS;
   const payload = readPayload();
+  // Antigravity and Goose start an agent's session too, whose task says what it needs.
+  if (payload.agent_id) return;
   const conn = connectionOf();
   if (!conn) {
     const app = await appOf({base: baseOf(), key: ''}, {deadline});
@@ -71,10 +73,9 @@ const tellBrief = async () => {
       ? payload.session_id
       : '';
 
-  const notices =
-    sessionId && !payload.agent_id
-      ? newNotices(conn, sessionId, {atStart: true, deadline}).catch(() => '')
-      : Promise.resolve('');
+  const notices = sessionId
+    ? newNotices(conn, sessionId, {atStart: true, deadline}).catch(() => '')
+    : Promise.resolve('');
   // Its links name the app the server names; it takes no key, so it answers a refused one too.
   const app = appOf(conn, {deadline});
   const {project, loaded} = await loadFor(
