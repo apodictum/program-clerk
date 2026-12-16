@@ -18,7 +18,7 @@ import {
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {fakeServer, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 // The repositories a declaration names on the forge of `kind`.
 const refsOf = (view, kind) => view.trackers.filter(e => e.kind === kind).map(e => e.ref);
@@ -497,6 +497,55 @@ test('the script: each command through the API with the key, its output, and no 
       /whole number/
     );
     await t.rejects(run(['list', 'p'], {env: {...env, PROGRAM_CLERK_KEY: ''}}), /no key/);
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
+
+test('an item filed from another project names it, and keeps the name', async t => {
+  const dir = scratch();
+  const items = [];
+  const server = await fakeServer({
+    'GET /notes/projects/': {body: {files: ['shop/', 'blog/']}},
+    'POST /notes/query': ({json}) => ({
+      body: {items: json.folder === 'projects/blog/queue' && !json.offset ? items : []}
+    }),
+    'POST /resolve': ({json}) => ({
+      body: {items: json.wikilinks.map(link => ({filePath: link.replace('.md', '/_about.md')}))}
+    }),
+    'PUT /notes/*': ({url, json}) => {
+      const path = url.pathname.slice('/notes/'.length);
+      const at = items.findIndex(item => item.path === path);
+      items.splice(at < 0 ? items.length : at, 1, {path, recordId: path, ...json});
+      return {body: {}};
+    }
+  });
+  const env = hookEnv(dir, server.base);
+  const [shop, blog, unknown] = ['shop', 'blog', 'unknown'].map(name => makeRepo(join(dir, name)));
+  server.projects.set('github.com/example/shop', 'shop');
+  server.projects.set('github.com/example/blog', 'blog');
+  const lines = [];
+  const queue = (cwd, argv) => run(argv, {env, cwd, out: line => lines.push(line)});
+  const file = (cwd, title) => queue(cwd, ['file', 'blog', '--title', title, '--body', 'Why.']);
+  const fromOf = title => items.find(i => i.frontmatter.title === title).frontmatter.filed_from;
+  try {
+    await file(shop, 'From shop.');
+    t.equal(fromOf('From shop.'), 'shop');
+    await file(blog, 'Own.');
+    t.equal(fromOf('Own.'), undefined, 'none in the project itself');
+    await file(unknown, 'From a checkout on no record.');
+    t.equal(fromOf('From a checkout on no record.'), undefined);
+    await file(dir, 'From no checkout.');
+    t.equal(fromOf('From no checkout.'), undefined);
+    await file(blog, 'From shop.');
+    t.equal(fromOf('From shop.'), 'shop', 'kept when the item is written again');
+    lines.length = 0;
+    await queue(blog, ['list', 'blog']);
+    t.equal(lines[0], 'backlog\t0\tFrom shop.\tfrom shop');
+    lines.length = 0;
+    await queue(blog, ['all']);
+    t.ok(lines.includes('blog\tbacklog\t0\tFrom shop.\tfrom shop'), lines.join('\n'));
   } finally {
     await server.close();
     removeAll(dir);

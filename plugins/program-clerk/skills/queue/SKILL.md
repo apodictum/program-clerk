@@ -17,7 +17,8 @@ that https://github.com/apodictum/program-clerk#install has the steps.
 
 A project's queue is one note per open item, under `projects/<project>/queue/`. Each item has a
 `section` (`inbox`, `active`, `backlog`, or `watching`), a `sequence_key`, the day it was `filed`,
-and a `priority`, `source`, or `blocked_by` when set. Closed items move to
+and a `priority`, `source`, or `blocked_by` when set. One filed from another project's checkout
+names that project in `filed_from`, which `file` writes by itself. Closed items move to
 `projects/<project>/queue-archive/`. `queue.md` and `queue-archive.md` show each folder as one note:
 read them, and write through the script.
 
@@ -76,10 +77,10 @@ ticket names it in `source`:
 ## The Inbox
 
 An Inbox item waits for triage: a stranger's thread, a CVE on an advisory, an item another tracker
-brought in, or what a `/wrap` filed. Read each, with its `source` when it has one, then `move` it
-into the Backlog or Active, or archive it as `rejected` with a trail saying why. Name each decision,
-and leave in place an item you can't judge, saying why. An item that asks the person to act stays
-until the person acts on it.
+brought in, or what a `/wrap` could not place. Read each, with its `source` when it has one, then
+`move` it into the Backlog or Active, or archive it as `rejected` with a trail saying why. Name each
+decision, and leave in place an item you can't judge, saying why. An item that asks the person to
+act stays until the person acts on it.
 
 ## Rules
 

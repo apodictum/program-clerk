@@ -541,7 +541,8 @@ repository now, and who saved a note or a log in it in the past week. The digest
 - **How we finished:** the last session log's title, summary, and the path of its data file, and any
   session that ended after it with no log of its own.
 - **Upcoming:** the log's next steps, the queue's Active items, the plan or the first Backlog items,
-  and what entered the Backlog since the last session.
+  what entered the Backlog since the last session, and up to five of the Backlog items filed since
+  the plan was written that the plan doesn't name.
 - **Open:** the log's open questions, handoffs waiting, each version a person marked wrong in a draw
   and has not marked fixed (the account's, read from its newest 100 draws), with the notes that link
   to it, which may repeat what was wrong, items that mirror a ticket, the Inbox, and the checkout's
@@ -552,8 +553,8 @@ repository now, and who saved a note or a log in it in the past week. The digest
 - **Changed since the last session:** the notes written since, by title.
 - **Upkeep:** the data model's symptoms in the project's notes, each with what it costs and its way
   out: retirement not yet run, lessons gone stale or due for review, wraps that rarely mark the
-  lessons they used, a stack written as a log, and a run of `/pc reflect` that is due. It is left
-  out when there is none.
+  lessons they used, a stack written as a log, and a run of `/pc reflect` that is due. A line with
+  nothing for you to do shows once on each machine. The section is left out when there is none.
 - **A tool to try:** once on each machine, that `/pc reflect` is there.
 - **Waiting for you:** how many proposed rules the account holds for a person to accept or reject,
   with the page's link, and how many items the project's Inbox holds to triage, the counts the

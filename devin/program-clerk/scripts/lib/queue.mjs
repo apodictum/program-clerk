@@ -52,6 +52,7 @@ export const openFields = ({
   section,
   sequence,
   filed = null,
+  filedFrom = null,
   priority = 0,
   source = null,
   blockedBy = []
@@ -62,6 +63,7 @@ export const openFields = ({
   section,
   sequence_key: sequence,
   ...(filed ? {filed} : {}),
+  ...(filedFrom ? {filed_from: filedFrom} : {}),
   ...(priority ? {priority} : {}),
   ...(source ? {source} : {}),
   ...(blockedBy.length > 0 ? {blocked_by: blockedBy} : {})
@@ -300,6 +302,7 @@ const shaped = n => ({
   source: n.frontmatter.source ?? null,
   blocked_by: n.frontmatter.blocked_by ?? [],
   filed: n.frontmatter.filed ?? n.frontmatter.created ?? null,
+  filed_from: n.frontmatter.filed_from ?? null,
   path: n.path
 });
 
@@ -374,11 +377,11 @@ const readyToFile = async (api, project) => {
 const today = () => new Date().toISOString().slice(0, 10);
 
 // An open item with the same source or the same title is replaced where it stands, so a repeated
-// call files nothing twice.
+// call files nothing twice. `filedFrom`: the project it was filed from, when that is another one.
 export const fileItem = async (
   api,
   project,
-  {title, section = 'backlog', priority = 0, source = null, blockedBy = [], body}
+  {title, section = 'backlog', priority = 0, source = null, blockedBy = [], filedFrom = null, body}
 ) => {
   if (!SECTIONS.includes(section)) {
     throw new RangeError(`a section is one of ${SECTIONS.join(', ')}`);
@@ -406,6 +409,7 @@ export const fileItem = async (
           section,
           sequence,
           filed: same?.frontmatter.filed ?? today(),
+          filedFrom: same ? same.frontmatter.filed_from : filedFrom,
           priority,
           source,
           blockedBy

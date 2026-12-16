@@ -15,7 +15,7 @@ import {
   tokenBody,
   tokenOf
 } from './lease.mjs';
-import {namedProject} from './project.mjs';
+import {namedProject, projectAt} from './project.mjs';
 import {
   archiveItem,
   fileItem,
@@ -87,6 +87,14 @@ const takenIn = async (api, project) => {
   return new Map((Array.isArray(leases) ? leases : []).map(l => [l.resource, l.holder]));
 };
 
+// The project a command runs in, when it files into another one; null with none on record.
+const filerOf = async (conn, top, project, ask, env) => {
+  const own = top ? await projectAt(conn, top, ask, env).catch(() => null) : null;
+  return own?.known && own.name !== project ? own.name : null;
+};
+
+const fromOf = ({filed_from: from}) => (from ? `\tfrom ${from}` : '');
+
 export const USAGE = `usage:
   queue.mjs list <project> [--section NAME]
   queue.mjs all [--section NAME] [--priority N] [--limit N]
@@ -126,10 +134,11 @@ export const run = async (
   const priority = numberOf(opts.priority, 'priority');
   const show = value => out(JSON.stringify(value, null, 2));
   const files = command === 'file';
+  const top = topOf(cwd);
   const project =
     name &&
     (await namedProject(conn, name, {
-      top: topOf(cwd),
+      top,
       ask: api,
       writes: files,
       fresh: files && opts.new === true,
@@ -144,7 +153,7 @@ export const run = async (
       });
       if (opts.json) return show(items);
       for (const i of items) {
-        out(`${i.project}\t${i.section ?? '(no section)'}\t${i.priority}\t${i.title}`);
+        out(`${i.project}\t${i.section ?? '(no section)'}\t${i.priority}\t${i.title}${fromOf(i)}`);
       }
       return out(`${items.length} items`);
     }
@@ -159,7 +168,7 @@ export const run = async (
       if (opts.json) return show(items);
       for (const i of items) {
         const by = i.takenBy ? `\ttaken by ${i.takenBy}` : '';
-        out(`${i.section ?? '(no section)'}\t${i.priority}\t${i.title}${by}`);
+        out(`${i.section ?? '(no section)'}\t${i.priority}\t${i.title}${fromOf(i)}${by}`);
       }
       return out(`${items.length} items`);
     }
@@ -170,6 +179,7 @@ export const run = async (
         priority,
         source: opts.source ?? null,
         blockedBy: opts.blockedBy ? [opts.blockedBy] : [],
+        filedFrom: await filerOf(conn, top, project, api, env),
         body: opts.bodyFile ? readFileSync(opts.bodyFile, 'utf8') : opts.body
       });
       // The body's file has served once the item is written, so the agent removes nothing.
