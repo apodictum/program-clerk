@@ -68,11 +68,7 @@ opencode_of() {
 }
 
 if [[ ${SIGNED:-} == 1 && -z ${SPEND_UNTIL:-} ]]; then
-  used=$(curl -fsS "${stall_cap[@]}" -H "authorization: Bearer $key" https://openrouter.ai/api/v1/key)
-  SPEND_UNTIL=$(MAX=${SPEND_MAX:-1} node -e '
-    const {data} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-    console.log((data.usage + Number(process.env.MAX)).toFixed(4));
-  ' <<< "$used")
+  SPEND_UNTIL=$(spend_until "$key")
 fi
 
 runs=0

@@ -163,7 +163,10 @@ export const standInModel = async ({isNoAnswer = () => false} = {}) => {
     res.writeHead(200, {'content-type': 'text/event-stream'});
     res.end(
       eventsOf(items, asked.model)
-        .map(([type, data]) => `event: ${type}\ndata: ${JSON.stringify({type, ...data})}\n\n`)
+        .map(
+          ([type, data], i) =>
+            `event: ${type}\ndata: ${JSON.stringify({type, sequence_number: i, ...data})}\n\n`
+        )
         .join('')
     );
   });

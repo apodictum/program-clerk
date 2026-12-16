@@ -23,6 +23,18 @@ export const usageOf = async key => {
   }
 };
 
+const SPEND_EVERY_MS = 10_000;
+/** Answers the key's usage once it passed `until` dollars, else null; it looks every ten seconds at most. */
+export const pastCeiling = (key, until) => {
+  let checkedAt = 0;
+  return async () => {
+    if (Date.now() - checkedAt < SPEND_EVERY_MS) return null;
+    checkedAt = Date.now();
+    const used = await usageOf(key);
+    return used !== null && used >= Number(until) ? used : null;
+  };
+};
+
 // `ask(prompt)` answers a session's `{code, signal, out}`; `skill(name)` names a skill as the
 // harness does.
 export const skillsRun = async ({label, skill, ask, api, store, key, masked, cwd}) => {

@@ -22,6 +22,7 @@ import {sessions as claudeCode} from './claude-code.mjs';
 import {sessions as codex} from './codex.mjs';
 import {sessions as copilot} from './copilot.mjs';
 import {sessions as devin} from './devin.mjs';
+import {sessions as goose} from './goose.mjs';
 import {sessions as opencode} from './opencode.mjs';
 
 const BY_HARNESS = new Map([
@@ -30,7 +31,8 @@ const BY_HARNESS = new Map([
   ['copilot', copilot],
   ['antigravity', antigravity],
   ['opencode', opencode],
-  ['devin', devin]
+  ['devin', devin],
+  ['goose', goose]
 ]);
 
 /** The harnesses whose sessions the plugin reads, as a person calls them. */

@@ -189,13 +189,14 @@ later, for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
 
 What differs there:
 
-- The `[pc]` lines reach you and never Goose's model, so start each session with `/pickup`, or ask
-  Goose to load the `program-clerk:pickup` skill, which tells the model where the project stands and
-  gives it your team's rules, your own, and the project's.
-- The skills are named `program-clerk:pickup`, `program-clerk:wrap`, and so on. `/sweep` and
-  `/pc reflect` don't run there:
-  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
-  in.
+- The `[pc]` lines reach you and never Goose's model, so start each session with
+  `/program-clerk:pickup`, which tells the model where the project stands and gives it your team's
+  rules, your own, and the project's.
+- Type the plugin's other commands with its name too, as in `/program-clerk:wrap`. `/sweep` doesn't
+  run there: [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents
+  it runs in.
+- `/program-clerk:pc reflect` takes Goose 1.55 or later, which notes that you opened a session in
+  its terminal, and Node.js 22.13 or later, which can read the database Goose keeps its sessions in.
 - When Goose names no folder as the session starts, the lease is claimed at the session's first tool
   call, and the start shows the account's lines alone.
 
@@ -735,7 +736,8 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, and in the Devin CLI.
+in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, and in the Devin CLI, and
+`/pc reflect` in the Goose CLI too.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -849,7 +851,7 @@ session that wrote it gets the short form.
 ## What you keep telling your agents
 
 Type `/pc reflect` in a project's checkout, in Claude Code or OpenCode. In Codex, type
-`$program-clerk:pc reflect`, and in Copilot CLI, Antigravity CLI, and Devin,
+`$program-clerk:pc reflect`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
 `/program-clerk:pc reflect`. It reads your own messages from that project's sessions of the last 30
 days in the same agent, finds what you had to say more than once, and proposes each as a rule. You
 accept or reject it on the account's proposed rules page, and the next session starts with it, in
@@ -878,6 +880,10 @@ back.
 - **In Antigravity,** it reads what you typed in the CLI's terminal, as far back as the CLI keeps
   its prompt history: 2,000 entries, unless you set `historySize` in the CLI's `settings.json`. It
   doesn't read the sessions of the Antigravity App or its IDE, and doesn't run in them.
+- **In Goose,** it reads what you typed in the CLI's terminal. Goose doesn't note who is there after
+  a `/new` or a `/clear`, so from then on a run takes a message for yours when it is among the last
+  100 entries of the CLI's prompt history. What a `goose run --resume` adds to a session you opened
+  reads as yours. It doesn't read the sessions of Goose Desktop, and doesn't run there.
 
 With more than one agent, run it in each: a run reads the sessions of the agent you type it in, and
 sends them to that agent's model alone.
@@ -911,6 +917,8 @@ that is set counts:
      `/pc reflect --model=openrouter/openai/gpt-6-luna`. OpenCode 1 takes none here: set the agent's
      own, below.
    - Devin takes none here either: its own setting, below, is the one choice there.
+   - Goose takes any model of the provider your session runs on, as in
+     `/program-clerk:pc reflect --model=gpt-6-luna`.
 2. **Your own setting,** for every agent your agent starts for you.
    - In Claude Code, with any provider's model you connected, in `~/.claude/settings.json`:
 
@@ -944,6 +952,14 @@ that is set counts:
      ```json
      {"agent": {"subagent_model": "swe-2-flash-medium"}}
      ```
+
+   - In Goose, in `~/.config/goose/config.yaml`:
+
+     ```yaml
+     GOOSE_SUBAGENT_MODEL: gpt-6-luna
+     ```
+
+     Set in your environment instead, it also counts before a model you name for one run.
 
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they
@@ -1000,8 +1016,9 @@ suggestions, 953,000 of them from the cache. In OpenCode, on DeepSeek V4 Pro, `/
 0.8 to 0.9 million for 3 summaries and 5 suggestions, most of them from the cache, about $0.30 at
 the list price. In Devin, on its Free plan, `/pc reflect` read 162,000 to 225,000 tokens for the
 same 8 messages, most of them from the cache. `/sweep` read 0.6 to 0.7 million for 3 summaries and 5
-suggestions, and 0.8 million for 14 and 5, most of them from the cache. We compared no other models.
-Each run's report says what it used, by model.
+suggestions, and 0.8 million for 14 and 5, most of them from the cache. In Goose, on NVIDIA's
+Nemotron 3 Ultra, `/pc reflect` read 236,000 to 406,000 tokens for the same 8 messages, most of them
+from the cache. We compared no other models. Each run's report says what it used, by model.
 
 ## Leases
 

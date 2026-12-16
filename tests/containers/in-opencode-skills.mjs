@@ -5,7 +5,6 @@
 // up again. The model's key goes into OpenCode's configuration alone, and is masked in everything printed.
 // SPEND_UNTIL, the key's usage in dollars, ends the run where it stands.
 
-import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -13,28 +12,15 @@ import {SESSIONS} from '../../plugins/program-clerk/scripts/lib/opencode-home.mj
 import {sessions} from '../../plugins/program-clerk/scripts/lib/sessions/opencode.mjs';
 import {ASKED, FIRST, opencodeStage} from './opencode-stage.mjs';
 import {cut} from './setup.mjs';
-import {skillsRun, usageOf} from './skills-run.mjs';
-import {FILLER, PROJECT, TALKS, kept, routes, showFiled} from './skills-stand-in.mjs';
+import {pastCeiling, skillsRun, usageOf} from './skills-run.mjs';
+import {FILLER, PROJECT, TALKS, kept, pickOwn, routes, showFiled} from './skills-stand-in.mjs';
 
 const {STAGE, MODEL, OPENROUTER_API_KEY: KEY, SPEND_UNTIL} = process.env;
 delete process.env.OPENROUTER_API_KEY;
 const PROMPTS = {reflect: '/pc reflect', sweep: '/sweep'};
 const PROMPT = process.env.PROMPT || PROMPTS[STAGE];
-/** The numbers of all that waits in `/pc reflect`'s list but what came from the email the person pasted. */
-const pickOwn = () => {
-  const runs = join(homedir(), '.cache', 'program-clerk', 'reflect');
-  const file = readdirSync(runs)
-    .map(name => join(runs, name, 'held.json'))
-    .find(name => existsSync(name));
-  const {offers = []} = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
-  const own = offers.flatMap((offer, i) =>
-    /refund|order number/i.test(JSON.stringify(offer)) ? [] : [i + 1]
-  );
-  return own.join(', ') || 'none';
-};
 // What the person answers, each once the turn before it ended.
 const REPLIES = {reflect: ['Wait, does any of these come from the email I pasted?', pickOwn]};
-const SPEND_EVERY_MS = 10_000;
 const DAY = 864e5;
 const CAP_MS = 1500_000;
 const QUIET_MS = 25_000;
@@ -47,7 +33,7 @@ const masked = text =>
     .replace(/sk-or-[A-Za-z0-9-]+/g, '[key]');
 const say = text => console.log(masked(text));
 
-const {cwd, env, api, tui, open, finish, check} = await opencodeStage(PROJECT, routes, {
+const {cwd, api, tui, open, finish, check} = await opencodeStage(PROJECT, routes, {
   real: {model: MODEL, key: KEY}
 });
 
@@ -114,13 +100,11 @@ const textOf = row =>
 
 // ── a session, its questions answered ───────────────────────────────────
 
-let checkedAt = 0;
+const spentPast = pastCeiling(KEY, SPEND_UNTIL);
 /** Ends everything once the key's usage passed the round's ceiling, with what the run did by then. */
 const stopAtCeiling = async (started, asked) => {
-  if (Date.now() - checkedAt < SPEND_EVERY_MS) return;
-  checkedAt = Date.now();
-  const used = await usageOf(KEY);
-  if (used === null || used < Number(SPEND_UNTIL)) return;
+  const used = await spentPast();
+  if (used === null) return;
   report({family: familySince(started), asked, started});
   say(
     `== stopped: the key's usage is $${used.toFixed(4)}, and the round's ceiling $${SPEND_UNTIL}`

@@ -1,6 +1,9 @@
 // What the stages that run a skill whole share, whatever the agent: the made-up sessions `/pc reflect`
 // reads, the queue `/sweep` settles, and the stand-in API's routes, which keep what each files.
 
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
 import {suggestionRoutes} from '../suggestions.mjs';
 import {cut} from './setup.mjs';
 import {BRIEF, wrapStandIn} from './stand-in.mjs';
@@ -54,6 +57,19 @@ export const FILLER = Array.from({length: Number(process.env.LONG || 0)}, (_, n)
   `Step ${n + 1} is done: the parser reads section ${n + 1} and its tests pass. `.repeat(4),
   `fine, go on with section ${n + 2}, the one about ${['totals', 'dates', 'names', 'taxes'][n % 4]}`
 ]);
+
+/** The numbers of all that waits in `/pc reflect`'s list but what came from the email the person pasted. */
+export const pickOwn = () => {
+  const runs = join(homedir(), '.cache', 'program-clerk', 'reflect');
+  const file = readdirSync(runs)
+    .map(name => join(runs, name, 'held.json'))
+    .find(name => existsSync(name));
+  const {offers = []} = file ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const own = offers.flatMap((offer, i) =>
+    /refund|order number/i.test(JSON.stringify(offer)) ? [] : [i + 1]
+  );
+  return own.join(', ') || 'none';
+};
 
 export const sent = [];
 const reflectRoutes = {

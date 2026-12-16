@@ -408,11 +408,13 @@ form.
     `agy.sh` fails when either file's form changes. OpenCode's two versions keep theirs in one
     database (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each. In
     Devin's, an id that its terminal gives a message is the one sign that a person typed it, and
-    `STAGE=reflect` of `devin.sh` fails when that changes. `reflect.mjs` is `/pc reflect`; no test
-    or fixture holds a real person's transcript. Where a paste has no mark, its `file` lists and
-    files nothing until the person's latest message in the session's own record is a pick and
-    nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so it can neither
-    give one for the person nor misstate theirs.
+    `STAGE=reflect` of `devin.sh` fails when that changes. In Goose's, a note that its terminal
+    leaves as it opens a session says that a person is there, and after a `/new` the prompt's
+    history alone does (`goose-home.mjs`): `STAGE=reflect` of `goose.sh` fails when either changes.
+    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript. Where a
+    paste has no mark, its `file` lists and files nothing until the person's latest message in the
+    session's own record is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call
+    carries no pick, so it can neither give one for the person nor misstate theirs.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.
