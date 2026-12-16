@@ -240,11 +240,12 @@ test("Devin: no database, a model for one run, and the person's rules", SQLITE, 
 });
 
 test("Devin's package has the reader in Devin's form", t => {
-  const source = readFileSync(join(ROOT, 'plugins/program-clerk/agents/reflect.md'), 'utf8');
+  // A checkout on Windows has its own line ends.
+  const textOf = file => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+  const source = textOf(join(ROOT, 'plugins/program-clerk/agents/reflect.md'));
   const file = join(ROOT, 'devin/program-clerk/agents/reflect.md');
-  const textOf = text => text.replaceAll('\r\n', '\n');
   t.ok(existsSync(file));
-  t.equal(textOf(readFileSync(file, 'utf8')), devinAgent(source), 'run npm run packages');
+  t.equal(textOf(file), devinAgent(source), 'run npm run packages');
   t.equal(
     devinAgent(source.replaceAll('\n', '\r\n')),
     devinAgent(source),
