@@ -43,7 +43,9 @@ export const standInGemini = async () => {
       outputs.set(step, call.text);
       return call;
     }
-    outputs.set(step, answers.at(-1).functionResponse.response?.output ?? '');
+    // A refused call comes back as an error.
+    const {output, error = ''} = answers.at(-1).functionResponse.response ?? {};
+    outputs.set(step, output ?? error);
     return {text: `finished ${step}`};
   };
   const server = http.createServer(async (req, res) => {

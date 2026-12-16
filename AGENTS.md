@@ -272,6 +272,16 @@ the question, whether someone can answer it, and the answer's form.
   edit (`takeFromIdle`, `lib/lease.mjs`), by the server's `/leases/transfer`, which moves it in one
   step. The session that lost it learns at its next tool's result, and takes it back the same way.
   Queue items it took stay its own.
+  - Both are sessions of one harness on one machine. A session's file in the cache names its
+    harness, and `lib/idle.mjs` asks the harness's own files whether the session, or an agent of
+    its, is at work: each reader's `isIdle` says true, false, or undefined where nothing does, which
+    leaves the lease. A record in a form the reader doesn't know is undefined, never idle.
+    OpenCode's glue answers by itself, in `beside`.
+  - No hook says it: `Stop` comes for no stopped turn in Antigravity and Kiro, Kiro sends one for an
+    agent too, and a hook added to Codex's file has each person approve the hooks again.
+  - A port whose `/new` or `/clear` ends no session needs an `isIdle`, `handedOver` in its lease's
+    `end`, and a row in `tests/test-idle.mjs`. Run `STAGE=sessions` of `codex.sh`, `copilot.sh`,
+    `agy.sh`, and `opencode.sh` on each new version: they fail when an agent's files change form.
 - **A private repository is collected only when an admin opts it in,** by its address under
   `private_repositories` in `projects/<project>/_admin/settings.md` (`optedInOf`,
   `lib/digest-run.mjs`), since its threads reach every member. An agent proposes that note whole

@@ -18,6 +18,17 @@ const flagOf = (argv, name) => {
 
 const textOf = value => (typeof value === 'string' ? value : '');
 
+// How a lease ends where an idle session's passes to another one here (`takeFromIdle`).
+const handedOver = otherwise =>
+  `while this session is idle, another one here can take it, and it ${otherwise}`;
+
+// With no session end, a lease lapses soon by itself.
+const SHORT_LEASE = {
+  ttlSeconds: 1200,
+  renewEvery: 300,
+  end: handedOver('lapses within 20 minutes of quiet')
+};
+
 // `toolsReadKeyFile`: the MCP tools read the person's key file; `toolsWithoutKey` says what they do
 // with none, and `toolsSignIn` how the person signs in tools that don't. `pairsByPrompt`: the
 // person can type `/pc pair` in a session.
@@ -89,11 +100,7 @@ const CLAUDE_CODE = {
 const ANTIGRAVITY = {
   name: 'antigravity',
   editTools: ['write_file', 'edit_file'],
-  lease: {
-    ttlSeconds: 1200,
-    renewEvery: 300,
-    end: 'lapses within 20 minutes once the session goes quiet'
-  },
+  lease: SHORT_LEASE,
   // Its MCP tools sign in with OAuth and hold no key, so the hooks' key file renews.
   toolsReadKeyFile: false,
   toolsWithoutKey: '',
@@ -199,11 +206,7 @@ const OPENCODE = {
   startReachesModel: true,
   // `edit` is also OpenCode 2's permission action for every tool that writes a file.
   editTools: ['edit', 'write', 'apply_patch'],
-  lease: {
-    ttlSeconds: 1200,
-    renewEvery: 300,
-    end: 'while this session is idle, another one here can take it, and it lapses within 20 minutes of quiet'
-  },
+  lease: SHORT_LEASE,
   payload: raw => {
     const agent = textOf(raw.agent_id);
     const targets = Array.isArray(raw.editTargets) ? raw.editTargets : [];
@@ -298,11 +301,7 @@ const AGENT_PLUGINS = {
   startReachesModel: true,
   // None: the payload's targets name edits alone.
   editTools: null,
-  lease: {
-    ttlSeconds: 1200,
-    renewEvery: 300,
-    end: 'lapses within 20 minutes once the session goes quiet'
-  },
+  lease: SHORT_LEASE,
   payload: raw => ({
     ...raw,
     cwd: textOf(raw.cwd),
@@ -368,7 +367,7 @@ const COPILOT = {
   },
   // `sweeps`: /sweep runs there, its agents on the tools the bridge gives.
   sweeps: true,
-  lease: {renewEvery: 900, end: 'released at session end'},
+  lease: {renewEvery: 900, end: handedOver('is released at session end')},
   payload: raw => {
     const cwd = textOf(raw.cwd);
     const tool = textOf(raw.toolName);
@@ -415,7 +414,7 @@ const CODEX = {
   contextMax: 100_000,
   readsRules: true,
   editTools: ['apply_patch'],
-  lease: {renewEvery: 900, end: 'released at session end'},
+  lease: {renewEvery: 900, end: handedOver('is released at session end')},
   // `sandbox`: one holds the agent's commands, and not the hooks (`sandbox.mjs`). `ask` says how the
   // agent asks the person to let a command out, with the first words of a rule they can save, and
   // `launches` that such a rule names the launcher.

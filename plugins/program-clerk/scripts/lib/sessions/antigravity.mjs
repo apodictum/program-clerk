@@ -7,6 +7,7 @@ import {homedir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import {cliFolderOf} from '../agy-home.mjs';
 import {SESSION_ID, sessionOf} from '../common.mjs';
+import {openSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
 import {filed, rowsOf} from './rows.mjs';
 
@@ -115,6 +116,34 @@ const usageSince = (since, env) => {
   };
   add(session);
   return [...totals.values()];
+};
+
+// ── whether it is at work ───────────────────────────────────────────────
+
+const RUNS = `WITH RECURSIVE ours(id) AS (
+    VALUES (?)
+    UNION SELECT conversation_id FROM conversation_summaries JOIN ours ON parent_conversation_id = id
+  )
+  SELECT status FROM conversation_summaries WHERE conversation_id IN ours`;
+
+/**
+ * Whether a conversation's turn has ended, and its agents' theirs, by the CLI's index, which is up to a
+ * second late; undefined with no row of it. The log says nothing of a turn stopped while the model
+ * thinks, and the index's `not_fully_idle` is set while a command left in the background runs, such as a
+ * server.
+ */
+export const isIdle = (id, env) => {
+  const db = openSqlite(join(cliFolderOf(homeOf(env)), 'conversation_summaries.db'));
+  if (db === null) return undefined;
+  try {
+    const runs = db.prepare(RUNS).all(id);
+    if (runs.length === 0) return undefined;
+    return runs.every(({status}) => status === 'CASCADE_RUN_STATUS_IDLE');
+  } catch {
+    return undefined;
+  } finally {
+    db.close();
+  }
 };
 
 // ── the person's own setup ──────────────────────────────────────────────

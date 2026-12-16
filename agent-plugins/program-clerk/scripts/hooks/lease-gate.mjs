@@ -116,7 +116,7 @@ const refusalFor = async (conn, payload, target) => {
     await renewIfDue(conn, resource, me, now, deadline);
     return null;
   }
-  const other = besideAs(payload, seen.holder);
+  const other = await besideAs(payload, seen.holder);
   if (other?.idle && (await takeFromIdle(conn, resource, other.id, me, now, deadline))) return null;
   const held = {resource, role, top, holder: seen.holder, kind: seen.kind, me};
   return other?.idle === false ? workingMessage(held) : blockMessage(held);

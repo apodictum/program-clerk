@@ -19,6 +19,15 @@ export const rowsIn = (text, wanted) =>
 
 export const rowsOf = (file, wanted) => rowsIn(readText(file), wanted);
 
+/**
+ * Whether a log's last turn has ended, by the types of its rows that start or end one. An end with no
+ * `start` before it gives undefined: an update may have renamed the start, and a turn may run unseen.
+ */
+export const lastEnded = (types, start) => {
+  if (types.at(-1) === start) return false;
+  return types.at(-2) === start ? true : undefined;
+};
+
 /** The text a log starts with, its last line cut short. */
 export const headOf = file => {
   const fd = openSync(file, 'r');

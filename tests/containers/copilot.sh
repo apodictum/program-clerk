@@ -11,17 +11,18 @@
 #   passes' agents. STAGE=wrap runs three prompts, each in a session of its own: /pickup, a small piece of
 #   work with /wrap, and /pickup again. Each spends the account's AI Credits, and lists the questions
 #   Copilot put. PROMPT replaces the prompt, and MODEL the Auto model.
-#   STAGE=questions shows what Copilot asks a person about the plugin's scripts, in its terminal
-#   interface with a stand-in model: no sign-in, at no cost.
+#   STAGE=questions shows what Copilot asks a person about the plugin's scripts, and STAGE=sessions whose
+#   the checkout is between sessions, each in its terminal interface with a stand-in model: no sign-in, at
+#   no cost.
 
 set -euo pipefail
 
 volume=pc-test-copilot-home
 signin=(-v "$volume:/home/tester/.copilot:ro")
 inside=in-copilot.mjs
-if [[ ${STAGE:-} == questions ]]; then
+if [[ ${STAGE:-} =~ ^(questions|sessions)$ ]]; then
   signin=()
-  inside=in-copilot-questions.mjs
+  inside=in-copilot-$STAGE.mjs
 elif ! docker volume inspect "$volume" > /dev/null 2>&1; then
   echo "no sign-in volume $volume: sign Copilot CLI in once, in a terminal of your own:" >&2
   echo "  docker run -it --rm -v $volume:/home/tester/.copilot pc-test-copilot bash -c 'npm install -g --prefix ~/.local @github/copilot && copilot login --device-code'" >&2

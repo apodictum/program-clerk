@@ -1,0 +1,11 @@
+// Whether a session that this one didn't start is at work, by what its agent keeps of it on this machine.
+
+import {isIdle as antigravity} from './sessions/antigravity.mjs';
+import {isIdle as codex} from './sessions/codex.mjs';
+import {isIdle as copilot} from './sessions/copilot.mjs';
+import {isIdle as kiro} from './sessions/kiro.mjs';
+
+const BY_HARNESS = {antigravity, codex, copilot, 'agent-plugins': kiro};
+
+/** True, false, or undefined where nothing says; `harness` is an adapter's name. */
+export const isIdle = (harness, id, env = process.env) => BY_HARNESS[harness]?.(id, env);

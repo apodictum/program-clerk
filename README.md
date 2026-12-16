@@ -135,10 +135,9 @@ What differs there:
 - OpenCode 2 runs the plugin in its shared background service, so a setting in your environment,
   such as `PROGRAM_CLERK_KEY`, reaches it only when that service starts: run
   `opencode service restart` after you change one. A key saved in the key file needs no restart.
-- OpenCode has no session end, where Claude Code releases a session's lease. So an idle session
-  hands its checkout over: type `/new`, and the new session edits at once. While a session or an
-  agent of its works, another session's edits are refused, and the refusal says so. With no other
-  session, the lease lapses within 20 minutes of quiet.
+- OpenCode has no session end, so a lease that no other session takes lapses within 20 minutes of
+  quiet. Type `/new`, and the new session edits at once:
+  [an idle session hands its checkout over](#leases).
 - In OpenCode 1, each terminal runs an OpenCode of its own, which can't see the other's sessions. A
   session in a second terminal waits until you quit the first, or its lease lapses.
 - `/pickup`, `/wrap`, `/pc`, `/ingest`, and `/sweep` are commands that load the skill of the same
@@ -232,7 +231,7 @@ and Node.js 22 or later and git on your `PATH`.
 
 What differs there:
 
-- Kiro has no session end, so a session's lease lapses within 20 minutes of quiet.
+- Kiro has no session end, so a lease that no other session takes lapses within 20 minutes of quiet.
 - The Power's hooks run in every session, and its MCP tools and skills load when the conversation
   names one of its keywords, such as "program clerk", "pickup", or "wrap". `/sweep` and
   `/pc reflect` don't run there:
@@ -421,7 +420,8 @@ What differs there:
 
 - You type a command with the plugin's name in front, such as `/program-clerk:wrap`. Type `/wrap`,
   and Antigravity offers it.
-- Antigravity has no session end, so a session's lease lapses within 20 minutes of quiet.
+- Antigravity has no session end, so a lease that no other session takes lapses within 20 minutes of
+  quiet.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 - A free account's quota is small. One `/pc reflect` and most of one small `/sweep` used up what
   ours had left, with more only after about a week. For what they read, see
@@ -973,6 +973,17 @@ the list price. We compared no other models. Each run's report says what it used
 A lease names one holder for a working tree. The first session in a checkout holds it, a second
 session there is subordinate (it reads freely and sends its edits as a handoff), and a lease left
 unrenewed for an hour passes to the next session that starts in the checkout.
+
+In Codex, Copilot, Antigravity, Kiro, and OpenCode, an idle session hands its checkout over: another
+session of the same agent on your machine takes it when it starts there, or at its first edit. So
+you can type `/new`, or go on in a second terminal. The first session takes the checkout back the
+same way, and is told that files may have changed. While a session or an agent of its works, another
+session's edits are refused, and the refusal says so: wait for that turn to end, or stop it.
+
+- In OpenCode 1, this reaches the sessions of one terminal.
+- In Antigravity, it takes Node.js 22.13 or later, which can read Antigravity's database.
+- When a Codex terminal closes in the middle of a turn, nothing says that the turn is over. Its
+  lease stays until an hour after its last renewal, when the next session you start takes it.
 
 Your account chooses what a lease covers, for every member at once:
 

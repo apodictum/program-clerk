@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
-import {filed, rowsOf} from './rows.mjs';
+import {filed, lastEnded, rowsOf} from './rows.mjs';
 
 const ROLLOUT = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 const HEAD_STEP = 65_536;
@@ -145,6 +145,33 @@ const usageSince = (since, env) => {
     if (who === 'agents') for (const row of used) row.agents = (row.agents ?? 0) + 1;
   }
   return [...totals.values()];
+};
+
+// ── whether it is at work ───────────────────────────────────────────────
+
+const TURN = new Set(['task_started', 'task_complete', 'turn_aborted']);
+
+/**
+ * Whether a session's turn has ended, and its agents' theirs; undefined where a rollout of one is missing or
+ * doesn't say.
+ */
+export const isIdle = (id, env) => {
+  const files = new Map(filesFor([], env).map(({id, file}) => [id, file]));
+  const turns = new Map();
+  const read = id => {
+    if (turns.has(id)) return;
+    const wanted = /"type":"(?:task_started|task_complete|turn_aborted|SubAgentActivity)"/;
+    const events = (files.has(id) ? rowsOf(files.get(id), wanted) : []).flatMap(
+      ({type, payload}) => (type === 'event_msg' && payload ? [payload] : [])
+    );
+    const types = events.map(({type}) => type).filter(type => TURN.has(type));
+    turns.set(id, lastEnded(types, 'task_started'));
+    for (const {item} of events) if (item?.agent_thread_id) read(item.agent_thread_id);
+  };
+  read(id);
+  const ended = [...turns.values()];
+  if (ended.includes(false)) return false;
+  return ended.includes(undefined) ? undefined : true;
 };
 
 // ── the person's own setup ──────────────────────────────────────────────

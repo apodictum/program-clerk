@@ -53,15 +53,16 @@ export const agyStage = async (project, routes) => {
 
   return {
     cwd,
+    api,
     model,
     tui,
     check: (ok, what, seen = '') => {
       if (!ok) ++failed;
       console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
     },
-    open: async (more = BOXED, flags = []) => {
+    open: async (more = BOXED, flags = [], at = tui) => {
       settleAgy(cwd, more);
-      tui.start(['agy', ...model.flags, ...flags], {cwd, env});
+      at.start(['agy', ...model.flags, ...flags], {cwd, env});
       await sleep(10_000);
     },
     /** Runs a step in the terminal; answers each question with `key`, and says which were ours. */

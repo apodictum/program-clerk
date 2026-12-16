@@ -291,7 +291,10 @@ test('an Antigravity session takes a 20-minute lease from its workspace, and non
     );
     const text = JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage;
     t.matchString(text, /claimed \(cwd\) as \S+ \(TTL 20m\)\./);
-    t.matchString(text, /lapses within 20 minutes once the session goes quiet\./);
+    t.matchString(
+      text,
+      /while this session is idle, another one here can take it, and it lapses within 20 minutes of quiet\./
+    );
 
     const {resource} = claim.json;
     const lease = join(home, 'cache', 'program-clerk', 'lease', hashOf(resource));

@@ -97,7 +97,7 @@ const main = async () => {
   let other;
   if (answer.status === 200) keepClaim(resource, me, answer.text, now);
   else if (answer.status === 409) {
-    other = besideAs(payload, jsonOf(answer.text)?.details?.current?.holder);
+    other = await besideAs(payload, jsonOf(answer.text)?.details?.current?.holder);
     if (other?.idle)
       answer = (await takeFromIdle(conn, resource, other.id, me, now, deadline)) ?? answer;
   }

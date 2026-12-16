@@ -36,7 +36,7 @@ export const MODES = ['checkout', 'repository'];
 // A lookup is trusted this long, so a burst of edits costs one request.
 export const LOOKUP_TTL = 10;
 // The harness says how long a session's lease lives.
-const POLICY = callerOf().lease;
+const {name: HARNESS, lease: POLICY} = callerOf();
 export const RENEW_EVERY = POLICY.renewEvery;
 export const LEASE_TTL = POLICY.ttlSeconds;
 // A renewal with no TTL resets the lease to the server's default.
@@ -62,7 +62,7 @@ export const readSession = (sessionId, env = process.env) =>
   jsonOf(readText(sessionFile(sessionId, env)));
 
 export const saveSession = (sessionId, state, env = process.env) =>
-  writeSafely(sessionFile(sessionId, env), JSON.stringify(state));
+  writeSafely(sessionFile(sessionId, env), JSON.stringify({...state, harness: HARNESS}));
 
 export const dropSession = (sessionId, env = process.env) =>
   rmSync(sessionFile(sessionId, env), {force: true});
@@ -404,9 +404,27 @@ export const keepClaim = (resource, me, text, now) => {
   saveStamp(resource, now);
 };
 
-/** The session `holder` is among those the harness names beside this one: `{id, idle}`, or undefined. */
-export const besideAs = (payload, holder) =>
-  payload.beside?.find(({id}) => holderOf(id) === holder);
+/**
+ * The session that is `holder`, `{id, idle}`, when it is one of this harness's on this machine, and what
+ * the harness keeps says whether it is at work; undefined otherwise. A harness that names the sessions
+ * beside this one answers by itself.
+ */
+export const besideAs = async (payload, holder, env = process.env) => {
+  if (payload.beside) return payload.beside.find(({id}) => holderOf(id) === holder);
+  let names;
+  try {
+    names = readdirSync(join(cacheDir(env), 'sessions'));
+  } catch {
+    return undefined;
+  }
+  const ids = names.filter(name => name.endsWith('.json')).map(name => basename(name, '.json'));
+  const id = ids.find(id => holderOf(id) === holder);
+  if (id === undefined || readSession(id, env)?.harness !== HARNESS) return undefined;
+  // Loaded for another's lease alone, which the common call never meets.
+  const {isIdle} = await import('./idle.mjs');
+  const idle = isIdle(HARNESS, id, env);
+  return idle === undefined ? undefined : {id, idle};
+};
 
 /**
  * Moves the lease of session `from`, which is idle, to `me` in one step, and leaves `from` a note for its

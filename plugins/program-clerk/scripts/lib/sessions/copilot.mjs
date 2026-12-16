@@ -115,6 +115,23 @@ const usageSince = (since, env) => {
   return [...totals.values()].map(({row}) => row);
 };
 
+// ── whether it is at work ───────────────────────────────────────────────
+
+const WORK =
+  /"type":"(?:user\.message|assistant\.turn_(?:start|end)|abort|subagent\.(?:started|completed|failed)|session\.journal_link)"/;
+const ENDS = new Set(['assistant.turn_end', 'abort']);
+
+/** Whether a session's turn has ended, and its agents' theirs; undefined with no log of it. */
+export const isIdle = (id, env) => {
+  const rows = journalOf(fileOf(id, env), WORK);
+  const last = rows.findLast(({type, agentId}) => !agentId && type !== 'session.journal_link');
+  if (last === undefined) return undefined;
+  const agents = new Map();
+  for (const {type, agentId} of rows)
+    if (agentId && type.startsWith('subagent.')) agents.set(agentId, type);
+  return ENDS.has(last.type) && ![...agents.values()].includes('subagent.started');
+};
+
 // ── the person's own setup ──────────────────────────────────────────────
 
 const ownModelOf = (env, job) => {

@@ -3,11 +3,12 @@
 import {execFileSync} from 'node:child_process';
 import {setTimeout as sleep} from 'node:timers/promises';
 
-export const terminal = () => {
+/** `name`: one for each that is open beside another. */
+export const terminal = (name = 'stage') => {
   // A server a start: the last one may still be closing its socket.
   let starts = 0;
   const tmux = (...args) =>
-    execFileSync('tmux', ['-L', `stage-${starts}`, ...args], {encoding: 'utf8'});
+    execFileSync('tmux', ['-L', `${name}-${starts}`, ...args], {encoding: 'utf8'});
   return {
     start: (command, {cwd, env}) => {
       ++starts;
