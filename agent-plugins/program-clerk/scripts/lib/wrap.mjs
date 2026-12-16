@@ -8,6 +8,7 @@ import {PROJECT, topOf} from './checkout.mjs';
 import {SESSION_ID, holderOf, removeSpent, sessionOf, sessionTagOf} from './common.mjs';
 import {refreshBaseline} from './drift.mjs';
 import {keyedConnection, request} from './http.mjs';
+import {startedAt} from './lease.mjs';
 import {namedProject, personOf, projectAt, recordedOf} from './project.mjs';
 import {slugOf} from './queue.mjs';
 
@@ -148,9 +149,11 @@ export const run = async (
   }
   landed(await api(`/data/${bodyPath}`, {method: 'PUT', body}), "the log's body");
   out(`log: ${bodyPath}`);
+  const started = startedAt(session, env);
   const line = {
     kind: 'log',
     at,
+    ...(started ? {started} : {}),
     holder,
     ...personOf(conn, env),
     title: `${project}: ${title} (${day})`,

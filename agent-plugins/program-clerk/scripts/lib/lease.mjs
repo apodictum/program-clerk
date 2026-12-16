@@ -82,8 +82,15 @@ export const rulesGiven = (sessionId, env = process.env, whose = 'project') =>
 // trusts it, as Codex does, never says.
 const startMarkFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.start`);
 
-export const markStarted = (sessionId, env = process.env) =>
-  writeSafely(startMarkFile(sessionId, env), '');
+// Holds the time of the first: a compaction or a resume starts the session again.
+export const markStarted = (sessionId, env = process.env, now = new Date()) =>
+  startRan(sessionId, env) || writeSafely(startMarkFile(sessionId, env), now.toISOString());
+
+/** When the session started, in UTC to the second, or '' with no such mark. */
+export const startedAt = (sessionId, env = process.env) => {
+  const at = readText(startMarkFile(sessionId, env));
+  return at && `${at.slice(0, 19)}Z`;
+};
 
 // The model its harness said the session runs on, at its start, a resume, or a compaction.
 const modelFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.model`);

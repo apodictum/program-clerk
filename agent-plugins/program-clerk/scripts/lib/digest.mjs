@@ -7,6 +7,8 @@ import {BULLET, withoutControls} from './style.mjs';
 
 const BACKLOG_SHOWN = 10;
 const UNPLACED_SHOWN = 5;
+export const HIDDEN_SHOWN = 3;
+const HIDDEN_CHARS = 1000;
 const THREADS_SHOWN = 20;
 const CHANGES_SHOWN = 15;
 const FIRST_LINE_MAX = 120;
@@ -97,6 +99,25 @@ export const laterThanLog = p => {
   return p.sessions.unlogged.filter(s => log === undefined || s.ended > log.at);
 };
 
+/**
+ * The logs that the one at `path` hides: each written by another session while that log's session ran, so
+ * that session did not read it as it started. Of `rows`, the project's session records, the newest first;
+ * none where they don't say when that session started: a log's own record does, and its session's end.
+ */
+export const hiddenBy = (rows, path) => {
+  const log = rows.find(({kind, body}) => kind === 'log' && body === path);
+  if (!log) return [];
+  const isItsEnd = row => row.kind === 'end' && row.holder === log.holder && row.ended >= log.at;
+  const started = log.started ?? rows.find(isItsEnd)?.started;
+  if (!started) return [];
+  return rows
+    .filter(
+      ({kind, holder, at}) =>
+        kind === 'log' && holder !== log.holder && at > started && at <= log.at
+    )
+    .toSorted((a, b) => b.at.localeCompare(a.at));
+};
+
 export const newestOf = sessions => sessions.reduce((a, b) => (b.ended > a.ended ? b : a));
 
 const finishedLines = ({project: p, logBody, lastMessage}) => {
@@ -159,9 +180,10 @@ export const unplacedIn = (items, plans) => {
     .map(({title}) => title);
 };
 
-const upcomingLines = ({items, owed, plans, unplaced, next}) => {
+const upcomingLines = ({items, owed, plans, unplaced, next, hidden}) => {
   const lines = [];
   if (next !== null) lines.push('Next, from the last log:', next);
+  lines.push(...hiddenLines(hidden.logs, 'next', 'Next, from', itemsIn(next)));
   const of = section => items.filter(item => item.section === section).map(item => item.title);
   const active = of('active');
   const backlog = of('backlog');
@@ -281,7 +303,29 @@ const lastLine = text => text.trim().split(/\r?\n/).at(-1);
 
 const bytes = n => n.toLocaleString('en-US');
 
-const openLines = ({project: p, owed, logBody, drift, pastBound}) => {
+const itemOf = line => line.trim().replace(BULLET, '');
+
+// What each hidden log has under `heading`, past the lines `said`: an item once, and a long one cut.
+const hiddenLines = (logs, heading, from, said) => {
+  const lines = [];
+  for (const {title, path, text} of logs) {
+    const left = (sectionOf(text, heading) ?? '')
+      .split(/\r?\n/)
+      .filter(line => line.trim() && !said.has(itemOf(line)));
+    if (left.length === 0) continue;
+    for (const line of left) said.add(itemOf(line));
+    let size = 0;
+    const shown = left.filter(line => (size += line.length) <= HIDDEN_CHARS);
+    lines.push(`${from} "${title}", written while that session ran:`, ...shown);
+    if (shown.length < left.length)
+      lines.push(`Cut here: the rest is in ${path}, a data file (data_read).`);
+  }
+  return lines;
+};
+
+const itemsIn = text => new Set((text ?? '').split(/\r?\n/).map(itemOf));
+
+const openLines = ({project: p, owed, logBody, hidden, drift, pastBound}) => {
   const lines = [];
   const open = logBody === null ? null : sectionOf(logBody, 'open');
   if (open !== null) {
@@ -292,9 +336,14 @@ const openLines = ({project: p, owed, logBody, drift, pastBound}) => {
       open
     );
   }
-  const logged = new Set(
-    open === null ? [] : open.split(/\r?\n/).map(line => line.trim().replace(BULLET, ''))
-  );
+  const logged = itemsIn(open);
+  lines.push(...hiddenLines(hidden.logs, 'open', 'From', logged));
+  if (hidden.more > 0) {
+    const logs = hidden.more === 1 ? 'log' : 'logs';
+    lines.push(
+      `And ${hidden.more} more ${logs} written while it ran, under projects/${p.name}/data/sessions/logs/.`
+    );
+  }
   for (const entry of owed) {
     const label = OPEN_KINDS[entry.kind];
     if (label === undefined) continue;
@@ -513,6 +562,7 @@ const digestText = ({
   plans,
   unplaced = [],
   logBody,
+  hidden = {logs: [], more: 0},
   lastMessage,
   drift,
   github,
@@ -554,8 +604,11 @@ const digestText = ({
     `# ${project}`,
     ...here,
     ...titled('How we finished', finished),
-    ...titled('Upcoming', upcomingLines({items: items ?? [], owed, plans, unplaced, next})),
-    ...titled('Open', [...problems, ...openLines({project: p, owed, logBody, drift, pastBound})]),
+    ...titled('Upcoming', upcomingLines({items: items ?? [], owed, plans, unplaced, next, hidden})),
+    ...titled('Open', [
+      ...problems,
+      ...openLines({project: p, owed, logBody, hidden, drift, pastBound})
+    ]),
     ...titled('Outside', externalLines({project: p, github})),
     ...titled('Changed since the last session', changeLines(p)),
     ...titled('Upkeep', bullets([...upkeep, ...(tool?.kind === 'due' ? [tool.text] : [])])),

@@ -1,6 +1,7 @@
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
+import {markStarted} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {logOf, run} from '../plugins/program-clerk/scripts/lib/wrap.mjs';
 import {fakeServer, host, makeRepo, removeAll, runScript, scratch} from './helpers.mjs';
 
@@ -191,6 +192,24 @@ test('a wrap writes the body, then its line, then the baseline, the line built h
     t.ok(server.requests[1].body.endsWith('}\n'), 'one line, ending in a newline');
     t.equal(server.requests[2].json.frontmatter.type, 'state');
     t.deepEqual(lines, [`log: ${bodyPath}`, `line: ${month}`, 'baseline: projects/proj/state.md']);
+  } finally {
+    await done();
+  }
+});
+
+test("the log's line says when its session started, its first start, whatever starts again", async t => {
+  const month = `projects/proj/data/sessions/${NOW.toISOString().slice(0, 7)}.jsonl`;
+  const {env, file, server, wrap, done} = await setUp({
+    'PUT /data/*': ok,
+    [`POST /data/${month}`]: ok,
+    'PUT /notes/projects/proj/state.md': ok
+  });
+  try {
+    markStarted(SESSION, env, new Date('2026-11-17T09:00:07.123Z'));
+    markStarted(SESSION, env, new Date('2026-11-17T12:00:00Z'));
+    await wrap([file]);
+    const line = JSON.parse(server.requests.find(r => r.path === `/data/${month}`).body);
+    t.equal(line.started, '2026-11-17T09:00:07Z', 'a compaction or a resume moves it not');
   } finally {
     await done();
   }

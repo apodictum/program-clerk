@@ -976,6 +976,57 @@ test("/pickup with another project's name reads and writes nothing of this check
   }
 });
 
+test('/pickup shows what a log left open when the newest one was written by a session already running', async t => {
+  const home = scratch();
+  const cwd = makeRepo(join(home, 'shop'));
+  const logs = 'projects/shop/data/sessions/logs';
+  const [plan, code] = [`${logs}/plan.markdown`, `${logs}/code.markdown`];
+  const row = (kind, holder, more) => JSON.stringify({kind, holder, ...more});
+  const records = [
+    row('log', 'h/plan', {at: '2026-12-01T10:00:00Z', title: 'shop: the plan', body: plan}),
+    row('log', 'h/code', {at: '2026-12-01T11:00:00Z', title: 'shop: the code', body: code}),
+    row('end', 'h/code', {started: '2026-11-30T23:00:00Z', ended: '2026-12-01T11:05:00Z'})
+  ];
+  const server = await fakeServer({
+    ...projectRoutes,
+    'POST /system/resume-project': {
+      body: {
+        project: {
+          found: true,
+          name: 'shop',
+          logs: [
+            {title: 'shop: the code', summary: '', at: '2026-12-01T11:00:00Z', dataPath: code}
+          ],
+          sessions: {recent: [], unlogged: []},
+          handoffs: {open: [], returned: []},
+          notices: [],
+          changes: null,
+          files: {}
+        }
+      }
+    },
+    'POST /notes/query': {body: {items: []}},
+    'GET /data/projects/shop/data/sessions/2026-12.jsonl': {body: records.join('\n')},
+    [`GET /data/${plan}`]: {body: '## Open\n\n- Is the price final?\n'},
+    [`GET /data/${code}`]: {body: '## Open\n\n- Merge the branch.\n'}
+  });
+  server.projects.set('github.com/example/shop', 'shop');
+  const gh = async () => ({code: null, out: '', err: 'x', missing: true});
+  try {
+    const {digest} = await digestRun({cwd, env: hookEnv(home, server.base), gh, outageMs: 0});
+    t.ok(
+      digest.includes(
+        'From the last log:\n- Merge the branch.\nFrom "shop: the plan", written while that session ran:\n- Is the price final?'
+      ),
+      digest
+    );
+    t.notOk(digest.includes('The logs beside the last one could not be read'), digest);
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
 test('/pickup shows what another collection recorded once on a machine, and its own run never again', async t => {
   const home = scratch();
   const cwd = makeRepo(join(home, 'here'));

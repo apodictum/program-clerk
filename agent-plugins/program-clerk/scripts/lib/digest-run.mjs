@@ -20,14 +20,20 @@ import {
 } from './common.mjs';
 import {
   DRAWS_READ,
+  HIDDEN_SHOWN,
+  deletionsOf,
   digestOf,
+  hiddenBy,
   holdsAnything,
   intakeOf,
   lastMessageOf,
   laterThanLog,
-  newestOf
+  newestOf,
+  owedOf,
+  threadsToFile,
+  unplacedIn,
+  upkeepLines
 } from './digest.mjs';
-import {deletionsOf, owedOf, threadsToFile, unplacedIn, upkeepLines} from './digest.mjs';
 import {driftReport} from './drift.mjs';
 import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
@@ -567,6 +573,28 @@ const driftOf = async (api, top, project, named) => {
   }
 };
 
+// A session seldom runs longer, so the month before is read only for a log written early in its month.
+const SESSION_MAX_MS = 7 * 864e5;
+
+// What the newest log hides, the newest few with their texts. `read` answers '' for no such file.
+const hiddenLogs = async (read, project, {at, dataPath}) => {
+  const before = new Date(Date.parse(at) - SESSION_MAX_MS).toISOString();
+  const months = new Set([before, at].map(time => time.slice(0, 7)));
+  const texts = await Promise.all(
+    [...months].map(month => read(`/data/projects/${project}/data/sessions/${month}.jsonl`))
+  );
+  const rows = texts.flatMap(text => text.split(/\r?\n/).flatMap(line => jsonOf(line) ?? []));
+  const logs = hiddenBy(rows, dataPath);
+  return {
+    logs: await Promise.all(
+      logs
+        .slice(0, HIDDEN_SHOWN)
+        .map(async ({title, body: path}) => ({title, path, text: await read(`/data/${path}`)}))
+    ),
+    more: Math.max(0, logs.length - HIDDEN_SHOWN)
+  };
+};
+
 // `session`, when given, takes that session's collection made at its start.
 export const digestRun = async ({
   cwd = process.cwd(),
@@ -791,6 +819,9 @@ export const digestRun = async ({
         'The last log'
       )
     : null;
+  const hidden = p?.logs?.[0]?.dataPath
+    ? await orElse(hiddenLogs(raw, project, p.logs[0]), undefined, 'The logs beside the last one')
+    : undefined;
   const plans = (plansFolder.files ?? [])
     .filter(f => f !== 'archive/' && !f.startsWith('.'))
     .map(f => `projects/${project}/plans/${f.replace(/\/$/, '')}`);
@@ -841,6 +872,7 @@ export const digestRun = async ({
     plans,
     unplaced: queue === null ? [] : unplacedIn(itemsFrom(queue.notes), planTexts),
     logBody,
+    hidden,
     lastMessage: p && holdsAnything(p) ? lastMessageOfUnlogged(p, cwd, env) : null,
     drift,
     github: githubPart,

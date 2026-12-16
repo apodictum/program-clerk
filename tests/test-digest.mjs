@@ -4,6 +4,7 @@ import {
   OPEN_KINDS,
   deletionsOf,
   digestOf,
+  hiddenBy,
   intakeOf,
   lastMessageOf,
   owedOf,
@@ -870,6 +871,95 @@ test('a described tool is named with what it lacks and how to read it', t => {
     text([{kind: 'tool', ref: 'gone', about: null}]).includes(
       'Also tracked in gone, whose description tools/gone.md is missing: describe it with /pc trackers.'
     )
+  );
+});
+
+test('the newest log hides those written while its session ran, by another session', t => {
+  const at = time => `2026-12-15T${time}:00Z`;
+  const log = (holder, time) => ({
+    kind: 'log',
+    holder,
+    at: at(time),
+    body: `logs/${holder}-${time}`
+  });
+  const end = (holder, started, ended) => ({
+    kind: 'end',
+    holder,
+    started: at(started),
+    ended: at(ended)
+  });
+  const rows = [
+    log('h/early', '08:00'),
+    log('h/plan', '09:30'),
+    log('h/code', '10:00'),
+    end('h/code', '09:00', '10:05'),
+    log('h/qa', '10:30'),
+    end('h/qa', '09:45', '10:40')
+  ];
+  const hidden = (rows, path) => hiddenBy(rows, path).map(row => row.body);
+  t.deepEqual(
+    hidden(rows, 'logs/h/qa-10:30'),
+    ['logs/h/code-10:00'],
+    'one its session read is not'
+  );
+  t.deepEqual(hidden(rows, 'logs/h/code-10:00'), ['logs/h/plan-09:30']);
+  const twice = [log('h/qa', '10:10'), ...rows];
+  t.deepEqual(hidden(twice, 'logs/h/qa-10:30'), ['logs/h/code-10:00'], 'nor one of its own');
+  t.deepEqual(hidden(rows.slice(0, -1), 'logs/h/qa-10:30'), [], 'nor any, with no start on record');
+  const open = rows
+    .slice(0, -1)
+    .map(row => (row.holder === 'h/qa' ? {...row, started: at('09:45')} : row));
+  t.deepEqual(
+    hidden(open, 'logs/h/qa-10:30'),
+    ['logs/h/code-10:00'],
+    "a session that has not ended says its start in its log's record"
+  );
+  t.deepEqual(hidden(rows, 'logs/elsewhere'), []);
+});
+
+test('what each hidden log left open and named next is shown, an item once, and a long one cut', t => {
+  const text = digestOf(
+    inputs({
+      logBody: '## Open\n\n- Is X right?\n- Review Z.\n\n## Next\n\nTest it.\n',
+      hidden: {
+        logs: [
+          {
+            title: 'p: the code (2026-12-15)',
+            path: 'a.markdown',
+            text: '## Open\n\n- Review Z.\n- Merge W.\n\n## Next\n\nShip it.'
+          },
+          {
+            title: 'p: the plan (2026-12-15)',
+            path: 'b.markdown',
+            text: `## Open\n\n${'- A long one.\n'.repeat(200)}`
+          },
+          {title: 'p: nothing left', path: 'c.markdown', text: '## Done\n\nAll.'}
+        ],
+        more: 2
+      }
+    })
+  );
+  const open = text.slice(text.indexOf('## Open'));
+  t.ok(
+    open.includes(
+      'From the last log:\n- Is X right?\n- Review Z.\nFrom "p: the code (2026-12-15)", written while that session ran:\n- Merge W.'
+    ),
+    open
+  );
+  t.ok(
+    open.includes('From "p: the plan (2026-12-15)", written while that session ran:\n- A long one.')
+  );
+  t.ok(open.includes('Cut here: the rest is in b.markdown, a data file (data_read).'));
+  t.ok(open.length < 2500, String(open.length));
+  t.notOk(open.includes('nothing left'), 'a log with nothing open is not named');
+  t.ok(
+    open.includes('And 2 more logs written while it ran, under projects/p/data/sessions/logs/.')
+  );
+  t.ok(
+    text.includes(
+      'Next, from the last log:\nTest it.\nNext, from "p: the code (2026-12-15)", written while that session ran:\nShip it.\n'
+    ),
+    text
   );
 });
 
