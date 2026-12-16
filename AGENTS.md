@@ -334,6 +334,10 @@ the question, whether someone can answer it, and the answer's form.
   (`markRulesGiven`, `lib/lease.mjs`), and a project `/pickup` names. `session-mark.mjs` leaves its
   own mark first (`markStarted`), so a Codex session with none is told that Codex ran no hook, and
   how to trust them.
+- **An agent that a session starts is given nothing at its start,** the brief and the rules
+  included: each would be read again at every call of the agent's, and its task says what it needs.
+  Antigravity and Goose run the start hooks for an agent too, so each hook stops at a payload's
+  `agent_id`.
 - **A test's hook writes under the test's own `CLAUDE_CONFIG_DIR`** (`hookEnv`), never the tester's.
 
 ## Code style

@@ -813,7 +813,8 @@ How much of a note the model gets depends on the agent:
 A longer note arrives in the short form that the other agents get. The limit is 100,000 characters
 everywhere but for the team's rules in Claude Code. Put the rule itself in its first paragraph, so
 every agent gets it. The model reads these notes in every session, so each rule you add makes every
-session cost a little more.
+session cost a little more. When your session starts an agent of its own, the plugin's hooks don't
+give it these notes: the session passes on what that agent's task needs.
 
 In Claude Code, the plugin writes the file with your rules again when the note changes, over any
 change you make to it. Claude Code loads the file in every session on the machine, even with the

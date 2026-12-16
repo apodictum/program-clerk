@@ -12,6 +12,7 @@ const main = async () => {
   const conn = connectionOf();
   if (!whose || !conn) return;
   const payload = readPayload();
+  if (payload.agent_id) return;
   const {given, text} = await accountRules(conn, whose, {cwd: payload.cwd, deadline});
   if (text) tellStart(payload.session_id, `${text.trimEnd()}\n`);
   const session = typeof payload.session_id === 'string' ? payload.session_id : '';

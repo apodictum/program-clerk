@@ -160,26 +160,43 @@ for (const [name, {ids = IDS, env: own = {}, skip = false, edit, seen}] of Objec
 for (const [name, {ids = IDS, skip = false, start, seen}] of Object.entries(FORMS).filter(
   ([, {start}]) => start
 ))
-  test(`${name}: an agent's start asks for no brief, which is its session's`, {skip}, async t => {
-    const home = scratch();
-    const repo = makeRepo(join(home, 'repo'));
-    const server = await fakeServer({'GET /system/resume-brief': {body: {}}});
-    const env = hookEnv(home, server.base, {GOOSE_PATH_ROOT: join(home, 'goose')});
-    const brief = who => runHook('brief.mjs', start(who, repo), env, [`--harness=${name}`]);
-    const {session, agent} = ids;
-    try {
-      const own = await brief({session});
-      t.matchString(own.stdout, /Digest only/, 'the session is told where the project stands');
-      const asked = server.requests.length;
-      seen?.({home, session, agent});
-      const its = await brief({session, agent});
-      t.deepEqual([its.code, its.stdout], [0, ''], 'its agent is told nothing');
-      t.equal(server.requests.length, asked, 'and nothing is asked of the server');
-    } finally {
-      await server.close();
-      removeAll(home);
+  test(
+    `${name}: an agent's start is given nothing, and asks the server nothing`,
+    {skip},
+    async t => {
+      const home = scratch();
+      const repo = makeRepo(join(home, 'repo'));
+      const server = await fakeServer({
+        'GET /system/resume-brief': {body: {}},
+        'GET /projects/repo/rules': {body: {text: '[pc] a rule of the project'}}
+      });
+      const env = hookEnv(home, server.base, {GOOSE_PATH_ROOT: join(home, 'goose')});
+      const {session, agent} = ids;
+      const run = (hook, who, args) =>
+        runHook(`${hook}.mjs`, start(who, repo), env, [...args, `--harness=${name}`]);
+      try {
+        t.matchString((await run('brief', {session}, [])).stdout, /Digest only/, 'the session is');
+        t.matchString((await run('rules', {session}, [])).stdout, /a rule of the project/);
+        const asked = server.requests.length;
+        seen?.({home, session, agent});
+        for (const [hook, ...args] of [
+          ['lease-claim'],
+          ['brief'],
+          ['account-rules', '--whose=team'],
+          ['account-rules', '--whose=me'],
+          ['rules'],
+          ['session-mark']
+        ]) {
+          const {code, stdout} = await run(hook, {session, agent}, args);
+          t.deepEqual([code, stdout], [0, ''], [hook, ...args].join(' '));
+        }
+        t.equal(server.requests.length, asked, 'no request');
+      } finally {
+        await server.close();
+        removeAll(home);
+      }
     }
-  });
+  );
 
 test(
   "a script in a Goose agent's shell finds its session, a nested agent's too",

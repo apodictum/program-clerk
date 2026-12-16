@@ -14,6 +14,7 @@ const main = async () => {
   const conn = connectionOf();
   if (!conn) return;
   const payload = readPayload();
+  if (payload.agent_id) return;
   const top = topOf(payload.cwd, deadline);
   if (!top) return;
   const who = identityOf(top, deadline);
