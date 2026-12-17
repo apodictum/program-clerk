@@ -247,8 +247,9 @@ skills and files, the pages that `/pc reflect` cuts for its agents, and a file t
 in a folder that a script made for it in the temp folder. Kiro still asks about every other file and
 command, about a skill that it loads before you answered, and about each of the account's tools. A
 deny rule of your own in Kiro still counts. Type the answer alone: the plugin takes no other words
-for a yes. Nobody can answer in a `--no-interactive` run, so answer once in an interactive session
-before you use a skill there. To take the answer back, delete
+for a yes. With **Approve for me** on, or every tool trusted, the question doesn't come, and Kiro
+goes on as you set it. Nobody can answer in a `--no-interactive` run, so answer once in an
+interactive session before you use a skill there. To take the answer back, delete
 `~/.local/state/program-clerk/kiro-allowed`.
 
 What differs there:

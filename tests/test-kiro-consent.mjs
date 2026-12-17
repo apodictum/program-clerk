@@ -35,11 +35,13 @@ const homeOf = () => {
     );
     writeFileSync(join(folder, 'messages.jsonl'), text.join('\n') + '\n');
   };
+  const put = (id, name, text) =>
+    writeFileSync(join(kiro, 'sessions', 'b2a49bf0f826ea47', id, name), text);
   const typed = (id, ...entries) => {
     mkdirSync(join(kiro, 'sessions', 'cli'), {recursive: true});
     writeFileSync(join(kiro, 'sessions', 'cli', `${id}.history`), entries.join('\n') + '\n');
   };
-  return {home, repo, env, says, typed, done: () => removeAll(home)};
+  return {home, repo, kiro, env, says, put, typed, done: () => removeAll(home)};
 };
 
 const user = (content, more) => ({type: 'user', content, ...more});
@@ -52,19 +54,69 @@ const calls = toolCallId => ({
 const replies = content => ({type: 'assistant', content, operationType: 'Say'});
 
 test('someone can answer only for a call of a session whose turn was typed', t => {
-  const {env, says, typed, done} = homeOf();
+  const {env, says, put, typed, done} = homeOf();
   try {
     says(S1, user('list the queue'), calls('c1'));
     t.notOk(canAskInKiro(S1, 'c1', env), 'a headless run, which has no history');
     typed(S1, 'list the queue');
     t.ok(canAskInKiro(S1, 'c1', env));
+    t.ok(canAskInKiro(S1, 'c2', env), 'a call that Kiro has not written down yet');
     says(AGENT, user('Run the script'), calls('c2'));
+    put(AGENT, 'session.json', JSON.stringify({id: AGENT, parentSessionId: S1}, null, 2));
     t.notOk(canAskInKiro(S1, 'c2', env), "an agent's call, which comes under the session's id");
+    t.ok(canAskInKiro(S1, 'c1', env), 'and its own, beside the agent');
     says(S1, user('and the trackers', {source: 'steer'}), calls('c3'));
     t.ok(canAskInKiro(S1, 'c3', env), 'with a word typed meanwhile');
     says(S1, user('go on, with no one there'), calls('c4'));
     t.notOk(canAskInKiro(S1, 'c4', env), 'a headless run that goes on with the session');
     t.notOk(canAskInKiro(S2, 'c1', env), 'a session Kiro keeps nothing of');
+  } finally {
+    done();
+  }
+});
+
+test('nothing is asked where the person lets Kiro go on without asking', t => {
+  const {kiro, env, says, typed, done} = homeOf();
+  const asks = (args = 'kiro-cli chat --v3') =>
+    canAskInKiro(S1, 'c1', env, {
+      pid: 30,
+      processOf: pid => [pid - 10, 'S+', pid === 10 ? args : 'node /kiro/acp-server.js']
+    });
+  const files = {
+    'the workspace': join(kiro, 'workspace-roots', 'b2a49bf0f826ea47', 'permissions.yaml'),
+    'every workspace': join(kiro, 'settings', 'permissions.yaml'),
+    'another workspace': join(kiro, 'workspace-roots', '0123456789abcdef', 'permissions.yaml')
+  };
+  const written = (file, text) => {
+    mkdirSync(join(file, '..'), {recursive: true});
+    writeFileSync(file, text);
+    const is = asks();
+    rmSync(file);
+    return is;
+  };
+  const APPROVES = 'rules: []\nworkspaceTrusted: true\npolicies:\n  - approve-for-me\n';
+  try {
+    says(S1, user('list the queue'), calls('c1'));
+    typed(S1, 'list the queue');
+    t.ok(asks(), 'at the defaults');
+    t.notOk(written(files['the workspace'], APPROVES), 'Approve for me, as /permissions writes it');
+    t.notOk(written(files['every workspace'], 'policies: [read-all, allow-all]\n'), 'for them all');
+    t.ok(written(files['another workspace'], APPROVES), "another workspace's");
+    for (const text of [
+      'rules: []\nworkspaceTrusted: true\n',
+      'policies:\n  - read-workspace\n',
+      'policies:\n  # - approve-for-me\n  - read-all\n'
+    ])
+      t.ok(written(files['the workspace'], text), JSON.stringify(text));
+    t.notOk(asks('kiro-cli chat --v3 --trust-all-tools'), 'trust in every tool, from the start');
+    typed(S1, '/tools trust-all', 'list the queue');
+    t.notOk(asks(), 'and typed');
+    typed(S1, '/tools', 'list the queue');
+    t.ok(asks());
+    const noPs = () => {
+      throw new Error('no ps');
+    };
+    t.ok(canAskInKiro(S1, 'c1', env, {pid: 30, processOf: noPs}), 'where no process can be read');
   } finally {
     done();
   }

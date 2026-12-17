@@ -78,10 +78,13 @@ export const kiroStage = async (project, routes) => {
     return /fs_write → /.test(screen) ? 'a file written' : 'something else';
   };
 
-  const open = async () => {
-    tui.start([KIRO, 'chat', '--v3', '--model', MODEL], {cwd, env});
+  const open = async (...flags) => {
+    tui.start([KIRO, 'chat', '--v3', ...flags, '--model', MODEL], {cwd, env});
     const started = Date.now();
-    while (!/ask a question|Trust, continue/.test(tui.screen()) && Date.now() - started < 90_000)
+    while (
+      !/ask a question|Trust, continue|Yes, I accept/.test(tui.screen()) &&
+      Date.now() - started < 90_000
+    )
       await sleep(500);
     await sleep(1500);
     if (/Trust, continue/.test(tui.screen())) tui.press('Enter');

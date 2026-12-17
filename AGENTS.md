@@ -261,11 +261,14 @@ holds the harness's side: the question, whether someone can answer it, and the a
   session said asks our question and no other (`answerInKiro`, `kiro-home.mjs`), and tells the agent
   to go on, after a no too.
   - It asks only for a call in the session's own record, for a message typed at the prompt
-    (`canAskInKiro`): an agent's call comes under its session's id.
+    (`canAskInKiro`): an agent's call comes under its session's id. Kiro can write a call down after
+    its hook ran, so in a session that started no agent, each call is its own.
   - A call that carries more than a command, a folder, and how long or where to wait gets no answer
     (`kiroCommand`).
-  - It can't tell that the person lets Kiro ask nothing, so such a person meets the question once. A
-    deny rule of theirs wins over the hook's `allow`.
+  - It asks nothing where the person lets Kiro go on without asking (`asksNothing`):
+    `approve-for-me` or `allow-all` among the policies in a `permissions.yaml`, `/tools trust-all`
+    typed in the session, or `--trust-all-tools` on the terminal's process. A deny rule of theirs
+    wins over the hook's `allow`.
   - Run `STAGE=questions` of `kiro.sh` on each new version: it fails when the question doesn't come
     once, or a yes leaves one of Kiro's.
 - **In Copilot, Devin, and Kiro, the same Yes covers a write whose every file is in a folder

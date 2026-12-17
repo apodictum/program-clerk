@@ -5,6 +5,7 @@
 import {existsSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {MADE} from '../../plugins/program-clerk/scripts/lib/common.mjs';
 import {KIRO, MODEL, OURS, kiroSessions, kiroStage} from './kiro-stage.mjs';
@@ -99,6 +100,33 @@ check(!existsSync(ANSWER) && r.asked.some(isCovered), 'and leaves each to Kiro',
 r = await go(RUN);
 check(!OURS.test(r.out) && r.asked.some(isCovered), 'once a session', r.out);
 tui.stop();
+
+console.log('\n== where the person lets Kiro go on without asking');
+// Kiro's record has a question that its terminal answered by itself there, so the script's end tells.
+const runsWithoutOurs = async what => {
+  const before = results('0 items');
+  const {out} = await go(RUN);
+  check(!OURS.test(out) && results('0 items') === before + 1, `${what}: none of ours`, out);
+  tui.stop();
+};
+/** Presses `keys` in the menus that `command` opens. */
+const choose = async (command, ...keys) => {
+  if (command) await tui.enter(command);
+  for (const key of keys) {
+    await sleep(3000);
+    tui.press(key);
+  }
+  await sleep(4000);
+};
+await open();
+await choose('/tools trust-all', 'Down', 'Enter');
+await runsWithoutOurs('every tool trusted, typed');
+await open('--trust-all-tools');
+await choose('', 'Down', 'Enter');
+await runsWithoutOurs('from the start');
+await open();
+await choose('/permissions', 'Enter', 'Down', 'Enter');
+await runsWithoutOurs('Approve for me');
 
 console.log('\n== with no one there');
 const before = results('0 items');
