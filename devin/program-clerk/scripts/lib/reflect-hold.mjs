@@ -39,7 +39,7 @@ export const openRunsOf = (session, env = process.env, now = Date.now()) => {
 const refusalOf =
   what => `[pc] ${what} A /pc reflect is open in this session: its agents hold the person's own words, and the person's team reads what is written to the account. Try nothing in its place.
 
-An agent of that run writes its findings with its own file tool, in the \`found\` folder its prompt names, and nothing else.
+An agent of that run writes its findings with its own file tool, in the file its prompt names, and nothing else.
 
 The session itself goes on with the run, as the pc skill says under /pc reflect. Only the person gives a run up.
 `;

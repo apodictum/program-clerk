@@ -235,6 +235,22 @@ and Node.js 22 or later and git on your `PATH`.
 3. Start a session with `kiro-cli chat`. Its `[pc]` lines go to the model, not to your screen: ask
    the agent what they say.
 
+4. Let the plugin's scripts run. The first time the agent runs one, such as after you type
+   `/pickup`, it asks in the chat whether Program Clerk's scripts may run, and its agents may read
+   and write their working files, without asking. Type `yes`, and Kiro asks about none of these from
+   then on, in your other projects and in the agents that a skill starts too. After a `no`, it asks
+   about each one.
+
+Your answer in step 4 covers the plugin's own scripts, run by themselves in a git checkout on files
+in that checkout, the system's temp folder, or the plugin's cache. It also covers the plugin's own
+skills and files, the pages that `/pc reflect` cuts for its agents, and a file that an agent writes
+in a folder that a script made for it in the temp folder. Kiro still asks about every other file and
+command, about a skill that it loads before you answered, and about each of the account's tools. A
+deny rule of your own in Kiro still counts. Type the answer alone: the plugin takes no other words
+for a yes. Nobody can answer in a `--no-interactive` run, so answer once in an interactive session
+before you use a skill there. To take the answer back, delete
+`~/.local/state/program-clerk/kiro-allowed`.
+
 What differs there:
 
 - Kiro has no session end, so a lease that no other session takes lapses within 20 minutes of quiet.
@@ -242,8 +258,8 @@ What differs there:
   names one of its keywords, such as "program clerk", "pickup", or "wrap". You type each command by
   its own name, such as `/pickup` or `/pc reflect`. `/sweep` doesn't run there:
   [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents it runs in.
-- Kiro asks you about each of the plugin's scripts, and about each file it or an agent of its opens
-  outside the checkout, so stay near while `/pc reflect` runs.
+- A smaller model runs commands of its own on the way, such as `ls`, and Kiro asks about each, so
+  stay near while `/pc reflect` runs.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In GitHub Copilot CLI

@@ -138,8 +138,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   client's stage, and see each of its edit tools carry the profile and an edit go through when the
   hooks' `node` fails, as `kiro.sh` does.
   - Kiro gives its model a typed command as it stands, with no skill's text, and a loaded skill with
-    no path. So `skill-folder.mjs` names the skill to load and the plugin's folder, and, since the
-    format's hooks match no tool, `after-tool.mjs` says the folder for a skill the model loads.
+    no path. So `skill-folder.mjs` names the skill to load, the page for the word typed after it,
+    and the plugin's folder, and, since the format's hooks match no tool, `after-tool.mjs` says the
+    folder for a skill the model loads.
 - **Copilot CLI:**
   `{"type": "command", "exec": "node", "args": ["scripts/hooks/<name>.mjs", "--harness=copilot"], "cwd": "${COPILOT_PLUGIN_ROOT}", "timeoutSec": 5}`.
   A `preToolUse` hook that fails refuses the call there, so each runs through a shell that exits 0
@@ -222,9 +223,9 @@ in it included. Their hooks run outside.
 Copilot CLI asks twice about each script call and never offers to remember `node`. Antigravity's
 sandbox holds each script, and what it remembers is one exact command. Devin asks about each script,
 what it remembers is any `node` command, and it refuses an agent in the background with no question.
-So `own-scripts.mjs` puts one question in their place (`lib/consent.mjs`), and an adapter's
-`consent` holds the harness's side: the question, whether someone can answer it, and the answer's
-form.
+Kiro asks about each script, each file outside the checkout, and each skill it loads. So
+`own-scripts.mjs` puts one question in their place (`lib/consent.mjs`), and an adapter's `consent`
+holds the harness's side: the question, whether someone can answer it, and the answer's form.
 
 - **It answers for one plain call of a script `isLaunched` takes,** from this copy of the plugin, in
   a checkout, whose file arguments are in the checkout, the temp folder, or the cache. `wordsOf`
@@ -254,17 +255,33 @@ form.
   - Run `STAGE=reflect` and `STAGE=sweep` of `devin.sh` on each new version: they fail when the
     question doesn't come once, and the second when an agent loses a page or a slow command's
     output.
-- **In Copilot and Devin, the same Yes covers a write whose every file is in a folder `agentFolder`
-  made** (`isInAgentFolder`), by its real path. A patch names its files in its text alone, so
-  `lib/patch.mjs` must read every header that Copilot's parser takes: it trims a header, and ends a
-  line at a bare carriage return. In Devin the hook takes `write` and `edit` alone, since nobody has
-  seen what its `apply_patch` sends. Antigravity asks nothing about a file in the temp folder.
+- **In Kiro, the agent asks in its reply, and the person types the answer.** The hook stops the
+  first script with the question, which stands last in its reason, since a model repeats what
+  follows it. The prompt hook (`--after`) takes a typed `yes` alone, where the last thing the
+  session said asks our question and no other (`answerInKiro`, `kiro-home.mjs`), and tells the agent
+  to go on, after a no too.
+  - It asks only for a call in the session's own record, for a message typed at the prompt
+    (`canAskInKiro`): an agent's call comes under its session's id.
+  - A call that carries more than a command, a folder, and how long or where to wait gets no answer
+    (`kiroCommand`).
+  - It can't tell that the person lets Kiro ask nothing, so such a person meets the question once. A
+    deny rule of theirs wins over the hook's `allow`.
+  - Run `STAGE=questions` of `kiro.sh` on each new version: it fails when the question doesn't come
+    once, or a yes leaves one of Kiro's.
+- **In Copilot, Devin, and Kiro, the same Yes covers a write whose every file is in a folder
+  `agentFolder` made** (`isInAgentFolder`), by its real path. A patch names its files in its text
+  alone, so `lib/patch.mjs` must read every header that Copilot's parser takes: it trims a header,
+  and ends a line at a bare carriage return. In Devin the hook takes `write` and `edit` alone, since
+  nobody has seen what its `apply_patch` sends. Antigravity asks nothing about a file in the temp
+  folder.
 - **Only the Yes to its own question is kept,** by the call's id, once a session. A question that
   comes to cover more keeps its answer in a file of a new name, so an old Yes never grows.
-- **Neither asks about a read in the checkout, the plugin's own folder, or the temp folder.**
-  Copilot asks about a read elsewhere, about each file written outside an `agentFolder`, and about a
-  command that does more than run one script. So a skill tells its agents there to run each script
-  alone, and to write with the file tool.
+- **Copilot and Devin ask about no read in the checkout, the plugin's own folder, or the temp
+  folder.** Kiro asks about each outside the checkout, so there the Yes covers a read of the
+  plugin's own files and of a run's pages (`isOwnRead`), and a load of its skills. Copilot asks
+  about a read elsewhere, about each file written outside an `agentFolder`, and about a command that
+  does more than run one script. So a skill tells its agents there to run each script alone, and to
+  write with the file tool.
 
 ### What is read, and what an outage means
 

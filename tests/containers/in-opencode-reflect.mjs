@@ -3,7 +3,7 @@
 // makes the calls the skill names, so this shows no model following it.
 
 import {existsSync, readFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {BIN, FIRST, helper, opencodeStage, reads, shell, writes} from './opencode-stage.mjs';
 import {session} from './setup.mjs';
@@ -56,7 +56,8 @@ let r = await go('start');
 check(r.questions === 0, 'it starts unasked', r.seen);
 const plan = JSON.parse(/\{[\s\S]*\}/.exec(r.out)?.[0] ?? '{}');
 console.log(`  ${plan.said}`);
-const [{folder, found} = {}] = plan.readers ?? [];
+const [{folder, findings: into} = {}] = plan.readers ?? [];
+const found = into && dirname(into);
 check(Boolean(folder && found), 'it wrote pages', r.out + r.seen);
 const words = folder
   ? [...readFileSync(join(folder, 'page-1.md'), 'utf8').matchAll(/^PERSON: (.*)$/gm)].map(
@@ -85,7 +86,7 @@ const findings = [
 ];
 const reference = join(plugin, 'skills', 'pc', 'references', 'reflect-read.md');
 if (folder) {
-  const file = join(found, 'findings.json');
+  const file = into;
   for (const [step, calls] of Object.entries({
     reading: [
       reads(reference),

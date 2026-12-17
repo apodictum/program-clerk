@@ -42,6 +42,7 @@ const ONCE_KEPT_MS = 90 * 864e5;
 const ONCE_KEPT = 100;
 const PROPOSED_KEPT = 50;
 const FOUND_MAX = 10;
+const FINDINGS = 'findings.json';
 
 const CHOSEN_BY = {
   command: 'this command',
@@ -282,7 +283,12 @@ const start = async ({opts, env, cwd, now}) => {
     model,
     modelFrom: CHOSEN_BY[from],
     run,
-    readers: readers.map(({folder, found, pages}) => ({folder, found, pages}))
+    // Named whole: an agent given a folder to write in can write onto it.
+    readers: readers.map(({folder, found, pages}) => ({
+      folder,
+      findings: join(found, FINDINGS),
+      pages
+    }))
   };
 };
 
@@ -294,14 +300,13 @@ const firstParagraph = body => body.split(/\n\s*\n/)[0];
 const headingOf = title => `## ${oneLine(title).replace(/^#+\s*/, '')}`;
 
 const foundBy = ({folder, found: dir}) => {
-  const text = readText(join(dir, 'findings.json'));
+  const text = readText(join(dir, FINDINGS));
   if (!text)
     throw new Error(
-      `${dir} holds no findings.json: its reader is still at work, or did not finish`
+      `${join(dir, FINDINGS)} is not there: its reader is still at work, or did not finish`
     );
   const list = jsonOf(text)?.findings;
-  if (!Array.isArray(list))
-    throw new Error(`${join(dir, 'findings.json')} holds no "findings" list`);
+  if (!Array.isArray(list)) throw new Error(`${join(dir, FINDINGS)} holds no "findings" list`);
   const words = readdirSync(folder)
     .filter(name => name.startsWith('page-'))
     .flatMap(name => [...readText(join(folder, name)).matchAll(/^PERSON: (.*)$/gm)])

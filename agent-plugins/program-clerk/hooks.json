@@ -43,12 +43,24 @@
       {
         "command": "node",
         "args": ["${PLUGIN_ROOT}/scripts/hooks/skill-folder.mjs", "--harness=agent-plugins"]
+      },
+      {
+        "command": "node",
+        "args": [
+          "${PLUGIN_ROOT}/scripts/hooks/own-scripts.mjs",
+          "--after",
+          "--harness=agent-plugins"
+        ]
       }
     ],
     "PreToolUse": [
       {
         "command": "node",
         "args": ["${PLUGIN_ROOT}/scripts/hooks/lease-gate.mjs", "--harness=agent-plugins"]
+      },
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/own-scripts.mjs", "--harness=agent-plugins"]
       }
     ],
     "PostToolUse": [

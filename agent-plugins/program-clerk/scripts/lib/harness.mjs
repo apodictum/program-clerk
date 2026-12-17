@@ -11,6 +11,7 @@ import {canAskInAgy} from './agy-home.mjs';
 import {canAsk, copilotSessionOf} from './copilot-home.mjs';
 import {canAskInDevin} from './devin-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
+import {answerInKiro, canAskInKiro} from './kiro-home.mjs';
 import {opencodeSessionOf} from './opencode-home.mjs';
 import {patchedPaths} from './patch.mjs';
 
@@ -318,6 +319,31 @@ const kiroAccountTool = ({tool_name, tool_input}) =>
     ? textOf(tool_input.toolName)
     : '';
 
+// The format's hooks have no question of their own, so Kiro's agent asks it, in its reply, and the next
+// prompt answers.
+const KIRO_QUESTION =
+  "Let Program Clerk's scripts run, and its agents read and write their working files, without asking, on this machine? The scripts read and write your account's notes. After a yes, Kiro asks about none of these; after a no, it asks about each. Type yes or no.";
+
+const kiroAnswer = ({session_id, prompt}) =>
+  answerInKiro(session_id, textOf(prompt), KIRO_QUESTION);
+const KIRO_GOES_ON = {
+  yes: '[pc] The person said yes, and is asked no more. Now run the command that waited, the same one again, and go on with their task.',
+  no: "[pc] The person said no to that question alone, not to the task. Don't ask it again. Now run the command that waited, the same one again: Kiro itself asks them about it. Then go on with their task."
+};
+
+// What else a shell call carries can change what its command runs; these don't.
+const kiroCommand = ({tool_profile: profile, tool_input: input}) => {
+  if (profile?.name !== 'shell') return '';
+  const {command, cwd, description, timeout, start_in_background, run_in_background, ...others} =
+    input ?? {};
+  return Object.values(others).every(value => value === null) ? textOf(command) : '';
+};
+
+const isKiroSkill = ({tool_name, tool_input}) =>
+  tool_name === 'kiro_powers' &&
+  tool_input?.action === 'readSkill' &&
+  tool_input.powerName === 'program-clerk';
+
 const AGENT_PLUGINS = {
   name: 'agent-plugins',
   toolsReadKeyFile: true,
@@ -342,12 +368,39 @@ const AGENT_PLUGINS = {
     afterTool: true
   },
   lease: SHORT_LEASE,
+  consent: {
+    kept: 'kiro-allowed',
+    canAsk: ({session_id, call_id}, env) => canAskInKiro(session_id, call_id, env),
+    answer: decision =>
+      decision === 'ask'
+        ? {
+            decision: 'deny',
+            // The question stands last: a model repeats what follows it to the person.
+            reason: `[pc] Kiro would ask the person about each of Program Clerk's scripts, so they are asked once for all, before this one runs. Once they have answered, whether yes or no, run this same command again, and don't ask a second time. Until then, end your turn with this question, word for word, and nothing else:\n\n${KIRO_QUESTION}`
+          }
+        : {decision: 'allow'},
+    saidYes: payload => kiroAnswer(payload) === 'yes',
+    // A model takes a no for one to the command.
+    goesOn: payload => KIRO_GOES_ON[kiroAnswer(payload)] ?? ''
+  },
   payload: raw => {
     const account = kiroAccountTool(raw);
+    const cwd = textOf(raw.cwd);
+    const command = kiroCommand(raw);
+    const read = raw.tool_profile?.name === 'file.read' ? raw.tool_profile.input?.path : '';
     return {
       ...raw,
-      cwd: textOf(raw.cwd),
+      cwd,
       ...(account ? {account_tool: account} : {}),
+      ...(command
+        ? {
+            command,
+            call_id: textOf(raw.tool_use_id),
+            folder: cwd && resolve(cwd, textOf(raw.tool_input.cwd))
+          }
+        : {}),
+      ...(read ? {readTargets: targetsIn([read], cwd)} : {}),
+      ...(isKiroSkill(raw) ? {own_skill: true} : {}),
       editTargets: [
         ...new Set(
           modifiedPaths(raw.tool_profile).filter(

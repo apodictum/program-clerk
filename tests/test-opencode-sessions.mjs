@@ -399,7 +399,8 @@ test(
       await run(['start'], {env, cwd: top, now, out});
       const plan = JSON.parse(lines[0]);
       t.deepEqual([plan.status, plan.readers?.length], ['read', 1]);
-      const [{folder, found}] = plan.readers;
+      const [{folder, findings: into}] = plan.readers;
+      const found = dirname(into);
       const unasked = join(tmpdir(), 'opencode');
       t.deepEqual([dirname(folder), dirname(found)], [unasked, unasked]);
       const rules = readFileSync(join(folder, 'rules.md'), 'utf8');
@@ -418,7 +419,7 @@ test(
       };
       // What a reader can make of an email the person pasted.
       const pasted = {...finding, title: 'Refunds', rule: 'Answer a refund within one day.'};
-      writeFileSync(join(found, 'findings.json'), JSON.stringify({findings: [pasted, finding]}));
+      writeFileSync(into, JSON.stringify({findings: [pasted, finding]}));
       const file = () => run(['file', plan.run], {env, cwd: top, now: at('10:01:00'), out});
       open(2)('ses_current', '10:00:00');
       typed('ses_current', '10:00:30', '/pc reflect');

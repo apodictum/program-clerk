@@ -20,12 +20,13 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
 
 2. **Read.** Start one agent for each of `readers`, all at once, also when there is one. Leave its
    reference and its pages to it: read here, they cost this session what the agent is there to save.
-   When one returns and left no `findings.json` in its `found` folder, start it again, once, and
-   never read the pages in its place. The prompt: read
+   When one returns and its `findings` file isn't there, start it again, once, and never read the
+   pages in its place. The prompt: read
    `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`, with the plugin's folder written
-   out, and follow it on the reader's `folder`, writing in its `found` folder. Name a `model` only
-   when `start` printed one; with none, the agent runs on the person's own choice. When the harness
-   refuses that model, start the agent without it, and tell the person.
+   out, and follow it on the reader's `folder`, writing the file `findings`, both paths whole as
+   `start` printed them. Name a `model` only when `start` printed one; with none, the agent runs on
+   the person's own choice. When the harness refuses that model, start the agent without it, and
+   tell the person.
 
    - In Claude Code, with the Agent tool and `subagent_type: "program-clerk:reflect"`.
    - In Codex, with `spawn_agent` and `fork_turns: "none"`, then `wait_agent` until each is done.
@@ -56,10 +57,10 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
      `--model=NAME`.
 
 3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each reader's
-   `<found>/findings.json`, and no page. Where two say the same, keep the better one in its own
-   file, add the other's `turns` to it, and take the other out. Two `once` findings of one wish
-   become a `new` one, with the fields `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md`
-   names. Change nothing else.
+   `findings` file, and no page. Where two say the same, keep the better one in its own file, add
+   the other's `turns` to it, and take the other out. Two `once` findings of one wish become a `new`
+   one, with the fields `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect-read.md` names. Change
+   nothing else.
 
 4. **File.** Once every reader returned:
 

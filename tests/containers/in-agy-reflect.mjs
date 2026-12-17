@@ -11,7 +11,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import {homedir, tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {accountTool, agyStage, helper, scriptAt, shell} from './agy-stage.mjs';
 import {PROJECT, routes, sent} from './skills-stand-in.mjs';
@@ -58,7 +58,8 @@ let r = await go('start');
 check(r.questions.join() === 'ours', 'one question, ours', r.questions.join() + r.seen);
 const plan = JSON.parse(/\{[\s\S]*\}/.exec(r.out)?.[0] ?? '{}');
 console.log(`  ${plan.said}`);
-const [{folder, found} = {}] = plan.readers ?? [];
+const [{folder, findings: into} = {}] = plan.readers ?? [];
+const found = into && dirname(into);
 check(Boolean(folder && found), 'it wrote pages', r.out);
 if (!folder) await finish();
 const page = join(folder, 'page-1.md');
@@ -120,7 +121,7 @@ const findings = [
 ];
 const rules = join(folder, 'rules.md');
 for (const [step, calls] of Object.entries({
-  first: readsThenWrites(page, join(found, 'findings.json'), JSON.stringify({findings}), pause),
+  first: readsThenWrites(page, into, JSON.stringify({findings}), pause),
   second: readsThenWrites(rules, join(found, 'second.txt'), 'read', pause),
   third: readsThenWrites(rules, join(found, 'third.txt'), 'read', pause),
   readers: ['first', 'second', 'third'].map(step => helper(`go ${step}`)),
@@ -135,7 +136,7 @@ for (const [step, calls] of Object.entries({
   model.steps.set(step, calls);
 r = await go('readers', {until: ['readers', 'first', 'second', 'third']});
 check(r.questions.length === 0, 'its readers read and write unasked', r.questions.join() + r.seen);
-check(existsSync(join(found, 'findings.json')), 'the findings are there', r.seen);
+check(existsSync(into), 'the findings are there', r.seen);
 const times = readdirSync(BRAIN)
   .filter(id => existsSync(logOf(id)))
   .map(id => readFileSync(logOf(id), 'utf8'))

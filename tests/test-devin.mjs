@@ -328,7 +328,7 @@ test("the agent is told the plugin's folder as one of its skills comes in, and a
     t.equal(hookEventName, 'UserPromptSubmit', 'Devin reads an answer that names its event alone');
     t.equal(
       additionalContext,
-      `[pc] The person typed: /program-clerk:pc reflect\n[pc] Program Clerk's plugin is in ${folder}: write that folder wherever its skills say \${CLAUDE_PLUGIN_ROOT}. Run each of its scripts in a command of its own, with nothing before or after it: Devin asks the person about any other.\n`
+      `[pc] The person typed: /program-clerk:pc reflect\n[pc] Its part for reflect is ${folder}/skills/pc/references/reflect.md: read that, and follow it.\n[pc] Program Clerk's plugin is in ${folder}: write that folder wherever its skills say \${CLAUDE_PLUGIN_ROOT}. Run each of its scripts in a command of its own, with nothing before or after it: Devin asks the person about any other.\n`
     );
     const long = (await typed(`/program-clerk:wrap a\nb ${'c'.repeat(5000)}`)).additionalContext;
     t.matchString(

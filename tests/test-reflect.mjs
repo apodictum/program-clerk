@@ -197,7 +197,7 @@ const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => 
   const start = async (argv = [], now = NOW) =>
     JSON.parse((await call(['start', ...argv], now)).lines[0]);
   const found = (plan, findings, reader = 0) =>
-    writeFileSync(join(plan.readers[reader].found, 'findings.json'), JSON.stringify({findings}));
+    writeFileSync(plan.readers[reader].findings, JSON.stringify({findings}));
   const close = async () => {
     await server.close();
     removeAll(home);

@@ -3,7 +3,7 @@
 // makes the calls the skill names, so this shows no model following it.
 
 import {existsSync, readFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {GOOSE, ends, gooseStage, helper, reads, shell, writes} from './goose-stage.mjs';
 import {session} from './setup.mjs';
@@ -50,7 +50,8 @@ let r = await go('start');
 check(!r.asked, 'it starts unasked', r.seen);
 const plan = JSON.parse(/\{[\s\S]*\}/.exec(r.out)?.[0] ?? '{}');
 console.log(`  ${plan.said}`);
-const [{folder, found} = {}] = plan.readers ?? [];
+const [{folder, findings: into} = {}] = plan.readers ?? [];
+const found = into && dirname(into);
 check(Boolean(folder && found), 'it wrote pages', r.out + r.seen);
 const words = folder
   ? [...readFileSync(join(folder, 'page-1.md'), 'utf8').matchAll(/^PERSON: (.*)$/gm)].map(
@@ -79,7 +80,7 @@ const findings = [
 ];
 const reference = join(plugin, 'skills', 'pc', 'references', 'reflect-read.md');
 if (folder) {
-  const file = join(found, 'findings.json');
+  const file = into;
   const filed = shell(`${scriptAt('reflect')} file ${plan.run}`);
   for (const [step, calls] of Object.entries({
     reading: [

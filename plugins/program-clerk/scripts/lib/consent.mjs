@@ -2,17 +2,19 @@
 // never offers to remember `node`. It asks about each file an agent writes too. Antigravity's sandbox
 // holds each script, and what it remembers is one exact command. Devin asks about each script and each
 // file too, what it remembers is any `node` command at all, and it refuses an agent in the background
-// with no question. The plugin's hook puts one question in their place, and from a Yes on answers for the
-// plugin's own scripts, and in Copilot and Devin for a write in a folder a script made for its agents, on
-// this machine. Anything else is left to the harness: another
-// command, one that does more than run a script, or one that names a file the agent would be asked
-// about. The harness's side is its adapter's `consent`.
+// with no question. Kiro asks about each script, each file outside the checkout, and each skill it loads.
+// The plugin's hook puts one question in their place, and from a Yes on answers for the plugin's own
+// scripts, on this machine: in Copilot, Devin, and Kiro for a write in a folder a script made for its
+// agents too, and in Kiro for a read of the plugin's own files and pages, and for its skills. Anything
+// else is left to the harness: another command, one that does more than run a script, or one that names a
+// file the agent would be asked about. The harness's side is its adapter's `consent`.
 
 import {tmpdir} from 'node:os';
 import {join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gitFolderOf} from './checkout.mjs';
 import {SESSION_ID, cacheDir, readText, stateDir, writePrivate} from './common.mjs';
+import {runsDir} from './reflect-hold.mjs';
 import {isInAgentFolder, isLaunched, isThere, realOf, scriptOf} from './sandbox.mjs';
 
 // ── the command ─────────────────────────────────────────────────────────
@@ -72,13 +74,28 @@ export const isOurs = (
 
 const isOwnWrite = ({editTargets}) => editTargets.length > 0 && editTargets.every(isInAgentFolder);
 
+const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
+
+// The plugin's own files, and the pages its scripts cut for an agent.
+const isOwnRead = ({readTargets = []}, env) => {
+  const folders = [PLUGIN, runsDir(env)].map(realOf).filter(Boolean);
+  return (
+    readTargets.length > 0 &&
+    readTargets.every(path => {
+      const real = realOf(path);
+      return isInAgentFolder(path) || folders.some(folder => real.startsWith(folder + sep));
+    })
+  );
+};
+
 /** Before a call: 'allow', 'ask', or null to leave it to the harness. */
 export const decisionOn = (payload, consent, env = process.env) => {
-  const isWrite = isOwnWrite(payload);
-  if (!isWrite && !isOurs(payload, env)) return null;
+  const isScript = isOurs(payload, env);
+  if (!isScript && !isOwnWrite(payload) && !isOwnRead(payload, env) && !payload.own_skill)
+    return null;
   if (readText(answerFile(consent, env))) return 'allow';
-  // The question comes with a script, which every write follows.
-  if (isWrite) return null;
+  // The question comes with a script alone, which every agent's file follows.
+  if (!isScript) return null;
   const asked = askedFile(payload.session_id, env);
   if (readText(asked) || !consent.canAsk(payload, env)) return null;
   writePrivate(asked, payload.call_id);
@@ -87,7 +104,8 @@ export const decisionOn = (payload, consent, env = process.env) => {
 
 /**
  * After a call that ran: one the person was asked about got their Yes. Where the question is a call of its
- * own, the harness's answer to that one says it (`saidYes`).
+ * own, the harness's answer to that one says it, and where it is the agent's reply, the person's next
+ * prompt (`saidYes`).
  */
 export const keepAnswer = (payload, consent, env = process.env) => {
   const isYes = consent.saidYes

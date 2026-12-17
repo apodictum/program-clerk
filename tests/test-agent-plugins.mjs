@@ -122,7 +122,7 @@ test("the package's manifest, hooks, and MCP server, each on Agent Plugins 1.1",
     const script = /^\$\{PLUGIN_ROOT\}\/scripts\/hooks\/([a-z-]+\.mjs)$/.exec(handler.args[0])?.[1];
     t.ok(script && existsSync(join(PACKAGE, 'scripts/hooks', script)), handler.args[0]);
     t.deepEqual(
-      handler.args.slice(1).filter(arg => !arg.startsWith('--whose=')),
+      handler.args.slice(1).filter(arg => !/^--(?:whose=|after$)/.test(arg)),
       AP
     );
   }
@@ -240,10 +240,17 @@ test("Kiro's agent is told the skill a typed command names, and the plugin's fol
       env
     );
   try {
-    for (const prompt of ['/pc reflect', '/pc'])
+    const page = `[pc] Its part for reflect is ${folder}/skills/pc/references/reflect.md: read that, and follow it.\n`;
+    for (const [prompt, part] of [
+      ['/pc reflect', page],
+      ['/pc reflect --model=x', page],
+      ['/pc lint', ''],
+      ['/pc', '']
+    ])
       t.equal(
         await typed(prompt),
-        `[pc] That is Program Clerk's pc skill: load plugin::program-clerk::skill::pc with load_resource, and do what it says for what the person typed.\n${where}`
+        `[pc] That is Program Clerk's pc skill: load plugin::program-clerk::skill::pc with load_resource, and do what it says for what the person typed.\n${part}${where}`,
+        prompt
       );
     for (const prompt of ['go on', 'run /pc', '/pc.md is gone', '/none', '/program-clerk:pc'])
       t.equal(await typed(prompt), '', prompt);

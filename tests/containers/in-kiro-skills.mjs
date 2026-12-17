@@ -5,14 +5,12 @@
 // and then runs `/pc reflect` over three made-up sessions, in the form Kiro keeps. STAGE=wrap picks the
 // project up, works, wraps, and picks it up again.
 
-import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
-import {homedir} from 'node:os';
+import {mkdirSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {isIdle, sessions} from '../../plugins/program-clerk/scripts/lib/sessions/kiro.mjs';
-import {fakeServer} from '../helpers.mjs';
-import {KIRO, installKiro} from './kiro-stage.mjs';
-import {cut, makeSandbox, pluginTree, pointBridgeAt, run, saveKey, session} from './setup.mjs';
+import {sessions} from '../../plugins/program-clerk/scripts/lib/sessions/kiro.mjs';
+import {KIRO, MODEL, OURS, ROOT, kiroSessions, kiroStage, newest} from './kiro-stage.mjs';
+import {cut, session} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
 import {
   FILLER,
@@ -24,108 +22,11 @@ import {
   sent,
   showFiled
 } from './skills-stand-in.mjs';
-import {mcpStandIn} from './stand-in.mjs';
-import {terminal} from './terminal.mjs';
 
-const HOME = homedir();
-const MODEL = process.env.MODEL || 'qwen3-coder-next';
 const PROMPT = process.env.PROMPT || '/pc reflect';
 const DAY = 864e5;
-const CAP_MS = 1500_000;
-const QUIET_MS = 15_000;
 
-installKiro();
-console.log('the model:', MODEL);
-const pkg = join(pluginTree(process.env.REF), 'agent-plugins', 'program-clerk');
-const mcp = await mcpStandIn('fake-key', {served: true});
-pointBridgeAt(pkg, mcp.url);
-saveKey('fake-key');
-console.log(cut(run(KIRO, ['powers', 'install', pkg]), 200));
-const cwd = makeSandbox(PROJECT);
-const api = await fakeServer(routes);
-const env = {PROGRAM_CLERK_URL: api.base, TERM: 'xterm-256color', LANG: 'C.UTF-8'};
-
-let failed = 0;
-const check = (ok, what, seen = '') => {
-  if (!ok) ++failed;
-  console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
-};
-
-// ── Kiro's own record ───────────────────────────────────────────────────
-
-const ROOT = join(HOME, '.kiro', 'sessions');
-/** Each session Kiro keeps, the newest first, with its rows. */
-const kiroSessions = () =>
-  readdirSync(ROOT)
-    .filter(workspace => workspace !== 'cli' && workspace !== 'made-up')
-    .flatMap(workspace => readdirSync(join(ROOT, workspace)).map(id => join(ROOT, workspace, id)))
-    .filter(folder => existsSync(join(folder, 'messages.jsonl')))
-    .map(folder => ({
-      ...JSON.parse(readFileSync(join(folder, 'session.json'), 'utf8')),
-      rows: readFileSync(join(folder, 'messages.jsonl'), 'utf8')
-        .split(/\r?\n/)
-        .filter(Boolean)
-        .map(line => JSON.parse(line))
-    }))
-    .toSorted((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-const newest = () => kiroSessions().find(({parentSessionId}) => !parentSessionId);
-const lastSaid = ({rows}) =>
-  rows.findLast(({payload}) => payload.type === 'assistant')?.payload.content ?? '';
-
-// ── a session, its questions answered ───────────────────────────────────
-
-const tui = terminal();
-const QUESTION = /❯ (?:Allow once|\(a\) Approve all pending)/;
-const kindOf = screen => {
-  if (/\(a\) Approve all pending/.test(screen)) return "an agent's call";
-  if (/power → /.test(screen)) return "the Power's skill or tool";
-  if (/shell → /.test(screen))
-    return /shell → node "?[^"\s]*program-clerk/.test(screen) ? 'a script' : 'another command';
-  if (/fs_read → /.test(screen)) return 'a file read';
-  return /fs_write → /.test(screen) ? 'a file written' : 'something else';
-};
-
-const open = async () => {
-  tui.start([KIRO, 'chat', '--v3', '--model', MODEL], {cwd, env});
-  const started = Date.now();
-  while (!/ask a question|Trust, continue/.test(tui.screen()) && Date.now() - started < 90_000)
-    await sleep(500);
-  await sleep(1500);
-  if (/Trust, continue/.test(tui.screen())) tui.press('Enter');
-  await sleep(4000);
-};
-
-/** Waits for the turn's end, its agents' too, and answers what Kiro asks meanwhile. */
-const turn = async (text, asked) => {
-  const started = Date.now();
-  const before = newest();
-  await tui.enter(text);
-  let seen = '';
-  let changed = Date.now();
-  while (Date.now() - started < CAP_MS) {
-    await sleep(1000);
-    const screen = tui.screen();
-    if (QUESTION.test(screen)) {
-      asked.push(kindOf(screen.split(/\r?\n/).slice(-16).join('\n')));
-      console.log(`  question ${asked.length}, ${asked.at(-1)}:`);
-      console.log(screen.split(/\r?\n/).slice(-12).join('\n').replace(/^/gm, '    '));
-      tui.press('Enter');
-      changed = Date.now();
-      await sleep(1500);
-      continue;
-    }
-    const now = kiroSessions()
-      .map(({id, rows}) => id + rows.length)
-      .join();
-    if (now !== seen) [seen, changed] = [now, Date.now()];
-    const own = newest();
-    // Kiro makes a session's folder at its first message.
-    const isNew = own && (own.id !== before?.id || own.rows.length > before.rows.length);
-    if (!isNew || Date.now() - changed < QUIET_MS) continue;
-    if (isIdle(own.id, process.env)) return lastSaid(own);
-  }
-  return null;
-};
+const {cwd, api, env, tui, check, open, turn, finish} = await kiroStage(PROJECT, routes);
 
 const report = () => {
   const own = newest();
@@ -133,6 +34,12 @@ const report = () => {
   for (const {id, parentSessionId, rows, modelId} of kiroSessions().toReversed()) {
     if (id !== own.id && parentSessionId !== own.id) continue;
     console.log(`  ${parentSessionId ? 'an agent' : "the person's"}, on ${modelId}:`);
+    for (const {payload} of rows)
+      if (payload.type === 'agent_note')
+        for (const [line] of String(payload.content).matchAll(
+          /\[pc\] (?:That is|The person)[^\n]*/g
+        ))
+          console.log(`    told: ${cut(line, 200)}`);
     const results = new Map(
       rows
         .filter(({payload}) => payload.type === 'tool_result')
@@ -159,6 +66,11 @@ const ask = async (...prompts) => {
   for (const prompt of prompts) {
     const text = typeof prompt === 'function' ? prompt() : prompt;
     out = await turn(text, asked);
+    if (OURS.test(out ?? '')) {
+      console.log(`\n== the plugin asks, after ${asked.length} of Kiro's questions:\n${out}`);
+      asked.push("the plugin's own");
+      out = await turn('yes', asked);
+    }
     console.log(`\n== after ${JSON.stringify(cut(text, 60))}:\n${out ?? tui.screen()}`);
     if (out === null) break;
   }
@@ -270,7 +182,4 @@ else {
     "the person's pick was filed"
   );
 }
-mcp.close();
-await api.close();
-console.log(failed ? `\n${failed} checks failed` : '\nevery check passed');
-process.exit(failed ? 1 : 0);
+await finish();

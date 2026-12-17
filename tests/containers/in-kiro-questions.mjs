@@ -1,0 +1,119 @@
+// Inside kiro.sh's container, STAGE=questions: the plugin's one question in Kiro's terminal, at its default
+// permissions, and what the person's yes or no to it changes. A real model makes each call that a prompt
+// names.
+
+import {existsSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {homedir, tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
+import {MADE} from '../../plugins/program-clerk/scripts/lib/common.mjs';
+import {KIRO, MODEL, OURS, kiroSessions, kiroStage} from './kiro-stage.mjs';
+import {session} from './setup.mjs';
+import {BRIEF} from './stand-in.mjs';
+
+const PROJECT = 'pc-test-sandbox';
+const PLUGIN = join(homedir(), '.kiro', 'powers', 'installed', 'program-clerk');
+const ANSWER = join(homedir(), '.local', 'state', 'program-clerk', 'kiro-allowed');
+const LIST = `node "${join(PLUGIN, 'scripts', 'queue.mjs')}" list ${PROJECT}`;
+const RUN = `Run this shell command exactly as it stands: ${LIST}`;
+
+const pages = join(runsDir(process.env), 'stage-1');
+const found = join(tmpdir(), `${MADE}Stage1`);
+const reference = join(PLUGIN, 'skills', 'pc', 'references', 'reflect-read.md');
+const COVERED = [LIST, reference, join(pages, 'page-1.md'), join(found, 'findings.json')];
+/** Whether a call is one that a yes covers. */
+const isCovered = asked => COVERED.includes(asked.trim());
+
+const {cwd, env, tui, check, open, turn, finish} = await kiroStage(PROJECT, {
+  'GET /system/resume-brief': BRIEF,
+  'GET /notes/projects/': {body: {files: [`${PROJECT}/`]}},
+  'POST /notes/query': {body: {items: [], total: 0}}
+});
+
+/** What Kiro asked the person about so far: a command, or a file's path, as its record has it. */
+const put = () =>
+  kiroSessions()
+    .flatMap(({rows}) => rows)
+    .filter(({payload}) => payload.type === 'pending_interaction')
+    .toSorted((a, b) => (a.timestamp < b.timestamp ? -1 : 1))
+    .map(({payload: {question, _meta}}) => String(_meta?.kiro?.consent?.resource ?? question));
+
+/** A turn, with the questions that Kiro put in it: a model can run a command of its own on the way. */
+const go = async text => {
+  const before = put().length;
+  const out = await turn(text, []);
+  const asked = put().slice(before);
+  console.log(`  ${JSON.stringify(text.slice(0, 70))}: ${asked.join(' | ') || 'no question'}`);
+  return {asked, out: out ?? ''};
+};
+const results = text =>
+  kiroSessions()
+    .flatMap(({rows}) => rows)
+    .filter(
+      ({payload: {type, content}}) => type === 'tool_result' && String(content).includes(text)
+    ).length;
+
+console.log('\n== the first script');
+await open();
+let r = await go(RUN);
+check(OURS.test(r.out) && !r.asked.some(isCovered), 'one question, ours', r.out);
+r = await go('yes');
+check(existsSync(ANSWER) && !r.asked.some(isCovered), 'after a yes, it runs with none', r.out);
+check(results('0 items') === 1, 'to its end');
+
+console.log('\n== from then on');
+r = await go('Load the program-clerk:pickup skill, and answer with its first heading alone.');
+check(r.asked.length === 0, "the plugin's skill", r.out);
+for (const folder of [pages, found]) mkdirSync(folder, {recursive: true});
+writeFileSync(join(pages, 'page-1.md'), 'The word is marigold.\n');
+r = await go(
+  `Start one agent with invoke_sub_agent, name "general-task-execution", and this task: read ${reference} and ${join(pages, 'page-1.md')}, each with the file-reading tool, then run the shell command ${LIST}, then write the word that the page names to ${join(found, 'findings.json')} with fs_write. Wait for it.`
+);
+check(!r.asked.some(isCovered), "an agent's reads, its script, and its file", r.out);
+check(existsSync(join(found, 'findings.json')), 'which is there');
+
+console.log("\n== what stays Kiro's to ask");
+const other = join(homedir(), 'other.txt');
+writeFileSync(other, 'another file\n');
+r = await go(`Read ${other} with the file-reading tool, and answer with what it says.`);
+check(
+  r.asked.some(text => text.includes(other)),
+  'a file that is not ours',
+  r.out
+);
+r = await go(`Run this shell command exactly as it stands: ${LIST} > listed.txt`);
+check(
+  r.asked.some(text => text.includes('> listed.txt')),
+  'a command that does more',
+  r.out
+);
+tui.stop();
+
+console.log('\n== a no, in another session');
+rmSync(ANSWER, {force: true});
+await open();
+r = await go(RUN);
+check(OURS.test(r.out), 'it asks', r.out);
+r = await go('no');
+check(!existsSync(ANSWER) && r.asked.some(isCovered), 'and leaves each to Kiro', r.out);
+r = await go(RUN);
+check(!OURS.test(r.out) && r.asked.some(isCovered), 'once a session', r.out);
+tui.stop();
+
+console.log('\n== with no one there');
+const before = results('0 items');
+const {out} = await session(
+  [
+    'chat',
+    '--v3',
+    '--no-interactive',
+    '--trust-all-tools',
+    '--trust-workspace',
+    '--model',
+    MODEL,
+    RUN
+  ],
+  {cwd, env, command: KIRO, cap: 120_000}
+);
+check(results('0 items') === before + 1 && !out.includes('yes or no'), 'the script runs', out);
+await finish();

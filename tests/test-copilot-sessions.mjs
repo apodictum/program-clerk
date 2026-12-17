@@ -366,7 +366,8 @@ test('/pc reflect in Copilot: its sessions and rules, its pages in the temp fold
     await run(['start'], {env, cwd: top, now, out});
     const plan = JSON.parse(lines[0]);
     t.deepEqual([plan.status, plan.readers?.length, plan.model], ['read', 1, '']);
-    const [{folder, found}] = plan.readers;
+    const [{folder, findings: into}] = plan.readers;
+    const found = dirname(into);
     t.deepEqual(
       [dirname(folder), dirname(found)],
       [tmpdir(), tmpdir()],
@@ -395,7 +396,7 @@ test('/pc reflect in Copilot: its sessions and rules, its pages in the temp fold
       why: 'They asked for it.',
       about: 'you asked what others do'
     };
-    writeFileSync(join(found, 'findings.json'), JSON.stringify({findings: [finding]}));
+    writeFileSync(into, JSON.stringify({findings: [finding]}));
     const answers = [];
     const list = await fileAfterAnswer(t, {
       file: () => run(['file', plan.run], {env, cwd: top, now: Date.parse(at('10:01:00')), out}),

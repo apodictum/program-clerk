@@ -300,7 +300,8 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
     await run(['start'], {env, cwd: top, now, out});
     const plan = JSON.parse(lines[0]);
     t.deepEqual([plan.status, plan.readers?.length, plan.model], ['read', 1, '']);
-    const [{folder, found}] = plan.readers;
+    const [{folder, findings: into}] = plan.readers;
+    const found = dirname(into);
     t.equal(
       dirname(found),
       tmpdir(),
@@ -316,7 +317,7 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
     const quote = 'From: a customer. My order is late.';
     const turns = ['S1.1'];
     writeFileSync(
-      join(found, 'findings.json'),
+      into,
       JSON.stringify({
         findings: [
           {
