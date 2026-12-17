@@ -606,6 +606,8 @@ repository now, and who saved a note or a log in it in the past week. The digest
 - **Waiting for you:** how many proposed rules the account holds for a person to accept or reject,
   with the page's link, and how many items the project's Inbox holds to triage, the counts the
   dashboard shows. It is left out when nothing waits.
+- **Terms to accept:** while you haven't accepted Apodictum's current terms, what changed in them
+  and the link where you accept them. Until then, your keys don't renew.
 - **This account is to be deleted:** when an admin asked the account system to delete the account,
   when it runs and where an admin stops it, last so the end of the output keeps it in view.
 

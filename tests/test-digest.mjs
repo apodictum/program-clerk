@@ -2,11 +2,11 @@ import test from 'tape-six';
 import {readFileSync} from 'node:fs';
 import {
   OPEN_KINDS,
-  deletionsOf,
   digestOf,
   hiddenBy,
   intakeOf,
   lastMessageOf,
+  noticesOf,
   owedOf,
   peopleLine,
   sectionOf,
@@ -357,17 +357,32 @@ test('what waits for the person closes the digest: the proposed rules with their
   );
 });
 
-test("deletionsOf: the server's deletion notices' texts, none from anything else", t => {
-  t.deepEqual(
-    deletionsOf([
-      {id: 'deletion-2026-12-27T14:00:00Z', text: 'Deleted at noon.'},
-      {id: 'storage-near', text: 'Near the limit.'},
-      {text: 'No id.'}
-    ]),
-    ['Deleted at noon.']
+test("noticesOf: the texts of the server's notices of one kind, none from anything else", t => {
+  const notices = [
+    {id: 'deletion-2026-12-27T14:00:00Z', text: 'Deleted at noon.'},
+    {id: 'terms-2026-12-20', text: 'Accept them at https://example.test/'},
+    {id: 'storage-near', text: 'Near the limit.'},
+    {text: 'No id.'}
+  ];
+  t.deepEqual(noticesOf(notices, 'deletion'), ['Deleted at noon.']);
+  t.deepEqual(noticesOf(notices, 'terms'), ['Accept them at https://example.test/']);
+  t.deepEqual(noticesOf(null, 'terms'), []);
+  t.deepEqual(noticesOf({}, 'terms'), []);
+});
+
+test('terms that wait for the person close the digest, above a deletion, whether or not the project is held', t => {
+  const terms = ['Accept them at https://example.test/'];
+  const deletions = ['An admin asked to delete this account.'];
+  const section = `\n\n## Terms to accept\n${terms[0]}`;
+  t.ok(digestOf(inputs({terms})).endsWith(section), 'last, with its link');
+  t.ok(
+    digestOf(inputs({terms, deletions})).endsWith(
+      `${section}\n\n## This account is to be deleted\n${deletions[0]}`
+    ),
+    'and the deletion after it'
   );
-  t.deepEqual(deletionsOf(null), []);
-  t.deepEqual(deletionsOf({}), []);
+  t.ok(digestOf(inputs({bundle: {project: bare()}, terms})).endsWith(section), 'with nothing held');
+  t.notOk(digestOf(inputs()).includes('Terms to accept'), 'none without a notice');
 });
 
 test('every section the digest owes, in order, from the log, the queue, and GitHub', t => {

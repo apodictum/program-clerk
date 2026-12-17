@@ -569,6 +569,7 @@ const digestText = ({
   github,
   problems = [],
   deletions = [],
+  terms = [],
   pastBound = [],
   proposals = null,
   inbox = null,
@@ -588,8 +589,11 @@ const digestText = ({
     ...ruled("The person's rules", rules.person),
     ...ruled("The project's rules", rules.own)
   ];
-  // Last, where the end of the output keeps it in view.
-  const deletion = titled('This account is to be deleted', deletions);
+  // Last, where the end of the output keeps them in view.
+  const closing = [
+    ...titled('Terms to accept', terms),
+    ...titled('This account is to be deleted', deletions)
+  ];
   if (!holdsAnything(p)) {
     return [
       `# ${project}`,
@@ -597,7 +601,7 @@ const digestText = ({
       '',
       'Program Clerk holds nothing for this project yet; a /wrap at the end of this session starts its log.',
       ...titled('Waiting for you', waitingLines({proposals, owed: [], inbox, undecided})),
-      ...deletion
+      ...closing
     ].join('\n');
   }
   const {lines: finished, next} = finishedLines({project: p, logBody, lastMessage});
@@ -615,14 +619,14 @@ const digestText = ({
     ...titled('Upkeep', bullets([...upkeep, ...(tool?.kind === 'due' ? [tool.text] : [])])),
     ...titled('A tool to try', tool?.kind === 'new' ? [tool.text] : []),
     ...titled('Waiting for you', waitingLines({proposals, owed, inbox, undecided})),
-    ...deletion
+    ...closing
   ].join('\n');
 };
 
-// The server's `deletion-` notices.
-export const deletionsOf = notices =>
+/** The texts of the server's notices of a kind, which their ids open with, such as `deletion-`. */
+export const noticesOf = (notices, kind) =>
   (Array.isArray(notices) ? notices : [])
-    .filter(n => typeof n?.id === 'string' && n.id.startsWith('deletion-'))
+    .filter(n => typeof n?.id === 'string' && n.id.startsWith(`${kind}-`))
     .map(n => String(n.text));
 
 export const digestOf = gathered => withoutControls(digestText(gathered));

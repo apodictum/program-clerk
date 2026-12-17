@@ -75,8 +75,9 @@ only once they say yes to it in this session.
   says there is nothing to do. Give the person the line under "A tool to try" whole: the digest
   holds it once on a machine. When the script exits non-zero, say what it printed: with no key, it
   says where to make one and where the key goes.
-- When the digest ends with "This account is to be deleted", end the reply with it: when the
-  deletion runs, and where an admin stops it.
+- When the digest closes with "Terms to accept", end the reply with it: that the person has terms to
+  accept, what changed when it says so, and the link. With "This account is to be deleted", end with
+  that, after the terms: when the deletion runs, and where an admin stops it.
 
 ## When the person takes up a line
 

@@ -314,6 +314,8 @@ test("/pickup's waiting counts are the server's one computation, its own where t
 test("/pickup ends with the account's deletion an admin asked for, and says nothing of it when none waits", async t => {
   const deletion =
     'An admin asked to delete this account: it is deleted at 2026-12-27 14:00 UTC and is read-only until then. An admin can stop the deletion at https://accounts.apodictum.com/';
+  const terms =
+    "You have not accepted Apodictum's current terms (2026-12-20). Accept them at https://accounts.apodictum.com/";
   const payload = repo => ({prompt: '/pickup', session_id: 's1', cwd: repo});
   await withRepo(
     async ({home, server, repo}) => {
@@ -332,12 +334,17 @@ test("/pickup ends with the account's deletion an admin asked for, and says noth
         'and last in the context'
       );
       t.notOk(context.includes('An upgrade'), "the operator's notices stay the session hooks'");
+      t.ok(
+        context.includes(`## Terms to accept\n${terms}\n\n## This account`),
+        'the terms above it'
+      );
     },
     {
       'GET /system/notices': {
         body: {
           notices: [
             {id: 'deletion-2026-12-27T14:00:00.000Z', text: deletion, minutes: null},
+            {id: 'terms-2026-12-20', text: terms, minutes: null},
             {id: 'op', text: 'An upgrade', startsAt: '2026-12-01T10:00:00Z', minutes: 30}
           ]
         }
