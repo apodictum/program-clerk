@@ -15,6 +15,7 @@
   "scripts": {
     "test": "tape6 --flags FO",
     "test:seq": "tape6-seq --flags FO",
+    "test:crlf": "tests/crlf.sh",
     "lint": "prettier --check .",
     "lint:fix": "prettier --write .",
     "packages": "node copy-packages.mjs"

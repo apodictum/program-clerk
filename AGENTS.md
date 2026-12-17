@@ -503,6 +503,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
 ## Commands
 
 - `npm test`: every test file.
+- `npm run test:crlf`: the same on the working tree as a Windows checkout has it, with CRLF line
+  ends, untracked files included. Run it before each push: CI's Windows jobs fail where a test or a
+  script takes `\n` alone.
 - `npm run lint` / `npm run lint:fix`: Prettier.
 - `npm run packages`: the packages' copies of the plugin's scripts and skills.
 - `claude plugin validate .` and `claude plugin validate plugins/program-clerk`: the manifests.
