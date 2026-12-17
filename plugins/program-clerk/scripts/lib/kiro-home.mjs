@@ -4,7 +4,7 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {basename, dirname, isAbsolute, join} from 'node:path';
-import {processOf} from './process-above.mjs';
+import {processAbove} from './process-above.mjs';
 
 const homeOf = env => env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME'] || homedir();
 
@@ -82,21 +82,16 @@ const isOwnCall = (id, call, talk, env) =>
     )
   );
 
-// The terminal's own process stands a few above the hook, with the flags that it was started with.
-const ABOVE = 6;
+// On the terminal's own process. With no `ps`, the question comes once.
 const TRUST_FLAG = /\s--trust-all-tools(?:\s|$)/;
 
-const startedTrusting = (pid, read) => {
-  try {
-    for (let i = 0; i < ABOVE && pid > 1; ++i) {
-      const [parent, , args] = read(pid);
-      if (TRUST_FLAG.test(args)) return true;
-      pid = parent;
-    }
-  } catch {
-    // no `ps`: the question comes once
-  }
-  return false;
+/** The person's own rules, for every workspace and for the session's. */
+const rulesOf = (id, env) => {
+  const workspace = basename(dirname(folderOf(id, env)));
+  return [
+    ['settings', 'permissions.yaml'],
+    ['workspace-roots', workspace, 'permissions.yaml']
+  ].map(path => join(kiroHomeOf(env), ...path));
 };
 
 const POLICY = /^[ \t]*(?:-|policies:[ \t]*\[).*\b(?:approve-for-me|allow-all)\b/m;
@@ -105,24 +100,30 @@ const POLICY = /^[ \t]*(?:-|policies:[ \t]*\[).*\b(?:approve-for-me|allow-all)\b
  * Whether the person lets Kiro go on without asking: a policy for the workspace or for them all, or trust
  * in every tool for this session, typed or given as it started.
  */
-const asksNothing = (id, env, {pid = process.ppid, processOf: read = processOf} = {}) => {
-  const workspace = basename(dirname(folderOf(id, env)));
-  return (
-    [
-      ['settings', 'permissions.yaml'],
-      ['workspace-roots', workspace, 'permissions.yaml']
-    ].some(path => POLICY.test(linesIn(join(kiroHomeOf(env), ...path)).join('\n'))) ||
-    typedIn(id, env).some(entry => /^\/tools\s+trust-all\b/.test(entry)) ||
-    startedTrusting(pid, read)
-  );
-};
+const asksNothing = (id, env, above) =>
+  rulesOf(id, env).some(file => POLICY.test(linesIn(file).join('\n'))) ||
+  typedIn(id, env).some(entry => /^\/tools\s+trust-all\b/.test(entry)) ||
+  processAbove(args => TRUST_FLAG.test(args), above) !== null;
+
+const ASK_RULE = /^[^#]*\beffect["']?\s*:\s*["']?ask\b/;
+
+/**
+ * Whether the person has a rule to ask, in their permissions or an agent's of theirs: the hook's answer goes
+ * past one, and past no rule to deny, nor any of an administrator's.
+ */
+export const yieldsInKiro = (id, cwd, env = process.env) =>
+  folderOf(id, env) === undefined ||
+  [
+    ...rulesOf(id, env),
+    ...[kiroHomeOf(env), join(cwd, '.kiro')].flatMap(folder => foldersIn(join(folder, 'agents')))
+  ].some(file => linesIn(file).some(line => ASK_RULE.test(line)));
 
 /**
  * Whether Kiro would ask the person about this call, and they would see a question: it is the session's
  * own, what it works for, the newest message that started a turn, was typed at the prompt, and the person
  * didn't let Kiro go on without asking. A headless run has no one to answer, and an agent no one to ask.
  */
-export const canAskInKiro = (id, call, env = process.env, above = {}) => {
+export const canAskInKiro = (id, call, env = process.env, above) => {
   const talk = talkIn(id, env);
   const asked = talk.findLast(({type, source}) => type === 'user' && source !== 'steer');
   return (

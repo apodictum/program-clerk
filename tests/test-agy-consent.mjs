@@ -2,11 +2,20 @@
 // scripts outside. What each answer does is tests/containers/agy.sh's STAGE=limits.
 
 import {chmodSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
-import {delimiter, join} from 'node:path';
+import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {canAskInAgy} from '../plugins/program-clerk/scripts/lib/agy-home.mjs';
-import {SCRIPTS, hookEnv, makeRepo, removeAll, runHook, runScript, scratch} from './helpers.mjs';
+import {canAskInAgy, yieldsInAgy} from '../plugins/program-clerk/scripts/lib/agy-home.mjs';
+import {
+  SCRIPTS,
+  hookEnv,
+  makeRepo,
+  removeAll,
+  runHook,
+  runScript,
+  scratch,
+  standInPs
+} from './helpers.mjs';
 
 // Windows has no `ps`, and its commands are PowerShell's, which the hook leaves to Antigravity.
 const POSIX = {skip: process.platform === 'win32'};
@@ -71,17 +80,47 @@ test('the hook may ask only under a CLI that a person types in and that asks', t
   removeAll(home);
 });
 
+test("a rule of the person's that could name the scripts leaves them to Antigravity", t => {
+  const home = scratch();
+  const yields = (permissions, args = 'agy') => {
+    settingsIn(home, {permissions});
+    return yieldsInAgy({home, pid: 20, processOf: () => [1, 'S', args]});
+  };
+  for (const rule of [
+    'command(node)',
+    'command(node /a/b.mjs)',
+    'command(*)',
+    'command(/usr/bin/node)',
+    'command(regex:node .*)',
+    'command(regex:.*)',
+    'command()'
+  ])
+    for (const list of ['deny', 'ask']) t.ok(yields({[list]: [rule]}), `${list} ${rule}`);
+  for (const permissions of [
+    undefined,
+    {},
+    {allow: ['command(node)']},
+    {deny: ['command(rm -rf)', 'command(sudo)', 'read_file(/home/x/.aws)'], ask: ['mcp(sql/*)']},
+    // Antigravity holds the hook's answer to these by itself.
+    {deny: ['unsandboxed(node)'], ask: ['unsandboxed(*)']}
+  ])
+    t.notOk(yields(permissions), JSON.stringify(permissions));
+  t.ok(yields({}, 'agy --settings /a/settings.json'), 'settings of its own');
+  t.ok(yields({}, '/opt/Antigravity/language_server'), 'another client');
+  t.ok(yields({deny: [1]}), 'a rule in a form of its own');
+  settingsIn(home, '{');
+  t.ok(yieldsInAgy({home, pid: 20, processOf: () => [1, 'S', 'agy']}), 'settings nobody can read');
+  removeAll(home);
+});
+
 test(
   "one question, then the plugin's own scripts run outside the sandbox unasked",
   POSIX,
   async t => {
     const home = scratch();
     const repo = makeRepo(join(home, 'repo'));
-    const bin = join(home, 'bin');
-    mkdirSync(bin);
-    const above = args =>
-      writeFileSync(join(bin, 'ps'), `#!/bin/sh\necho "    1 Ssl+ ${args}"\n`, {mode: 0o755});
-    const env = {...hookEnv(home, null), HOME: home, PATH: bin + delimiter + process.env.PATH};
+    const {PATH, above} = standInPs(home);
+    const env = {...hookEnv(home, null), HOME: home, PATH};
     const queue = `node "${script('queue')}" list demo`;
     let calls = 0;
     const call = (session, command = queue, agent = session) => ({
@@ -129,6 +168,8 @@ test(
       t.equal((await before(call(S1))).decision, 'auto_approve', 'in a headless run too');
       for (const command of [`${queue} > x`, `node "${script('key')}" show`, 'curl example.test'])
         t.equal(await before(call(S1, command)), null, command);
+      settingsIn(home, {permissions: {deny: ['command(node)']}});
+      t.equal(await before(call(S1)), null, "and none past the person's own rule");
     } finally {
       removeAll(home);
     }

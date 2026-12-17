@@ -242,6 +242,23 @@ holds the harness's side: the question, whether someone can answer it, and the a
     the hook stays silent there, and a skill whose agents run scripts has the session run one first.
   - With a sign gone, the hook stays silent. Run `STAGE=questions` of `copilot.sh`, and
     `STAGE=limits` of `agy.sh`, on each new version: they fail when a sign changes.
+- **A rule of the person's wins over the hook's answer, and over its question.** A harness can let a
+  hook's answer go past one, so an adapter's `yields` says that one could cover the call, and says
+  it too where nothing can tell. The hook then stays silent.
+  - In Copilot, it is a `--deny-tool`, which the CLI's own process has on its command line.
+  - In Antigravity, it is a `command(…)` rule: some accounts hold it to the commands in the sandbox
+    alone, and the hook's answer takes a script out.
+  - In Kiro, it is an `ask`, in the person's permissions or in an agent's.
+  - The harness holds the rest over the hook's answer by itself: an administrator's rules in Copilot
+    and Kiro, `unsandboxed(…)` in Antigravity, a `deny` in Kiro, and a `deny` and an `ask` in Devin.
+  - Before a port's hook answers for the person, see their `deny`, their `ask`, and an
+    administrator's rule stand over a kept Yes, each beside a command that isn't ours. On each new
+    version, `STAGE=questions` of `copilot.sh` and `kiro.sh`, and `STAGE=limits` of `agy.sh`, check
+    the person's.
+- **The README's Permissions section says what the plugin answers for the person in each agent, and
+  what it reads of the agent's.** A change to either changes it. What would help but is the person's
+  to decide, such as an allow rule for the account's tools, goes there with its exact steps, tried
+  in a real run: the plugin never sets it.
 - **In Devin, a hook has no question of its own, so it has the agent ask one.** At the first script
   Devin would ask about (`PermissionRequest`), the hook stops the call with the question, which the
   agent asks by `ask_user_question`. The Yes is read from the answer Devin writes
@@ -251,7 +268,6 @@ holds the harness's side: the question, whether someone can answer it, and the a
   - A call can carry variables, another shell, one that is open, or a folder. `plainCommand` gives a
     command only with none of the first three, and `isOurs` takes a folder in the session's checkout
     alone.
-  - The person's own `deny` and `ask` rules win over the hook's approval.
   - Run `STAGE=reflect` and `STAGE=sweep` of `devin.sh` on each new version: they fail when the
     question doesn't come once, and the second when an agent loses a page or a slow command's
     output.
@@ -267,8 +283,7 @@ holds the harness's side: the question, whether someone can answer it, and the a
     (`kiroCommand`).
   - It asks nothing where the person lets Kiro go on without asking (`asksNothing`):
     `approve-for-me` or `allow-all` among the policies in a `permissions.yaml`, `/tools trust-all`
-    typed in the session, or `--trust-all-tools` on the terminal's process. A deny rule of theirs
-    wins over the hook's `allow`.
+    typed in the session, or `--trust-all-tools` on the terminal's process.
   - Run `STAGE=questions` of `kiro.sh` on each new version: it fails when the question doesn't come
     once, or a yes leaves one of Kiro's.
 - **In Copilot, Devin, and Kiro, the same Yes covers a write whose every file is in a folder

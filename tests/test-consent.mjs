@@ -7,8 +7,17 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isOwnCommand, wordsOf} from '../plugins/program-clerk/scripts/lib/consent.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {canAsk} from '../plugins/program-clerk/scripts/lib/copilot-home.mjs';
-import {SCRIPTS, hookEnv, makeRepo, removeAll, runHook, scratch, slashed} from './helpers.mjs';
+import {canAsk, yieldsInCopilot} from '../plugins/program-clerk/scripts/lib/copilot-home.mjs';
+import {
+  SCRIPTS,
+  hookEnv,
+  makeRepo,
+  removeAll,
+  runHook,
+  scratch,
+  slashed,
+  standInPs
+} from './helpers.mjs';
 
 // Copilot's shell on Windows is PowerShell, whose commands the hook leaves to Copilot.
 const POSIX = {skip: process.platform === 'win32'};
@@ -16,6 +25,13 @@ const COPILOT = ['--harness=copilot'];
 const S1 = '685e22c7-01ad-4185-953e-191688d8d2cc';
 const S2 = 'e8e158ab-f23e-466c-9faf-16bd7d45a304';
 const script = name => slashed(fileURLToPath(new URL(`${name}.mjs`, SCRIPTS)));
+
+/** A hook's environment under a Copilot CLI started with `args`. */
+const copilotEnv = (home, args = 'copilot') => {
+  const {PATH, above} = standInPs(home);
+  above(args);
+  return hookEnv(home, null, {COPILOT_HOME: join(home, 'copilot'), PATH});
+};
 
 const system = content => ({type: 'system.message', data: {content}});
 const SYSTEM = system('You are the GitHub Copilot CLI. You are an interactive tool.');
@@ -179,13 +195,53 @@ test('the hook may ask only where Copilot would put a question to the person', t
   removeAll(home);
 });
 
+test("a rule of the person's that could name the scripts leaves them to Copilot", t => {
+  const yields = args =>
+    yieldsInCopilot({
+      pid: 40,
+      processOf: pid =>
+        ({
+          40: [30, 'S', 'bash -c node scripts/hooks/own-scripts.mjs --harness=copilot || true'],
+          30: [20, 'Rl+', `/home/x/.local/lib/copilot-linux-x64/copilot${args}`],
+          20: [1, 'Ssl+', `node /home/x/.local/bin/copilot${args}`]
+        })[pid]
+    });
+  for (const args of [
+    ' --deny-tool shell(node:*)',
+    ' --deny-tool=shell(node)',
+    ' --allow-all-tools --deny-tool shell --model x',
+    ' --deny-tool write',
+    ' --deny-tool=write(/tmp/a.json)',
+    ' --deny-tool=shell(git push), shell(node:*)',
+    ' --deny-tool shell(git push) shell(node)',
+    ' --deny-tool shell(git push) --deny-tool=shell(node)',
+    ' --deny-tool shell(*)',
+    ' --deny-tool shell(git push) then list'
+  ])
+    t.ok(yields(args), args);
+  for (const args of [
+    '',
+    ' --allow-tool shell(node:*)',
+    ' --deny-url example.test',
+    ' --deny-tool shell(git push)',
+    ' --allow-all-tools --deny-tool=shell(git push), shell(rm:*) --model x',
+    ' --deny-tool shell(git push) shell(rm) -p list'
+  ])
+    t.notOk(yields(args), args || 'no flag');
+  t.ok(yieldsInCopilot({pid: 9, processOf: () => [1, 'S', '/opt/code/code']}), 'another client');
+  const noPs = () => {
+    throw new Error('no ps');
+  };
+  t.ok(yieldsInCopilot({pid: 9, processOf: noPs}), 'where no process can be read');
+});
+
 test(
   'one question: a No leaves it to Copilot for the session, a Yes ends the questions',
   POSIX,
   async t => {
     const home = scratch();
     const repo = makeRepo(join(home, 'repo'));
-    const env = hookEnv(home, null, {COPILOT_HOME: join(home, 'copilot')});
+    const env = copilotEnv(home);
     const command = `node "${script('queue')}" list demo`;
     let calls = 0;
     const call = (sessionId, more = {}) => ({
@@ -244,6 +300,22 @@ test(
         'with a redirect'
       );
 
+      for (const more of [{shellId: 'a', mode: 'sync', initial_wait: 120}, {mode: 'async'}])
+        t.equal(
+          (await before(call(S1, {toolArgs: {command, ...more}})))?.permissionDecision,
+          'allow',
+          JSON.stringify(more)
+        );
+      for (const more of [{mode: 'async', detach: true}, {requestSandboxBypass: true}])
+        t.equal(
+          await before(call(S1, {toolArgs: {command, ...more}})),
+          null,
+          `a call that can leave Copilot's sandbox: ${JSON.stringify(more)}`
+        );
+      copilotEnv(home, 'copilot --deny-tool shell(node:*)');
+      t.equal(await before(call(S1)), null, "none past the person's own rule");
+      copilotEnv(home);
+
       const file = join(home, 'state', 'program-clerk', 'copilot-allowed');
       t.ok(existsSync(file) && readFileSync(file, 'utf8'));
       rmSync(file);
@@ -257,7 +329,7 @@ test(
 test('a headless run is never asked, and takes the Yes given before', POSIX, async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const env = hookEnv(home, null, {COPILOT_HOME: join(home, 'copilot')});
+  const env = copilotEnv(home);
   const payload = {
     sessionId: S1,
     cwd: repo,
@@ -281,7 +353,7 @@ test(
   async t => {
     const home = scratch();
     const repo = makeRepo(join(home, 'repo'));
-    const env = hookEnv(home, null, {COPILOT_HOME: join(home, 'copilot')});
+    const env = copilotEnv(home);
     const mine = agentFolder('', {COPILOT_AGENT_SESSION_ID: S1});
     const beside = scratch();
     const write = async (toolName, toolArgs) => {

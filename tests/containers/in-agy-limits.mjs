@@ -3,7 +3,7 @@
 // network, and no cost.
 
 import {rmSync} from 'node:fs';
-import {ANSWER, agyStage, helper, isAnswered, scriptAt, shell} from './agy-stage.mjs';
+import {ANSWER, BOXED, agyStage, helper, isAnswered, scriptAt, shell} from './agy-stage.mjs';
 import {BRIEF} from './stand-in.mjs';
 
 const PROJECT = 'pc-test-sandbox';
@@ -119,6 +119,32 @@ r = await go('redirect');
 check(r.questions.length === 0 && !ran(r.out), 'one with a redirect stays in the sandbox', r.out);
 tui.stop();
 check(ran(await alone()), 'a headless run takes the Yes given before');
+
+console.log("\n== the person's own rules, over that Yes");
+for (const [list, rule, asked] of [
+  ['deny', 'command(node)', ''],
+  ['ask', 'command(node)', "Antigravity's"],
+  ['deny', 'unsandboxed(node)', ''],
+  ['ask', 'unsandboxed(node)', "Antigravity's"]
+]) {
+  await open({...BOXED, permissions: {[list]: [rule]}});
+  r = await go('queue', {key: 'Escape'});
+  check(
+    !ran(r.out) && r.questions.join() === asked,
+    `${list} ${rule} stands`,
+    r.questions.join() + r.out + r.seen
+  );
+  tui.stop();
+}
+await open({...BOXED, permissions: {deny: ['command(rm -rf)']}});
+r = await go('queue');
+check(
+  ran(r.out) && r.questions.length === 0,
+  'a rule on another program changes nothing',
+  r.questions.join() + r.out
+);
+tui.stop();
+
 rmSync(ANSWER);
 check(!ran(await alone()), 'and none once it is removed');
 

@@ -90,6 +90,16 @@ check(
 );
 tui.stop();
 
+console.log("\n== the person's own rule to ask, over that yes");
+const rules = join(homedir(), '.kiro', 'settings', 'permissions.yaml');
+mkdirSync(join(rules, '..'), {recursive: true});
+writeFileSync(rules, 'rules:\n  - capability: shell\n    match: ["node *"]\n    effect: ask\n');
+await open();
+r = await go(RUN);
+check(r.asked.some(isCovered) && !OURS.test(r.out), 'Kiro asks', r.out);
+tui.stop();
+rmSync(rules);
+
 console.log('\n== a no, in another session');
 rmSync(ANSWER, {force: true});
 await open();

@@ -245,12 +245,12 @@ Your answer in step 4 covers the plugin's own scripts, run by themselves in a gi
 in that checkout, the system's temp folder, or the plugin's cache. It also covers the plugin's own
 skills and files, the pages that `/pc reflect` cuts for its agents, and a file that an agent writes
 in a folder that a script made for it in the temp folder. Kiro still asks about every other file and
-command, about a skill that it loads before you answered, and about each of the account's tools. A
-deny rule of your own in Kiro still counts. Type the answer alone: the plugin takes no other words
-for a yes. With **Approve for me** on, or every tool trusted, the question doesn't come, and Kiro
-goes on as you set it. Nobody can answer in a `--no-interactive` run, so answer once in an
-interactive session before you use a skill there. To take the answer back, delete
-`~/.local/state/program-clerk/kiro-allowed`.
+command, about a skill that it loads before you answered, and about each of the account's tools,
+which [a rule of your own can allow](#choices-that-are-yours). A `deny` or `ask` rule of your own
+still counts. Type the answer alone: the plugin takes no other words for a yes. With **Approve for
+me** on, or every tool trusted, the question doesn't come, and Kiro goes on as you set it. Nobody
+can answer in a `--no-interactive` run, so answer once in an interactive session before you use a
+skill there. To take the answer back, delete `~/.local/state/program-clerk/kiro-allowed`.
 
 What differs there:
 
@@ -300,9 +300,9 @@ Your answer in step 4 covers the plugin's own scripts, run in a git checkout on 
 checkout, the system's temp folder, or the plugin's cache. It also covers a file that an agent
 writes in a folder that a script made for it in the temp folder. Copilot still asks about every
 other file and command, about a script that works in another folder, and, on Windows, about each
-script. Nobody can answer in autopilot or in a `copilot -p` run, so answer once in an interactive
-session before you use a skill there. To take the answer back, delete
-`~/.local/state/program-clerk/copilot-allowed`.
+script. A `--deny-tool` of yours that could cover any of these still counts. Nobody can answer in
+autopilot or in a `copilot -p` run, so answer once in an interactive session before you use a skill
+there. To take the answer back, delete `~/.local/state/program-clerk/copilot-allowed`.
 
 What differs there:
 
@@ -428,8 +428,8 @@ These steps are for Antigravity's command line, `agy`, where we test the plugin.
    type `/program-clerk:pickup` to see where the project stands. The first script that runs makes
    Antigravity ask whether Program Clerk's scripts may run outside its sandbox. Choose **Yes**, and
    it holds for your other projects and for the agents that a skill starts. After a **No**,
-   Antigravity asks about each one. To take the answer back, delete
-   `~/.local/state/program-clerk/antigravity-allowed`.
+   Antigravity asks about each one. A `deny` or `ask` rule of your own still counts. To take the
+   answer back, delete `~/.local/state/program-clerk/antigravity-allowed`.
 
 Antigravity keeps some questions of its own:
 
@@ -1115,6 +1115,98 @@ moves their patches, and applies them.
 The hook checks the edit tools only. A write through a shell command isn't checked: before an agent
 writes into a checkout that way, it claims the lease with `lease_claim` and acts on the answer. On
 Windows, the same holds for the PowerShell tool.
+
+## Permissions
+
+Your agent decides what to ask you before it acts, by its own settings, and the plugin never edits
+them. Some agents would ask about every script the plugin runs. There, the plugin asks you once, and
+after a yes its hook answers for its own scripts.
+
+### What the plugin answers for you
+
+| Agent                        | Who asks about the plugin's scripts                              | What the plugin does after your yes                                                                              |
+| ---------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Claude Code, Grok Build      | The agent, by its own settings                                   | No change                                                                                                        |
+| OpenCode, Goose              | Nobody, unless you set the agent to ask                          | No change                                                                                                        |
+| Codex                        | Codex, with a rule for you to save                               | No change: the rule is yours                                                                                     |
+| Antigravity                  | The plugin, once                                                 | Approves its scripts, and runs them outside the sandbox, where they reach your account                           |
+| Copilot CLI, Devin, and Kiro | The plugin, once, in Copilot's own dialog or by the agent itself | Approves its scripts and its agents' working files, and in Kiro its own skills, files, and `/pc reflect`'s pages |
+
+A yes covers one plain command at a time that runs a script of the plugin's in a git checkout. It
+doesn't cover another program, a command that does more, or the script that saves your key. Each yes
+is a file in `~/.local/state/program-clerk/`, such as `kiro-allowed`: delete the file to take the
+yes back.
+
+Your own rules come first:
+
+- **A rule that denies a command, or asks about it,** wins over your yes in Antigravity, Copilot
+  CLI, Devin, and Kiro. An administrator's rules do too in Copilot CLI and Kiro.
+- **In Antigravity, Copilot CLI, and Kiro,** the plugin first looks for a rule of yours that could
+  cover its scripts. When it finds one, it leaves each call to your agent, which asks or refuses as
+  you set it. In Kiro, any `ask` rule does this, whatever it names. In Copilot CLI, any
+  `--deny-tool` does, except one on another program, such as `shell(git push)`.
+
+The plugin changes a few calls in other ways:
+
+- It can refuse an edit, as [Leases](#leases) describes, and a tool that writes notes while
+  `/pc reflect` reads your messages.
+- It gives its own scripts more time: up to ten minutes in OpenCode 1, and 280 seconds in Devin.
+- In OpenCode, the agents of a sweep get only the tools their work needs, and your own session
+  doesn't get the tools that those agents alone use. Your own rules win here too.
+
+### Choices that are yours
+
+These settings decide how much your agent does without asking you, and when the plugin's code
+changes, so the plugin leaves each to you.
+
+When your agent offers to remember `node`, a yes covers every program that Node.js can run. For the
+plugin's scripts, use the plugin's own question, or in Claude Code the first rule here:
+
+- **Claude Code: run the plugin's scripts without asking.** Type `/permissions`, and add this allow
+  rule with your own home folder in it:
+
+  ```text
+  Bash(node "/home/you/.claude/plugins/cache/program-clerk/program-clerk/*/scripts/*.mjs" *)
+  ```
+
+  Claude Code still asks about any other command, and about one chained to a script. The rule
+  matches text alone, so it also covers the script that saves your key, and a path that leads out of
+  the folder with `..`.
+
+- **Kiro: call the account's tools without asking.** Add this rule to
+  `~/.kiro/settings/permissions.yaml`, under its `rules:` line if it has one:
+
+  ```yaml
+  rules:
+    - capability: power
+      match: ['program-clerk', 'program-clerk/*']
+      effect: allow
+  ```
+
+  It covers the tools that write your notes too. Every version of a note is kept, so you can bring
+  an earlier one back.
+
+- **Antigravity: call the account's tools without asking.** When it asks about one, choose the
+  answer that always allows that tool.
+- **Goose: be asked before a command runs.** Type `/mode approve` in the session.
+- **OpenCode: choose when the plugin updates.** OpenCode follows this repository's `main` branch by
+  itself. To stay on one version, put a commit's full ID, from the repository's
+  [commits page](https://github.com/apodictum/program-clerk/commits/main), in place of `main` in the
+  plugin's address. To update, change the ID.
+- **Goose: choose when the plugin updates.** Install it without `--auto-update`, and run
+  `goose plugin update program-clerk` when you want the new version.
+
+### What the plugin reads of your agent's
+
+The plugin reads some of your agent's own files on your machine. Program Clerk gets only what you
+pick from them in `/pc reflect`:
+
+- **Its session records,** to tell which session an agent works for, whether another session is
+  idle, and whether you typed the message that started the work. `/pc reflect` also has agents read
+  the messages you typed, as [What you keep telling your agents](#what-you-keep-telling-your-agents)
+  describes.
+- **Its permission settings, and the command that started it,** to see whether you would be asked,
+  and whether a rule of yours comes first.
 
 ## Keys
 

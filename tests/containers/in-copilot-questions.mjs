@@ -202,6 +202,20 @@ for (const [step, what] of [
 tui.stop();
 r = await headless([]);
 check(ran(r.out), 'a headless run with nothing else allowed runs a script', r.out + r.said);
+r = await headless(['--deny-tool', 'shell(node:*)']);
+check(!ran(r.out), "the person's own deny rule stands, over that Yes", r.out + r.said);
+await open(['--deny-tool', 'shell(node:*)']);
+r = await go('list');
+check(!ran(r.out) && r.questions.length === 0, 'in the terminal too', r.questions.join() + r.seen);
+tui.stop();
+await open(['--deny-tool', 'shell(git push)']);
+r = await go('list');
+check(
+  ran(r.out) && r.questions.length === 0,
+  'one on another program changes nothing',
+  r.questions.join() + r.seen
+);
+tui.stop();
 rmSync(ANSWER);
 r = await headless([]);
 check(!ran(r.out), 'and none once the answer is removed', r.out);

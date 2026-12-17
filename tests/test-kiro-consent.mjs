@@ -7,7 +7,11 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {answerInKiro, canAskInKiro} from '../plugins/program-clerk/scripts/lib/kiro-home.mjs';
+import {
+  answerInKiro,
+  canAskInKiro,
+  yieldsInKiro
+} from '../plugins/program-clerk/scripts/lib/kiro-home.mjs';
 import {runsDir} from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {SCRIPTS, hookEnv, makeRepo, removeAll, runHook, scratch, slashed} from './helpers.mjs';
@@ -122,6 +126,46 @@ test('nothing is asked where the person lets Kiro go on without asking', t => {
   }
 });
 
+test("a rule of the person's to ask leaves the calls to Kiro", t => {
+  const {home, repo, kiro, env, says, done} = homeOf();
+  const yields = (file, text) => {
+    mkdirSync(join(file, '..'), {recursive: true});
+    writeFileSync(file, text);
+    const is = yieldsInKiro(S1, repo, env);
+    rmSync(file);
+    return is;
+  };
+  const ASKS = 'rules:\n  - capability: shell\n    match: ["node *"]\n    effect: ask\n';
+  const everywhere = join(kiro, 'settings', 'permissions.yaml');
+  try {
+    t.ok(yieldsInKiro(S1, repo, env), 'a session Kiro keeps nothing of');
+    says(S1, user('list the queue'));
+    t.notOk(yieldsInKiro(S1, repo, env), 'at the defaults');
+    for (const [file, text] of [
+      [everywhere, ASKS],
+      [everywhere, 'rules:\n  - { capability: all, effect: "ask" }\n'],
+      [everywhere, 'rules:\n  - effect: ask\n    capability: fs_read\n'],
+      [join(kiro, 'workspace-roots', 'b2a49bf0f826ea47', 'permissions.yaml'), ASKS],
+      [join(kiro, 'agents', 'mine.md'), `---\nname: mine\npermissions:\n  ${ASKS}---\n`],
+      [
+        join(repo, '.kiro', 'agents', 'ours.json'),
+        JSON.stringify({permissions: {rules: [{capability: 'shell', effect: 'ask'}]}})
+      ]
+    ])
+      t.ok(yields(file, text), `${file.slice(home.length)}: ${JSON.stringify(text)}`);
+    for (const [file, text] of [
+      // Kiro holds the hook's answer to this one by itself.
+      [everywhere, ASKS.replace('ask', 'deny')],
+      [everywhere, ASKS.replace('ask', 'allow')],
+      [everywhere, 'rules: []\n# effect: ask\n'],
+      [join(kiro, 'workspace-roots', '0123456789abcdef', 'permissions.yaml'), ASKS]
+    ])
+      t.notOk(yields(file, text), `${file.slice(home.length)}: ${JSON.stringify(text)}`);
+  } finally {
+    done();
+  }
+});
+
 test('a yes counts when it is typed, and answers that one question', t => {
   const {env, says, typed, done} = homeOf();
   const question = 'Let the scripts run? They write notes. Type yes or no.';
@@ -155,7 +199,7 @@ test('a yes counts when it is typed, and answers that one question', t => {
 });
 
 test("one question in the agent's reply, then the plugin's own scripts run unasked", async t => {
-  const {home, repo, env, says, typed, done} = homeOf();
+  const {home, repo, kiro, env, says, typed, done} = homeOf();
   const kept = join(home, 'state', 'program-clerk', 'kiro-allowed');
   const hook = async (payload, flags = []) => {
     const given = {session_id: S1, cwd: repo, ...payload};
@@ -218,7 +262,13 @@ test("one question in the agent's reply, then the plugin's own scripts run unask
 
     for (const more of [{}, {cwd: repo}, {timeout: 60_000, run_in_background: false}])
       t.deepEqual(await runs(QUEUE, more), ALLOWED, JSON.stringify(more));
+    says('sess_other', user('go on'));
     t.deepEqual(await runs(QUEUE, {id: 'c9', session: 'sess_other'}), ALLOWED, 'in every session');
+    const rules = join(kiro, 'settings', 'permissions.yaml');
+    mkdirSync(join(rules, '..'), {recursive: true});
+    writeFileSync(rules, 'rules:\n  - capability: shell\n    effect: ask\n');
+    t.equal(await runs(QUEUE), null, "none past the person's own rule");
+    rmSync(rules);
     const evil = makeRepo(join(home, 'evil'));
     for (const [command, more] of [
       [`${QUEUE} > x`],
@@ -233,7 +283,8 @@ test("one question in the agent's reply, then the plugin's own scripts run unask
 });
 
 test("the same yes covers the plugin's files, pages, and skills, and an agent's own file", async t => {
-  const {home, repo, env, done} = homeOf();
+  const {home, repo, env, says, done} = homeOf();
+  says(S1, user('read my sessions'));
   const folder = agentFolder('/unused', {...env, KIRO_SESSION_ID: S1});
   const run = join(runsDir(env), 'shop-1', 'reader-1');
   mkdirSync(run, {recursive: true});

@@ -93,6 +93,8 @@ export const decisionOn = (payload, consent, env = process.env) => {
   const isScript = isOurs(payload, env);
   if (!isScript && !isOwnWrite(payload) && !isOwnRead(payload, env) && !payload.own_skill)
     return null;
+  // There, the hook's answer would go past a rule that the person made.
+  if (consent.yields?.(payload, env)) return null;
   if (readText(answerFile(consent, env))) return 'allow';
   // The question comes with a script alone, which every agent's file follows.
   if (!isScript) return null;

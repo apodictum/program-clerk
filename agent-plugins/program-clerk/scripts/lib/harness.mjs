@@ -7,11 +7,11 @@
 
 import {isAbsolute, posix, resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {canAskInAgy} from './agy-home.mjs';
-import {canAsk, copilotSessionOf} from './copilot-home.mjs';
+import {canAskInAgy, yieldsInAgy} from './agy-home.mjs';
+import {canAsk, copilotSessionOf, yieldsInCopilot} from './copilot-home.mjs';
 import {canAskInDevin} from './devin-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
-import {answerInKiro, canAskInKiro} from './kiro-home.mjs';
+import {answerInKiro, canAskInKiro, yieldsInKiro} from './kiro-home.mjs';
 import {opencodeSessionOf} from './opencode-home.mjs';
 import {patchedPaths} from './patch.mjs';
 
@@ -134,6 +134,7 @@ const ANTIGRAVITY = {
     kept: 'antigravity-allowed',
     // Where an agent's call asks, the person sees its command alone, so a Yes there is none to ours.
     canAsk: ({agent_id}) => agent_id === undefined && canAskInAgy(),
+    yields: () => yieldsInAgy(),
     answer: decision => ({
       ...(decision === 'ask'
         ? {
@@ -371,6 +372,7 @@ const AGENT_PLUGINS = {
   consent: {
     kept: 'kiro-allowed',
     canAsk: ({session_id, call_id}, env) => canAskInKiro(session_id, call_id, env),
+    yields: ({session_id, cwd}, env) => yieldsInKiro(session_id, cwd, env),
     answer: decision =>
       decision === 'ask'
         ? {
@@ -429,6 +431,12 @@ const targetsIn = (paths, cwd) => [
   )
 ];
 
+// What else a call carries can take it out of Copilot's sandbox, as `detach` does.
+const copilotCommand = input => {
+  const {command, description, shellId, mode, initial_wait, ...others} = input ?? {};
+  return Object.keys(others).length === 0 ? textOf(command) : '';
+};
+
 // Copilot's payload is camelCase with no `file.modify`: `apply_patch` names its files in the patch
 // text, relative to the folder, and its other edit tools take a `path`. A refusal is
 // `permissionDecision: "deny"` with exit 0. A `preToolUse` hook that crashes refuses the call, so
@@ -449,11 +457,13 @@ const COPILOT = {
   editTools: ['apply_patch', 'create', 'edit', 'str_replace_editor'],
   readsInTemp: true,
   // `consent`: the plugin's hook puts one question for its own scripts in place of the harness's
-  // (`consent.mjs`). `kept` names the file of a Yes, `canAsk` says whether someone can answer, and
-  // `answer` is what the hook prints.
+  // (`consent.mjs`). `kept` names the file of a Yes, `canAsk` says whether someone can answer, `yields`
+  // whether a rule of the person's could be there that the answer would go past, and `answer` is what the
+  // hook prints.
   consent: {
     kept: 'copilot-allowed',
     canAsk: ({session_id}, env) => canAsk(session_id, env),
+    yields: () => yieldsInCopilot(),
     answer: decision => ({
       permissionDecision: decision,
       ...(decision === 'ask'
@@ -481,7 +491,7 @@ const COPILOT = {
       ...(typeof raw.reason === 'string' ? {reason: raw.reason} : {}),
       // For the one question about the plugin's scripts (`consent.mjs`).
       ...(tool === 'bash'
-        ? {command: textOf(raw.toolArgs?.command), call_id: textOf(raw.toolCallId)}
+        ? {command: copilotCommand(raw.toolArgs), call_id: textOf(raw.toolCallId)}
         : {}),
       editTargets: COPILOT.editTools.includes(tool) ? targetsIn(paths, cwd) : []
     };

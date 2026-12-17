@@ -3,6 +3,7 @@
 import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {processAbove} from './process-above.mjs';
 
 const LIVE_MS = 3600_000;
 
@@ -132,4 +133,20 @@ export const canAsk = (session, env = process.env) => {
     last('session.mode_changed').newMode !== 'autopilot' &&
     isCli(folder)
   );
+};
+
+// A list of rules on other programs than `node`, to its end.
+const OTHER = String.raw`shell\((?!\S*node)[\w./-]+(?:[\s:][^()]*)?\)`;
+const OTHERS = new RegExp(String.raw`^${OTHER}(?:[,\s]\s*${OTHER})*\s*(?:$|-)`);
+
+/**
+ * Whether Copilot was started with a `--deny-tool` that could name the plugin's scripts or its agents'
+ * files: a hook's answer goes past that flag, and past none of an organization's rules. Where nothing can
+ * tell, the answer is yes.
+ */
+export const yieldsInCopilot = above => {
+  const cli = processAbove(args => /(?:^|\/)copilot(?:\s|$)/.test(args), above);
+  if (cli === null) return true;
+  const [, ...denied] = cli.args.split(/\s--deny-tool[=\s]\s*/);
+  return denied.some(rules => !OTHERS.test(rules));
 };

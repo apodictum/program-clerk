@@ -1,9 +1,9 @@
 import {spawn, execFileSync} from 'node:child_process';
-import {mkdtempSync, rmSync, realpathSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, realpathSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import {hostname, tmpdir} from 'node:os';
-import {basename, join} from 'node:path';
+import {basename, delimiter, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 
@@ -55,6 +55,20 @@ export const hookEnv = (home, base, extra = {}) => {
     PROGRAM_CLERK_END_BUDGET_MS: '10000',
     ...(base === null ? {} : {PROGRAM_CLERK_URL: base, PROGRAM_CLERK_KEY: 'test-key'}),
     ...extra
+  };
+};
+
+/**
+ * A `PATH` whose `ps` says what stands right above the hook: `above` gives its command line, and, in a
+ * terminal's foreground unless told otherwise, its state.
+ */
+export const standInPs = home => {
+  const bin = join(home, 'bin');
+  mkdirSync(bin, {recursive: true});
+  return {
+    PATH: bin + delimiter + process.env.PATH,
+    above: (args, stat = 'Ssl+') =>
+      writeFileSync(join(bin, 'ps'), `#!/bin/sh\necho "    1 ${stat} ${args}"\n`, {mode: 0o755})
   };
 };
 
