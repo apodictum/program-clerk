@@ -3,7 +3,7 @@
 // 0.178.0, Copilot CLI 1.0.127, Antigravity CLI 1.5.30, and Kiro CLI 3.11.0.
 
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {dirname, join, relative} from 'node:path';
 import test from 'tape-six';
 import {holderOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {isIdle} from '../plugins/program-clerk/scripts/lib/idle.mjs';
@@ -30,6 +30,12 @@ const own = type => ({type, data: {}});
 const agents = type => ({type, data: {}, agentId: AGENT});
 
 const turn = (type, more) => ({payload: {type, ...more}});
+
+const putKiro = (kiro, session, rows) => {
+  const folder = join(kiro, 'sessions', 'b2a49bf0f826ea47', session.id);
+  putRows(join(folder, 'messages.jsonl'), rows);
+  writeFileSync(join(folder, 'session.json'), JSON.stringify(session));
+};
 
 // `edit` is the gate's payload, and `says` writes what the agent keeps of session `id`, by what it does:
 // `idle`, `work`, `agent` while one of its agents works, `stopped` by the person, and `unsaid`, a record
@@ -135,21 +141,28 @@ const FORMS = {
       tool_name: 'fs_write',
       tool_profile: {name: 'file.modify', input: {operations: [{path: join(cwd, 'a.md')}]}}
     }),
-    // A turn waits for its agents there, and each has a session of its own.
-    says: ({home, id}, state) =>
-      putRows(
-        join(home, '.kiro', 'sessions', 'b2a49bf0f826ea47', id, 'messages.jsonl'),
+    // An agent works on in the background after the turn that started it, in a session of its own.
+    says: ({home, id}, state) => {
+      const ends = turn('turn_end', {stopReason: state === 'stopped' ? 'cancelled' : 'end_turn'});
+      putKiro(
+        join(home, '.kiro'),
+        {id},
         state === 'unsaid'
           ? [turn('user')]
           : [
               turn('user'),
               turn('turn_start'),
               turn('tool_call'),
-              ...(state === 'work' || state === 'agent'
-                ? []
-                : [turn('turn_end', {stopReason: state === 'stopped' ? 'cancelled' : 'end_turn'})])
+              ...(state === 'work' ? [] : [ends])
             ]
-      ),
+      );
+      if (state === 'agent' || state === 'stopped')
+        putKiro(join(home, '.kiro'), {id: `sess_${AGENT}`, parentSessionId: id}, [
+          turn('user'),
+          turn('turn_start'),
+          ...(state === 'agent' ? [] : [ends])
+        ]);
+    },
     forgets: home => rmSync(join(home, '.kiro'), {recursive: true, force: true})
   }
 };
@@ -228,6 +241,33 @@ test('codex: a session keeps its checkout when the log of an agent it started sa
     t.equal(isIdle('codex', A, env), undefined, 'with no row of a turn');
     rmSync(rollout(home, AGENT));
     t.equal(isIdle('codex', A, env), undefined, 'or with no log');
+  } finally {
+    removeAll(home);
+  }
+});
+
+test("kiro: a session's own agents count, and one whose messages say nothing keeps its checkout", t => {
+  const home = scratch();
+  const env = FORMS['agent-plugins'].env(home);
+  const kiro = join(home, '.kiro');
+  const [id, agent] = [`sess_${A}`, `sess_${AGENT}`];
+  const idle = () => isIdle('agent-plugins', id, env);
+  try {
+    FORMS['agent-plugins'].says({home, id}, 'idle');
+    putKiro(kiro, {id: agent, parentSessionId: `sess_${B}`}, [turn('turn_start')]);
+    t.equal(idle(), true, "another session's agent works");
+    putKiro(kiro, {id: agent, parentSessionId: id}, [turn('turn_start')]);
+    t.equal(idle(), false, 'its own does');
+    putKiro(kiro, {id: agent, parentSessionId: id}, [turn('user')]);
+    t.equal(idle(), undefined, 'with no row of a turn');
+    putKiro(kiro, {id: agent, parentSessionId: id}, [turn('turn_start')]);
+    const kept = join(home, 'kiro-home');
+    putKiro(kept, {id}, [turn('turn_start'), turn('turn_end')]);
+    for (const [folder, says, what] of [
+      [kept, true, "the person's own folder"],
+      [relative(process.cwd(), kept), false, 'a relative one, which Kiro leaves for its own']
+    ])
+      t.equal(isIdle('agent-plugins', id, {...env, KIRO_HOME: folder}), says, what);
   } finally {
     removeAll(home);
   }

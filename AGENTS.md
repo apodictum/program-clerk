@@ -306,6 +306,8 @@ form.
     its, is at work: each reader's `isIdle` says true, false, or undefined where nothing does, which
     leaves the lease. A record in a form the reader doesn't know is undefined, never idle.
     OpenCode's glue answers by itself, in `beside`.
+  - Kiro's agents work on in the background after the turn that started them, so its `isIdle` reads
+    their sessions too.
   - No hook says it: `Stop` comes for no stopped turn in Antigravity and Kiro, Kiro sends one for an
     agent too, and a hook added to Codex's file has each person approve the hooks again.
   - A port whose `/new` or `/clear` ends no session needs an `isIdle`, `handedOver` in its lease's
