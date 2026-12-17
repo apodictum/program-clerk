@@ -8,6 +8,7 @@
   "homepage": "https://github.com/apodictum/program-clerk",
   "repository": "https://github.com/apodictum/program-clerk",
   "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://www.apodictum.com/legal/privacy-policy.html",
   "hooks": "./hooks/claude.json",
   "network": {
     "hosts": ["api.programclerk.dev", "api.github.com", "registry.npmjs.org"]
