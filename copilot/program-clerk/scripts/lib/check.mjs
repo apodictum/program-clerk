@@ -1,0 +1,46 @@
+import {argsOf, asksHelp} from './args.mjs';
+import {topOf} from './checkout.mjs';
+import {driftReport, refreshBaseline} from './drift.mjs';
+import {keyedConnection, request} from './http.mjs';
+import {projectAt, recordedOf} from './project.mjs';
+
+export const USAGE = 'usage: check.mjs [--update]';
+
+/** Resolves to the exit code: 0 when the checkout matches its baseline, 1 when it moved. */
+export const run = async (
+  argv,
+  {env = process.env, cwd = process.cwd(), out = text => console.log(text), versionsOf} = {}
+) => {
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return 0;
+  }
+  const {update: updates = false} = argsOf(argv, {flags: ['update'], usage: USAGE});
+  const conn = keyedConnection(env);
+  const top = topOf(cwd);
+  if (!top) throw new Error('no checkout here: run this in the project checkout');
+  const api = (path, o = {}) => request(conn, path, {...o, env});
+  const found = await projectAt(conn, top, api, env);
+  const {name: project} = updates ? await recordedOf(conn, found, api, env) : found;
+  const answer = await api(`/notes/projects/${project}/state.md`);
+  if (answer === null || (answer.status !== 200 && answer.status !== 404)) {
+    throw new Error(`the baseline could not be read: ${answer?.status ?? 'no answer'}`);
+  }
+  const {drifted, report, warning} = await driftReport({
+    top,
+    project,
+    baselineText: answer.status === 404 ? null : answer.text,
+    versionsOf
+  });
+  out(report);
+  if (warning !== null) out(warning);
+  if (updates) {
+    const written = await refreshBaseline({api, top, project, versionsOf});
+    if (written === null || written.status >= 300) {
+      throw new Error(`the baseline could not be written: ${written?.status ?? 'no answer'}`);
+    }
+    out(`baseline: projects/${project}/state.md`);
+    if (written.warning !== null && written.warning !== warning) out(written.warning);
+  }
+  return drifted ? 1 : 0;
+};

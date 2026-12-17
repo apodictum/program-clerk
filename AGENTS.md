@@ -21,9 +21,10 @@ What each harness loads:
   root.
 - **Kiro:** `agent-plugins/program-clerk/`, a package on the Agent Plugins 1.1 standard with its own
   `plugin.json`, `hooks.json`, and `mcp.json`, and copies of the plugin's `scripts/` and `skills/`.
-- **Copilot CLI, and VS Code's Copilot, which runs its runtime:** the same package, by
-  `.github/plugin/marketplace.json`, which it reads before `.claude-plugin/`'s. It runs
-  `com.github.copilot/hooks/hooks.json`, never the package's root `hooks.json`.
+- **Copilot CLI, and VS Code's Copilot, which runs its runtime:** `copilot/program-clerk/`, with
+  copies of `scripts/` and `skills/`, by `.github/plugin/marketplace.json`, which it reads before
+  `.claude-plugin/`'s. Its hooks are in `com.github.copilot/hooks/hooks.json`. Copilot runs a root
+  `hooks.json` beside them, so its package has none, and Kiro's can't be its package.
 - **Devin:** `devin/program-clerk/`, with copies of `scripts/` and `skills/`. Devin runs a plugin's
   `hooks.json` and `hooks/hooks.json` both and injects the `AGENTS.md` at its root into every
   session, so neither the repository's root nor another harness's folder can be its plugin.
@@ -378,9 +379,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   command and never runs either. `connectionOf` reads the file first and `PROGRAM_CLERK_KEY` after
   it. No command the agent runs carries the key or its path.
 - **The MCP tools read the same file at each call:** Claude Code's through
-  `scripts/mcp-headers.mjs`, and OpenCode 1's, grok's, Devin's, and the Agent Plugins package's
-  through `scripts/mcp-bridge.mjs`. grok's names the launcher `session-mark.mjs` keeps in the state
-  folder, a path that stays put across updates. Every place that starts the bridge passes
+  `scripts/mcp-headers.mjs`, and OpenCode 1's, grok's, Copilot's, Devin's, and the Agent Plugins
+  package's through `scripts/mcp-bridge.mjs`. grok's names the launcher `session-mark.mjs` keeps in
+  the state folder, a path that stays put across updates. Every place that starts the bridge passes
   `--harness=`. The bridge never sends a message twice.
 - **A client that loads every tool it is given asks for `core` and the skills' tools, each in a
   line** (`wholeListAddress`, `lib/skill-tools.mjs`, and the address the README gives Goose); one
@@ -439,7 +440,7 @@ holds the harness's side: the question, whether someone can answer it, and the a
   default names (`modelFor`, `agents-model.mjs`), and none when the person set their own.
   `sweep-lead`, which no call starts in Claude Code, is the exception. Codex and Goose take no agent
   from a plugin, and Antigravity none of these files: their sweep's agents are told to read them, so
-  what binds an agent is in the file's body. Copilot takes them from the package's
+  what binds an agent is in the file's body. Copilot takes them from its package's
   `com.github.copilot/agents/`, and, all but the lead, Devin from its package's `agents/` and
   OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`): the person's session leads a sweep in those
   two and in Goose, since an agent can't start others. So Devin's copy of `/sweep`'s skill leaves

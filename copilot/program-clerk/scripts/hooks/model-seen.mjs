@@ -1,0 +1,29 @@
+// SessionStart, in the background. Fails open, silent.
+
+import {existsSync} from 'node:fs';
+import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
+import {call} from '../lib/http.mjs';
+import {identityOf, topOf} from '../lib/checkout.mjs';
+import {findProject} from '../lib/project.mjs';
+import {recordModel} from '../lib/models.mjs';
+
+const deadline = Date.now() + HOOK_BUDGET_MS;
+
+const main = async () => {
+  const payload = readPayload();
+  if (payload.agent_id || typeof payload.model !== 'string') return;
+  const sessionId = payload.session_id;
+  if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
+  const conn = connectionOf();
+  if (!conn) return;
+  const {cwd} = payload;
+  if (!cwd || !existsSync(cwd)) return;
+  const top = topOf(cwd, deadline);
+  if (!top) return;
+  const ask = (path, opts) => call(conn, path, {...opts, deadline});
+  const project = await findProject(conn, identityOf(top, deadline), ask);
+  // Opening a repository adds no project to the account.
+  if (project?.known) await recordModel(ask, project.name, payload.model);
+};
+
+await main().catch(() => {});

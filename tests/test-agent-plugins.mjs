@@ -146,17 +146,18 @@ const filesOf = dir =>
     .map(name => name.replace(/\\/g, '/'))
     .sort();
 
-test("the package's scripts and skills are the plugin's, byte for byte", t => {
-  for (const folder of ['scripts', 'skills']) {
-    const source = filesOf(join(PLUGIN, folder));
-    t.deepEqual(filesOf(join(PACKAGE, folder)), source, `${folder}: run npm run packages`);
-    const differ = source.filter(
-      name =>
-        existsSync(join(PACKAGE, folder, name)) &&
-        !readFileSync(join(PLUGIN, folder, name)).equals(readFileSync(join(PACKAGE, folder, name)))
-    );
-    t.deepEqual(differ, [], `${folder}: run npm run packages`);
-  }
+test("this package's scripts and skills, and Copilot's, are the plugin's, byte for byte", t => {
+  for (const target of [PACKAGE, join(ROOT, 'copilot/program-clerk')])
+    for (const folder of ['scripts', 'skills']) {
+      const source = filesOf(join(PLUGIN, folder));
+      t.deepEqual(filesOf(join(target, folder)), source, `${folder}: run npm run packages`);
+      const differ = source.filter(
+        name =>
+          existsSync(join(target, folder, name)) &&
+          !readFileSync(join(PLUGIN, folder, name)).equals(readFileSync(join(target, folder, name)))
+      );
+      t.deepEqual(differ, [], `${folder}: run npm run packages`);
+    }
 });
 
 const fromPackage = name => pathToFileURL(join(PACKAGE, 'scripts/hooks', name)).href;

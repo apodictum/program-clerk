@@ -243,6 +243,10 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
     readFileSync(join(PLUGIN, '../../agent-plugins/program-clerk/plugin.json'), 'utf8')
   );
   t.deepEqual([ap.name, ap.version], [claude.name, claude.version], 'the Agent Plugins package');
+  const copilot = JSON.parse(
+    readFileSync(join(PLUGIN, '../../copilot/program-clerk/plugin.json'), 'utf8')
+  );
+  t.deepEqual([copilot.name, copilot.version], [claude.name, claude.version], "Copilot's package");
   const claudeServer = read('.mcp.json').mcpServers['program-clerk'];
   const agyServer = read('mcp_config.json').mcpServers['program-clerk'];
   t.equal(agyServer.serverUrl, claudeServer.url);

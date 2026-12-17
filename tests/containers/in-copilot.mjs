@@ -65,7 +65,7 @@ copyFileSync(SIGNED_IN, join(COPILOT_HOME, 'config.json'));
 
 const tree = pluginTree(process.env.REF);
 const mcp = await mcpStandIn('fake-key');
-pointBridgeAt(join(tree, 'agent-plugins', 'program-clerk'), mcp.url);
+pointBridgeAt(join(tree, 'copilot', 'program-clerk'), mcp.url);
 saveKey('fake-key');
 console.log(`\n== marketplace add: ${cut(copilot(['plugin', 'marketplace', 'add', tree]))}`);
 console.log(`== install: ${cut(copilot(['plugin', 'install', 'program-clerk@program-clerk']))}`);

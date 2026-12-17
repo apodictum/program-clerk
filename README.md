@@ -265,8 +265,8 @@ What differs there:
 
 ### In GitHub Copilot CLI
 
-Copilot CLI installs the same package as Kiro from this repository's marketplace, and Copilot Free
-includes it. You need Node.js 22 or later and git on your `PATH`.
+Copilot CLI installs the plugin from this repository's marketplace, and Copilot Free includes it.
+You need Node.js 22 or later and git on your `PATH`.
 
 1. Add the marketplace and install the plugin, in a terminal:
 

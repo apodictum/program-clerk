@@ -1,13 +1,13 @@
 {
   "name": "program-clerk",
-  "description": "Program Clerk for GitHub Copilot CLI, as an Agent Plugins package",
+  "description": "Program Clerk for GitHub Copilot CLI, as a package of its own",
   "owner": {
     "name": "Apodictum LLC"
   },
   "plugins": [
     {
       "name": "program-clerk",
-      "source": "./agent-plugins/program-clerk",
+      "source": "./copilot/program-clerk",
       "description": "Connects Copilot CLI to your Program Clerk account: notes your agents share across projects, machines, and sessions, leases that keep two agents out of one checkout, handoffs between them, and the skills that pick a project up, wrap a session, keep its queue, and maintain the notes (/pickup, /wrap, /sweep, /ingest, /pc)."
     }
   ]

@@ -1,0 +1,245 @@
+// A handoff's patch moves to and from the server without passing through the agent's context.
+
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
+import {join, relative, resolve} from 'node:path';
+import {asksHelp, commandOf} from './args.mjs';
+import {SESSION_ID, cacheDir, holderOf, pruneOlder, sessionOf} from './common.mjs';
+import {jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
+import {STATUS, keysOf, remoteOf, submodulesOf, topOf} from './checkout.mjs';
+import {readMode} from './lease.mjs';
+import {projectAt} from './project.mjs';
+import {stopInSandbox} from './sandbox.mjs';
+
+// The server's cap on an artifact (413 artifactTooLarge past it).
+const MAX_BYTES = 10 * 1024 * 1024;
+const MODE_WAIT_MS = 10_000;
+const PATCHES_KEPT_MS = 7 * 864e5;
+
+const sha256Of = bytes => createHash('sha256').update(bytes).digest('hex');
+
+const holderFrom = env => {
+  const id = sessionOf(env);
+  return SESSION_ID.test(id) ? holderOf(id) : null;
+};
+
+/** Who this session is to the checkout at `path`, as both sides of a lease and a handoff compute it. */
+const who = async ({conn, path, env}) => {
+  const top = topOf(resolve(path));
+  if (!top) throw new Error(`not inside a git checkout: ${path}`);
+  const {mode} = await readMode(conn, Date.now() + MODE_WAIT_MS, env);
+  const repo = remoteOf(top);
+  const {resource, role} = keysOf(top, mode, repo);
+  const api = (path, o = {}) => request(conn, path, {...o, env});
+  return {
+    holder: holderFrom(env),
+    project: (await projectAt(conn, top, api, env)).name,
+    repo: repo || null,
+    to: role,
+    lease: resource,
+    mode,
+    top
+  };
+};
+
+const git = (...args) =>
+  execFileSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    stdio: ['ignore', 'pipe', 'pipe']
+  }).trimEnd();
+
+// The repositories in a `modules` folder: a submodule's name can hold slashes.
+const modulesIn = folder =>
+  existsSync(folder)
+    ? readdirSync(folder, {withFileTypes: true})
+        .filter(entry => entry.isDirectory())
+        .map(({name}) => join(folder, name))
+        .flatMap(dir => (existsSync(join(dir, 'HEAD')) ? [dir] : modulesIn(dir)))
+    : [];
+
+const withNested = dir => [dir, ...modulesIn(join(dir, 'modules')).flatMap(withNested)];
+
+// The folders of the submodules a worktree has now, by the mode of their entries in its index.
+const submoduleFolders = top =>
+  git('-C', top, 'ls-files', '--stage', '-z')
+    .split('\0')
+    .filter(entry => entry.startsWith('160000 '))
+    .map(entry => join(top, entry.slice(entry.indexOf('\t') + 1)));
+
+const linkedWorktree = path => {
+  const top = resolve(path);
+  try {
+    const gitDir = git('-C', top, 'rev-parse', '--absolute-git-dir');
+    const common = resolve(top, git('-C', top, 'rev-parse', '--git-common-dir'));
+    const root = git('-C', top, 'rev-parse', '--show-toplevel');
+    const real = realpathSync.native;
+    if (real(gitDir) !== real(common) && real(root) === real(top)) return {top, gitDir, common};
+  } catch {
+    // not in a checkout
+  }
+  throw new Error(`no linked worktree is at ${path}`);
+};
+
+/**
+ * Removes a linked worktree and its branch, once nothing in it is kept nowhere else. Git refuses one
+ * with a submodule; `submodule deinit` would unregister it in the owner's checkout too, whose
+ * settings a worktree shares, so its folder is emptied here.
+ */
+const removeWorktree = path => {
+  const {top, gitDir, common} = linkedWorktree(path);
+  if (existsSync(join(gitDir, 'locked'))) throw new Error(`${path} is locked: leave it`);
+  const submodules = submodulesOf(top);
+  const stray = submodules.find(({path, as}) => as === null && existsSync(join(top, path, '.git')));
+  if (stray) {
+    throw new Error(
+      `the submodule ${stray.path} in ${path} has a repository that is not the worktree's own: leave it`
+    );
+  }
+  const changes = [
+    git('-C', top, ...STATUS),
+    ...submodules
+      .filter(({as}) => as)
+      .map(({path, as}) => [path, git('-C', join(top, path), ...as, ...STATUS)])
+      .filter(([, inside]) => inside)
+      .map(([path, inside]) => `${path}:\n${inside}`)
+  ]
+    .filter(Boolean)
+    .join('\n');
+  if (changes) {
+    throw new Error(
+      `${path} has changes, so its submitter may still be working there: leave it\n${changes}`
+    );
+  }
+  const kept = join(gitDir, 'modules');
+  for (const module of modulesIn(kept).flatMap(withNested)) {
+    // The work tree named is the module's own folder, since a branch can have dropped the real one.
+    const at = ['--git-dir', module, '--work-tree', module];
+    const only = git(...at, 'log', '--oneline', '--all', 'HEAD', '--not', '--remotes');
+    if (only) {
+      const name = relative(kept, module).replace(/\\/g, '/').replaceAll('/modules/', '/');
+      throw new Error(
+        `the submodule ${name} in ${path} holds commits that no remote it knows has: leave it, or push them, or fetch there when they are pushed\n${only}`
+      );
+    }
+  }
+  let branch = '';
+  try {
+    branch = git('-C', top, 'symbolic-ref', '--short', '--quiet', 'HEAD');
+  } catch {
+    // a detached HEAD has none
+  }
+  const commit = git('-C', top, 'rev-parse', '--short', 'HEAD');
+  for (const folder of submoduleFolders(top)) {
+    for (const name of readdirSync(folder))
+      rmSync(join(folder, name), {recursive: true, force: true});
+  }
+  rmSync(kept, {recursive: true, force: true});
+  git('-C', common, 'worktree', 'remove', top);
+  if (branch) git('-C', common, 'branch', '--quiet', '-D', branch);
+  return {removed: top, branch: branch || null, commit};
+};
+
+/** The commits on `from`'s branch past `base`, as one patch that records its base. */
+const patchOf = (from, base) => {
+  const git = args =>
+    execFileSync('git', ['-C', from, ...args], {encoding: 'utf8', maxBuffer: 1 << 26});
+  const mergeBase = git(['merge-base', base, 'HEAD']).trim();
+  return Buffer.from(git(['format-patch', `--base=${mergeBase}`, `${base}..HEAD`, '--stdout']));
+};
+
+const attach = async ({conn, id, opts, env}) => {
+  const bytes = opts.file
+    ? readFileSync(opts.file)
+    : patchOf(resolve(opts.from ?? '.'), opts.base ?? 'main');
+  if (bytes.length === 0) throw new Error('the patch is empty: no commits past the base');
+  if (bytes.length > MAX_BYTES) {
+    throw new RangeError(
+      `the patch is ${bytes.length} bytes, past the server's ${MAX_BYTES}: name a branch in the handoff's ref instead`
+    );
+  }
+  const actor = holderFrom(env);
+  const query = `ext=patch${actor ? `&actor=${encodeURIComponent(actor)}` : ''}`;
+  const answer = await request(conn, `/handoffs/${encodeURIComponent(id)}/artifact?${query}`, {
+    method: 'PUT',
+    body: bytes.toString('utf8'),
+    contentType: 'text/x-patch; charset=utf-8',
+    env
+  });
+  if (answer === null) throw new Error('no answer from Program Clerk');
+  // A secret refusal names what it found; only the person may send the override, through the tool.
+  if (answer.status !== 200) throw refusalOf(answer, 'the upload was refused');
+  const artifact = jsonOf(answer.text)?.artifact ?? {};
+  const sent = sha256Of(bytes);
+  if (artifact.sha256 !== sent) {
+    throw new Error(`the server holds sha256 ${artifact.sha256}, the patch sent was ${sent}`);
+  }
+  return {id, bytes: bytes.length, sha256: sent};
+};
+
+const fetchArtifact = async ({conn, id, file, env}) => {
+  const answer = await request(conn, `/handoffs/${encodeURIComponent(id)}/artifact`, {env});
+  if (answer === null) throw new Error('no answer from Program Clerk');
+  if (answer.status !== 200) throw refusalOf(answer, 'the artifact could not be read');
+  const bytes = Buffer.from(answer.text, 'utf8');
+  const expected = (answer.headers?.get('etag') ?? '').replace(/^W\//, '').replace(/"/g, '');
+  const got = sha256Of(bytes);
+  if (expected && !expected.startsWith(got)) {
+    throw new Error(`the artifact read has sha256 ${got}, the server names ${expected}`);
+  }
+  const patches = join(cacheDir(env), 'handoffs');
+  // A patch fetched is applied at once, and fetched again when needed.
+  pruneOlder(patches, PATCHES_KEPT_MS);
+  const path = file ?? join(patches, `${id}.patch`);
+  mkdirSync(resolve(path, '..'), {recursive: true});
+  writeFileSync(path, bytes);
+  return {id, path, bytes: bytes.length, sha256: got};
+};
+
+const USAGE = `usage:
+  handoff.mjs who [<path>]
+  handoff.mjs attach <id> [--from WORKTREE] [--base BRANCH] [--file PATCH]
+  handoff.mjs fetch <id> [<file>]
+  handoff.mjs remove <worktree>
+each prints JSON with --json`;
+
+const COMMANDS = {
+  who: {words: 1, flags: ['json']},
+  attach: {words: 1, values: ['from', 'base', 'file'], flags: ['json']},
+  fetch: {words: 2, flags: ['json']},
+  remove: {words: 1, flags: ['json']}
+};
+
+export const run = async (argv, {env = process.env, out = line => console.log(line)} = {}) => {
+  if (asksHelp(argv)) {
+    out(USAGE);
+    return;
+  }
+  const {command, opts} = commandOf(argv, COMMANDS, USAGE);
+  const [arg, file] = opts._;
+  if (command !== 'who' && !arg) throw new TypeError(USAGE);
+  // Each command writes a file, or reads the server, before anything else could say so.
+  stopInSandbox(env);
+  const resultOf = async () => {
+    if (command === 'remove') return removeWorktree(arg);
+    const conn = keyedConnection(env);
+    if (command === 'who') return who({conn, path: arg ?? '.', env});
+    if (command === 'attach') return attach({conn, id: arg, opts, env});
+    return fetchArtifact({conn, id: arg, file, env});
+  };
+  const result = await resultOf();
+  if (opts.json) {
+    out(JSON.stringify(result));
+    return;
+  }
+  for (const [name, value] of Object.entries(result)) out(`${name}: ${value ?? '(none)'}`);
+};

@@ -110,6 +110,12 @@ check(ran(r.out), 'and one with every tool and path allowed', r.out);
 await open();
 await tui.enter('hello');
 await sleep(4000);
+const given = JSON.stringify(model.requests.at(-1));
+check(
+  given.split('[pc] lease:').length === 2 && given.split('[pc] lint').length === 2,
+  "the start's lines reach the model once",
+  given.match(/\[pc\][^"]{0,80}/g)?.join('\n')
+);
 tui.stop();
 r = await headless(['--continue', ...EACH]);
 check(ran(r.out), "and one that goes on with a terminal's session", r.out);

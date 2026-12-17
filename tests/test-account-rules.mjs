@@ -299,7 +299,7 @@ test("every harness whose start reaches its model runs both hooks, before the pr
     'plugins/program-clerk/hooks.json',
     'devin/program-clerk/hooks.json',
     'agent-plugins/program-clerk/hooks.json',
-    'agent-plugins/program-clerk/com.github.copilot/hooks/hooks.json'
+    'copilot/program-clerk/com.github.copilot/hooks/hooks.json'
   ];
   const runs = file =>
     [

@@ -1,0 +1,89 @@
+# Edges
+
+Where `${CLAUDE_PLUGIN_ROOT}` still shows as written below, replace it with the plugin's folder,
+three levels above this file's folder, before you run a command or open a path that holds it.
+
+The server reads each wikilink in a note's body. A link with a cue ("derived from [[X]]") becomes a
+typed edge at once (`derived-from`); the rest become `cites`. This pass triages each default that
+waits in the `edgeType` queue: pick a more specific type, or confirm that `cites` is right.
+
+## Steps
+
+You make the judgment; the harness does the rest.
+
+1. **Prepare.** Claim a batch and write its worksheet:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" prepare edgeType --claim --holder=<holder> --limit=<limit>
+   ```
+
+   A sweep's agent takes the holder and the limit from its prompt. Run alone, leave out `--holder`,
+   and the script names one. The limit runs from 1 to 100, 25 when left out. The script prints the
+   worksheet's path.
+
+2. **Judge.** Read every page through the harness, before you judge:
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" show --worksheet=<worksheet>` lists the
+   items, then prints as many whole items as fit one page, and each page names the next, which
+   `--page=<p>` prints. Run each `show` as a call of its own, with no loop, pipe, or redirect: two
+   pages pass the Bash tool's output limit, and their output comes back cut. Write the decisions map
+   as JSON to a file in a folder of your own: in a sweep, the `scratch` folder your prompt names;
+   run alone, the one `node "${CLAUDE_PLUGIN_ROOT}/scripts/folder.mjs"` prints. Never open the
+   worksheet itself: `show` prints all you need of it.
+
+3. **Resolve:**
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" resolve edgeType --worksheet=<worksheet> --decisions=<file>
+   ```
+
+   Run alone, the script removes the file once it has served, and that folder when nothing else is
+   in it, so remove nothing yourself; in a sweep, the driver removes it.
+
+Each worksheet item carries the link's `snippet` (about 120 characters on each side), the `from` and
+`to` note briefs (title and summary), a `prior` when the source note's `agent.edge_classifications`
+covers this target. When the snippet and the briefs aren't enough, a sweep's agent, which has no
+tool that reads a note, answers by Judgment's rule for doubt; run alone, read the bodies with
+`read_piece` and the record id.
+
+The decisions map holds one value per item id:
+
+```json
+{"<id>": "derived-from", "<id-2>": "reject", "<id-3>": "cites", "<id-4>": "skip"}
+```
+
+- A type accepts the item with that type.
+- `"reject"` and `"cites"` both say the default `cites` is correct, and reject the item.
+- `"skip"` or `null` leaves the item pending: `resolve` reopens its claim and lists it in the
+  report's `reopened[]`.
+
+`resolve` checks the whole decisions file before the first write, and exits 3 on an unknown id or
+type, so a bad file changes nothing.
+
+`resolve` exits 0 when all went well, 1 when some writes failed (listed in the report's
+`failures[]`), and 3 when it refused the decisions file before any write. Run it in a call of its
+own: a non-zero exit cancels the calls made beside it.
+
+A pass that stops before `resolve` gives its batch back with
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/triage.mjs" release edgeType --holder=<holder>`, or
+`--worksheet=<worksheet>` in place of `--holder`. It reopens what the claim still holds.
+
+## Judgment
+
+`resolve` refuses any type but these.
+
+| Type           | When to choose                                                                                                                                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cites`        | The default: the source only refers to the target. **Answer `reject` or `cites`.**                                                                                                                                                                                                                                                     |
+| `derived-from` | The source builds on the target or is grounded in it: its material or idea came from there.                                                                                                                                                                                                                                            |
+| `basis-for`    | Forward derivation: the _target_ was derived from the source ("promoted, generalized, captured, extracted, or distilled to [[target]]"), the origin note recording where its material went. An alias, stored as `derived-from` with the edge reversed, so pick it by the direction the prose reads, not the direction it is stored in. |
+| `supersedes`   | The source replaces the target, which is no longer current.                                                                                                                                                                                                                                                                            |
+| `revises`      | The source amends, refines, clarifies, or extends the target without replacing it; both still apply. "extends [[X]]" lands here, not in `derived-from`.                                                                                                                                                                                |
+| `applies-to`   | The source is about the target: its content applies to the target's subject or domain.                                                                                                                                                                                                                                                 |
+| `contradicts`  | The source disagrees with the target: their claims cannot both hold. Symmetric.                                                                                                                                                                                                                                                        |
+| `related-to`   | A loose link of ideas, stronger than `cites`, where nothing specific fits. Symmetric.                                                                                                                                                                                                                                                  |
+
+Don't force a type to clear the queue: a default `cites` that fits nothing else stays `cites`, a
+reject.
+
+**A `prior` on the worksheet is a prior, not a verdict.** Accept a specific type only when the
+sentence around the link states the relation; a prior with no such sentence is a `reject`.

@@ -11,7 +11,7 @@ import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const PACKAGE = join(ROOT, 'agent-plugins/program-clerk');
+const PACKAGE = join(ROOT, 'copilot/program-clerk');
 const COPILOT = ['--harness=copilot'];
 const HOOKS = join(PACKAGE, 'com.github.copilot/hooks/hooks.json');
 const GATE = 'node scripts/hooks/lease-gate.mjs --harness=copilot';
@@ -190,16 +190,33 @@ test(
   }
 );
 
-test('the marketplace Copilot reads before .claude-plugin names the Agent Plugins package', t => {
+test('the marketplace Copilot reads before .claude-plugin names its own package', t => {
   const market = JSON.parse(readFileSync(join(ROOT, '.github/plugin/marketplace.json'), 'utf8'));
   const claude = JSON.parse(readFileSync(join(ROOT, '.claude-plugin/marketplace.json'), 'utf8'));
   t.deepEqual([market.name, market.owner], [claude.name, claude.owner]);
   t.deepEqual(
     market.plugins.map(plugin => [plugin.name, plugin.source]),
-    [['program-clerk', './agent-plugins/program-clerk']]
+    [['program-clerk', './copilot/program-clerk']]
   );
-  const manifest = JSON.parse(readFileSync(join(PACKAGE, 'plugin.json'), 'utf8'));
-  t.equal(manifest.name, market.plugins[0].name);
+  const json = name => JSON.parse(readFileSync(join(PACKAGE, name), 'utf8'));
+  t.equal(json('plugin.json').name, market.plugins[0].name);
+  // Copilot runs a package's root `hooks.json` beside the one of its own.
+  t.deepEqual(readdirSync(PACKAGE).sort(), [
+    'com.github.copilot',
+    'mcp.json',
+    'plugin.json',
+    'scripts',
+    'skills'
+  ]);
+  const {url} = JSON.parse(readFileSync(join(ROOT, 'plugins/program-clerk/.mcp.json'), 'utf8'))
+    .mcpServers['program-clerk'];
+  t.deepEqual(json('mcp.json').mcpServers, {
+    'program-clerk': {
+      type: 'stdio',
+      command: 'node',
+      args: ['${PLUGIN_ROOT}/scripts/mcp-bridge.mjs', ...COPILOT, '--toolset', url]
+    }
+  });
 });
 
 const fromPackage = name => pathToFileURL(join(PACKAGE, 'scripts/hooks', name)).href;

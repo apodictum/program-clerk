@@ -45,7 +45,7 @@ export const copilotStage = async (project, routes) => {
   });
   mkdirSync(COPILOT_HOME, {recursive: true, mode: 0o700});
   const tree = pluginTree(process.env.REF);
-  const pkg = join(tree, 'agent-plugins', 'program-clerk');
+  const pkg = join(tree, 'copilot', 'program-clerk');
   const mcp = await mcpStandIn('fake-key', {served: true});
   const mcpFile = join(pkg, 'mcp.json');
   writeFileSync(

@@ -54,7 +54,7 @@ const copilot = args => run(COPILOT, args, {env: {...process.env, ...env}});
 console.log('copilot:', copilot(['--version']).split(/\r?\n/)[0]);
 copilot(['plugin', 'marketplace', 'add', 'apodictum/program-clerk']);
 console.log(copilot(['plugin', 'install', 'program-clerk@program-clerk']).split(/\r?\n/)[0]);
-const pkg = join(pluginTree(process.env.REF), 'agent-plugins', 'program-clerk');
+const pkg = join(pluginTree(process.env.REF), 'copilot', 'program-clerk');
 rmSync(INSTALLED, {recursive: true});
 cpSync(pkg, INSTALLED, {recursive: true});
 const mcpFile = join(INSTALLED, 'mcp.json');

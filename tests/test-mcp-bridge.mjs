@@ -412,27 +412,23 @@ test('the script on stdio: the address from its argument, and the harness in its
       );
       t.matchString(asked.headers['user-agent'], /^program-clerk-plugin\/\S+ \(grok\)$/);
 
-      // Copilot and Kiro start the bridge by one line, and /sweep runs in the first alone.
-      for (const [variable, sweeps, harness = 'agent-plugins'] of [
-        ['COPILOT_AGENT_SESSION_ID', true],
-        ['KIRO_SESSION_ID', false],
-        // Devin's own line names it, whatever variable its process has.
-        ['UNRELATED', true, 'devin']
+      // /sweep's agents take their tools from the bridge in two of these.
+      for (const [harness, sweeps] of [
+        ['copilot', true],
+        ['agent-plugins', false],
+        ['devin', true]
       ]) {
         const shared = spawn(
           process.execPath,
           [SCRIPT, `--harness=${harness}`, '--toolset', api.url],
-          {
-            env: {...env, CLAUDE_CODE_SESSION_ID: '', [variable]: 'x'},
-            stdio: ['pipe', 'ignore', 'ignore']
-          }
+          {env, stdio: ['pipe', 'ignore', 'ignore']}
         );
         const over = new Promise(resolve => shared.on('close', resolve));
         shared.stdin.end(`${JSON.stringify(INIT)}\n`);
         t.equal(await over, 0);
         const {url} = api.seen.at(-1);
-        t.equal(new URL(url, api.url).href, toolsetAddress(api.url, {sweeps}), variable);
-        t.equal(/[,=]split(?:,|$)/.test(url), sweeps, `${variable}: the sweep's tools`);
+        t.equal(new URL(url, api.url).href, toolsetAddress(api.url, {sweeps}), harness);
+        t.equal(/[,=]split(?:,|$)/.test(url), sweeps, `${harness}: the sweep's tools`);
       }
 
       const bare = spawn(process.execPath, [SCRIPT], {env, stdio: ['ignore', 'pipe', 'pipe']});
