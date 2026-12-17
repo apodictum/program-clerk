@@ -1,38 +1,29 @@
-// Kiro CLI's sessions: a folder a session, under one for its workspace, with its messages in it. An
-// agent's is a session of its own, and works on after the turn that started it. A headless run's, and a
-// note that Kiro adds, look like a person's: the history of the terminal's prompt alone says what was
-// typed. It is one file a session, or, where the person set `chat.historyMode` to `global`, one for all
-// with the last 1000 entries.
+// Kiro CLI's sessions (`kiro-home.mjs`). An agent's is a session of its own, and works on after the turn
+// that started it. A headless run's, and a note that Kiro adds, look like a person's: the history of the
+// terminal's prompt alone says what was typed.
 
 import {existsSync, readdirSync} from 'node:fs';
-import {homedir} from 'node:os';
-import {dirname, isAbsolute, join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
+import {
+  entryOf,
+  folderOf,
+  foldersIn,
+  historyFile,
+  kiroHomeOf,
+  messagesIn,
+  sessionsDirOf
+} from '../kiro-home.mjs';
 import {isInside} from './inside.mjs';
 import {filed, headOf, lastEnded, rowsIn, rowsOf} from './rows.mjs';
 
-const homeOf = env => env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME'] || homedir();
-
-const kiroHomeOf = ({KIRO_HOME: own = '', ...env}) =>
-  isAbsolute(own) ? own : join(homeOf(env), '.kiro');
-const sessionsDir = env => join(kiroHomeOf(env), 'sessions');
-
-const foldersIn = folder => {
-  try {
-    return readdirSync(folder).map(name => join(folder, name));
-  } catch {
-    return [];
-  }
-};
-
 const aboutOf = folder => jsonOf(readText(join(folder, 'session.json'))) ?? {};
-const messagesIn = folder => join(folder, 'messages.jsonl');
 
 // ── a person's words ────────────────────────────────────────────────────
 
 const sessionsFor = (tops, env) =>
-  foldersIn(sessionsDir(env))
+  foldersIn(sessionsDirOf(env))
     .flatMap(foldersIn)
     .filter(folder => existsSync(messagesIn(folder)))
     .map(folder => ({folder, about: aboutOf(folder)}))
@@ -41,14 +32,6 @@ const sessionsFor = (tops, env) =>
         !parentSessionId && workspacePaths?.some(path => isInside(path, tops))
     )
     .map(({folder, about: {id}}) => filed({id, file: messagesIn(folder)}));
-
-const historyFile = (id, env) =>
-  [join(sessionsDir(env), 'cli', `${id}.history`), join(kiroHomeOf(env), '.cli_bash_history')].find(
-    existsSync
-  );
-
-// A line break in an entry is written `\n`, and a backslash stays as it is.
-const entryOf = text => text.replace(/\r?\n/g, '\\n').trim();
 
 const TALK = /"type":"(?:user|assistant)"/;
 
@@ -130,9 +113,7 @@ const turnEnded = folder => {
 
 /** Whether a session's turn has ended, and its agents' theirs; undefined where a log doesn't say. */
 export const isIdle = (id, env) => {
-  const folder = foldersIn(sessionsDir(env))
-    .map(workspace => join(workspace, id))
-    .find(existsSync);
+  const folder = folderOf(id, env);
   if (folder === undefined) return undefined;
   const agents = foldersIn(dirname(folder)).filter(other => aboutOf(other).parentSessionId === id);
   const ended = [folder, ...agents].map(turnEnded);
