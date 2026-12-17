@@ -375,37 +375,39 @@ test("the end hooks give up a server that never answers inside Claude Code's exi
 });
 
 test("a checkout's mark moves with HEAD and with each changed or untracked file", t => {
+  // The default is a hook's budget, which a busy machine can use up.
+  const markIn = dir => markOf(dir, 60_000);
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const clean = markOf(repo);
+  const clean = markIn(repo);
   t.matchString(clean, /^[0-9a-f]{40}$/);
-  t.equal(markOf(repo), clean, 'an unchanged checkout keeps its mark');
+  t.equal(markIn(repo), clean, 'an unchanged checkout keeps its mark');
 
   const file = join(repo, 'a.txt');
   writeFileSync(file, 'one\n');
   utimesSync(file, 1e9, 1e9);
-  const untracked = markOf(repo);
+  const untracked = markIn(repo);
   t.notEqual(untracked, clean, 'a new untracked file');
   writeFileSync(file, 'three\n');
   utimesSync(file, 1e9, 1e9);
-  const longer = markOf(repo);
+  const longer = markIn(repo);
   t.notEqual(longer, untracked, 'an untracked file edited, by its size');
   utimesSync(file, 2e9, 2e9);
-  t.notEqual(markOf(repo), longer, 'and by its time');
+  t.notEqual(markIn(repo), longer, 'and by its time');
   writeFileSync(file, 'two\n');
 
   git(repo, 'add', 'a.txt');
   git(repo, 'commit', '-q', '-m', 'second');
-  const committed = markOf(repo);
+  const committed = markIn(repo);
   t.notEqual(committed, clean, 'a commit: the tree is clean again, and HEAD moved');
   writeFileSync(file, 'three\n');
-  t.notEqual(markOf(repo), committed, 'a tracked file edited');
+  t.notEqual(markIn(repo), committed, 'a tracked file edited');
   writeFileSync(file, 'two\n');
-  t.equal(markOf(repo), committed, 'and put back as it was');
+  t.equal(markIn(repo), committed, 'and put back as it was');
 
   const outside = join(home, 'outside');
   mkdirSync(outside);
-  t.equal(markOf(outside), null, 'no checkout, no mark');
+  t.equal(markIn(outside), null, 'no checkout, no mark');
   t.equal(markOf(repo, 0), null, 'no time left, no mark');
   removeAll(home);
 });

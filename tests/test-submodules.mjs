@@ -108,21 +108,23 @@ test('a submodule its configuration tells git to leave alone is not named for it
 });
 
 test("a checkout's mark moves with the files of a submodule", t => {
+  // The default is a hook's budget, which a busy machine can use up.
+  const markIn = dir => markOf(dir, 60_000);
   const {repo, wiki, done} = setUp();
   try {
-    const clean = markOf(repo);
+    const clean = markIn(repo);
     t.matchString(clean, /^[0-9a-f]{40}$/);
-    t.equal(markOf(repo), clean);
+    t.equal(markIn(repo), clean);
     const page = join(wiki, 'page.md');
     writeFileSync(page, 'New.\n');
-    const changed = markOf(repo);
+    const changed = markIn(repo);
     t.notEqual(changed, clean, 'a new file');
     writeFileSync(page, 'Longer.\n');
-    t.notEqual(markOf(repo), changed, 'the same file, edited');
+    t.notEqual(markIn(repo), changed, 'the same file, edited');
     rmSync(page);
-    t.equal(markOf(repo), clean, 'and as it was');
+    t.equal(markIn(repo), clean, 'and as it was');
     commit(wiki, 'more');
-    t.notEqual(markOf(repo), clean, 'a commit');
+    t.notEqual(markIn(repo), clean, 'a commit');
   } finally {
     done();
   }
