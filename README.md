@@ -314,6 +314,44 @@ What differs there:
   end each time.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
+### In the GitHub Copilot app
+
+The GitHub Copilot app, GitHub's desktop app, runs the same package on a Copilot CLI of its own. You
+need a GitHub sign-in in the app, and Node.js 22 or later and git. These steps were checked in
+version 1.8.0 on Linux.
+
+1. Add the marketplace and install the plugin. Click **Customize** in the sidebar, then **Add** >
+   **Manage marketplaces…**, enter `apodictum/program-clerk`, and click **Add**. Close the dialog,
+   click **Add** > **Plugin…**, enter `program-clerk@program-clerk`, and click **Install**. A plugin
+   that Copilot CLI installed is already there: the two share the `~/.copilot` folder.
+
+2. Give the machine its key. A machine where another agent already has it is ready. Otherwise, run
+   the pairing in a terminal of your own:
+
+   ```bash
+   node ~/.copilot/installed-plugins/program-clerk/program-clerk/scripts/key.mjs pair
+   ```
+
+3. Start a session on a local folder or repository. Its `[pc]` lines go to the model, not to your
+   screen: ask the agent what they say. For a command, type `/` and its name, such as `/pickup`, and
+   pick it from the list.
+
+To update the plugin, click **Customize** > **Installed** > **Update**.
+
+What differs there:
+
+- The app asks about each script of the plugin's until you trust the repository. After that, unless
+  you change its settings, it asks about no command at all. The plugin still refuses an edit, as
+  [Leases](#leases) describes.
+- The app starts a session in a git worktree of its own unless you choose otherwise. Each worktree
+  has its own lease, or none where your account's leases cover a whole repository.
+- Deleting a session lets its checkout go. Quitting the app doesn't: the next session you start in
+  that checkout, in the app or in Copilot CLI, takes it when the last turn there was over.
+- `/pc reflect` finds no message of yours in the app's sessions, since the app doesn't note which
+  ones you typed.
+- We haven't tested `/sweep` there.
+- `/pc pair` isn't there: pair from a terminal, as in step 2.
+
 ### In VS Code
 
 GitHub Copilot in VS Code runs the same package as Copilot CLI: its Copilot harness shares Copilot
@@ -1146,6 +1184,7 @@ after a yes its hook answers for its own scripts.
 | Agent                        | Who asks about the plugin's scripts                              | What the plugin does after your yes                                                                              |
 | ---------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Claude Code, Grok Build      | The agent, by its own settings                                   | No change                                                                                                        |
+| The GitHub Copilot app       | The app, until you trust the repository                          | No change                                                                                                        |
 | OpenCode, Goose              | Nobody, unless you set the agent to ask                          | No change                                                                                                        |
 | Codex                        | Codex, with a rule for you to save                               | No change: the rule is yours                                                                                     |
 | Antigravity                  | The plugin, once                                                 | Approves its scripts, and runs them outside the sandbox, where they reach your account                           |

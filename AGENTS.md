@@ -22,10 +22,11 @@ What each harness loads:
 - **Kiro:** `agent-plugins/program-clerk/`, a package on the Agent Plugins 1.1 standard with its own
   `plugin.json`, `hooks.json`, and `mcp.json`, and copies of the plugin's `scripts/`, `skills/`, and
   `agents/`, whose rules the sweep's agents read there.
-- **Copilot CLI, and VS Code's Copilot, which runs its runtime:** `copilot/program-clerk/`, with
-  copies of `scripts/` and `skills/`, by `.github/plugin/marketplace.json`, which it reads before
-  `.claude-plugin/`'s. Its hooks are in `com.github.copilot/hooks/hooks.json`. Copilot runs a root
-  `hooks.json` beside them, so its package has none, and Kiro's can't be its package.
+- **Copilot CLI, and the GitHub Copilot app and VS Code's Copilot, which run its runtime:**
+  `copilot/program-clerk/`, with copies of `scripts/` and `skills/`, by
+  `.github/plugin/marketplace.json`, which it reads before `.claude-plugin/`'s. Its hooks are in
+  `com.github.copilot/hooks/hooks.json`. Copilot runs a root `hooks.json` beside them, so its
+  package has none, and Kiro's can't be its package.
 - **Devin:** `devin/program-clerk/`, with copies of `scripts/` and `skills/`. Devin runs a plugin's
   `hooks.json` and `hooks/hooks.json` both and injects the `AGENTS.md` at its root into every
   session, so neither the repository's root nor another harness's folder can be its plugin.
@@ -237,7 +238,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   autopilot, the harness takes a hook's question for a refusal, and Antigravity, set to ask nothing,
   runs the command as if it had a Yes.
   - Copilot documents no sign of a headless run, so the session's log must show two signs that a
-    person is there (`copilot-home.mjs`).
+    person is there (`copilot-home.mjs`). The log of the GitHub Copilot app's sessions has neither
+    the terminal's name nor its message ids, so the hook stays silent there, and `/pc reflect` finds
+    no message.
   - Antigravity's files say what was typed, and not whether it asks, so `agy-home.mjs` reads the
     CLI's own process above the hook: in the foreground of a terminal, with no flag that prints and
     ends or asks nothing, and no such setting.
@@ -367,7 +370,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
   - Kiro's agents and Devin's work on in the background after the turn that started them, so their
     `isIdle` reads the agents' records too.
   - Closing the terminal's window ends a session in Claude Code and grok, and fires no hook in Devin
-    and Goose, so there a closed session is handed over as an idle one.
+    and Goose, nor does quitting the GitHub Copilot app, so there a closed session is handed over as
+    an idle one.
   - No hook says it: `Stop` comes for no stopped turn in Antigravity and Kiro, Kiro sends one for an
     agent too, and a hook added to Codex's file has each person approve the hooks again.
   - A port whose `/new` or `/clear` ends no session needs an `isIdle`, `handedOver` in its lease's
@@ -510,6 +514,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   throwaway project `pc-test-sandbox`; the others run on a stand-in. They stop before saving the key
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test
   key.
+- **`copilot-app.sh` needs a GitHub sign-in that can write to every repository of its account.**
+  Once the stage has run, delete its volume, `pc-test-copilot-app-home`, and have the person revoke
+  the app in GitHub's settings.
 - **`pc-test-agy-home` holds a person's own Google sign-in.** Never read that volume. What a
   stand-in model can show is shown on it (`STAGE=limits`, `reflect`, `sweep`), with no sign-in and
   no network, since Antigravity's sandbox needs Docker's own limits off.
