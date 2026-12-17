@@ -23,6 +23,8 @@ Before adding to a note, read what it already holds, and no more than that write
 `resume_bundle` for the project with `logs: 0`: it gives each note's summary, its size
 (`bodyBytes`), and whether it is split into pieces (`composed`). Then, before each write:
 
+- A note the bundle's `files` gives as `null` isn't there yet: make it with `write_file`, with the
+  frontmatter the data model gives it, its `agent: {summary}` included, and the entry as its body.
 - A note that is not split: read it whole with `read_file`.
 - A split note: list its folder, `projects/<project>/<note>/`, with `list_folder`, and read the
   piece whose subject matches what you are saving.

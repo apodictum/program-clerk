@@ -13,6 +13,9 @@ A **current** note says what is true now; a **record** keeps history, one entry 
 `projects/<project>/archive/`, is out of it, and search still finds it, ranked after live notes.
 Nothing is deleted by retirement.
 
+A note's first entry makes it, with `write_file`: the title its section gives, `type: project`,
+`status: active`, and `agent: {summary}`, a sentence on what it holds.
+
 ## Feedback: the person's rules for working on the project (current)
 
 - **Holds:** rules for how agents work here, each a heading, the rule as its first paragraph, then
@@ -24,6 +27,8 @@ Nothing is deleted by retirement.
   `projects/<project>/archive/feedback/`.
 
 ## Learnings: lessons about the code and the tools (current, by subject)
+
+Titled "<project> — Learnings", of `type: project`.
 
 - **Holds:** a lesson a session paid for and a later one would pay again for: a trap, a tool's
   behavior, a pattern that worked. One `## ` section a lesson, in pieces by subject once split; a
@@ -40,6 +45,8 @@ Nothing is deleted by retirement.
 
 ## Decisions: why the project was built as it is (record)
 
+Titled "<project> — Decisions", of `type: project`.
+
 - **Holds:** one note a decision: the context, what was decided, by whom, and the work that carried
   it out.
 - **Stays out:** the rule a decision sets once it is in force; that lives where sessions read it
@@ -51,7 +58,7 @@ Nothing is deleted by retirement.
 
 ## Stack: the tech stack in use that the repository does not record (current)
 
-Titled "<project> — Tech stack in use".
+Titled "<project> — Tech stack in use", of `type: project`.
 
 - **Holds:** what the project uses that its manifests and config do not say: external tools and
   services (a model checker, a database, a cloud service), the platforms and runtimes it targets and

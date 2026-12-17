@@ -439,3 +439,22 @@ test('a skill that proposes a rule replaces an open proposal, never files a seco
   );
   t.deepEqual(missing, []);
 });
+
+test("the data model gives the title and type of each note /wrap's first step writes", t => {
+  const skills = new URL('../plugins/program-clerk/skills/wrap/', import.meta.url);
+  const skill = readFileSync(new URL('SKILL.md', skills), 'utf8');
+  const model = readFileSync(new URL('references/data-model.md', skills), 'utf8');
+  const step = skill.split(/^## /m).find(part => part.startsWith('1. '));
+  t.ok(step.includes('`write_file`'), 'step 1 says how a note not there yet is made');
+  // The server makes feedback.md when a person accepts its first rule.
+  const notes = new Set(
+    [...step.matchAll(/`(?:projects\/<project>\/)?([a-z]+)\.md`/g)]
+      .map(([, note]) => note)
+      .filter(note => note !== 'feedback')
+  );
+  t.ok(notes.size > 0);
+  for (const note of notes) {
+    const section = model.split(/^## /m).find(part => part.toLowerCase().startsWith(note)) ?? '';
+    t.ok(/^Titled "<project> — [^"]+", of `type: project`\./m.test(section), note);
+  }
+});
