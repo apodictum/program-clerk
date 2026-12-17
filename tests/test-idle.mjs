@@ -3,7 +3,7 @@
 // 0.178.0, Copilot CLI 1.0.127, Antigravity CLI 1.5.30, and Kiro CLI 3.11.0.
 
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
-import {dirname, join, relative} from 'node:path';
+import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {holderOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {isIdle} from '../plugins/program-clerk/scripts/lib/idle.mjs';
@@ -265,7 +265,7 @@ test("kiro: a session's own agents count, and one whose messages say nothing kee
     putKiro(kept, {id}, [turn('turn_start'), turn('turn_end')]);
     for (const [folder, says, what] of [
       [kept, true, "the person's own folder"],
-      [relative(process.cwd(), kept), false, 'a relative one, which Kiro leaves for its own']
+      ['kiro-home', false, 'a relative one, which Kiro leaves for its own']
     ])
       t.equal(isIdle('agent-plugins', id, {...env, KIRO_HOME: folder}), says, what);
   } finally {
