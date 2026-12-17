@@ -2,7 +2,8 @@
 // payload in the shape the hooks read (Claude Code's, with `cwd` always text and `editTargets`
 // added), names the tools that edit, and writes the answers in its harness's form. `lease`: a
 // harness with no session-end event takes a short one. `account_tool`, where `/pc reflect`'s readers
-// have the account's tools: the one a call names (`reflect-hold.mjs`).
+// have the account's tools: the one a call names (`reflect-hold.mjs`). `readersHaveShell`: those readers
+// can run the plugin's scripts.
 
 import {isAbsolute, posix, resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
@@ -126,6 +127,7 @@ const ANTIGRAVITY = {
   readsInTemp: true,
   pageBytes: 9000,
   readsRules: true,
+  readersHaveShell: true,
   sandbox: {name: "Antigravity's sandbox", ask: () => 'with `BypassSandbox` set to true.'},
   consent: {
     kept: 'antigravity-allowed',
@@ -270,6 +272,7 @@ const GOOSE = {
   pageBytes: 46_000,
   breakBytes: 24,
   readsRules: true,
+  readersHaveShell: true,
   editTools: ['write', 'edit'],
   lease: {renewEvery: 900, end: 'released at session end'},
   payload: raw => {
@@ -326,6 +329,7 @@ const AGENT_PLUGINS = {
   backgroundHooks: false,
   startWaitsForTool: false,
   startReachesModel: true,
+  readersHaveShell: true,
   // None: the payload's targets name edits alone.
   editTools: null,
   // Kiro gives its model a typed command as it stands, and a loaded skill's text with no path. The
@@ -457,6 +461,7 @@ const CODEX = {
   startReachesModel: true,
   contextMax: 100_000,
   readsRules: true,
+  readersHaveShell: true,
   editTools: ['apply_patch'],
   lease: {renewEvery: 900, end: handedOver('is released at session end')},
   // `sandbox`: one holds the agent's commands, and not the hooks (`sandbox.mjs`). `ask` says how the

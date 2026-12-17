@@ -881,11 +881,12 @@ back.
   read your messages read it too.
 - **What your team can read:** each proposal, and for each of the project's rules the number of
   sessions it had to be repeated in. From Claude Code, a proposal holds one sentence of yours.
-- **While it reads in Codex, Antigravity, and Kiro,** the agents that read your messages have the
-  account's tools too. Your team reads what those write, so from the start of a run until it lists
-  what it found, the plugin refuses each one that writes, in that whole session. If you don't want
-  to finish a run, tell the agent: it ends the run and removes the pages, and the tools write again.
-  A run left open holds them for a day at most.
+- **While it reads in Codex, Antigravity, Goose, and Kiro,** the agents that read your messages have
+  a shell, and your team reads what is written to your account. So from the start of a run until it
+  has what they found, the plugin's scripts refuse to write, in that whole session: `/wrap` and the
+  queue wait. In Codex, Antigravity, and Kiro, the account's tools that write refuse too. If you
+  don't want to finish a run, tell the agent: it ends the run and removes the pages. A run left open
+  holds for a day at most.
 - **You pick first in the other agents.** A rule drawn from an email you pasted could carry its
   words, so there the agent shows you each proposal and question with the sentence behind it, and
   files only the ones you keep. Answer `all`, `none`, or the numbers, such as `1, 3`, and nothing

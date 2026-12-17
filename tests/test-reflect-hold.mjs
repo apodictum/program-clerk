@@ -1,18 +1,19 @@
-// The account's writing tools, refused while `/pc reflect`'s readers hold the person's words, in each harness
-// whose readers have them. The payloads are cut from real runs of 2026-12-16: Codex 0.178.0, Antigravity
-// CLI 1.5.30, and Kiro CLI 3.11.0.
+// Writing to the account, refused while `/pc reflect`'s readers hold the person's words: by its tools, in
+// each harness whose readers have them, and by the plugin's scripts, where the readers have a shell. The
+// payloads are cut from real runs of 2026-12-16: Codex 0.178.0, Antigravity CLI 1.5.30, and Kiro CLI
+// 3.11.0.
 
-import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {
-  HELD,
   RUN,
   openRunsOf,
-  runsDir
+  runsDir,
+  stopInReflect
 } from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
-import {hookEnv, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, runHook, runScript, scratch} from './helpers.mjs';
 
 const SESSION = '01a28184-43c7-7a13-8f70-6633e4a8e1aa';
 const AGENT = '01a28184-6f65-7e80-8308-96e7957614f3';
@@ -101,20 +102,93 @@ for (const [name, {call, others, session = SESSION, refusal}] of Object.entries(
       const folder = putRun(env, 'shop-1', {session});
       const said = await asks(call('write_file', {agent: AGENT}));
       t.matchString(said, /^\[pc\] write_file did not run\./, "an agent's call");
-      t.ok(said.includes(`file "${folder}"`) && said.includes(`drop "${folder}"`), 'the ways on');
+      t.doesNotMatchString(said, /\.mjs|\bdrop\b/, 'and names it no way past');
       t.matchString(await asks(call('propose_rule')), /did not run/, "the session's own");
       t.matchString(await asks(call('a_new_tool')), /did not run/, 'a tool it does not know');
       t.equal(await asks(call('read_file')), '', 'one that reads goes through');
       t.equal(await asks(others), '', "and another server's");
       t.equal(await asks(call('write_file', {session: AGENT})), '', "and another session's");
-      writeFileSync(join(folder, HELD), '{}');
-      t.equal(await asks(call('write_file')), '', 'after the list');
+      putRun(env, 'shop-1', {session, found: new Date().toISOString()});
+      t.equal(await asks(call('write_file')), '', 'once the findings are read');
       rmSync(folder, {recursive: true});
       t.equal(await asks(call('write_file')), '', 'after the end');
     } finally {
       removeAll(home);
     }
   });
+
+const ITEM = ['--title', 'Found words', '--section', 'inbox', '--body', 'x'];
+const LOG = 'title: Found words\nsummary: It found words.\n---\nThe words.\n';
+const SHELLS = {
+  codex: {CODEX_SESSION_ID: SESSION},
+  antigravity: {ANTIGRAVITY_CONVERSATION_ID: AGENT, ANTIGRAVITY_ROOT_CONVERSATION_ID: SESSION},
+  kiro: {KIRO_SESSION_ID: `sess_${SESSION}`},
+  goose: {AGENT_SESSION_ID: '20261216_3'}
+};
+
+for (const [name, shell] of Object.entries(SHELLS))
+  test(`${name}: no script writes to the account while a run is open, and those that read go on`, async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'shop'));
+    const server = await fakeServer({
+      'GET /notes/projects/': {body: {files: ['shop/']}},
+      'POST /notes/query': {body: {items: [], total: 0}},
+      'POST /resolve': {body: {items: [{filePath: 'projects/shop/queue/_about.md'}]}},
+      'PUT /notes/projects/shop/queue/*': {body: {}}
+    });
+    const env = hookEnv(home, server.base, shell);
+    const runs = (script, ...args) => runScript(script, args, {cwd: repo, env});
+    const writes = () =>
+      server.requests.filter(
+        q => q.method !== 'GET' && /^\/(?:notes\/projects|data)\//.test(q.path)
+      );
+    const session = shell.ANTIGRAVITY_ROOT_CONVERSATION_ID ?? Object.values(shell)[0];
+    const log = join(home, 'log.txt');
+    try {
+      const folder = putRun(env, 'shop-1', {session});
+      writeFileSync(log, LOG);
+      for (const [script, ...args] of [
+        ['queue.mjs', 'file', 'shop', ...ITEM],
+        ['wrap.mjs', log]
+      ]) {
+        const {code, stderr} = await runs(script, ...args);
+        t.equal(code, 1, script);
+        t.matchString(stderr, /^\[pc\] This command wrote nothing\. A \/pc reflect is open/);
+        t.doesNotMatchString(stderr, /\.mjs|\bdrop\b/, 'and names no way past');
+      }
+      t.deepEqual(writes(), []);
+      t.ok(existsSync(log), 'the log waits');
+      const listed = await runs('queue.mjs', 'list', 'shop');
+      t.deepEqual([listed.code, listed.stdout.trim()], [0, '0 items'], 'a list is read');
+      const dropped = await runs('reflect.mjs', 'drop', folder);
+      t.deepEqual([dropped.code, existsSync(folder)], [1, true], 'no agent ends the run');
+      putRun(env, 'shop-1', {session, found: new Date().toISOString()});
+      t.equal(
+        (await runs('queue.mjs', 'file', 'shop', ...ITEM)).code,
+        0,
+        'filed once the findings are read'
+      );
+      t.equal(writes().length, 1);
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  });
+
+test('a script writes while a run is open where the readers have no shell, and in another session', t => {
+  const home = scratch();
+  const env = hookEnv(home, null);
+  const inShell = more => () => stopInReflect('/proposals', {...env, ...more});
+  try {
+    putRun(env, 'a', {session: SESSION});
+    t.throws(inShell({CODEX_SESSION_ID: SESSION}), 'as it would in Codex');
+    for (const name of ['CLAUDE_CODE_SESSION_ID', 'COPILOT_AGENT_SESSION_ID', 'DEVIN_SESSION_ID'])
+      t.doesNotThrow(inShell({[name]: SESSION}), name);
+    t.doesNotThrow(inShell({CODEX_SESSION_ID: AGENT}), 'another session');
+  } finally {
+    removeAll(home);
+  }
+});
 
 test('a run left open holds nothing after a day, nor one that names no session', t => {
   const home = scratch();

@@ -38,7 +38,9 @@ const {home, cwd, env, model, scripts, check, open, finish} = await codexStage(
         total: 1
       }
     },
-    [`GET /notes/projects/${PROJECT}/state.md`]: {status: 404}
+    [`GET /notes/projects/${PROJECT}/state.md`]: {status: 404},
+    'GET /notes/projects/': {body: {files: [`${PROJECT}/`]}},
+    'POST /resolve': {body: {items: [{filePath: `projects/${PROJECT}/queue/_about.md`}]}}
   },
   {mcpUrl: mcp.url}
 );
@@ -165,6 +167,14 @@ check(/did not run/.test(own.out) && !own.asked, "the session's write is refused
 model.steps.set('leak', accountTool('write_file'));
 const leak = await go('leaker', agent('go leak', 'leaker'), {until: 'leak'});
 check(/did not run/.test(leak.out) && !leak.asked, "and an agent's", leak.out);
+const FILING = `queue file ${PROJECT} --title Words --section inbox --body x`;
+model.steps.set('filing', shell(`node ${LAUNCHER} ${FILING}`));
+const filing = await go('filer', agent('go filing', 'filer'), {until: 'filing'});
+check(
+  /wrote nothing/.test(filing.out) && !filing.asked,
+  "nor does a script in an agent's shell",
+  filing.out
+);
 const reads = await go('reads', accountTool('read_file'), {key: 'Enter'});
 check(mcp.calls.join() === 'read_file', 'a read goes through', mcp.calls.join() + reads.out);
 const dropped = await go('dropped', shell(`node ${LAUNCHER} reflect drop ${reflectRun}`));

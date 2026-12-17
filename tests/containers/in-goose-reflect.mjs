@@ -93,6 +93,14 @@ if (folder) {
       yield [helper('go reading'), helper('go rest')];
       return 'both read';
     }),
+    filing: [
+      shell(`${scriptAt('queue')} file ${PROJECT} --title Words --section inbox --body x`),
+      ends('tried')
+    ],
+    filer: scripted(function* () {
+      yield helper('go filing');
+      return 'tried';
+    }),
     merge: reads(file),
     // The second call comes with no word of the person's between.
     file: [filed, filed],
@@ -100,6 +108,12 @@ if (folder) {
     1: filed
   }))
     model.steps.set(step, calls);
+  r = await go('filer');
+  check(
+    JSON.stringify(model.requests.at(-2)).includes('wrote nothing') && sent.length === 0,
+    "no script in a reader's shell writes to the account",
+    r.seen
+  );
   r = await go('readers');
   check(r.out === 'both read' && !r.asked, 'its readers read and write unasked', r.seen);
   check(existsSync(file), 'the findings are there', r.seen);
@@ -136,7 +150,7 @@ if (folder) {
     'with none of their words',
     r.out
   );
-  check(r.out.includes('2 readers on stand-in-reader: '), 'and what its readers used', r.out);
+  check(r.out.includes('3 readers on stand-in-reader: '), 'and what its readers used', r.out);
   check(![plan.run, folder, found].some(existsSync), 'and no page stays');
 }
 await finish();

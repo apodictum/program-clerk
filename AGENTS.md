@@ -64,13 +64,18 @@ What each harness loads:
   except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The gate
   blocks two things: an edit under a lease another holder has, and a tool that writes to the account
   while a `/pc reflect` is open.
-- **The account's writing tools are refused while `/pc reflect` is open, where its readers have
-  them:** in Codex, Antigravity, and Kiro, in the whole session, from `reflect.mjs start` until
-  `file` first has every reader's findings, or `drop` (`lib/reflect-hold.mjs`). The run's folder is
-  the one record of it, so a `file` that stops for a missing reader ends nothing.
-  - A port whose readers have the account's tools gives `account_tool` in its payload, and matches
-    those tools in its hooks file. Copilot's hooks file stays without one, since a hook that fails
-    there refuses the call.
+- **The plugin lets no reader of an open `/pc reflect` write to the account:** the hold is on the
+  whole session, from `reflect.mjs start` until `file` first has every reader's findings, or `drop`
+  (`lib/reflect-hold.mjs`). The run's `run.json` is the one record of it, so a `file` that stops for
+  a missing reader ends nothing.
+  - A refusal names no command, since a refused agent runs the one it names, and `drop` takes a
+    message that the person typed since the run began.
+  - The gate refuses the account's tools in Codex, Antigravity, and Kiro. A port whose readers have
+    them gives `account_tool` in its payload, and matches those tools in its hooks file. Copilot's
+    hooks file stays without one, since a hook that fails there refuses the call.
+  - The plugin's scripts refuse by `request` (`lib/http.mjs`), in those three and in Goose: a port
+    whose readers have a shell says `readersHaveShell`. A script writes through `request` alone, and
+    one that reads by a POST adds its route to `READ_ROUTES`.
   - `READ_TOOLS` (`lib/skill-tools.mjs`) copies what the server marks `readOnlyHint`; a tool it
     doesn't name is refused. Add each new one that only reads.
 - **A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout.** The exceptions are

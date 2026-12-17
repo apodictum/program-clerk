@@ -14,7 +14,7 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
-import {HELD, RUN, RUNS_KEPT_MS, openRunsOf, runsDir} from './reflect-hold.mjs';
+import {RUN, RUNS_KEPT_MS, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, dropAgentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
@@ -26,7 +26,8 @@ export const USAGE = `usage:
   reflect.mjs file <run folder>      file what the readers found, and remove the pages; where the
                                      person has to pick first, list it, and once they answered,
                                      file what they picked
-  reflect.mjs drop <run folder>      end a run with nothing filed, and remove the pages`;
+  reflect.mjs drop <run folder>      end a run with nothing filed, and remove the pages, once the person
+                                     said so`;
 
 const COMMANDS = {start: {values: ['model']}, file: {words: 1}, drop: {words: 1}};
 
@@ -56,7 +57,7 @@ const dayOf = at => at.slice(0, 10);
 // A run's folder goes at its end, so it is one `start` made.
 const runAt = (folder, env) => {
   const ours = dirname(resolve(folder)) === resolve(runsDir(env));
-  const run = ours ? jsonOf(readText(join(folder, RUN))) : null;
+  const run = ours ? runIn(folder) : null;
   if (run === null) throw new TypeError(`no run is at ${folder}\n${USAGE}`);
   return run;
 };
@@ -463,6 +464,8 @@ const sent = async ({api, app, name}, {path, heading, edit, body, words, title})
   };
 };
 
+const HELD = 'held.json';
+
 const listOfOffers = ({offers, reader}) => [
   `Nothing is filed yet: ${reader.name} doesn't mark what you paste, so any of these can come from a text you pasted. Your team can read what you keep.`,
   ...offers.flatMap(({offered, edit, body, quotes}, i) => [
@@ -494,11 +497,37 @@ export const pickedIn = (said, offers) => {
   return offers.filter((_, i) => picked.includes(i + 1));
 };
 
+// The session the command runs in, for `lastTypedSince`.
+const sessionHere = (reader, cwd, env) => ({
+  reader,
+  tops: [topOf(cwd), cwd],
+  current: sessionOf(env),
+  env
+});
+
+// An agent that a hold refused would end the run to get past it, so a run ends on the person's word alone.
+const drop = ({folder, env, cwd, out}) => {
+  stopInSandbox(env);
+  const run = runAt(folder, env);
+  const reader = readerOf(callerOf([], env), env);
+  if (reader === null) throw new Error('give the run up in the agent that started it');
+  if (!lastTypedSince(run.started, sessionHere(reader, cwd, env)))
+    throw new Error(
+      `[pc] Only the person gives a run up, and ${reader.name}'s record of this session has no message of theirs since it began. The session asks them; an agent of the run never does.`
+    );
+  endRun(folder, run);
+  out('nothing filed, and the pages are gone: the next run reads the same messages again');
+  return 0;
+};
+
 const file = async ({folder, env, cwd, now, out}) => {
   const run = runAt(folder, env);
   const {readers} = run;
   const held = jsonOf(readText(join(folder, HELD)));
   const all = held ? held.all : readers.flatMap(foundBy);
+  // Every reader is done, so the account can be written to again, by what follows first.
+  const at = new Date(now).toISOString();
+  if (!run.found) writePrivate(join(folder, RUN), JSON.stringify({...run, found: at}));
 
   const {conn, top, api, project} = await contextOf(env, cwd);
   if (project.name !== run.project)
@@ -529,8 +558,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     waiting.some(p => p.path === path && p.heading === heading);
   let picked = offers;
   if (held) {
-    const session = {reader, tops: [top, cwd], current: sessionOf(env), env};
-    const answer = lastTypedSince(held.at, session);
+    const answer = lastTypedSince(held.at, sessionHere(reader, cwd, env));
     picked = pickedIn(answer, held.offers);
     if (picked === null) {
       for (const line of listOfOffers({offers: held.offers, reader})) out(line);
@@ -545,7 +573,6 @@ const file = async ({folder, env, cwd, now, out}) => {
     for (const line of said) out(line);
     const asked = offers.filter(offer => !isWaiting(offer));
     if (!reader.marksPastes && asked.length) {
-      const at = new Date(now).toISOString();
       writePrivate(join(folder, HELD), JSON.stringify({at, all, offers: asked}));
       for (const line of listOfOffers({offers: asked, reader})) out(line);
       return 0;
@@ -652,9 +679,5 @@ export const run = async (
   }
   const [folder] = opts._;
   if (!folder) throw new TypeError(USAGE);
-  if (command === 'file') return file({folder, env, cwd, now, out});
-  stopInSandbox(env);
-  endRun(folder, runAt(folder, env));
-  out('nothing filed, and the pages are gone: the next run reads the same messages again');
-  return 0;
+  return (command === 'file' ? file : drop)({folder, env, cwd, now, out});
 };

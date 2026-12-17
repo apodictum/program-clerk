@@ -355,6 +355,13 @@ test('a run stays open until its findings are read, and the person can give it u
     await t.rejects(s.call(['file', second.run]), /still at work/);
     t.deepEqual(open(), [second.run], 'and no reader is hurried');
 
+    await t.rejects(s.call(['drop', second.run]), /Only the person gives a run up/);
+    t.deepEqual(open(), [second.run], 'no agent ends it by itself');
+    const typed = [
+      ...exchange('2026-12-12', '/pc reflect'),
+      said('2026-12-12T12:00:30Z', 'stop it')
+    ];
+    s.session(CURRENT, typed, {ago: 0});
     const {code, lines} = await s.call(['drop', second.run]);
     t.deepEqual([code, open(), isLeft(second)], [0, [], false]);
     t.matchString(lines.join(), /nothing filed/);
@@ -362,8 +369,12 @@ test('a run stays open until its findings are read, and the person can give it u
     const third = await s.start([], NOW + 2000);
     t.equal(third.status, 'read', 'the same messages wait');
     s.found(third, []);
-    await s.call(['file', third.run]);
-    t.deepEqual(open(), [], 'filed');
+    const find = s.server.routes['GET /rules/me'];
+    s.server.routes['GET /rules/me'] = {status: 500, body: {}};
+    await t.rejects(s.call(['file', third.run]));
+    t.deepEqual([open(), existsSync(third.run)], [[], true], 'read, though nothing was filed');
+    s.server.routes['GET /rules/me'] = find;
+    t.equal((await s.call(['file', third.run])).code, 0, 'and filed by the next call');
     for (const argv of [['drop'], ['drop', s.home], ['drop', third.run]])
       await t.rejects(s.call(argv), TypeError, argv.join(' '));
     t.ok(existsSync(s.home), 'a folder that is no run stays');

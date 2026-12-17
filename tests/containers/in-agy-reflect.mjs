@@ -77,7 +77,9 @@ for (const [step, calls] of Object.entries({
     name: 'mcp_program-clerk_program-clerk_propose_rule',
     args: {toolSummary: 'Stage step'}
   },
-  reads: accountTool('read_file')
+  reads: accountTool('read_file'),
+  filing: shell(`${scriptAt('queue')} file ${PROJECT} --title Words --section inbox --body x`),
+  filer: helper('go filing')
 }))
   model.steps.set(step, calls);
 for (const [step, until, what] of [
@@ -88,6 +90,12 @@ for (const [step, until, what] of [
   r = await go(step, {until});
   check(/did not run/.test(r.out) && r.questions.length === 0, what, r.questions.join() + r.out);
 }
+r = await go('filer', {until: 'filing'});
+check(
+  r.out.includes('wrote nothing') && r.questions.length === 0,
+  "nor does a script in a reader's shell",
+  r.questions.join() + r.out
+);
 r = await go('reads');
 check(mcp.calls.join() === 'read_file', 'a read goes through', mcp.calls.join() + r.out + r.seen);
 
@@ -164,7 +172,7 @@ check(
   'with none of their words',
   r.out
 );
-check(/4 readers on stand-in: /.test(r.out), 'and what its readers used, the refused one too');
+check(/5 readers on stand-in: /.test(r.out), 'and what its readers used, the refused ones too');
 check(![plan.run, folder, found].some(existsSync), 'and no page stays');
 tui.stop();
 

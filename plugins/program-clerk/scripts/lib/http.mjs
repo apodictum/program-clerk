@@ -4,6 +4,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {sayAtWork} from './at-work.mjs';
 import {callerOf} from './harness.mjs';
 import {NO_KEY, cacheDir, connectionOf} from './common.mjs';
+import {stopInReflect} from './reflect-hold.mjs';
 import {stopInSandbox} from './sandbox.mjs';
 
 // For a server that names no next step: codes of a 503 that applied nothing, so even a write is
@@ -274,8 +275,8 @@ export const keyedConnection = (env = process.env) => {
 // For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for
 // `RATE_WAIT_MS` in all; an outage is waited out until its first failure, which the mark holds for
 // every process, plus `outageMs`. `{status, text, headers}`, or null with no answer; rejects with
-// the account's line when it is suspended, and, where a sandbox holds the agent's commands, with how to
-// run this one outside it.
+// the account's line when it is suspended, where a sandbox holds the agent's commands, with how to run
+// this one outside it, and for a write while a `/pc reflect` is open, with how to go on.
 export const request = async (
   conn,
   path,
@@ -292,8 +293,9 @@ export const request = async (
   } = {}
 ) => {
   stopInSandbox(env);
-  sayAtWork(env);
   const isRead = method === 'GET' || method === 'HEAD';
+  if (!isRead) stopInReflect(path, env);
+  sayAtWork(env);
   const headers = {...extra, authorization: `Bearer ${conn.key}`, 'user-agent': USER_AGENT};
   let payload;
   if (body !== undefined) {

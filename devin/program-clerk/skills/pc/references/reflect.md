@@ -78,9 +78,10 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    they asked, and show them the list's last line again.
 
    When it says a reader left no findings, let one that is still at work finish. One that returned,
-   and that you have started once, start again; after a second time, end the run, and tell the
-   person that nothing was filed, and that they can type the command again, with another model. End
-   it too when the person gives it up:
+   and that you have started once, start again; after a second time, tell the person that nothing
+   was filed, and that they can type the command again, with another model, which ends this run, or
+   give it up. Until then, nothing else writes to the account from this session. Once they said to
+   give it up, and never by yourself:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" drop <run>
