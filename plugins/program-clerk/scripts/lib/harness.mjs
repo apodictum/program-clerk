@@ -307,6 +307,15 @@ const AGENT_PLUGINS = {
   startReachesModel: true,
   // None: the payload's targets name edits alone.
   editTools: null,
+  // Kiro gives its model a typed command as it stands, and a loaded skill's text with no path. The
+  // format's hooks match no tool, so the hook that runs after each one says it (`after-tool.mjs`).
+  skills: {
+    typed: /^\/([a-z-]+)(?!\S)/,
+    loaded: ({powerName, skillName}) => (powerName === 'program-clerk' ? skillName : undefined),
+    asTyped: name =>
+      `[pc] That is Program Clerk's ${name} skill: load plugin::program-clerk::skill::${name} with load_resource, and do what it says for what the person typed.`,
+    afterTool: true
+  },
   lease: SHORT_LEASE,
   payload: raw => ({
     ...raw,
@@ -483,6 +492,8 @@ const plainCommand = (input, session) => {
   return isPlain ? textOf(command) : '';
 };
 
+const TYPED_MAX = 300;
+
 const DEVIN = {
   name: 'devin',
   toolsReadKeyFile: true,
@@ -522,6 +533,15 @@ const DEVIN = {
         : {}),
       editTargets: targetsIn(paths, cwd)
     };
+  },
+  // Devin puts a typed command's arguments after the skill's whole text.
+  skills: {
+    typed: /^\/program-clerk:([a-z-]+)/,
+    loaded: ({skill}) => skill?.replace(/^program-clerk:/, ''),
+    asTyped: (_, prompt) =>
+      `[pc] The person typed: ${prompt.replace(/\s+/g, ' ').slice(0, TYPED_MAX)}`,
+    // For the scripts that the person's one answer covers.
+    more: ' Run each of its scripts in a command of its own, with nothing before or after it: Devin asks the person about any other.'
   },
   consent: {
     kept: 'devin-allowed',

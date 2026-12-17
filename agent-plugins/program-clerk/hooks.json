@@ -39,6 +39,12 @@
         "args": ["${PLUGIN_ROOT}/scripts/hooks/key-renew.mjs", "--harness=agent-plugins"]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/scripts/hooks/skill-folder.mjs", "--harness=agent-plugins"]
+      }
+    ],
     "PreToolUse": [
       {
         "command": "node",

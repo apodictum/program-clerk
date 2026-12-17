@@ -6,6 +6,9 @@
 #
 #   tests/containers/kiro.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=node-fails runs the session whose `node` fails alone, for one prompt.
+#   STAGE=reflect and STAGE=wrap type that command whole in Kiro's terminal, at its default permissions,
+#   and count each question Kiro puts. MODEL=<model> picks another of the plan's; qwen3-coder-next, its
+#   cheapest, by default.
 
 set -euo pipefail
 
@@ -18,8 +21,11 @@ fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
+stage=in-kiro
+if [[ ${STAGE:-} =~ ^(reflect|wrap)$ ]]; then stage=in-kiro-skills; fi
 docker run --rm --label program-clerk.test=1 --name "pc-test-kiro-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   -v "$volume:/home/tester/.local/share/kiro-cli" \
   -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" \
-  pc-test-kiro node /src/tests/containers/in-kiro.mjs
+  -e MODEL -e PROMPT -e LONG \
+  pc-test-kiro node "/src/tests/containers/$stage.mjs"

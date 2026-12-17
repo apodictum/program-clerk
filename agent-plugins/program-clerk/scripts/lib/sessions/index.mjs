@@ -7,7 +7,8 @@
 // person types the plugin's `/pc`. `marksPastes`: the lines leave out what the person pasted, so a quote of them is theirs to share.
 // `lacks`, where a reader needs more than any Node: what is missing here, in a sentence, '' for nothing.
 // `keeps`, where a harness has apps whose sessions are elsewhere: whether this session is one it reads.
-// `usageSince` a time in the session a script runs in, and `lastModelOf` it.
+// `usageSince` a time in the session a script runs in, null where the harness keeps no tokens, and
+// `lastModelOf` it.
 //
 // `agentsModelOf` a job: the model the person chose for the agents the harness starts, '' for none, and
 // `agentsModel` the setting's name. `agentModelOf`: the name a call that starts an agent takes for a
@@ -23,6 +24,7 @@ import {sessions as codex} from './codex.mjs';
 import {sessions as copilot} from './copilot.mjs';
 import {sessions as devin} from './devin.mjs';
 import {sessions as goose} from './goose.mjs';
+import {sessions as kiro} from './kiro.mjs';
 import {sessions as opencode} from './opencode.mjs';
 
 const BY_HARNESS = new Map([
@@ -32,7 +34,8 @@ const BY_HARNESS = new Map([
   ['antigravity', antigravity],
   ['opencode', opencode],
   ['devin', devin],
-  ['goose', goose]
+  ['goose', goose],
+  ['agent-plugins', kiro]
 ]);
 
 /** The harnesses whose sessions the plugin reads, as a person calls them. */

@@ -122,6 +122,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   client may not send. Before the package's root `hooks.json` serves another client, run that
   client's stage, and see each of its edit tools carry the profile and an edit go through when the
   hooks' `node` fails, as `kiro.sh` does.
+  - Kiro gives its model a typed command as it stands, with no skill's text, and a loaded skill with
+    no path. So `skill-folder.mjs` names the skill to load and the plugin's folder, and, since the
+    format's hooks match no tool, `after-tool.mjs` says the folder for a skill the model loads.
 - **Copilot CLI:**
   `{"type": "command", "exec": "node", "args": ["scripts/hooks/<name>.mjs", "--harness=copilot"], "cwd": "${COPILOT_PLUGIN_ROOT}", "timeoutSec": 5}`.
   A `preToolUse` hook that fails refuses the call there, so each runs through a shell that exits 0
@@ -413,10 +416,13 @@ form.
     `STAGE=reflect` of `devin.sh` fails when that changes. In Goose's, a note that its terminal
     leaves as it opens a session says that a person is there, and after a `/new` the prompt's
     history alone does (`goose-home.mjs`): `STAGE=reflect` of `goose.sh` fails when either changes.
-    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript. Where a
-    paste has no mark, its `file` lists and files nothing until the person's latest message in the
-    session's own record is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call
-    carries no pick, so it can neither give one for the person nor misstate theirs.
+    In Kiro's, the history of its terminal's prompt says what was typed. A message typed while Kiro
+    works is in none, and its row differs from Kiro's own notes and an agent's messages in carrying
+    no note of what it is: `STAGE=reflect` of `kiro.sh` fails when either changes. `reflect.mjs` is
+    `/pc reflect`; no test or fixture holds a real person's transcript. Where a paste has no mark,
+    its `file` lists and files nothing until the person's latest message in the session's own record
+    is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so
+    it can neither give one for the person nor misstate theirs.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

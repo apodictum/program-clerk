@@ -449,15 +449,29 @@ test('file: each finding goes where a person settles it, and nothing without its
     t.equal(next.said, 'No message of yours to read here since the last run, on 2026-12-12.');
 
     s.notes[NOTE] += '\n## Compare before asking\n\nRead what others do first.\n';
-    s.session('c', exchange('2026-12-12', 'fine, go on'), {ago: -24 * HOUR});
+    s.session('c', exchange('2026-12-12', 'which account is it, again?'), {ago: -24 * HOUR});
+    for (const proposal of s.proposals) proposal.status = 'rejected';
     const third = await s.start([], NOW + 48 * HOUR);
+    t.equal(third.last, 'The last run here was on 2026-12-12.', 'where no tokens were read');
     t.ok(
       readFileSync(join(third.readers[0].folder, 'rules.md'), 'utf8').includes(
         'You want shorter steps.'
       )
     );
-    s.found(third, []);
+    s.found(third, [
+      {
+        kind: 'broken',
+        source: NOTE,
+        existing: 'Name the test account',
+        about: 'x',
+        rule: 'Say which account\na step uses.',
+        check: null,
+        turns: ['S1.1'],
+        quote: 'which account is it, again?'
+      }
+    ]);
     const held = await s.call(['file', third.run], NOW + 48 * HOUR);
+    t.equal(s.proposals.length, 2, "a rule's own words are no clearer ones");
     t.ok(
       held.lines.includes('"Compare before asking" held: no repeat in 1 session'),
       held.lines.join('\n')

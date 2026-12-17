@@ -26,7 +26,9 @@ import {
   sessionMode,
   takeNotes
 } from '../lib/lease.mjs';
+import {harnessOf} from '../lib/harness.mjs';
 import {newNotices} from '../lib/notices.mjs';
+import {skillLines} from '../lib/skill-folder.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -77,14 +79,20 @@ const renewItems = async (conn, sessionId) => {
   for (const resource of itemsTaken(sessionId)) await renewIfDue(conn, resource, me, now, deadline);
 };
 
+const skillNews = payload => {
+  const harness = harnessOf();
+  return harness.skills?.afterTool ? skillLines(payload, harness).trimEnd() : '';
+};
+
 const main = async () => {
   const payload = readPayload();
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
   const conn = connectionOf();
+  const skill = skillNews(payload);
   // Where the start's lines wait for a tool, the one saying there is no key does too.
   if (!conn) {
-    const waiting = takeNotes(sessionId, payload.agent_id);
+    const waiting = [takeNotes(sessionId, payload.agent_id), skill].filter(Boolean).join('\n');
     if (waiting) tell('PostToolUse', waiting);
     return;
   }
@@ -98,7 +106,7 @@ const main = async () => {
         ),
     payload.agent_id ? '' : newNotices(conn, sessionId, {atStart: false, deadline}).catch(() => '')
   ]);
-  const text = [lease, notices].filter(Boolean).join('\n');
+  const text = [lease, notices, skill].filter(Boolean).join('\n');
   if (text) tell('PostToolUse', text);
 };
 

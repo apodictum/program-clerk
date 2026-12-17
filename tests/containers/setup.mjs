@@ -87,6 +87,15 @@ export const pointMcpAt = (tree, url) => {
   writeFileSync(config, JSON.stringify(servers, null, 2));
 };
 
+/** Points the bridge that the Agent Plugins package in `pkg` starts at `url`. */
+export const pointBridgeAt = (pkg, url) => {
+  const file = join(pkg, 'mcp.json');
+  const config = JSON.parse(readFileSync(file, 'utf8'));
+  const server = config.mcpServers['program-clerk'];
+  server.args = server.args.map(arg => (arg.startsWith('https://') ? url : arg));
+  writeFileSync(file, JSON.stringify(config, null, 2));
+};
+
 export const installPlugin = (ref, {mcpUrl = ''} = {}) => {
   const plugin = pluginTree(ref);
   if (mcpUrl) pointMcpAt(plugin, mcpUrl);

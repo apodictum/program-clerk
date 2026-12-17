@@ -8,15 +8,7 @@ import {dirname, join, resolve} from 'node:path';
 import {teamRulesFor} from './account-rules.mjs';
 import {modelFor} from './agents-model.mjs';
 import {asksHelp, commandOf} from './args.mjs';
-import {
-  cacheDir,
-  fileSafe,
-  pruneOlder,
-  readText,
-  sessionOf,
-  stateDir,
-  writePrivate
-} from './common.mjs';
+import {cacheDir, fileSafe, pruneOlder, readText, sessionOf, writePrivate} from './common.mjs';
 import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
@@ -179,6 +171,13 @@ const contextOf = async (env, cwd) => {
   return {conn, top, api, project};
 };
 
+const lastSaid = last => {
+  if (!last) return '';
+  return last.tokens
+    ? `The last run here read ${about(last.tokens)} tokens.`
+    : `The last run here was on ${dayOf(last.at)}.`;
+};
+
 const start = async ({opts, env, cwd, now}) => {
   const harness = callerOf([], env);
   const reader = readerOf(harness, env);
@@ -259,7 +258,7 @@ const start = async ({opts, env, cwd, now}) => {
   return {
     status: 'read',
     said: `${plural(sessions.length, 'session')} since ${dayOf(turns.map(t => t.at).toSorted()[0])}, ${plural(turns.length, 'message')} of yours, about ${about(tokens)} tokens to read.`,
-    last: state.last?.tokens ? `The last run here read ${about(state.last.tokens)} tokens.` : '',
+    last: lastSaid(state.last),
     waiting: waiting ? `${plural(waiting, 'older message')} left for the next run.` : '',
     open,
     model,
@@ -278,7 +277,10 @@ const headingOf = title => `## ${oneLine(title).replace(/^#+\s*/, '')}`;
 
 const foundBy = ({folder, found: dir}) => {
   const text = readText(join(dir, 'findings.json'));
-  if (!text) throw new Error(`${dir} holds no findings.json: the reader did not finish`);
+  if (!text)
+    throw new Error(
+      `${dir} holds no findings.json: its reader is still at work, or did not finish`
+    );
   const list = jsonOf(text)?.findings;
   if (!Array.isArray(list))
     throw new Error(`${join(dir, 'findings.json')} holds no "findings" list`);
@@ -362,7 +364,8 @@ const judged = ({findings, run, notes, reader, who, day}) => {
       `said again, in ${plural(f.sessions, 'session')}: "${oneLine(f.existing)}" (${f.source})`
     );
     const rule = oneLine(f.rule);
-    if (held && rule && note.whose !== 'team')
+    const isNew = held && rule && rule !== oneLine(firstParagraph(held.body));
+    if (isNew && note.whose !== 'team')
       offers.push({
         path: note.path,
         heading: held.heading,

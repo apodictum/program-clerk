@@ -110,7 +110,12 @@ test("the package's manifest, hooks, and MCP server, each on Agent Plugins 1.1",
   const {$schema, hooks, ...others} = json('hooks.json');
   t.equal($schema, `${SCHEMA}/hooks.schema.json`);
   t.deepEqual(others, {}, 'a closed object');
-  t.deepEqual(Object.keys(hooks).sort(), ['PostToolUse', 'PreToolUse', 'SessionStart']);
+  t.deepEqual(Object.keys(hooks).sort(), [
+    'PostToolUse',
+    'PreToolUse',
+    'SessionStart',
+    'UserPromptSubmit'
+  ]);
   for (const handler of Object.values(hooks).flat()) {
     t.deepEqual(Object.keys(handler).sort(), ['args', 'command'], 'a closed handler');
     t.equal(handler.command, 'node');
@@ -205,6 +210,49 @@ test("the package's hooks with Kiro's payloads: the start's context, a second se
       AP
     );
     t.deepEqual([r.code, r.stdout], [0, ''], "the holder's own edit: no opinion");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test("Kiro's agent is told the skill a typed command names, and the plugin's folder", async t => {
+  const home = scratch();
+  const folder = PLUGIN.replace(/\\/g, '/');
+  const where = `[pc] Program Clerk's plugin is in ${folder}: write that folder wherever its skills say \${CLAUDE_PLUGIN_ROOT}.\n`;
+  const server = await fakeServer({});
+  const said = async (hook, payload, env) => {
+    const r = await runHook(hook, {session_id: S1, cwd: home, ...payload}, env, AP);
+    t.deepEqual([r.code, r.stderr], [0, '']);
+    return r.stdout && JSON.parse(r.stdout).additional_context;
+  };
+  const env = hookEnv(home, server.base);
+  const typed = prompt =>
+    said('skill-folder.mjs', {hook_event_name: 'UserPromptSubmit', prompt}, env);
+  const loaded = (powerName, more, env) =>
+    said(
+      'after-tool.mjs',
+      {
+        hook_event_name: 'PostToolUse',
+        tool_name: 'kiro_powers',
+        tool_input: {powerName, ...more}
+      },
+      env
+    );
+  try {
+    for (const prompt of ['/pc reflect', '/pc'])
+      t.equal(
+        await typed(prompt),
+        `[pc] That is Program Clerk's pc skill: load plugin::program-clerk::skill::pc with load_resource, and do what it says for what the person typed.\n${where}`
+      );
+    for (const prompt of ['go on', 'run /pc', '/pc.md is gone', '/none', '/program-clerk:pc'])
+      t.equal(await typed(prompt), '', prompt);
+    for (const env of [hookEnv(home, server.base), hookEnv(home, null)]) {
+      const wrap = {action: 'readSkill', skillName: 'wrap'};
+      t.equal(await loaded('program-clerk', wrap, env), where.trimEnd());
+      t.equal(await loaded('other', wrap, env), '', "another Power's");
+      t.equal(await loaded('program-clerk', {action: 'activate'}, env), '', 'no skill');
+    }
   } finally {
     await server.close();
     removeAll(home);

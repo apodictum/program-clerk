@@ -239,10 +239,13 @@ What differs there:
 
 - Kiro has no session end, so a lease that no other session takes lapses within 20 minutes of quiet.
 - The Power's hooks run in every session, and its MCP tools and skills load when the conversation
-  names one of its keywords, such as "program clerk", "pickup", or "wrap". `/sweep` and
-  `/pc reflect` don't run there:
-  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents they run
-  in.
+  names one of its keywords, such as "program clerk", "pickup", or "wrap". You type each command by
+  its own name, such as `/pickup` or `/pc reflect`. `/sweep` doesn't run there:
+  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents it runs in.
+- Kiro asks you about each of the plugin's scripts, and about each file it or an agent of its opens
+  outside the checkout, so stay near while `/pc reflect` runs. The agents that read your messages
+  are told to call none of the account's tools, but Kiro gives them those too: should it ask about
+  `program-clerk/write_file` while they read, refuse it, since your team reads what that writes.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In GitHub Copilot CLI
@@ -742,7 +745,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
 in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, and in
-the Goose CLI.
+the Goose CLI. The Kiro CLI runs `/pc reflect` alone.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -855,7 +858,7 @@ session that wrote it gets the short form.
 
 ## What you keep telling your agents
 
-Type `/pc reflect` in a project's checkout, in Claude Code or OpenCode. In Codex, type
+Type `/pc reflect` in a project's checkout, in Claude Code, OpenCode, or Kiro. In Codex, type
 `$program-clerk:pc reflect`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
 `/program-clerk:pc reflect`. It reads your own messages from that project's sessions of the last 30
 days in the same agent, finds what you had to say more than once, and proposes each as a rule. You
@@ -885,6 +888,9 @@ back.
 - **In Antigravity,** it reads what you typed in the CLI's terminal, as far back as the CLI keeps
   its prompt history: 2,000 entries, unless you set `historySize` in the CLI's `settings.json`. It
   doesn't read the sessions of the Antigravity App or its IDE, and doesn't run in them.
+- **In Kiro,** it reads what you typed in the CLI's terminal, what you typed while Kiro worked
+  included. Where you set `chat.historyMode` to `global`, a message counts as yours while it is
+  among the last 1,000 entries of that history. It doesn't read the sessions of Kiro's other apps.
 - **In Goose,** it reads what you typed in the CLI's terminal. Goose doesn't note who is there after
   a `/new` or a `/clear`, so from then on a run takes a message for yours when it is among the last
   100 entries of the CLI's prompt history. What a `goose run --resume` adds to a session you opened
@@ -922,6 +928,8 @@ that is set counts:
      `/pc reflect --model=openrouter/openai/gpt-6-luna`. OpenCode 1 takes none here: set the agent's
      own, below.
    - Devin takes none here either: its own setting, below, is the one choice there.
+   - Kiro takes none, here or in a setting of its own: its agents run on your session's model, which
+     you pick with `/model`.
    - Goose takes any model of the provider your session runs on, as in
      `/program-clerk:pc reflect --model=gpt-6-luna`.
 2. **Your own setting,** for every agent your agent starts for you.
@@ -1024,8 +1032,10 @@ same 8 messages, most of them from the cache. `/sweep` read 0.6 to 0.7 million f
 suggestions, and 0.8 million for 14 and 5, most of them from the cache. In Goose, on NVIDIA's
 Nemotron 3 Ultra, `/pc reflect` read 236,000 to 406,000 tokens for the same 8 messages, most of them
 from the cache. `/sweep` read 0.5 million for 3 summaries and 5 suggestions, and 0.6 million for 14
-and 5, over half of them from the cache. We compared no other models. Each run's report says what it
-used, by model.
+and 5, over half of them from the cache. In the Kiro CLI, `/pc reflect` used 0.3 to 0.9 of the
+plan's credits for the same 8 messages on Qwen3 Coder Next, and 1.3 to 1.9 on MiniMax M2.5. We
+compared no other models. Each run's report says what it used, by model, but in Kiro, which shows
+the credits itself after each turn.
 
 ## Leases
 

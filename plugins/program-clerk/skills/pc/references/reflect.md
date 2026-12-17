@@ -48,6 +48,12 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    - In Goose, with `delegate`, the prompt as its `instructions`, and `extensions: ["developer"]`,
      which are the tools it needs. Make every call in one message. Each one's result comes to you as
      a message once it is done.
+   - In Kiro, with `invoke_sub_agent` and `name: "general-task-execution"`. Have the prompt say to
+     write the file with `fs_write`, since the account's `write_file` writes a note. Make every call
+     in one message, and end your turn there: each one's result comes to you as a message, and until
+     you have them all, run nothing, not even a command that waits. Its agents run on the session's
+     model, so on a first run say that the person picks it with `/model`, in place of
+     `--model=NAME`.
 
 3. **Merge,** with two readers or more, since each saw its own sessions alone. Read each reader's
    `<found>/findings.json`, and no page. Where two say the same, keep the better one in its own
@@ -71,9 +77,9 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    else. For any other message it files nothing, and prints the list again with why: answer what
    they asked, and show them the list's last line again.
 
-   When it says a reader did not finish, and you have started that one once, start it again; after a
-   second time, tell the person that nothing was filed, and that they can type the command again,
-   with another model.
+   When it says a reader left no findings, let one that is still at work finish. One that returned,
+   and that you have started once, start again; after a second time, tell the person that nothing
+   was filed, and that they can type the command again, with another model.
 
 Then show the person every line it printed, each proposal with its address: only they accept a rule.
 Change no rule or file because of a finding.

@@ -1,17 +1,18 @@
 // Inside kiro.sh's container. The third session has a `node` on its PATH that exits 1, so the
 // package's hooks fail.
 
-import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
+import {KIRO, installKiro} from './kiro-stage.mjs';
 import {
   GATE_FILE,
   makeSandbox,
   pathWithFailingNode,
   showFailingNodeStarts,
   pluginTree,
+  pointBridgeAt,
   run,
   saveKey,
   session
@@ -19,7 +20,6 @@ import {
 import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
 const HOME = homedir();
-const KIRO = join(HOME, '.local', 'bin', 'kiro-cli');
 const DUMPS = join(HOME, 'hook-dumps');
 const RECORDER = join(HOME, 'pc-dump');
 const SCHEMA = 'https://agent-plugins.org/schemas/1.1.0';
@@ -40,16 +40,6 @@ const whoami = label => {
   } catch (error) {
     console.log(`\n== whoami ${label}: ${cut(String(error.stderr ?? error.message))}`);
   }
-};
-
-// The package's MCP server, the plugin's bridge, asks a stand-in endpoint in place of the account.
-const pointBridgeAt = (pkg, url) => {
-  const file = join(pkg, 'mcp.json');
-  const config = JSON.parse(readFileSync(file, 'utf8'));
-  config.mcpServers['program-clerk'].args = config.mcpServers['program-clerk'].args.map(arg =>
-    arg.startsWith('https://') ? url : arg
-  );
-  writeFileSync(file, JSON.stringify(config, null, 2));
 };
 
 // A Power of its own whose PreToolUse handler keeps each payload under DUMPS, answering nothing.
@@ -87,21 +77,7 @@ const fileText = name => {
   return existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : 'absent';
 };
 
-console.log(
-  execFileSync(
-    'bash',
-    [
-      '-c',
-      'curl -fsSL --connect-timeout 20 --retry 3 https://cli.kiro.dev/install | bash -s -- --no-modify-path'
-    ],
-    {encoding: 'utf8', timeout: 900_000}
-  )
-    .trim()
-    .split(/\r?\n/)
-    .slice(-2)
-    .join('\n')
-);
-console.log('kiro-cli:', run(KIRO, ['--version']));
+installKiro();
 whoami('before');
 
 const pkg = join(pluginTree(process.env.REF), 'agent-plugins', 'program-clerk');
