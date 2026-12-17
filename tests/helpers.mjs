@@ -51,7 +51,8 @@ export const hookEnv = (home, base, extra = {}) => {
     // A hook writes the rules above the project there, never in the tester's own folder.
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
     PROGRAM_CLERK_RETRY_DELAYS: '20 20',
-    // A slow runner's git takes an end hook's second; the tests of that budget set it back.
+    // A slow runner's git takes a hook's whole budget; the tests of an end hook's set it back.
+    PROGRAM_CLERK_HOOK_BUDGET_MS: '30000',
     PROGRAM_CLERK_END_BUDGET_MS: '10000',
     ...(base === null ? {} : {PROGRAM_CLERK_URL: base, PROGRAM_CLERK_KEY: 'test-key'}),
     ...extra

@@ -22,8 +22,9 @@ export const FRAME_FILES = new Set(['_about.md', '_lead.md']);
 
 export const pageAt = (app, path) => (app ? ` (${app}${path})` : '');
 
-// A hook runs under a 5 s timeout; its calls stop by this point, so a slow server never kills one.
-export const HOOK_BUDGET_MS = 4500;
+// A hook runs under a 5 s timeout; its calls stop by this point, so a slow server never kills one. The
+// tests set `PROGRAM_CLERK_HOOK_BUDGET_MS`, so a slow runner's git leaves theirs made.
+export const HOOK_BUDGET_MS = Number(process.env.PROGRAM_CLERK_HOOK_BUDGET_MS) || 4500;
 
 // Claude Code cuts a SessionEnd hook at 1.5 s, whatever its timeout; an end hook's calls stop by this
 // point, which leaves Node's start and exit inside that bound.
