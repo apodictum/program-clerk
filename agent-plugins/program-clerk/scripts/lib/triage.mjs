@@ -7,7 +7,7 @@ import {asksHelp, commandOf} from './args.mjs';
 import {removeSpent} from './common.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
-import {reportPathFor, worksheetPathFor} from './sweep-files.mjs';
+import {endedPass, reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
 import {renderTriageIndex, renderTriageItem} from './triage-view.mjs';
 import {showPage} from './worksheet-view.mjs';
@@ -161,6 +161,11 @@ export const run = async (
   }
   const {command, kind, opts} = optionsOf(argv);
   if (command === 'show') return show(opts, env, out);
+  const ended = command === 'prepare' ? endedPass(opts.holder, env) : '';
+  if (ended) {
+    out(ended);
+    return 0;
+  }
   const conn = keyedConnection(env);
 
   const api = async (method, path, body) => {
@@ -462,6 +467,11 @@ export const run = async (
     const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
     if (worksheet.kind !== kind)
       throw refused(`worksheet is for kind ${worksheet.kind}, not ${kind}`);
+    const ended = opts.dryRun ? '' : endedPass(worksheet.holder, env, {writes: true});
+    if (ended) {
+      out(ended);
+      return 0;
+    }
     const decisions = readDecisions();
     const label = worksheet.holder ?? opts.label ?? `triage-${today()}`;
 

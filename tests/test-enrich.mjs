@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -303,6 +303,63 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       ['projects/p/log/_about.md'],
       'a folder is a meta note'
     );
+  } finally {
+    await done();
+  }
+});
+
+test('a second prepare under a holder whose pass ended answers with its report, and leases nothing', async t => {
+  const {env, server, enrich, lines, done} = await setUp();
+  try {
+    const report = JSON.stringify({kind: 'enrich', holder: 'h1', written: ['projects/a/one.md']});
+    mkdirSync(sweepDir(env), {recursive: true});
+    writeFileSync(reportPathFor('h1', env), report);
+    t.equal(await enrich(['prepare', '--holder=h1']), 0);
+    t.equal(server.requests.length, 0);
+    t.matchString(lines.join('\n'), /^this pass has ended, .*run nothing more\.\r?\n\{/);
+    t.ok(lines.join('\n').includes(report));
+    t.notOk(existsSync(join(sweepDir(env), 'enrich-h1.json')), 'no new worksheet');
+  } finally {
+    await done();
+  }
+});
+
+test('a second apply writes nothing over a pass that ended clean, and finishes one that had failures', async t => {
+  const {env, server, enrich, lines, file, done} = await setUp();
+  const summary = 'A summary of the note, long enough.';
+  const enrichment = {summary, key_concepts: ['one'], complexity: 'prose'};
+  const item = {
+    recordId: 'r1',
+    filePath: 'projects/a/one.md',
+    bodyHash: 'hash-r1',
+    bodyWikilinks: []
+  };
+  const ws = file('ws.json', {mode: 'missing', holder: 'h1', items: [item]});
+  let failing = true;
+  server.routes['GET /notes/projects/a/one.md'] = {body: ONE_BODY, headers: {etag: '"a1"'}};
+  server.routes['PUT /notes/projects/a/one.md'] = () =>
+    failing ? {status: 409, body: {code: 'claimedByOther', error: 'held'}} : {body: {}};
+  const apply = () => {
+    lines.length = 0;
+    return enrich([
+      'apply',
+      `--worksheet=${ws}`,
+      `--enrichments=${file('enr.json', {'projects/a/one.md': enrichment})}`
+    ]);
+  };
+  const puts = () => server.requests.filter(r => r.method === 'PUT').length;
+  try {
+    t.equal(await apply(), 1);
+    failing = false;
+    t.equal(await apply(), 0, 'the same file again, which finishes it');
+    t.equal(puts(), 2);
+    const kept = readFileSync(reportPathFor('h1', env), 'utf8');
+    t.deepEqual(JSON.parse(kept).written, ['projects/a/one.md']);
+
+    t.equal(await apply(), 0);
+    t.equal(puts(), 2, 'a third writes nothing');
+    t.equal(readFileSync(reportPathFor('h1', env), 'utf8'), kept);
+    t.matchString(lines.join('\n'), /^this pass has ended, /);
   } finally {
     await done();
   }

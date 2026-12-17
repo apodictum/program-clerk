@@ -12,7 +12,7 @@ import {piecesSince} from './folder-pieces.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
 import {stopInSandbox} from './sandbox.mjs';
-import {reportPathFor, sweepDir} from './sweep-files.mjs';
+import {endedPass, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {
   PAGE_CHARS,
   holdsRefusal,
@@ -256,6 +256,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   }
   const {command, opts} = optionsOf(argv);
   if (command === 'show') return show(opts, env, out);
+  const ended = command === 'prepare' ? endedPass(opts.holder, env) : '';
+  if (ended) {
+    out(ended);
+    return 0;
+  }
   // A records list is its own limit unless --limit says fewer: a sweep's shard is prepared whole.
   const wanted = command === 'prepare' && opts.records ? listOf(opts.records) : null;
   const limit = opts.limit ?? wanted?.size ?? DEFAULT_LIMIT;
@@ -569,6 +574,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
   const apply = async () => {
     const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
+    const ended = opts.dryRun ? '' : endedPass(worksheet.holder, env, {writes: true});
+    if (ended) {
+      out(ended);
+      return 0;
+    }
     const raw = JSON.parse(readFileSync(opts.enrichments, 'utf8'));
     const enrichments = raw && typeof raw === 'object' && raw.enrichments ? raw.enrichments : raw;
     const jobs = jobsOf(worksheet, enrichments, opts.worksheet, env);

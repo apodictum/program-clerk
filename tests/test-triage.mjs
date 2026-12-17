@@ -468,6 +468,42 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
   }
 });
 
+test('a second prepare under a holder whose pass ended answers with its report, and changes nothing', async t => {
+  const setup = await setUp(TAG_ROWS);
+  const {dir, env, triage, lines, calls, done} = setup;
+  try {
+    const worksheet = await claimed(setup);
+    const decisions = decide(dir, {s1: 'accept', s2: 'reject', s3: 'defer'});
+    const resolve = ['resolve', 'tagSuggestion', `--worksheet=${worksheet}`];
+    await triage([...resolve, `--decisions=${decisions}`]);
+    const kept = [worksheet, reportPathFor('h1', env)].map(path => readFileSync(path, 'utf8'));
+    const from = calls().length;
+    lines.length = 0;
+    t.equal(await triage(['prepare', 'tagSuggestion', '--claim', '--holder=h1']), 0);
+    t.deepEqual(calls(from), [], 'it claims nothing');
+    t.matchString(lines.join('\n'), /^this pass has ended, .*run nothing more\.\r?\n\{/);
+    t.ok(lines.join('\n').includes(kept[1].trim()), 'the report, for the agent to reply with');
+    t.deepEqual(
+      [worksheet, reportPathFor('h1', env)].map(path => readFileSync(path, 'utf8')),
+      kept,
+      "the worksheet and the sweep's record of the pass stand"
+    );
+
+    // An agent told so has judged the old worksheet again all the same.
+    lines.length = 0;
+    const others = decide(dir, {s1: 'reject', s2: 'accept'});
+    t.equal(await triage([...resolve, `--decisions=${others}`]), 0);
+    t.deepEqual(calls(from), [], 'and resolves nothing');
+    t.equal(readFileSync(reportPathFor('h1', env), 'utf8'), kept[1]);
+    t.matchString(lines.join('\n'), /^this pass has ended, /);
+
+    await triage(['prepare', 'tagSuggestion', '--claim', '--holder=h2']);
+    t.ok(calls(from).length > 0, 'another holder is another pass');
+  } finally {
+    await done();
+  }
+});
+
 test('the report names each link a pass typed, and none it left as it was', async t => {
   const setup = await setUp(EDGE_ROWS);
   const {dir, triage, lines, done} = setup;
