@@ -63,12 +63,21 @@ const TASKS = {enrich, tags: triage, edges: triage, duplicates: triage, reports}
 
 /**
  * What starts one agent of `pass`: its `agent`, a `description`, and its `prompt`. `readsRules`: the harness
- * takes none of the plugin's agents, so this one reads its rules itself.
+ * takes none of the plugin's agents, so this one reads its rules itself. `fileTool`: the name of the tool
+ * that writes a file, where a model takes another.
  */
-export const startOf = (pass, fields, {readsRules = false, project = ''} = {}) => {
+export const startOf = (pass, fields, {readsRules = false, fileTool = '', project = ''} = {}) => {
   const agent = pass === 'reports' ? 'sweep-tools' : 'sweep';
   const {description, task} = TASKS[pass]({...fields, project});
   const rules = readsRules ? [`Read ${ROOT}agents/${agent}.md first: its rules bind you.`] : [];
-  const prompt = [...rules, `Follow ${ROOT}skills/sweep/references/${pass}.md.`, ...task].join(' ');
+  const writes = fileTool
+    ? [`Write a file of yours with ${fileTool} alone: its folder is there already.`]
+    : [];
+  const prompt = [
+    ...rules,
+    `Follow ${ROOT}skills/sweep/references/${pass}.md.`,
+    ...writes,
+    ...task
+  ].join(' ');
   return {agent: `program-clerk:${agent}`, description, prompt};
 };

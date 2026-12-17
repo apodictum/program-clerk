@@ -75,7 +75,7 @@ const PER_ITEM_S = {enrichStale: 52, enrichOversized: 52, triage: 5};
 
 export const USAGE = `usage:
   sweep.mjs begin [--state=FILE] [--include=PASS,PASS] [--exclude=PASS,PASS] [--max-passes=N] [--max-rounds=N] [--model=NAME] [--dry-run]
-  sweep.mjs next [--state=FILE]
+  sweep.mjs next [--state=FILE] [--answered]
 passes: ${[...new Set(Object.values(PASS_FOR))].join(' | ')}
 or a pass's kind alone: ${ALL_KINDS.join(' | ')}
 --exclude takes retire too, the pass that runs after the driver's`;
@@ -85,7 +85,7 @@ const COMMANDS = {
     values: ['state', 'include', 'exclude', 'max-passes', 'max-rounds', 'model'],
     flags: ['dry-run']
   },
-  next: {values: ['state']}
+  next: {values: ['state'], flags: ['answered']}
 };
 
 const namesOf = (list = '') =>
@@ -123,7 +123,8 @@ export const optionsOf = argv => {
       maxPasses: timesOf('--max-passes', opts.maxPasses),
       maxRounds: timesOf('--max-rounds', opts.maxRounds),
       model: opts.model,
-      dryRun: opts.dryRun ?? false
+      dryRun: opts.dryRun ?? false,
+      answered: opts.answered ?? false
     }
   };
 };
@@ -164,7 +165,7 @@ export const run = async (
   };
 
   const holder = holderOf(sessionOf(env) || 'manual');
-  const {readsRules} = callerOf([], env);
+  const {readsRules, fileTool} = callerOf([], env);
 
   /** The account's sweep lease, taken or renewed with `token`; its token, or an Error saying whose. */
   const takeLease = async token => {
@@ -443,7 +444,7 @@ export const run = async (
           for (const agent of entry.agents) {
             agent.scratch = scratchFor(state, agent.holder);
             mkdirSync(agent.scratch, {recursive: true, mode: 0o700});
-            Object.assign(agent, startOf(entry.pass, agent, {readsRules, project}));
+            Object.assign(agent, startOf(entry.pass, agent, {readsRules, fileTool, project}));
           }
           dispatch.push(entry);
           state.holders[kind] = entry.agents.map(agent => agent.holder).filter(Boolean);
@@ -598,6 +599,21 @@ export const run = async (
   const file = resolve(opts.state ?? join(sweepDir(env), 'state.json'));
   const state = JSON.parse(readFileSync(file, 'utf8'));
   state.leaseToken = await takeLease(state.leaseToken);
+  // A lead can run ahead of agents that work in the background, and then counts their work as not done.
+  const unreported = (state.pending ?? [])
+    .filter(kind => HARNESSED.has(PASS_FOR[kind]))
+    .flatMap(kind => passReportsOf(state, kind).filter(report => report.missing))
+    .map(({holder}) => holder);
+  if (unreported.length > 0 && !opts.answered) {
+    save(state);
+    emit({
+      state: file,
+      status: 'waiting',
+      unreported,
+      then: 'Wait for each of these agents that has not answered you. Once every one has, run next with --answered.'
+    });
+    return;
+  }
   // The last plan's agents have returned.
   for (const holder of Object.values(state.holders ?? {}).flat()) {
     rmSync(scratchFor(state, holder), {recursive: true, force: true});

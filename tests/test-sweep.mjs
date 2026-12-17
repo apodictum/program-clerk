@@ -201,6 +201,10 @@ test("an agent's printed task holds all it needs: files that are there, its own 
     );
     t.ok(files.length >= 2 && files.every(file => existsSync(file)), `${what}: ${files}`);
   }
+  t.matchString(
+    startOf('enrich', {...common, mode: 'stale'}, {fileTool: 'fs_write'}).prompt,
+    / Write a file of yours with fs_write alone: its folder is there already\. /
+  );
   const [none, some] = ['', 'shop'].map(project => startOf('reports', common, {project}).prompt);
   t.ok(some.includes('the queue of project shop') && !none.includes('the queue of project'));
   t.notOk(
@@ -286,7 +290,7 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
     t.equal(plan.estimateSeconds, 45 + 100 * 5);
 
     world.by = {newTag: 0, edgeType: 2};
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.match(plan, {status: 'dispatch', stage: 3});
     t.deepEqual(
       plan.dispatch.map(e => e.kind),
@@ -295,7 +299,7 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
     const embeds = () => server.requests.filter(r => r.path === '/maintenance/embed-pending');
     t.equal(embeds().length, 1, 'a next that dispatches embeds nothing');
 
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.equal(plan.status, 'done', 'a count that did not drop is floored, and nothing is left');
     const paths = server.requests.map(r => r.path);
     const embedAt = paths.lastIndexOf('/maintenance/embed-pending');
@@ -341,7 +345,7 @@ test('each agent gets a scratch folder of its own beside the state, and next rem
     writeFileSync(join(folders[0], 'decisions.json'), '{}');
 
     world.by = {newTag: 0};
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.equal(plan.status, 'done');
     for (const folder of folders) t.notOk(existsSync(folder), 'next removes it, files and all');
     t.ok(existsSync(join(sweepDir(env), 'state.json')), 'and keeps the state');
@@ -366,7 +370,7 @@ test('in Codex, whose sandbox keeps an agent out of the cache, they are in the t
     );
     t.equal(dirname(plan.state), sweepDir(env), 'the state stays out of their reach');
     world.by = {newTag: 0};
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.equal(plan.status, 'done');
     t.notOk(existsSync(made), 'and it goes with the sweep');
   } finally {
@@ -465,7 +469,7 @@ test('a stale folder summary is stale enrichment: counted, sharded by the note i
     world.folders = [folder('fa', false), folder('fb', false), folder('fc', false)];
     world.by = {};
     world.pending = {};
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.match(plan, {status: 'done', reason: 'converged', residue: {}});
   } finally {
     await done();
@@ -504,7 +508,7 @@ test('a stale folder summary waits a week, unless a quarter of its pieces change
       folder('fa'),
       ...['fb', 'fc', 'fd'].map(id => ({...folder(id), stale: false}))
     ];
-    const report = await sweep(['next']);
+    const report = await sweep(['next', '--answered']);
     t.match(report, {status: 'done', reason: 'converged', residue: {}});
     t.deepEqual(report.waitingFolders, waiting, 'named with its day, and not residue');
   } finally {
@@ -527,7 +531,7 @@ test("the sweep's agents run on the model named for it, then the person's own, t
     t.equal((await sweep(['begin'])).model, 'haiku');
     t.equal((await sweep(['begin', '--model=opus'])).model, 'opus');
     world.by = {duplicate: 1};
-    t.equal((await sweep(['next'])).model, 'opus', 'one sweep, one choice');
+    t.equal((await sweep(['next', '--answered'])).model, 'opus', 'one sweep, one choice');
     const own = {...env, CLAUDE_CODE_SUBAGENT_MODEL: 'their-model'};
     const printed = [];
     await run(['begin'], {env: own, out: text => printed.push(text)});
@@ -594,11 +598,11 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
     const before = lease().renewedAt;
     await new Promise(resolve => setTimeout(resolve, 5));
     world.by = {duplicate: 1};
-    t.match(await sweep(['next']), {status: 'dispatch'});
+    t.match(await sweep(['next', '--answered']), {status: 'dispatch'});
     t.ok(lease().renewedAt > before, 'each step renews it');
 
     world.by = {};
-    t.match(await sweep(['next']), {status: 'done'});
+    t.match(await sweep(['next', '--answered']), {status: 'done'});
     t.notOk(lease(), 'released when done');
   } finally {
     await done();
@@ -630,7 +634,7 @@ test("a sweep leaves each bucket's live reserve to live work: begin starts nothi
 
     world.by = {newTag: 100, edgeType: 2};
     world.allowance = {liveReserve: 0.25, requests: bucket(120), writes: bucket(30)};
-    const plan = await sweep(['next']);
+    const plan = await sweep(['next', '--answered']);
     t.match(plan, {status: 'done', reason: 'allowance', residue: {newTag: 100, edgeType: 2}});
     t.deepEqual(plan.allowance.low, ['writes']);
     t.deepEqual(plan.rounds.at(-1).after, {...plan.rounds.at(-1).before, newTag: 100});
@@ -649,7 +653,7 @@ test('a closing embed that fails is said, and the sweep still reads its lint and
     await sweep(['begin']);
     world.by = {};
     world.embedFails = true;
-    const plan = await sweep(['next']);
+    const plan = await sweep(['next', '--answered']);
     t.match(plan, {status: 'done', lint: {ok: true}});
     t.matchString(plan.embedAtClose.error, /500 on POST \/maintenance\/embed-pending/);
     t.notOk(server.leases.get('sweep:account'), 'the lease is given back');
@@ -689,7 +693,7 @@ test('a pending set the last pass released back whole is floored at once, its it
     world.by = {duplicate: 1};
     world.pending = {duplicate: [{id: 'd1', payload: {a: 1}, created: 'x'}]};
     world.failing = true;
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.equal(plan.status, 'done');
     t.deepEqual(plan.skipped, {duplicate: [{id: 'd1', payload: {a: 1}, created: 'x'}]});
     t.deepEqual(plan.floors, {duplicate: 1});
@@ -740,7 +744,7 @@ test('a note an enrichment agent skipped goes to no later pass, and the done rep
     world.backfill = [note(1), note(2)];
     world.oversized = 1;
     world.oversizedIds = ['r9'];
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.match(plan, {status: 'dispatch', stage: 1});
     const again = Object.fromEntries(plan.dispatch.map(e => [e.kind, e]));
     t.deepEqual(
@@ -755,7 +759,7 @@ test('a note an enrichment agent skipped goes to no later pass, and the done rep
       'a backfill with a skip goes out as a list, the skipped note left out'
     );
 
-    plan = await sweep(['next']);
+    plan = await sweep(['next', '--answered']);
     t.equal(plan.status, 'done');
     t.deepEqual(plan.skipped, {
       enrichStale: [{recordId: 'r1', filePath: 's/1.md'}],
@@ -787,8 +791,14 @@ test("the done report holds each harness pass's own report, so a reply that drop
     const [first, second] = plan.dispatch.find(e => e.kind === 'tagSuggestion').agents;
     leaves(first, {kind: 'tagSuggestion', accepted: 3});
 
-    world.by = {inefficiencyDetected: 1};
+    const asked = readFileSync(plan.state, 'utf8');
     plan = await sweep(['next']);
+    t.match(plan, {status: 'waiting', unreported: [second.holder]});
+    t.matchString(plan.then, /run next with --answered/);
+    t.equal(readFileSync(plan.state, 'utf8'), asked, 'a lead that ran ahead changes nothing');
+
+    world.by = {inefficiencyDetected: 1};
+    plan = await sweep(['next', '--answered']);
     t.match(plan, {status: 'dispatch', dispatch: [{kind: 'report'}]});
     t.matchString(
       plan.dispatch[0].agents[0].prompt,
@@ -798,7 +808,7 @@ test("the done report holds each harness pass's own report, so a reply that drop
 
     world.by = {};
     plan = await sweep(['next']);
-    t.equal(plan.status, 'done');
+    t.equal(plan.status, 'done', 'the reports pass leaves no file to wait for');
     t.deepEqual(
       Object.keys(plan.passReports),
       ['newTag', 'tagSuggestion'],
@@ -828,7 +838,7 @@ test('the done report says what the sweep cost, where the session keeps a transc
     world.by = {duplicate: 1};
     await sweep(['begin']);
     world.by = {};
-    t.notOk('usage' in (await sweep(['next'])), 'no transcript, no figure');
+    t.notOk('usage' in (await sweep(['next', '--answered'])), 'no transcript, no figure');
 
     const project = join(env.CLAUDE_CONFIG_DIR, 'projects', '-app');
     mkdirSync(project, {recursive: true});
@@ -844,7 +854,7 @@ test('the done report says what the sweep cost, where the session keeps a transc
       }) + '\n'
     );
     world.by = {};
-    const report = await sweep(['next']);
+    const report = await sweep(['next', '--answered']);
     t.equal(report.status, 'done');
     t.match(report.usage, [{who: 'session', model: 'large', calls: 1, input: 5, output: 2}]);
   } finally {

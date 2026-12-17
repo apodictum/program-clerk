@@ -20,7 +20,8 @@ What each harness loads:
 - **Goose:** the whole repository, by `.goose-plugin/plugin.json` and `hooks/hooks.json` at the
   root.
 - **Kiro:** `agent-plugins/program-clerk/`, a package on the Agent Plugins 1.1 standard with its own
-  `plugin.json`, `hooks.json`, and `mcp.json`, and copies of the plugin's `scripts/` and `skills/`.
+  `plugin.json`, `hooks.json`, and `mcp.json`, and copies of the plugin's `scripts/`, `skills/`, and
+  `agents/`, whose rules the sweep's agents read there.
 - **Copilot CLI, and VS Code's Copilot, which runs its runtime:** `copilot/program-clerk/`, with
   copies of `scripts/` and `skills/`, by `.github/plugin/marketplace.json`, which it reads before
   `.claude-plugin/`'s. Its hooks are in `com.github.copilot/hooks/hooks.json`. Copilot runs a root
@@ -141,7 +142,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   - Kiro gives its model a typed command as it stands, with no skill's text, and a loaded skill with
     no path. So `skill-folder.mjs` names the skill to load, the page for the word typed after it,
     and the plugin's folder, and, since the format's hooks match no tool, `after-tool.mjs` says the
-    folder for a skill the model loads.
+    folder for a skill the model loads. For `/sweep` it names a page instead (`inPlace`), the few
+    steps of the person's session: a small model given the whole skill led the sweep itself.
 - **Copilot CLI:**
   `{"type": "command", "exec": "node", "args": ["scripts/hooks/<name>.mjs", "--harness=copilot"], "cwd": "${COPILOT_PLUGIN_ROOT}", "timeoutSec": 5}`.
   A `preToolUse` hook that fails refuses the call there, so each runs through a shell that exits 0
@@ -286,7 +288,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
     `approve-for-me` or `allow-all` among the policies in a `permissions.yaml`, `/tools trust-all`
     typed in the session, or `--trust-all-tools` on the terminal's process.
   - Run `STAGE=questions` of `kiro.sh` on each new version: it fails when the question doesn't come
-    once, or a yes leaves one of Kiro's.
+    once, or a yes leaves one of Kiro's. `STAGE=sweep` lists what Kiro asked about and what it cost:
+    watch it, and stop it when the session looks in on its agent.
 - **In Copilot, Devin, and Kiro, the same Yes covers a write whose every file is in a folder
   `agentFolder` made** (`isInAgentFolder`), by its real path. A patch names its files in its text
   alone, so `lib/patch.mjs` must read every header that Copilot's parser takes: it trims a header,
@@ -438,9 +441,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   never by a wildcard: every schema is read again at each of its calls. It names no `model`, which
   would override the person's own choice; a script prints the one the command or the account's
   default names (`modelFor`, `agents-model.mjs`), and none when the person set their own.
-  `sweep-lead`, which no call starts in Claude Code, is the exception. Codex and Goose take no agent
-  from a plugin, and Antigravity none of these files: their sweep's agents are told to read them, so
-  what binds an agent is in the file's body. Copilot takes them from its package's
+  `sweep-lead`, which no call starts in Claude Code, is the exception. Codex, Goose, and Kiro take
+  no agent from a plugin, and Antigravity none of these files: their sweep's agents are told to read
+  them, so what binds an agent is in the file's body. Copilot takes them from its package's
   `com.github.copilot/agents/`, and, all but the lead, Devin from its package's `agents/` and
   OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`): the person's session leads a sweep in those
   two and in Goose, since an agent can't start others. So Devin's copy of `/sweep`'s skill leaves
@@ -477,11 +480,13 @@ holds the harness's side: the question, whether someone can answer it, and the a
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.
-  - `sweep.mjs` is `/sweep`'s driver, and `sweep-prompts.mjs` each agent's whole task, which the
-    plan prints, so the lead opens no reference; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are
-    its passes' harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that
-    its harness shows whole: an adapter's `pageBytes` says how much, where Claude Code's limit
-    doesn't fit, and its `breakBytes` keeps a page under a limit in lines too.
+  - `sweep.mjs` is `/sweep`'s driver. Its `next` answers `waiting` while an agent of the last plan
+    has left no report, since a lead can run ahead of agents in the background, and goes on with
+    `--answered`. `sweep-prompts.mjs` holds each agent's whole task, which the plan prints, so the
+    lead opens no reference; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are its passes'
+    harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that its harness
+    shows whole: an adapter's `pageBytes` says how much, where Claude Code's limit doesn't fit, and
+    its `breakBytes` keeps a page under a limit in lines too.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
   keeps leases by the server's rules.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no

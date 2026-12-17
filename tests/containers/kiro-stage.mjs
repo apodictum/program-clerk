@@ -33,6 +33,29 @@ export const installKiro = () => {
 // ── Kiro's own record ───────────────────────────────────────────────────
 
 export const ROOT = join(homedir(), '.kiro', 'sessions');
+const rowsIn = file =>
+  readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .flatMap(line => {
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        return [];
+      }
+    });
+/** The rows of the agents that an agent started, which Kiro keeps in that one's folder, a list each. */
+export const nestedIn = ({id}) =>
+  readdirSync(ROOT)
+    .map(workspace => join(ROOT, workspace, id, 'sub-executions'))
+    .filter(existsSync)
+    .flatMap(folder => readdirSync(folder).map(name => rowsIn(join(folder, name))));
+/** What Kiro asked the person about in these rows: a command, or a file's path. */
+export const askedIn = rows =>
+  rows
+    .filter(({payload}) => payload?.type === 'pending_interaction')
+    .map(({payload: {question, _meta}}) => String(_meta?.kiro?.consent?.resource ?? question));
+
 /** Each session Kiro keeps, the newest first, with its rows. */
 export const kiroSessions = () =>
   readdirSync(ROOT)

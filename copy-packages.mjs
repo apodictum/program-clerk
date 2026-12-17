@@ -1,17 +1,22 @@
 // Copies the plugin's scripts and skills into the packages whose format refuses a path outside
 // them: the Agent Plugins package, Copilot's, and Devin's, and writes the plugin's agents into the last
-// two, each in its harness's form. Their tests fail until this runs.
+// two, each in its harness's form. Kiro takes no agent from the first, so its agents read their rules in
+// the plugin's files. The tests fail until this runs.
 
 import {cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {copilotAgent, copilotFile} from './copilot-agents.mjs';
 import {devinAgent, devinSkill} from './devin-agents.mjs';
 
 const plugin = new URL('plugins/program-clerk/', import.meta.url);
-const PACKAGES = ['agent-plugins/program-clerk/', 'copilot/program-clerk/', 'devin/program-clerk/'];
+const PACKAGES = {
+  'agent-plugins/program-clerk/': ['scripts', 'skills', 'agents'],
+  'copilot/program-clerk/': ['scripts', 'skills'],
+  'devin/program-clerk/': ['scripts', 'skills']
+};
 
-for (const name of PACKAGES) {
+for (const [name, folders] of Object.entries(PACKAGES)) {
   const target = new URL(name, import.meta.url);
-  for (const folder of ['scripts', 'skills']) {
+  for (const folder of folders) {
     const into = new URL(folder, target);
     rmSync(into, {recursive: true, force: true});
     cpSync(new URL(folder, plugin), into, {recursive: true});

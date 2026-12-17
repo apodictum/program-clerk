@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {MADE} from '../../plugins/program-clerk/scripts/lib/common.mjs';
-import {KIRO, MODEL, OURS, kiroSessions, kiroStage} from './kiro-stage.mjs';
+import {KIRO, MODEL, OURS, askedIn, kiroSessions, kiroStage} from './kiro-stage.mjs';
 import {session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 
@@ -33,11 +33,11 @@ const {cwd, env, tui, check, open, turn, finish} = await kiroStage(PROJECT, {
 
 /** What Kiro asked the person about so far: a command, or a file's path, as its record has it. */
 const put = () =>
-  kiroSessions()
-    .flatMap(({rows}) => rows)
-    .filter(({payload}) => payload.type === 'pending_interaction')
-    .toSorted((a, b) => (a.timestamp < b.timestamp ? -1 : 1))
-    .map(({payload: {question, _meta}}) => String(_meta?.kiro?.consent?.resource ?? question));
+  askedIn(
+    kiroSessions()
+      .flatMap(({rows}) => rows)
+      .toSorted((a, b) => (a.timestamp < b.timestamp ? -1 : 1))
+  );
 
 /** A turn, with the questions that Kiro put in it: a model can run a command of its own on the way. */
 const go = async text => {

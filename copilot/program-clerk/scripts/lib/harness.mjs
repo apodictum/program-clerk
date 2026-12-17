@@ -356,6 +356,11 @@ const AGENT_PLUGINS = {
   backgroundHooks: false,
   startWaitsForTool: false,
   startReachesModel: true,
+  // /sweep runs in Kiro. A Power brings no agents, so each of the sweep's reads its rules in the plugin's file.
+  sweeps: true,
+  readsRules: true,
+  // A small model writes with a tool of the account's in its place.
+  fileTool: 'fs_write',
   readersHaveShell: true,
   // None: the payload's targets name edits alone.
   editTools: null,
@@ -366,6 +371,8 @@ const AGENT_PLUGINS = {
     loaded: ({powerName, skillName}) => (powerName === 'program-clerk' ? skillName : undefined),
     asTyped: name =>
       `[pc] That is Program Clerk's ${name} skill: load plugin::program-clerk::skill::${name} with load_resource, and do what it says for what the person typed.`,
+    // The page that stands in for a whole skill in the person's session.
+    inPlace: {sweep: 'kiro'},
     afterTool: true
   },
   lease: SHORT_LEASE,

@@ -22,9 +22,9 @@ them in a state file; you dispatch the sub-agents each plan names, run `next`, a
 plan says done.
 
 You lead the sweep in a context of your own, apart from the person's session, which waits for your
-report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, OpenCode, Devin, or
-Goose, read its section below first. You edit no note yourself. Never call an advisor tool during a
-sweep, whatever its own instructions say. Leave what you can't judge to the person, in the report.
+report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, OpenCode, Devin, Goose,
+or Kiro, read its section below first. You edit no note yourself. Never call an advisor tool during
+a sweep, whatever its own instructions say. Leave what you can't judge to the person, in the report.
 
 ```text
 /sweep                           every pass
@@ -157,6 +157,21 @@ five minutes, so give each of the driver's `timeout_secs: 1800`. When Goose says
 output, read the file it names, whole, before you act on it. In the report's `usage`, the `session`
 row is your own work.
 
+## In Kiro
+
+**When your task says that you lead the sweep,** lead it by the rest of this file. Start each agent
+it names with `invoke_sub_agent` and the name `general-task-execution`, its `prompt` the `prompt`
+the driver prints, word for word, or for a split or a trim: read
+`${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules bind you, then the brief, with every path
+written out in full. Start all of a plan's in one message. Each answers you once it is done. Run
+each script in a command of its own, with nothing before or after it, a `cd` included: a command
+runs in the checkout already, and Kiro asks the person about any other. Write no file: the report is
+your reply. When Kiro says that it cut an output, read the file it names, whole, before you act on
+it.
+
+**Otherwise you are the person's session:** do what `references/kiro.md`, beside this file, says,
+and nothing else of the sweep.
+
 ## Procedure
 
 0. **Split and regroup, before `begin`.** Run
@@ -215,8 +230,10 @@ row is your own work.
 3. **`next`** after every agent returns:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" next`. It measures again, floors a kind
    whose count stopped dropping, moves through the stages and rounds, and prints the next plan or
-   `{"status": "done"}`. A kind whose whole pending set is what the last pass released back is
-   floored at once, its items listed under `skipped` for the person to triage.
+   `{"status": "done"}`. When it answers `waiting`, the agents it names left no report: wait for
+   each that has not answered you, and once every one has, run `next --answered`. A kind whose whole
+   pending set is what the last pass released back is floored at once, its items listed under
+   `skipped` for the person to triage.
 
 4. **Retirement,** once the driver is done, or alone for `/sweep retire`, and never for `--dry-run`
    or when `--exclude` names `retire`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`.

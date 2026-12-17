@@ -146,9 +146,13 @@ const filesOf = dir =>
     .map(name => name.replace(/\\/g, '/'))
     .sort();
 
-test("this package's scripts and skills, and Copilot's, are the plugin's, byte for byte", t => {
-  for (const target of [PACKAGE, join(ROOT, 'copilot/program-clerk')])
-    for (const folder of ['scripts', 'skills']) {
+test("this package's copies, and Copilot's, are the plugin's, byte for byte", t => {
+  for (const [target, folders] of [
+    // Kiro takes no agent from a package: the sweep's read their rules in these.
+    [PACKAGE, ['scripts', 'skills', 'agents']],
+    [join(ROOT, 'copilot/program-clerk'), ['scripts', 'skills']]
+  ])
+    for (const folder of folders) {
       const source = filesOf(join(PLUGIN, folder));
       t.deepEqual(filesOf(join(target, folder)), source, `${folder}: run npm run packages`);
       const differ = source.filter(
@@ -251,6 +255,12 @@ test("Kiro's agent is told the skill a typed command names, and the plugin's fol
       t.equal(
         await typed(prompt),
         `[pc] That is Program Clerk's pc skill: load plugin::program-clerk::skill::pc with load_resource, and do what it says for what the person typed.\n${part}${where}`,
+        prompt
+      );
+    for (const prompt of ['/sweep', '/sweep enrich', '/sweep --dry-run'])
+      t.equal(
+        await typed(prompt),
+        `[pc] For that command here, read ${folder}/skills/sweep/references/kiro.md, and do what it says for what the person typed. Load no skill for it.\n${where}`,
         prompt
       );
     for (const prompt of ['go on', 'run /pc', '/pc.md is gone', '/none', '/program-clerk:pc'])

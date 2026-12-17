@@ -257,10 +257,11 @@ What differs there:
 - Kiro has no session end, so a lease that no other session takes lapses within 20 minutes of quiet.
 - The Power's hooks run in every session, and its MCP tools and skills load when the conversation
   names one of its keywords, such as "program clerk", "pickup", or "wrap". You type each command by
-  its own name, such as `/pickup` or `/pc reflect`. `/sweep` doesn't run there:
-  [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents it runs in.
+  its own name, such as `/pickup` or `/pc reflect`.
 - A smaller model runs commands of its own on the way, such as `ls`, and Kiro asks about each, so
-  stay near while `/pc reflect` runs.
+  stay near while `/pc reflect` or `/sweep` runs. Read each command before you allow it. In one of
+  our test runs, an agent that had lost its way asked to print the key file, and **Approve all
+  pending** would have let it.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In GitHub Copilot CLI
@@ -762,8 +763,8 @@ arrived for the project, and what it sent that another session hasn't resolved.
 ## Tools you run when you want them
 
 Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, and in
-the Goose CLI. The Kiro CLI runs `/pc reflect` alone.
+in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, in the
+Goose CLI, and in the Kiro CLI.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -798,7 +799,9 @@ lists it.
 In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
 `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each
 time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, where you type
-`/sweep`, and in Devin and Goose, start it in a new session, which leads the sweep itself.
+`/sweep`, and in Devin and Goose, start it in a new session, which leads the sweep itself. In Kiro,
+type `/sweep`, and stay near too: Kiro asks about each of the account's tools, unless you
+[allow them](#choices-that-are-yours), and about any command that an agent adds of its own.
 
 ## /ingest and /pc
 
@@ -1057,9 +1060,10 @@ suggestions, and 0.8 million for 14 and 5, most of them from the cache. In Goose
 Nemotron 3 Ultra, `/pc reflect` read 236,000 to 406,000 tokens for the same 8 messages, most of them
 from the cache. `/sweep` read 0.5 million for 3 summaries and 5 suggestions, and 0.6 million for 14
 and 5, over half of them from the cache. In the Kiro CLI, `/pc reflect` used 0.3 to 0.9 of the
-plan's credits for the same 8 messages on Qwen3 Coder Next, and 1.3 to 1.9 on MiniMax M2.5. We
-compared no other models. Each run's report says what it used, by model, but in Kiro, which shows
-the credits itself after each turn.
+plan's credits for the same 8 messages on Qwen3 Coder Next, and 1.3 to 1.9 on MiniMax M2.5. `/sweep`
+used 1.3 to 1.4 for 3 summaries and 5 suggestions on Qwen3 Coder Next. We compared no other models.
+Each run's report says what it used, by model, but in Kiro, which shows the credits itself after
+each turn.
 
 ## Leases
 

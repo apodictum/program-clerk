@@ -412,12 +412,8 @@ test('the script on stdio: the address from its argument, and the harness in its
       );
       t.matchString(asked.headers['user-agent'], /^program-clerk-plugin\/\S+ \(grok\)$/);
 
-      // /sweep's agents take their tools from the bridge in two of these.
-      for (const [harness, sweeps] of [
-        ['copilot', true],
-        ['agent-plugins', false],
-        ['devin', true]
-      ]) {
+      // /sweep's agents take their tools from the bridge in these.
+      for (const harness of ['copilot', 'agent-plugins', 'devin']) {
         const shared = spawn(
           process.execPath,
           [SCRIPT, `--harness=${harness}`, '--toolset', api.url],
@@ -427,8 +423,8 @@ test('the script on stdio: the address from its argument, and the harness in its
         shared.stdin.end(`${JSON.stringify(INIT)}\n`);
         t.equal(await over, 0);
         const {url} = api.seen.at(-1);
-        t.equal(new URL(url, api.url).href, toolsetAddress(api.url, {sweeps}), harness);
-        t.equal(/[,=]split(?:,|$)/.test(url), sweeps, `${harness}: the sweep's tools`);
+        t.equal(new URL(url, api.url).href, toolsetAddress(api.url, {sweeps: true}), harness);
+        t.ok(/[,=]split(?:,|$)/.test(url), `${harness}: the sweep's tools`);
       }
 
       const bare = spawn(process.execPath, [SCRIPT], {env, stdio: ['ignore', 'pipe', 'pipe']});
