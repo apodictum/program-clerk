@@ -105,7 +105,7 @@ export const USAGE = `usage:
   queue.mjs trackers <project>
 each prints JSON with --json`;
 
-const ITEM = {words: 2, flags: ['json']};
+const ITEM = {words: 2, text: 1, flags: ['json']};
 const COMMANDS = {
   list: {words: 1, values: ['section'], flags: ['json']},
   all: {values: ['section', 'priority', 'limit'], flags: ['json']},
@@ -129,6 +129,8 @@ export const run = async (
   const {command, opts} = commandOf(argv, COMMANDS, USAGE);
   const [name, ref] = opts._;
   if (!name && command !== 'all') throw new TypeError(USAGE);
+  if (!ref && COMMANDS[command].text)
+    throw new TypeError(`name the item, by its title or its file's name\n${USAGE}`);
   const conn = keyedConnection(env);
   const api = (path, o = {}) => request(conn, path, {...o, env});
   const priority = numberOf(opts.priority, 'priority');

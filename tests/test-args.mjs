@@ -35,6 +35,18 @@ test('a value may look like an option, unless the script takes one of that name'
   t.equal(argsOf(['--title=--json'], takes).title, '--json');
 });
 
+test('the bare word that is a text may look like an option, and no other may', t => {
+  const item = {words: 2, text: 1, values: ['section'], flags: ['json'], usage};
+  const read = {_: ['p', '--report mixes the output'], section: 'active'};
+  t.deepEqual(argsOf(['p', '--report mixes the output', '--section', 'active'], item), read);
+  t.deepEqual(argsOf(['--section=active', 'p', '--report mixes the output'], item), read);
+  t.deepEqual(argsOf(['p', '--report=x mixes'], item)._, ['p', '--report=x mixes']);
+  t.deepEqual(argsOf(['p', '--section=x y'], item), {_: ['p'], section: 'x y'}, 'its own option');
+  t.equal(refusal(['p', '--report'], item), `unknown option: --report\n${usage}`, 'no space');
+  t.equal(refusal(['--report mixes', 'p'], item), `unknown option: --report mixes\n${usage}`);
+  t.equal(refusal(['p', 'A.', '--sectoin=a b'], item), `unknown option: --sectoin\n${usage}`);
+});
+
 test('what a script does not take is refused, with how it is used', t => {
   t.equal(refusal(['--titel', 'x']), `unknown option: --titel\n${usage}`);
   t.equal(refusal(['--titel=x']), `unknown option: --titel\n${usage}`);

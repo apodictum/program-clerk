@@ -503,6 +503,55 @@ test('the script: each command through the API with the key, its output, and no 
   }
 });
 
+test('an item is named by a title that starts as an option does, in each command that takes one', async t => {
+  const dir = scratch();
+  const title = "--report mixes the playbook's whole output";
+  const server = await fakeServer({
+    'GET /notes/projects/': {body: {files: ['p/']}},
+    'POST /notes/query': ({json}) => ({
+      body: {
+        items:
+          json.folder === 'projects/p/queue' && !json.match
+            ? [{...note('a', {title, section: 'backlog', sequence_key: 1}), recordId: 'ra'}]
+            : []
+      }
+    }),
+    'PATCH /sections/ra/fm': {body: {}}
+  });
+  const env = {
+    PROGRAM_CLERK_URL: server.base,
+    PROGRAM_CLERK_KEY: 'test-key',
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_STATE_HOME: join(dir, 'state')
+  };
+  const lines = [];
+  const queue = argv => run(argv, {env, out: line => lines.push(line)});
+  try {
+    await queue(['move', 'p', title, '--section', 'watching']);
+    t.deepEqual(JSON.parse(lines[0]), {path: 'projects/p/queue/a.md', section: 'watching'});
+    for (const [command, ...options] of [
+      ['move', '--section', 'active'],
+      ['archive', '--reason', 'shipped'],
+      ['take'],
+      ['release']
+    ]) {
+      await t.rejects(
+        queue([command, 'p', '--other text', ...options]),
+        /^0 open items of p match "--other text"$/,
+        command
+      );
+      await t.rejects(
+        queue([command, 'p', ...options, '--json']),
+        /^name the item, by its title or its file's name\nusage:/,
+        `${command} with no item`
+      );
+    }
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
+
 test('an item filed from another project names it, and keeps the name', async t => {
   const dir = scratch();
   const items = [];

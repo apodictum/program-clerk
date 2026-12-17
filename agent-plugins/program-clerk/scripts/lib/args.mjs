@@ -7,9 +7,10 @@ export const asksHelp = argv => argv.some(arg => arg === '--help' || arg === '-h
 /**
  * The options by their camelCase names, and the bare words in `_`. `values` take one, as
  * `--name value` or `--name=value`, `flags` none, and `either` one after an equals sign or none;
- * `words` is the most bare words.
+ * `words` is the most bare words, and `text` the place of one that is any text, such as a title: with
+ * a space in it, it may start as an option does.
  */
-export const argsOf = (argv, {words = 0, values = [], flags = [], either = [], usage}) => {
+export const argsOf = (argv, {words = 0, text, values = [], flags = [], either = [], usage}) => {
   const refuse = why => {
     throw new TypeError(`${why}\n${usage}`);
   };
@@ -17,13 +18,14 @@ export const argsOf = (argv, {words = 0, values = [], flags = [], either = [], u
   const opts = {_: []};
   for (let i = 0; i < argv.length; ++i) {
     const arg = argv[i];
-    if (!arg.startsWith('--')) {
+    const at = arg.indexOf('=');
+    const option = at < 0 ? arg : arg.slice(0, at);
+    const isText = opts._.length === text && /\s/.test(arg) && !known.has(option);
+    if (isText || !arg.startsWith('--')) {
       if (opts._.length >= words) refuse(`unexpected argument: ${arg}`);
       opts._.push(arg);
       continue;
     }
-    const at = arg.indexOf('=');
-    const option = at < 0 ? arg : arg.slice(0, at);
     if (!known.has(option)) refuse(`unknown option: ${option}`);
     const name = option.slice(2);
     let value = at < 0 ? undefined : arg.slice(at + 1);
