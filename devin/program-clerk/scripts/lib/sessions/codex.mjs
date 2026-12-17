@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
-import {filed, lastEnded, rowsOf} from './rows.mjs';
+import {allEnded, filed, lastEnded, rowsOf} from './rows.mjs';
 
 const ROLLOUT = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/;
 const HEAD_STEP = 65_536;
@@ -169,9 +169,7 @@ export const isIdle = (id, env) => {
     for (const {item} of events) if (item?.agent_thread_id) read(item.agent_thread_id);
   };
   read(id);
-  const ended = [...turns.values()];
-  if (ended.includes(false)) return false;
-  return ended.includes(undefined) ? undefined : true;
+  return allEnded([...turns.values()]);
 };
 
 // ── the person's own setup ──────────────────────────────────────────────

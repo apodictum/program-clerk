@@ -117,8 +117,8 @@ export const gooseStage = async (project, routes, {config = [], tools = false, r
       if (!ok) ++failed;
       console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
     },
-    open: async () => {
-      tui.start([GOOSE, 'session'], {cwd, env});
+    open: async (on = tui) => {
+      on.start([GOOSE, 'session'], {cwd, env});
       await sleep(START_MS);
     },
     /** Runs a step in the terminal, and says whether Goose asked the person anything. */

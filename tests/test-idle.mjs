@@ -1,6 +1,7 @@
 // An idle session hands its checkout over to another of the same agent on the machine, and one at work
-// keeps it, by what each agent's own files say. The rows are cut from real runs of 2026-12-15: Codex
-// 0.178.0, Copilot CLI 1.0.127, Antigravity CLI 1.5.30, and Kiro CLI 3.11.0.
+// keeps it, by what each agent's own files say. The rows are cut from real runs of 2026-12-15 and 17:
+// Codex 0.178.0, Copilot CLI 1.0.127, Antigravity CLI 1.5.30, Kiro CLI 3.11.0, Devin CLI 3000.17.20, and
+// Goose 1.63.0.
 
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
@@ -36,6 +37,70 @@ const putKiro = (kiro, session, rows) => {
   putRows(join(folder, 'messages.jsonl'), rows);
   writeFileSync(join(folder, 'session.json'), JSON.stringify(session));
 };
+
+const putDevin = (home, id, {own, agent}) => {
+  const file = join(home, 'devin', 'sessions.db');
+  mkdirSync(dirname(file), {recursive: true});
+  const db = new sqlite.DatabaseSync(file);
+  db.exec(`CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, main_chain_id INTEGER);
+    CREATE TABLE IF NOT EXISTS message_nodes (session_id TEXT, node_id INTEGER, chat_message TEXT,
+      PRIMARY KEY (session_id, node_id));
+    CREATE TABLE IF NOT EXISTS subagent_heads (session_id TEXT, agent_id TEXT, chain_node_id INTEGER,
+      PRIMARY KEY (session_id, agent_id))`);
+  const put = (node, [role, source, finish_reason, extensions]) => {
+    const message = {
+      role,
+      metadata: {telemetry: {source}, ...(finish_reason && {finish_reason}), extensions}
+    };
+    db.prepare('INSERT OR REPLACE INTO message_nodes VALUES (?, ?, ?)').run(
+      ...[id, node, JSON.stringify(message)]
+    );
+  };
+  db.prepare('INSERT OR REPLACE INTO sessions VALUES (?, 20)').run(id);
+  put(20, own);
+  if (agent) {
+    db.prepare('INSERT OR REPLACE INTO subagent_heads VALUES (?, ?, 30)').run(id, '7e3c3b6c');
+    put(30, agent);
+  }
+  db.close();
+};
+const ANSWERED = ['assistant', 'assistant', 'stop'];
+
+const gooseText = text => [{type: 'text', text}];
+const gooseResult = (text, more) => [
+  {
+    type: 'toolResponse',
+    id: 'c1',
+    toolResult: {status: 'success', value: {content: gooseText(text), ...more}}
+  }
+];
+const GOOSE_CALL = [{type: 'toolRequest', id: 'c1', toolCall: {value: {name: 'shell'}}}];
+const GOOSE_STOPPED = gooseResult('Tool call was interrupted before completing', {isError: true});
+
+/** `rows`: each message's role, its parts, and what its metadata has beside who sees it. */
+const putGoose = (home, id, rows) => {
+  const file = join(home, 'goose', 'data', 'sessions', 'sessions.db');
+  mkdirSync(dirname(file), {recursive: true});
+  const db = new sqlite.DatabaseSync(file);
+  db.exec(`CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, session_type TEXT, parent_session_id TEXT);
+    CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT,
+      content_json TEXT, metadata_json TEXT)`);
+  db.prepare("INSERT OR REPLACE INTO sessions VALUES (?, 'user', NULL)").run(id);
+  db.prepare('DELETE FROM messages WHERE session_id = ?').run(id);
+  for (const [role, parts, more] of rows)
+    db.prepare(
+      'INSERT INTO messages (session_id, role, content_json, metadata_json) VALUES (?, ?, ?, ?)'
+    ).run(
+      ...[id, role, JSON.stringify(parts)],
+      JSON.stringify({userVisible: true, agentVisible: true, ...more})
+    );
+  db.close();
+};
+// Goose's own row of a call, which neither the person nor the model sees.
+const GOOSE_SEEN = [
+  ...['user', []],
+  {userVisible: false, agentVisible: false, operations: {tool_approval: {seen: ['c1']}}}
+];
 
 // `edit` is the gate's payload, and `says` writes what the agent keeps of session `id`, by what it does:
 // `idle`, `work`, `agent` while one of its agents works, `stopped` by the person, and `unsaid`, a record
@@ -164,6 +229,58 @@ const FORMS = {
         ]);
     },
     forgets: home => rmSync(join(home, '.kiro'), {recursive: true, force: true})
+  },
+  devin: {
+    skip: !sqlite,
+    ids: {a: 'ultra-playground', b: 'boiling-twine'},
+    env: home => ({CHISEL_SESSION_DB: join(home, 'devin', 'sessions.db')}),
+    start: (id, cwd) => ({session_id: id, cwd, hook_event_name: 'SessionStart'}),
+    edit: (id, cwd) => ({
+      session_id: id,
+      cwd,
+      tool_name: 'write',
+      tool_input: {file_path: join(cwd, 'a.md')}
+    }),
+    says: ({home, id}, state) =>
+      putDevin(home, id, {
+        own:
+          {
+            work: ['tool', 'tool_result'],
+            stopped: ['system', 'response_interrupted'],
+            unsaid: ['assistant', 'assistant', 'ended']
+          }[state] ?? ANSWERED,
+        agent: state === 'agent' ? ['user', 'subagent_task'] : ANSWERED
+      }),
+    forgets: home => rmSync(join(home, 'devin'), {recursive: true, force: true})
+  },
+  goose: {
+    skip: !sqlite,
+    ids: {a: '20261217_1', b: '20261217_2'},
+    env: home => ({GOOSE_PATH_ROOT: join(home, 'goose')}),
+    start: (id, cwd) => ({event: 'SessionStart', session_id: id, working_dir: cwd}),
+    edit: (id, cwd) => ({
+      event: 'PreToolUse',
+      session_id: id,
+      tool_name: 'write',
+      tool_input: {path: 'a.md', content: 'hi'},
+      working_dir: cwd
+    }),
+    says: ({home, id}, state) =>
+      putGoose(home, id, [
+        ['user', gooseText('go')],
+        ...{
+          work: [['assistant', GOOSE_CALL], GOOSE_SEEN],
+          agent: [
+            ['assistant', GOOSE_CALL],
+            GOOSE_SEEN,
+            ['user', gooseResult('Delegated to subagent 20261217_9')]
+          ],
+          stopped: [['assistant', GOOSE_CALL], GOOSE_SEEN, ['user', GOOSE_STOPPED]],
+          unsaid: [['assistant', [{type: 'reply'}]]],
+          idle: [['assistant', gooseText('done')]]
+        }[state]
+      ]),
+    forgets: home => rmSync(join(home, 'goose'), {recursive: true, force: true})
   }
 };
 
@@ -268,6 +385,64 @@ test("kiro: a session's own agents count, and one whose messages say nothing kee
       ['kiro-home', false, 'a relative one, which Kiro leaves for its own']
     ])
       t.equal(isIdle('agent-plugins', id, {...env, KIRO_HOME: folder}), says, what);
+  } finally {
+    removeAll(home);
+  }
+});
+
+test('devin: what its last messages say of the turn', {skip: !sqlite}, t => {
+  const home = scratch();
+  const env = FORMS.devin.env(home);
+  const id = 'ultra-playground';
+  const result = reason => [
+    ...['tool', 'tool_result', null],
+    {'chisel/tool_failure': reason && {reason}}
+  ];
+  try {
+    for (const [what, own, agent, idle] of [
+      ['a message with no answer yet', ['user', 'user'], null, false],
+      ['a call of a tool', ['assistant', 'assistant', 'tool_calls'], null, false],
+      ['a tool that failed', result('Failed'), null, false],
+      ['a tool the person stopped', result('Canceled'), null, true],
+      ['a stopped turn, with an agent that may still work', result('Canceled'), result(), false],
+      ['an answer, with an agent the person stopped', ANSWERED, result('Canceled'), true]
+    ]) {
+      putDevin(home, id, {own, agent});
+      t.equal(isIdle('devin', id, env), idle, what);
+      rmSync(join(home, 'devin'), {recursive: true});
+    }
+  } finally {
+    removeAll(home);
+  }
+});
+
+test('goose: what its last message says of the turn', {skip: !sqlite}, t => {
+  const home = scratch();
+  const env = FORMS.goose.env(home);
+  const id = '20261217_1';
+  const asks = ['user', gooseText('go')];
+  const cancelled = {operations: {foreground_subagent: {cancelled: '20261217_2'}}};
+  try {
+    for (const [what, rows, idle] of [
+      ['a session nobody typed in', [], true],
+      ['a message with no answer yet', [asks], false],
+      ["a tool's result", [asks, ['user', gooseResult('hi')]], false],
+      [
+        'an answer that also calls a tool',
+        [['assistant', [...gooseText('so'), ...GOOSE_CALL]]],
+        false
+      ],
+      ['an agent the person stopped', [asks, ['user', gooseText('cancelled'), cancelled]], true],
+      [
+        "a file that holds Goose's words for a stop",
+        [['user', gooseResult('// Tool call was interrupted before completing')]],
+        false
+      ]
+    ]) {
+      putGoose(home, id, rows);
+      t.equal(isIdle('goose', id, env), idle, what);
+    }
+    t.equal(isIdle('goose', '20261217_7', env), undefined, 'a session it has no record of');
   } finally {
     removeAll(home);
   }

@@ -8,6 +8,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {gooseFile, gooseRows} from '../goose-home.mjs';
+import {jsonOf} from '../http.mjs';
 import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
 
@@ -90,6 +91,38 @@ const usageSince = (since, env) => {
   return gooseRows(env, USAGE, session, session, from).map(({agents, ...row}) =>
     row.who === 'agents' ? {...row, agents} : row
   );
+};
+
+// ── whether a session is at work ────────────────────────────────────────
+
+// The last message that the person or the model sees: a note of Goose's own follows each call.
+const LAST = `SELECT role, content_json AS content,
+    json_extract(metadata_json, '$.operations.foreground_subagent.cancelled') AS cancelled
+  FROM sessions LEFT JOIN messages ON messages.id = (
+    SELECT max(id) FROM messages WHERE session_id = sessions.id
+      AND (coalesce(json_extract(metadata_json, '$.userVisible'), 1)
+        OR coalesce(json_extract(metadata_json, '$.agentVisible'), 1)))
+  WHERE sessions.id = ?`;
+
+// What Goose gives for a tool's result when the person stops it.
+const STOPPED = 'Tool call was interrupted before completing';
+
+/**
+ * Whether a session's turn has ended, its agents' within it; undefined where Goose has no record of it, or
+ * one in a form unknown here. Goose notes nothing when the person stops it while its model thinks, so that
+ * turn counts as at work until the next one ends.
+ */
+export const isIdle = (id, env) => {
+  const [last] = gooseRows(env, LAST, id);
+  if (last === undefined) return undefined;
+  // Nobody typed in it yet.
+  if (last.role === null || last.cancelled) return true;
+  const parts = jsonOf(last.content) ?? [];
+  if (last.role === 'user')
+    return parts.some(({toolResult}) => toolResult?.value?.content?.[0]?.text === STOPPED);
+  if (last.role !== 'assistant') return undefined;
+  if (parts.some(({type}) => /tool|action/i.test(type))) return false;
+  return parts.some(({type}) => type === 'text') ? true : undefined;
 };
 
 // ── the person's own setup ──────────────────────────────────────────────

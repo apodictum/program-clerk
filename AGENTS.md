@@ -364,13 +364,16 @@ holds the harness's side: the question, whether someone can answer it, and the a
     its, is at work: each reader's `isIdle` says true, false, or undefined where nothing does, which
     leaves the lease. A record in a form the reader doesn't know is undefined, never idle.
     OpenCode's glue answers by itself, in `beside`.
-  - Kiro's agents work on in the background after the turn that started them, so its `isIdle` reads
-    their sessions too.
+  - Kiro's agents and Devin's work on in the background after the turn that started them, so their
+    `isIdle` reads the agents' records too.
+  - Closing the terminal's window ends a session in Claude Code and grok, and fires no hook in Devin
+    and Goose, so there a closed session is handed over as an idle one.
   - No hook says it: `Stop` comes for no stopped turn in Antigravity and Kiro, Kiro sends one for an
     agent too, and a hook added to Codex's file has each person approve the hooks again.
   - A port whose `/new` or `/clear` ends no session needs an `isIdle`, `handedOver` in its lease's
     `end`, and a row in `tests/test-idle.mjs`. Run `STAGE=sessions` of `codex.sh`, `copilot.sh`,
-    `agy.sh`, and `opencode.sh` on each new version: they fail when an agent's files change form.
+    `agy.sh`, `devin.sh`, `goose.sh`, and `opencode.sh` on each new version: they fail when an
+    agent's files change form.
 - **A private repository is collected only when an admin opts it in,** by its address under
   `private_repositories` in `projects/<project>/_admin/settings.md` (`optedInOf`,
   `lib/digest-run.mjs`), since its threads reach every member. An agent proposes that note whole

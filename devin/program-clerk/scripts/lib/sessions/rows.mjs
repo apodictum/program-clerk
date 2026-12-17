@@ -28,6 +28,12 @@ export const lastEnded = (types, start) => {
   return types.at(-2) === start ? true : undefined;
 };
 
+/** What several turns come to: false while one runs, undefined where one doesn't say. */
+export const allEnded = ended => {
+  if (ended.includes(false)) return false;
+  return ended.includes(undefined) ? undefined : true;
+};
+
 /** The text a log starts with, its last line cut short. */
 export const headOf = file => {
   const fd = openSync(file, 'r');

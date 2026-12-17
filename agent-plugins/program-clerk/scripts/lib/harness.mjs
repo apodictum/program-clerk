@@ -276,7 +276,7 @@ const GOOSE = {
   readsRules: true,
   readersHaveShell: true,
   editTools: ['write', 'edit'],
-  lease: {renewEvery: 900, end: 'released at session end'},
+  lease: {renewEvery: 900, end: handedOver('is released at session end')},
   payload: raw => {
     const cwd = unixOf(textOf(raw.working_dir));
     const tool = textOf(raw.tool_name);
@@ -620,7 +620,7 @@ const DEVIN = {
   pageBytes: 18_000,
   speaksEvery: 5000,
   editTools: ['write', 'edit', 'notebook_edit', 'apply_patch'],
-  lease: {renewEvery: 900, end: 'released at session end'},
+  lease: {renewEvery: 900, end: handedOver('is released at session end')},
   payload: raw => {
     const cwd = textOf(raw.cwd) || textOf(process.env.DEVIN_PROJECT_DIR);
     const input = raw.tool_input;

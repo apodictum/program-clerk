@@ -7,7 +7,8 @@
 #   tests/containers/goose.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 #   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.
 #   STAGE=reflect runs what /pc reflect does over sessions typed in Goose's terminal, with a stand-in
-#   model: no key, no network, at no cost. STAGE=sweep runs what a whole /sweep does, the same way.
+#   model: no key, no network, at no cost. STAGE=sweep runs what a whole /sweep does, and STAGE=sessions
+#   shows whose the checkout is between sessions, after one's terminal closes too, the same way.
 #   SIGNED=1 with STAGE=reflect, sweep, or wrap runs that command whole on a real model, a free one by
 #   default, and ends itself at SPEND_MAX dollars, 1 by default, or at SPEND_UNTIL, the key's usage.
 #   NOTES=<n> has the sweep summarize that many notes.
@@ -19,7 +20,7 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" | head -n 1 | tr -d "\"'")
-if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|sweep)$ ) ]]; then
+if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|sweep|sessions)$ ) ]]; then
   echo "no OPENROUTER_API_KEY in ~/.env" >&2
   exit 1
 fi
@@ -68,7 +69,7 @@ if [[ ${SIGNED:-} == 1 ]]; then
   exit
 fi
 
-if [[ ${STAGE:-} =~ ^(reflect|sweep)$ ]]; then
+if [[ ${STAGE:-} =~ ^(reflect|sweep|sessions)$ ]]; then
   docker run --rm --label program-clerk.test=1 --name "pc-test-goose-$$" --network none \
     -e STAGE -e REF="$ref" -v "$dir:/goose:ro" -v "$repo:/src:ro" \
     pc-test-base node "/src/tests/containers/in-goose-$STAGE.mjs"

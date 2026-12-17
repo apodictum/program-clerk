@@ -1071,16 +1071,20 @@ A lease names one holder for a working tree. The first session in a checkout hol
 session there is subordinate (it reads freely and sends its edits as a handoff), and a lease left
 unrenewed for an hour passes to the next session that starts in the checkout.
 
-In Codex, Copilot, Antigravity, Kiro, and OpenCode, an idle session hands its checkout over: another
-session of the same agent on your machine takes it when it starts there, or at its first edit. So
-you can type `/new`, or go on in a second terminal. The first session takes the checkout back the
-same way, and is told that files may have changed. While a session or an agent of its works, another
-session's edits are refused, and the refusal says so: wait for that turn to end, or stop it.
+In Codex, Copilot, Antigravity, Devin, Goose, Kiro, and OpenCode, an idle session hands its checkout
+over: another session of the same agent on your machine takes it when it starts there, or at its
+first edit. So you can type `/new`, go on in a second terminal, or close the first one's window. The
+first session takes the checkout back the same way, and is told that files may have changed. While a
+session or an agent of its works, another session's edits are refused, and the refusal says so: wait
+for that turn to end, or stop it.
 
 - In OpenCode 1, this reaches the sessions of one terminal.
-- In Antigravity, it takes Node.js 22.13 or later, which can read Antigravity's database.
-- When a Codex terminal closes in the middle of a turn, nothing says that the turn is over. Its
-  lease stays until an hour after its last renewal, when the next session you start takes it.
+- In Antigravity, Devin, and Goose, it takes Node.js 22.13 or later, which can read the agent's
+  database.
+- When a terminal of Codex, Devin, or Goose closes in the middle of a turn, nothing says that the
+  turn is over. Its lease stays until an hour after its last renewal, when the next session you
+  start takes it. The same holds when you stop Goose while its model thinks, or a turn in Devin that
+  waits for an agent, until you type in that session again.
 
 Your account chooses what a lease covers, for every member at once:
 

@@ -13,7 +13,8 @@
 #   default permissions, STAGE=sweep /sweep over the first NOTES of 14 notes, 3 by default, and five
 #   suggestions, with a call of the account's tools by an agent, and STAGE=wrap three prompts, each in a
 #   session of its own: /pickup, a small piece of work with /wrap, and /pickup again. Each spends the
-#   account's quota, and lists the questions Devin put. PROMPT replaces the prompt, MODEL the model,
+#   account's quota, and lists the questions Devin put. STAGE=sessions shows whose the checkout is between
+#   two sessions, after one's window closes too, in some fifteen short prompts. PROMPT replaces the prompt, MODEL the model,
 #   swe-2-flash-medium by default, and ANSWER=No the answer to the plugin's own question.
 
 set -euo pipefail
@@ -36,6 +37,7 @@ if ! docker run --rm "${mount[@]}" pc-test-devin test -f "$data/credentials.toml
 fi
 inside=in-devin.mjs
 [[ ${STAGE:-} =~ ^(reflect|sweep|wrap)$ ]] && inside=in-devin-skills.mjs
+[[ ${STAGE:-} == sessions ]] && inside=in-devin-sessions.mjs
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")

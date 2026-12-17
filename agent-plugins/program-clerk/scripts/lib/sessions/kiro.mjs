@@ -16,7 +16,7 @@ import {
   sessionsDirOf
 } from '../kiro-home.mjs';
 import {isInside} from './inside.mjs';
-import {filed, headOf, lastEnded, rowsIn, rowsOf} from './rows.mjs';
+import {allEnded, filed, headOf, lastEnded, rowsIn, rowsOf} from './rows.mjs';
 
 const aboutOf = folder => jsonOf(readText(join(folder, 'session.json'))) ?? {};
 
@@ -116,6 +116,5 @@ export const isIdle = (id, env) => {
   const folder = folderOf(id, env);
   if (folder === undefined) return undefined;
   const agents = foldersIn(dirname(folder)).filter(other => aboutOf(other).parentSessionId === id);
-  const ended = [folder, ...agents].map(turnEnded);
-  return ended.includes(false) ? false : ended.includes(undefined) ? undefined : true;
+  return allEnded([folder, ...agents].map(turnEnded));
 };

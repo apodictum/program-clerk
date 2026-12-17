@@ -2,7 +2,7 @@
 // once one is closed. A stand-in model makes each call, so the stages that run this cost nothing.
 //
 // `writes` a file's path and text, `sleeps` some seconds, `leaves` a command in the background that sleeps
-// them, and `helper` an agent there, on a prompt: the agent's own calls. `open` starts it in a terminal,
+// them, and `helper` an agent there, on a prompt, whose last calls are `ending`: the agent's own calls. `open` starts it in a terminal,
 // `startsNew` types what starts a new session in it, and `stopTurn` presses what stops a turn.
 
 import {existsSync} from 'node:fs';
@@ -27,6 +27,7 @@ export const sessionsScript = async ({
   sleeps,
   leaves,
   helper,
+  ending = [],
   open,
   startsNew = async tui => tui.enter('/new'),
   stopTurn
@@ -70,7 +71,7 @@ export const sessionsScript = async ({
 
   const work = Array.from({length: SLEEPS}, () => sleeps(SLEEP_S));
   model.steps.set('slow', work);
-  model.steps.set('agentwork', work);
+  model.steps.set('agentwork', [...work, ...ending]);
   model.steps.set('lead', helper('go agentwork'));
 
   await open(one);

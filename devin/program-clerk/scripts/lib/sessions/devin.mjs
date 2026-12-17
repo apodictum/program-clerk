@@ -9,6 +9,7 @@ import {TYPED, devinRows, of} from '../devin-home.mjs';
 import {jsonOf} from '../http.mjs';
 import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
+import {allEnded} from './rows.mjs';
 
 const sessionsFor = (tops, env) =>
   devinRows(
@@ -96,6 +97,36 @@ const usageSince = (since, env) => {
   }
   return [...totals.values()].map(({row}) => row);
 };
+
+// ── whether a session is at work ────────────────────────────────────────
+
+// Devin keeps the node that a session's own messages end in, and the one that each of its agents' do.
+const LAST = `SELECT ${of('role')} AS role, ${of('metadata.telemetry.source')} AS source,
+    ${of('metadata.finish_reason')} AS finish,
+    ${of('metadata.extensions."chisel/tool_failure".reason')} AS failure
+  FROM message_nodes WHERE session_id = ? AND node_id IN (
+    SELECT main_chain_id FROM sessions WHERE id = ?
+    UNION SELECT chain_node_id FROM subagent_heads WHERE session_id = ?)`;
+
+const BEFORE_AN_ANSWER = new Set(['user', 'tool', 'system']);
+
+const turnEnded = ({role, source, finish, failure}) => {
+  // An answer, or the person's stop of one or of a tool.
+  if (finish === 'stop' || source === 'response_interrupted' || failure === 'Canceled') return true;
+  return finish === 'tool_calls' || BEFORE_AN_ANSWER.has(role) ? false : undefined;
+};
+
+/**
+ * Whether a session's turn has ended, and its agents' theirs; undefined where Devin has no record of it, or
+ * one in a form unknown here. An agent in a turn that the person stops stands still until the session's
+ * next one, and nothing tells it from one at work, so it counts as that.
+ */
+export const isIdle = (id, env) => {
+  const last = devinRows(env, LAST, id, id, id);
+  return last.length === 0 ? undefined : allEnded(last.map(turnEnded));
+};
+
+// ── the person's own setup ──────────────────────────────────────────────
 
 const configDirOf = env =>
   process.platform === 'win32' ? join(env.APPDATA, 'devin') : join(homedir(), '.config', 'devin');
