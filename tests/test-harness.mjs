@@ -266,7 +266,7 @@ test("a person types four commands and /pc; the queue, handoff, and notes skills
     t.notOk(/\/(queue|handoff|notes)\b/.test(front), `${name} names no command only agents load`);
   }
   const goose = JSON.parse(readFileSync(join(PLUGIN, '../../.goose-plugin/plugin.json'), 'utf8'));
-  t.matchString(goose.description, /\(pickup, wrap, ingest, pc\)/, "Goose's manifest");
+  t.matchString(goose.description, /\(pickup, wrap, sweep, ingest, pc\)/, "Goose's manifest");
 });
 
 test('an Antigravity session takes a 20-minute lease from its workspace, and none without one', async t => {

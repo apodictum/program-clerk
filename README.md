@@ -557,10 +557,9 @@ What differs there:
   what the sweep cost in tokens.
 - **On `/ingest`**, the agent compiles the raw inbox's ready notes into topic notes, project notes,
   and queue items, archives each source, then triages the project's Inbox.
-- **On `/pc`**, the agent shows the account's status, and with a subcommand answers a question from
-  the notes (`query`), reports the checkout's drift (`check`), runs both lints (`lint`), or declares
-  where a project's work is tracked (`trackers`), and proposes rules from what you keep telling your
-  agents (`reflect`).
+- **On `/pc`**, the agent shows the account's status. With a subcommand it does more, such as
+  answering a question from the notes (`query`) or proposing rules from what you keep telling your
+  agents (`reflect`). For the whole list, see [/ingest and /pc](#ingest-and-pc).
 
 Every hook fails open: when the server is unreachable, a hook stays silent and the session goes on.
 With no key, a session starts with one `[pc]` line that says so and how to save one.
@@ -773,9 +772,9 @@ Goose CLI, and in the Kiro CLI.
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
   what you typed in the project since the last run. See
   [What you keep telling your agents](#what-you-keep-telling-your-agents).
-- **`/sweep`** writes and refreshes the notes' summaries, and settles the suggestions that pile up
-  as notes change. Your team sees every change, in the notes. Its cost grows with the notes that
-  anyone changed since the last sweep. See [/sweep](#sweep).
+- **`/sweep`** writes and refreshes the notes' summaries, archives expired notes, and settles the
+  suggestions that pile up as notes change. Your team sees every change, in the notes. Its cost
+  grows with the notes that anyone changed since the last sweep. See [/sweep](#sweep).
 
 Each ends with what the run used, by model. For what we measured, and how to choose a cheaper model,
 see [Which model the agents run on](#which-model-the-agents-run-on).
