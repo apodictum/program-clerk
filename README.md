@@ -57,13 +57,17 @@ To set up Claude Code by hand:
    claude plugin marketplace update program-clerk && claude plugin update program-clerk@program-clerk
    ```
 
+   Either way, an open session keeps the version it started with. To update it, type
+   `/reload-plugins` there, or start a new session.
+
 4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
    checkout's lease.
 
 ### In Grok Build
 
 Grok Build's terminal agent, `grok`, loads the plugins Claude Code installed, this one among them,
-so it needs no install or update of its own. What differs there:
+so it needs no install or update of its own. After an update, start a new session. What differs
+there:
 
 - `grok` runs a repository's plugin hooks only once you trust its folder: type `/hooks-trust`, or
   start `grok --trust`. Until then, a session there has no lease, no edit gate, and no brief, and
@@ -164,7 +168,7 @@ later, for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
    ```
 
    If you installed it without `--auto-update`, run `goose plugin update program-clerk` to update
-   it.
+   it, then start Goose again.
 
 2. Give the machine its key. A machine where Claude Code or OpenCode already has it needs nothing
    more. Otherwise, run the pairing in a terminal of your own:
@@ -219,8 +223,8 @@ and Node.js 22 or later and git on your `PATH`.
    ```
 
    Kiro keeps a copy of its own. To update it, run `git -C ~/program-clerk pull` and the same
-   `kiro-cli powers install` again, which says it updated the Power. To remove it, run
-   `kiro-cli powers uninstall program-clerk`.
+   `kiro-cli powers install` again, which says it updated the Power, then start Kiro again. To
+   remove it, run `kiro-cli powers uninstall program-clerk`.
 
 2. Give the machine its key. A machine where another agent already has it needs nothing more.
    Otherwise, run the pairing in a terminal of your own:
@@ -276,7 +280,8 @@ You need Node.js 22 or later and git on your `PATH`.
    copilot plugin install program-clerk@program-clerk
    ```
 
-   To update it, run `copilot plugin update program-clerk`.
+   To update it, run `copilot plugin update program-clerk`, then start a new session, or type
+   `/restart` in an open one.
 
 2. Give the machine its key. A machine where another agent already has it needs nothing more.
    Otherwise, run the pairing in a terminal of your own:
@@ -336,7 +341,7 @@ version 1.8.0 on Linux.
    screen: ask the agent what they say. For a command, type `/` and its name, such as `/pickup`, and
    pick it from the list.
 
-To update the plugin, click **Customize** > **Installed** > **Update**.
+To update the plugin, click **Customize** > **Installed** > **Update**, then start a new session.
 
 What differs there:
 
@@ -376,7 +381,7 @@ steps were checked in VS Code 1.150.
 3. Run **Chat: Open Chat**, and pick **Copilot** in the chat's session target if it shows another
    harness. The session's `[pc]` lines go to the model alone: ask the agent what they say.
 
-To update the plugin, run **Chat: Update Plugins** in the Command Palette.
+To update the plugin, run **Chat: Update Plugins** in the Command Palette, then start a new chat.
 
 What differs there:
 
@@ -396,7 +401,7 @@ git on your `PATH`.
    ```
 
    Codex refreshes the marketplace when it starts. To refresh it at once, run
-   `codex plugin marketplace upgrade program-clerk`.
+   `codex plugin marketplace upgrade program-clerk`, then start a new session.
 
 2. Trust the plugin's hooks: start `codex`, type `/hooks`, and turn on each hook whose name starts
    with `Program Clerk:`, each marked `new`. Until you do, Codex runs none of them, and says nothing
@@ -450,7 +455,8 @@ These steps are for Antigravity's command line, `agy`, where we test the plugin.
    agy plugin install https://github.com/apodictum/program-clerk
    ```
 
-   To update it, run the same command again, which replaces the plugin.
+   To update it, run the same command again, which replaces the plugin, then start a new
+   conversation.
 
 2. Give the machine its key. A machine where another agent already has it needs nothing more.
    Otherwise, run the pairing in a terminal of your own:
@@ -503,7 +509,7 @@ your Devin account (`devin auth login`).
    ```
 
    Devin lists what the plugin adds and asks before it installs. To update it, run
-   `devin plugins update program-clerk`.
+   `devin plugins update program-clerk`, then start a new session.
 
 2. Give the machine its key. A machine where another agent already has it needs nothing more.
    Otherwise, ask the agent for the pairing command its first `[pc]` line names, and run that
