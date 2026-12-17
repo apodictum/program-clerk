@@ -552,8 +552,9 @@ What differs there:
 - These skills have no command: the agent loads each when the work needs it, or when you ask in your
   own words, such as "what's queued?" or "check the handoffs".
 - **On `/sweep`** (or `/program-clerk:sweep`), the agent runs the account's maintenance: it splits
-  notes past their size bound, runs the server's one-shot cleanups, and drains the review queues
-  with the plugin's own sub-agents. Its summary says what the sweep cost in tokens.
+  notes past their size bound, runs the server's one-shot cleanups, archives the notes past their
+  retention age, and drains the review queues with the plugin's own sub-agents. Its summary says
+  what the sweep cost in tokens.
 - **On `/ingest`**, the agent compiles the raw inbox's ready notes into topic notes, project notes,
   and queue items, archives each source, then triages the project's Inbox.
 - **On `/pc`**, the agent shows the account's status, and with a subcommand answers a question from
@@ -795,6 +796,13 @@ a script, with no agent, starts each project's lessons' clocks and marks the one
 stale, by the data model in `skills/wrap/references/data-model.md`. The summary names every change
 by note, and what was left for you: an item a pass found ambiguous stays pending, and the summary
 lists it.
+
+Each sweep, one of a single pass too, first settles what is past its retention age. It deletes
+expired session logs, and archives any other expired note, such as an answer or a report that nobody
+has edited for months. It leaves a note that another one names as its source, a note you chose to
+keep on your account's archive review page, and the drafts in the raw inbox. An archived note stays
+in its place with its text and its links, and the summary names it. To bring one back, set its
+`status` to `active`, and it ages anew.
 
 In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
 `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each

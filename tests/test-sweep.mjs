@@ -274,6 +274,66 @@ test('a dry run measures and writes nothing', async t => {
   }
 });
 
+test('begin archives each note the retention scan lists, but a log, a raw note, and one an agent filed', async t => {
+  const {server, world, sweep, done} = await setUp();
+  const listed = (recordId, filePath, more) => ({
+    id: `s-${recordId}`,
+    created: '2027-01-13T00:00:00.000Z',
+    payload: {recordId, filePath, type: 'query', ageDays: 181, rule: 'query > 180d', ...more}
+  });
+  try {
+    server.routes['POST /maintenance/expire-logs'] = {body: {logs: []}};
+    server.routes['POST /maintenance/find-retention-candidates'] = {body: {filed: 5}};
+    server.routes['PATCH /sections/*'] = ({url}) =>
+      url.pathname.includes('/gone/')
+        ? {status: 404, body: {code: 'notFound', error: 'no such note'}}
+        : {body: {}};
+    world.pending.archiveCandidate = [
+      listed('report', 'projects/p/reports/a.md'),
+      listed('log', 'logs/b.md', {type: 'log', rule: 'log > 90d'}),
+      listed('draft', 'raw/c.md', {type: 'fleeting', rule: 'fleeting > 30d'}),
+      listed('asked', 'queries/d.md', {rule: undefined}),
+      listed('gone', 'queries/e.md'),
+      listed('answer', 'queries/f.md', {ageDays: 200})
+    ];
+    const {oneShots} = await sweep(['begin']);
+    const {archived, errors} = oneShots.archiveExpired;
+    t.deepEqual(archived, [
+      {filePath: 'projects/p/reports/a.md', ageDays: 181},
+      {filePath: 'queries/f.md', ageDays: 200}
+    ]);
+    t.deepEqual(
+      errors.map(({filePath}) => filePath),
+      ['queries/e.md'],
+      'one that fails holds up none of the others'
+    );
+    t.matchString(errors[0].error, /^404 on PATCH .*no such note/);
+    const calls = server.requests.map(r => `${r.method} ${r.path}`);
+    t.deepEqual(
+      server.requests.filter(r => r.method === 'PATCH').map(r => [r.path, r.json]),
+      ['report', 'gone', 'answer'].map(id => [
+        `/sections/${id}/fm`,
+        {ops: [{op: 'set', path: '/status', value: 'archived'}]}
+      ])
+    );
+    const order = [
+      'POST /maintenance/expire-logs',
+      'POST /maintenance/find-retention-candidates',
+      'GET /suggestions',
+      'PATCH /sections/report/fm',
+      'GET /system/lint'
+    ].map(call => calls.indexOf(call));
+    t.deepEqual(
+      order,
+      order.toSorted((a, b) => a - b),
+      'the logs go first, the scan before its list is read, and the counts come after'
+    );
+    t.notOk(order.includes(-1));
+  } finally {
+    await done();
+  }
+});
+
 test('begin runs the one-shots, then plans the first stage with work; next moves on and floors', async t => {
   const {env, server, world, sweep, done} = await setUp();
   try {
@@ -286,12 +346,15 @@ test('begin runs the one-shots, then plans the first stage with work; next moves
       '/maintenance/cleanup-lint',
       '/maintenance/embed-pending',
       '/maintenance/expire-logs',
+      '/maintenance/find-retention-candidates',
       '/maintenance/gc-tags'
     ]);
     t.equal(plan.state, join(sweepDir(env), 'state.json'));
-    t.deepEqual(JSON.parse(readFileSync(plan.state, 'utf8')).oneShots.expireLogs, {
+    const {expireLogs, archiveExpired} = JSON.parse(readFileSync(plan.state, 'utf8')).oneShots;
+    t.deepEqual(expireLogs, {skipped: 'routeAbsent', route: '/maintenance/expire-logs'});
+    t.deepEqual(archiveExpired, {
       skipped: 'routeAbsent',
-      route: '/maintenance/expire-logs'
+      route: '/maintenance/find-retention-candidates'
     });
     t.match(plan, {status: 'dispatch', round: 1, stage: 2});
     t.equal(plan.dispatch.length, 1);

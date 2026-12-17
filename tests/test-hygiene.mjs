@@ -190,7 +190,7 @@ test('currency: each type past its retention, a query kept while a note links to
   t.equal(code, 1);
   t.deepEqual(lines, [
     `currency\tlogs/old.md\tlog: updated ${daysAgo(100)} (100d > 90d) — removed by /sweep (expire-logs)`,
-    `currency\tqueries/lone.md\tquery: updated ${daysAgo(200)} (200d > 90d) — archive (0 inbound)`,
+    `currency\tqueries/lone.md\tquery: updated ${daysAgo(200)} (200d > 180d) — archived by /sweep`,
     `currency\tinbox/idea.md\tfleeting: updated ${daysAgo(31)} (31d > 30d) — ingest or retire`,
     `currency\tprojects/p/plan.md\tproject: updated ${daysAgo(181)} (181d > 180d) — verify still current`,
     `currency\ttopics/stale.md\tpermanent: updated ${daysAgo(366)} (366d > 365d) — verify still current`

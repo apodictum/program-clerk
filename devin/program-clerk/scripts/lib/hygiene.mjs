@@ -20,7 +20,8 @@ export const USAGE = `usage: lint.mjs [--quiet] [--category=a,b] [--max=N] [--no
   --no-fetch  no read of a sparse note's whole text, so its \`related:\` links go uncounted
 categories: ${CATEGORIES.join(', ')}`;
 
-export const RETENTION_DAYS = {log: 90, query: 90, fleeting: 30, project: 180, permanent: 365};
+// The first three are the server's own, whose scan lists the notes that /sweep settles.
+export const RETENTION_DAYS = {log: 90, query: 180, fleeting: 30, project: 180, permanent: 365};
 export const TOPIC_MIN_LINKS = 2;
 export const FETCH_CAP = 300;
 export const COLLAPSE_MIN_LINE = 400;
@@ -46,7 +47,7 @@ const TITLE_DUP_SKIP = new Set(['log', 'state', 'queue-item', 'index', 'meta']);
 const ARCHIVE_RE = /(^|\/)archive\//;
 const ACTIONS = {
   log: 'removed by /sweep (expire-logs)',
-  query: 'archive (0 inbound)',
+  query: 'archived by /sweep',
   fleeting: 'ingest or retire',
   project: 'verify still current',
   permanent: 'verify still current'

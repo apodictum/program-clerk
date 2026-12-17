@@ -113,8 +113,9 @@ The lints report and never fix. Decide on each finding:
 
 - Fix a legitimate finding directly: a missing frontmatter key with `patch_fm`, a broken link with
   `replace` and `agent: {}`, since a link's fix leaves the note's summary true.
-- Retention: a session log past its retention is removed by `/sweep`'s `expire-logs` one-shot, so
-  leave it. Move any other note past its retention to an `archive/` folder with `move`, which keeps
+- Retention: leave a session log and a query to `/sweep`, which deletes the log and archives the
+  query, unless another note uses it as a source or the person kept it. For any other note, do what
+  the finding says, and `move` one that is no longer current to an `archive/` folder, which keeps
   its record id; never delete it.
 - A duplicate folder: pick the canonical one, `move` the other's notes into it, and point each
   inbound link at the new path. `backlinks` names the notes that link, and `replace` rewrites each

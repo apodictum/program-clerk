@@ -154,8 +154,8 @@ export const run = async (
   const conn = keyedConnection(env);
 
   // A route the server may predate answers 404, which skips that one-shot instead of the sweep.
-  const api = async (method, path, {optional = false} = {}) => {
-    const answer = await request(conn, path, {method, env});
+  const api = async (method, path, {optional = false, body} = {}) => {
+    const answer = await request(conn, path, {method, body, env});
     if (answer === null) throw new Error(`no answer on ${method} ${path}`);
     if (optional && answer.status === 404) return {skipped: 'routeAbsent', route: path};
     if (answer.status >= 300) {
@@ -296,6 +296,31 @@ export const run = async (
       if (offset >= page.total) break;
     }
     return items;
+  };
+
+  // The raw inbox is the person's, a log is expire-logs' to delete, and a suggestion with no `rule` is one
+  // that an agent filed, which asks a person.
+  const isExpired = ({payload: {rule, type, filePath}}) =>
+    rule && type !== 'log' && !filePath.startsWith('raw/');
+
+  // The scan settles each suggestion of its own whose note no longer qualifies, so it runs before the
+  // list is read: one that another note uses as a source, or that the person kept.
+  const archiveExpired = async () => {
+    const scan = await api('POST', '/maintenance/find-retention-candidates', {optional: true});
+    if (scan.skipped) return scan;
+    const archived = [];
+    const errors = [];
+    for (const {payload} of (await pendingItems('archiveCandidate')).filter(isExpired)) {
+      const {recordId, filePath, ageDays} = payload;
+      const body = {ops: [{op: 'set', path: '/status', value: 'archived'}]};
+      try {
+        await api('PATCH', `/sections/${recordId}/fm`, {body});
+        archived.push({filePath, ageDays});
+      } catch (error) {
+        errors.push({filePath, error: error.message});
+      }
+    }
+    return {archived, errors};
   };
 
   const actionSet = () => (opts.include ?? ALL_KINDS).filter(k => !opts.exclude.includes(k));
@@ -561,6 +586,8 @@ export const run = async (
         api('POST', '/maintenance/expire-logs', {optional: true}),
         api('POST', '/maintenance/gc-tags', {optional: true})
       ]);
+    // Once expired logs are gone, so that none is archived.
+    oneShots.archiveExpired = await archiveExpired();
     // After the one-shots, which can close or file what the passes drain.
     const {counts, lists} = await measure();
     const state = {

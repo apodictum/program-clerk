@@ -44,8 +44,9 @@ Every agent you start runs on the `model` the driver prints, in the dry run's an
 plan, passed as the Agent call's `model`. When it prints none, pass none. When the harness refuses
 that model, start the agent without it, and say so in the report.
 
-A sweep never touches the raw inbox, which a person marks ready for ingesting, or an archive
-suggestion, which asks a person about one note.
+A sweep never touches the raw inbox, which a person marks ready for ingesting. The driver itself
+archives the notes past their retention age: an archive suggestion that it leaves asks a person
+about one note, so archive none yourself.
 
 ## In Codex
 
@@ -270,8 +271,9 @@ and nothing else of the sweep.
      (`tagsAdded`), or took off one (`tagsStripped`), and the links it typed (`linksTyped`) or added
      (`relatedAdded`), and a holder there marked `missing` left none, so its decisions are unknown;
      from the `reports` pass's agents, which run no harness; from your compactions; and from the
-     one-shots: each folder compacted, by name; each log `expireLogs` removed, by path and age; each
-     tag `gcTags` removed, by name. Never state a removal as a count alone.
+     one-shots: each folder compacted, by name; each log `expireLogs` removed and each note
+     `archiveExpired` archived, by path and age, with each of its `errors`; each tag `gcTags`
+     removed, by name. Never state a removal as a count alone.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
      were not embedded before the lint.
