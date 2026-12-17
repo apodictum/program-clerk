@@ -377,14 +377,15 @@ const readyToFile = async (api, project) => {
 const today = () => new Date().toISOString().slice(0, 10);
 
 // An open item with the same source or the same title is replaced where it stands, so a repeated
-// call files nothing twice. `filedFrom`: the project it was filed from, when that is another one. A
-// closed item has no size bound, so filing alone passes on the server's `oversized`.
+// call files nothing twice, and keeps each field the caller names no value for; a priority of 0 and
+// an empty `blockedBy` clear theirs. `filedFrom`: the project it was filed from, when that is
+// another one. A closed item has no size bound, so filing alone passes on the server's `oversized`.
 export const fileItem = async (
   api,
   project,
-  {title, section = 'backlog', priority = 0, source = null, blockedBy = [], filedFrom = null, body}
+  {title, section, priority, source, blockedBy, filedFrom = null, body}
 ) => {
-  if (!SECTIONS.includes(section)) {
+  if (section !== undefined && !SECTIONS.includes(section)) {
     throw new RangeError(`a section is one of ${SECTIONS.join(', ')}`);
   }
   if (!title || !body?.trim()) throw new TypeError('an item needs a title and a body');
@@ -394,9 +395,10 @@ export const fileItem = async (
   const same = notes.find(
     n => (source && n.frontmatter.source === source) || (n.frontmatter.title ?? n.title) === title
   );
+  const held = same?.frontmatter ?? {};
   const folder = folderOf(project);
   const sequence = same
-    ? same.frontmatter.sequence_key
+    ? held.sequence_key
     : Math.max(0, ...notes.map(n => n.frontmatter.sequence_key ?? 0)) + 1;
   const path =
     same?.path ??
@@ -407,13 +409,13 @@ export const fileItem = async (
       body: {
         frontmatter: openFields({
           title,
-          section,
+          section: section ?? held.section ?? 'backlog',
           sequence,
-          filed: same?.frontmatter.filed ?? today(),
-          filedFrom: same ? same.frontmatter.filed_from : filedFrom,
-          priority,
-          source,
-          blockedBy
+          filed: held.filed ?? today(),
+          filedFrom: same ? held.filed_from : filedFrom,
+          priority: priority ?? held.priority,
+          source: source ?? held.source,
+          blockedBy: blockedBy ?? held.blocked_by ?? []
         }),
         body: `${body.trim()}\n`
       }

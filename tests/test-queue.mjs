@@ -271,6 +271,60 @@ test('filing: a new item gets the next sequence and a slug, the same source repl
   t.match(again.writes[0].body.frontmatter, {sequence_key: 2, filed: '2026-10-01'});
 });
 
+test('filing again keeps what the item held, unless the caller names another', async t => {
+  const held = {
+    title: 'One.',
+    section: 'watching',
+    sequence_key: 4,
+    priority: 2,
+    source: 'github o/r#7',
+    blocked_by: ['Two.']
+  };
+  const filed = async (item, kept = held) => {
+    const {api, writes} = fakeApi([note('one', kept)]);
+    await fileItem(api, 'p', {title: 'One.', body: 'again', ...item});
+    return writes[0].body.frontmatter;
+  };
+  t.match(await filed({}), held, 'nothing named, nothing lost');
+  t.match(await filed({source: null}), held, 'a null source names none');
+  t.match(
+    await filed({section: 'active', priority: 1, source: 'github o/r#8', blockedBy: ['Three.']}),
+    {section: 'active', priority: 1, source: 'github o/r#8', blocked_by: ['Three.']}
+  );
+  const cleared = await filed({priority: 0, blockedBy: []});
+  t.notOk('priority' in cleared || 'blocked_by' in cleared, 'zero and an empty list clear them');
+  const bare = await filed({}, {title: 'One.', sequence_key: 4, blocked_by: null});
+  t.equal(bare.section, 'backlog', 'an item written by hand with no section');
+  t.notOk('blocked_by' in bare, 'and with an empty blocker');
+});
+
+test('the script files again with the section, the priority, and the blocker the item had', async t => {
+  const dir = scratch();
+  const held = {title: 'A.', section: 'watching', sequence_key: 1, priority: 2, blocked_by: ['B.']};
+  const server = await fakeServer({
+    'POST /notes/query': ({json}) => ({
+      body: {items: json.folder === 'projects/p/queue' ? [note('a', held)] : []}
+    }),
+    'POST /resolve': {body: {items: [{filePath: 'projects/p/queue/_about.md'}]}},
+    'GET /notes/projects/': {body: {files: ['p/']}},
+    'PUT /notes/projects/p/queue/a.md': {body: {}}
+  });
+  const env = {
+    PROGRAM_CLERK_URL: server.base,
+    PROGRAM_CLERK_KEY: 'test-key',
+    XDG_CACHE_HOME: join(dir, 'cache'),
+    XDG_STATE_HOME: join(dir, 'state')
+  };
+  try {
+    await run(['file', 'p', '--title', 'A.', '--body', 'Why.'], {env, out: () => {}});
+    const put = server.requests.find(r => r.method === 'PUT');
+    t.match(put.json.frontmatter, held);
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
+
 test('filing passes on what the server says of an item past its size bound', async t => {
   const {api} = fakeApi([]);
   const path = 'projects/p/queue/big.md';

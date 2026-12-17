@@ -179,8 +179,8 @@ export const run = async (
         title: opts.title,
         section: opts.section,
         priority,
-        source: opts.source ?? null,
-        blockedBy: opts.blockedBy ? [opts.blockedBy] : [],
+        source: opts.source,
+        blockedBy: opts.blockedBy && [opts.blockedBy],
         filedFrom: await filerOf(conn, top, project, api, env),
         body: opts.bodyFile ? readFileSync(opts.bodyFile, 'utf8') : opts.body
       });
