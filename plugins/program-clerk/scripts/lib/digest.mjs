@@ -227,6 +227,7 @@ export const OPEN_KINDS = {
   wrong: 'Marked wrong in a draw',
   upstream: 'Mirrors a ticket',
   triage: 'In the Inbox',
+  oversized: 'Past its size bound',
   'fix-trackers': 'Trackers malformed'
 };
 
@@ -355,7 +356,7 @@ const openLines = ({project: p, owed, logBody, hidden, drift, pastBound}) => {
   }
   for (const note of pastBound) {
     lines.push(
-      `- Past its size bound: ${note.filePath}, ${bytes(note.bytes)} of ${bytes(note.bound)} bytes; ${note.remedy}`
+      `- ${OPEN_KINDS.oversized}: ${note.filePath}, ${bytes(note.bytes)} of ${bytes(note.bound)} bytes; ${note.remedy}`
     );
   }
   if (drift.problem !== undefined) lines.push(`Drift not checked: ${lastLine(drift.problem)}`);

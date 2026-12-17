@@ -188,8 +188,8 @@ test('OpenCode 1: an agent is sent the tools its file names, and a session none 
   t.deepEqual(
     given(cfg, 'program-clerk:sweep-tools').sort(),
     [
-      ...['claim_suggestions', 'lint', 'list_pieces', 'read_file', 'reopen_suggestion', 'replace'],
-      ...['resolve_suggestions_batch', 'split', 'status', 'suggestions_summary']
+      ...['append', 'claim_suggestions', 'lint', 'list_pieces', 'read_file', 'reopen_suggestion'],
+      ...['replace', 'resolve_suggestions_batch', 'split', 'status', 'suggestions_summary']
     ],
     'sweep-tools: the ones its file names'
   );

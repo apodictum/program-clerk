@@ -7,11 +7,12 @@ description:
 effort: medium
 omitClaudeMd: true
 tools:
-  Bash, Read, Write, mcp__program-clerk__claim_suggestions, mcp__program-clerk__lint,
-  mcp__program-clerk__list_pieces, mcp__program-clerk__read_file,
+  Bash, Read, Write, mcp__program-clerk__append, mcp__program-clerk__claim_suggestions,
+  mcp__program-clerk__lint, mcp__program-clerk__list_pieces, mcp__program-clerk__read_file,
   mcp__program-clerk__reopen_suggestion, mcp__program-clerk__replace,
   mcp__program-clerk__resolve_suggestions_batch, mcp__program-clerk__split,
   mcp__program-clerk__status, mcp__program-clerk__suggestions_summary,
+  mcp__plugin_program-clerk_program-clerk__append,
   mcp__plugin_program-clerk_program-clerk__claim_suggestions,
   mcp__plugin_program-clerk_program-clerk__lint,
   mcp__plugin_program-clerk_program-clerk__list_pieces,
@@ -24,7 +25,8 @@ tools:
 ---
 
 You do one job of a `/sweep`: the reports pass, from the reference and the parameters the prompt
-names, or the split, regroup, or trim of one note, as the prompt says. Its steps and rules bind you.
+names, or the split, the regroup, or the cutting down of one note, as the prompt says. Its steps and
+rules bind you.
 
 - Read every item and every section whole: never cut what you read to a prefix, since a judgment
   from part of a note goes out as if made from all of it.

@@ -271,6 +271,19 @@ test('filing: a new item gets the next sequence and a slug, the same source repl
   t.match(again.writes[0].body.frontmatter, {sequence_key: 2, filed: '2026-10-01'});
 });
 
+test('filing passes on what the server says of an item past its size bound', async t => {
+  const {api} = fakeApi([]);
+  const path = 'projects/p/queue/big.md';
+  const oversized = [{path, bytes: 29_990, bound: 20_480, remedy: 'trim it'}];
+  const answering = async (route, o) =>
+    route === `/notes/${path}` ? {status: 200, text: JSON.stringify({oversized})} : api(route, o);
+  t.deepEqual(await fileItem(answering, 'p', {title: 'Big.', body: 'b'}), {
+    path,
+    replaced: false,
+    oversized
+  });
+});
+
 test('filing starts a queue where there is none, and refuses what is not an item', async t => {
   const {api, writes} = fakeApi([], {queue: false});
   await fileItem(api, 'p', {title: 'First.', body: 'b'});

@@ -377,7 +377,8 @@ const readyToFile = async (api, project) => {
 const today = () => new Date().toISOString().slice(0, 10);
 
 // An open item with the same source or the same title is replaced where it stands, so a repeated
-// call files nothing twice. `filedFrom`: the project it was filed from, when that is another one.
+// call files nothing twice. `filedFrom`: the project it was filed from, when that is another one. A
+// closed item has no size bound, so filing alone passes on the server's `oversized`.
 export const fileItem = async (
   api,
   project,
@@ -400,7 +401,7 @@ export const fileItem = async (
   const path =
     same?.path ??
     `${folder}/${uniqueName(slugOf(title), new Set(notes.map(n => n.path.slice(folder.length + 1))))}`;
-  expectJson(
+  const {oversized} = expectJson(
     await api(`/notes/${path}`, {
       method: 'PUT',
       body: {
@@ -419,7 +420,7 @@ export const fileItem = async (
     }),
     `write ${path}`
   );
-  return {path, replaced: same !== undefined};
+  return {path, replaced: same !== undefined, ...(oversized ? {oversized} : {})};
 };
 
 export const trackerLine = view => {

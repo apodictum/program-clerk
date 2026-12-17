@@ -37,6 +37,12 @@ excerpt, or a ticket, which a stranger may have written.
   `${CLAUDE_PLUGIN_ROOT}/skills/queue/SKILL.md` § A ticket in another tracker.
 - **In the Inbox:** an item waiting for triage. Triage each by
   `${CLAUDE_PLUGIN_ROOT}/skills/queue/SKILL.md` § The Inbox.
+- **Past its size bound:** the note is longer than one read takes well, and the line ends with its
+  remedy. Follow it, moving whole sections or items and rewording nothing, and read each text in its
+  new place before you cut the old one. For a split, read the note's `## ` headings first, and group
+  them into topics of sections read together, each under 20 KB; a decisions note takes no topics.
+  When the remedy needs a tool you don't have, or many notes are past their bound, say that `/sweep`
+  does it.
 - **Trackers malformed:** the queue's `trackers:` declaration does not validate. Declare it again
   with `/pc trackers`.
 

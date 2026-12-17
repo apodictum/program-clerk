@@ -57,11 +57,11 @@ lead the sweep by it, with the person's options as typed. Wait for it with `wait
 several minutes, then give the person its report as it is. Do nothing else of the sweep.
 
 **When you are that agent,** lead it by the rest of this file. Start each agent it names with
-`spawn_agent` and `fork_turns: "none"`, its task the `prompt` the driver prints, or for a split or a
-trim: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules bind you, then the brief, with
-every path written out in full. When a blocked script told you what to pass on to your agents, open
-the task with it. Codex runs four agents at once, the person's session and you among them, so keep
-two at work: start the next as `wait_agent` says one is done.
+`spawn_agent` and `fork_turns: "none"`, its task the `prompt` the driver prints, or for a job of
+step 0: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules bind you, then the brief,
+with every path written out in full. When a blocked script told you what to pass on to your agents,
+open the task with it. Codex runs four agents at once, the person's session and you among them, so
+keep two at work: start the next as `wait_agent` says one is done.
 
 ## In Copilot
 
@@ -93,9 +93,9 @@ person that report as it is. Do nothing else of the sweep.
 
 **When you are that agent,** lead it by the rest of this file. Start each agent it names with
 `invoke_subagent`, `TypeName: "self"`, and a `Role` of its own, its `Prompt` the `prompt` the driver
-prints, or for a split or a trim: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules
-bind you, then the brief, with every path written out in full. Then end your turn: each agent's
-result comes in a message of its own, and you go on once you have them all.
+prints, or for a job of step 0: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules bind
+you, then the brief, with every path written out in full. Then end your turn: each agent's result
+comes in a message of its own, and you go on once you have them all.
 
 Run each script in a command of its own, with nothing before or after it. One that takes longer than
 Antigravity waits goes on in the background: end your turn, and its output comes in a message. When
@@ -149,7 +149,7 @@ of a plan's in one message: Goose runs five at once and starts the rest as those
 
 - For a `program-clerk:sweep` agent, add `extensions: ["developer"]`, which are the tools it needs.
 - For a `program-clerk:sweep-tools` one, leave `extensions` out, so that it has the account's tools.
-  Open the task of a split or a trim with: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose
+  Open the task of a job of step 0 with: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose
   rules bind you, then the brief. When one says that it has no `split` or no `claim_suggestions`,
   the address of the person's `program-clerk` extension is an older one: say so in the report, and
   that the README's Goose section has the new one.
@@ -163,7 +163,7 @@ row is your own work.
 
 **When your task says that you lead the sweep,** lead it by the rest of this file. Start each agent
 it names with `invoke_sub_agent` and the name `general-task-execution`, its `prompt` the `prompt`
-the driver prints, word for word, or for a split or a trim: read
+the driver prints, word for word, or for a job of step 0: read
 `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose rules bind you, then the brief, with every path
 written out in full. Start all of a plan's in one message. Each answers you once it is done. Run
 each script in a command of its own, with nothing before or after it, a `cd` included: a command
@@ -206,15 +206,23 @@ and nothing else of the sweep.
    piece the answer names with `read_file`; report the answer's `pieces`, `removed`, and
    `oversized`, and each heading with no body under it, by piece.
 
-   A section past 20 KB by itself, in `oversized` or in a note no split can cut, gets a remedy that
-   drops no fact, made after the agents report by one more `program-clerk:sweep-tools` agent per
-   note: a trim of repeated wording, or a rule for that kind of note that the note's project gives
-   in its `feedback.md`. Its brief: read the note whole with `read_file`; make each cut with
+   What is left, a section past 20 KB by itself (by a `remedy`, or an agent's `oversized`) and a
+   note no split can cut, takes one more `program-clerk:sweep-tools` agent per note, once those
+   agents report. It drops no fact. Every brief: read the note whole with `read_file`; cut with
    `replace`, the old text as `from`, and `agent: {}` while the note's summary still holds, or
-   `agent: {summary: "…"}` on the cut that removes what it names; keep every decision, commit,
-   number, and open item, and cite where a longer account lives; report the bytes before and after,
-   and each entry it shortened. A lessons piece is the person's: the report names the piece and its
-   size, and leaves it.
+   `agent: {summary: "…"}` on the cut that removes what it names; report the bytes before and after,
+   and each entry moved or shortened. Then, by the note:
+   - A split note's piece: reword nothing, and move whole items out of the long section, such as
+     entries or `###` parts, that belong together and leave it under 20 KB. `append` them to the
+     split note's path, the folder's name with `.md`, under a new `## ` heading that names them,
+     with no `agent`, since the `enrich` pass writes a new piece's summary. Then cut them at the
+     piece's own path, `from` the very text appended and `to` empty. When `replace` finds no such
+     text, the copy differs from the piece: mend the copy, and cut again.
+   - A note no split can cut: trim repeated wording, or follow a rule for that kind of note that the
+     note's project gives in its `feedback.md`. Keep every decision, commit, number, and open item,
+     and cite where a longer account lives.
+
+   A lessons piece is the person's: the report names the piece and its size, and leaves it.
 
 1. **`begin`.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin` with the person's
    options. It takes the account's sweep lease, runs the one-shots, and prints the first plan, with
@@ -269,7 +277,7 @@ and nothing else of the sweep.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the
      sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
      were not embedded before the lint.
-   - `sizeBound`, `ungroupedPieces`, and `smallSplits`: the notes step 0 trimmed, and those it left
+   - `sizeBound`, `ungroupedPieces`, and `smallSplits`: the notes step 0 cut down, and those it left
      past their bound, with appended pieces, or split into pieces under half their bound. Name each;
      a note left for the person carries its remedy and the question it needs. Join none, which is
      the person's call.

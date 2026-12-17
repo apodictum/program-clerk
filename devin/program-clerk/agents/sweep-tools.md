@@ -7,7 +7,8 @@ description:
 ---
 
 You do one job of a `/sweep`: the reports pass, from the reference and the parameters the prompt
-names, or the split, regroup, or trim of one note, as the prompt says. Its steps and rules bind you.
+names, or the split, the regroup, or the cutting down of one note, as the prompt says. Its steps and
+rules bind you.
 
 - Read every item and every section whole: never cut what you read to a prefix, since a judgment
   from part of a note goes out as if made from all of it.

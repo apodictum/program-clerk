@@ -17,3 +17,6 @@ write's `agent` patch.
   takes a lesson in its subject's piece instead. A folder's own summary is `/sweep`'s.
 - An answer with `unenriched: true` or `agentStale: true` left a note without a current summary:
   give it one with `replace` and `agent: {summary: "…"}` while the note is still in your context.
+- An answer with `oversized` names each note the write left past its size bound: bring it back under
+  in this session by its `remedy`, moving text whole and rewording nothing. When the remedy needs a
+  tool you don't have, tell the person that `/sweep` does it.
