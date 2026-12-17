@@ -111,9 +111,24 @@ test("the tools taken for reading are the server's, and none of them writes", t 
   const writes =
     /^(?:accept|append|claim|create|data_write|delete|handoff_(?:claim|create|note|put|res|verify)|insert|lease_(?:claim|re|tr)|move|patch|propose_|record_|reject|remove|replace|reopen|resolve|restore|split|supersede|tag_(?!info|nearest)|update|withdraw|write)/;
   t.deepEqual(
-    READ_TOOLS.filter(name => writes.test(name) && name !== 'records_by_tag'),
+    READ_TOOLS.filter(name => writes.test(name)),
     []
   );
+});
+
+// The server removes these once a release of the plugin names none of them.
+const RETIRING = ['accept_suggestion', 'read_piece', 'records_by_tag', 'reject_suggestion'];
+
+test('the plugin names no tool the server retires', t => {
+  const plugin = new URL('../plugins/program-clerk/', import.meta.url);
+  const named = [];
+  for (const name of readdirSync(plugin, {recursive: true}).map(n => n.replaceAll('\\', '/'))) {
+    if (!/\.(?:json|md|mjs)$/.test(name)) continue;
+    const text = readFileSync(new URL(name, plugin), 'utf8');
+    for (const tool of RETIRING)
+      if (new RegExp(`\\b${tool}\\b`).test(text)) named.push(`${name}: ${tool}`);
+  }
+  t.deepEqual(named, []);
 });
 
 // A tool's name in code font that means something else in its file, by the file and the word.

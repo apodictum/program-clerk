@@ -20,7 +20,8 @@ candidates.
 
 To decline a candidate, when the folder's count is meant to be high, find its id with
 `list_suggestions` (`kind: ["compactionCandidate"]`, `status: ["pending"]`) and reject it with
-`reject_suggestion`.
+`resolve_suggestions_batch` and one item, `{id, decision: "reject"}`. It answers 200 either way, so
+read its `failed` count.
 
 ## Steps
 
