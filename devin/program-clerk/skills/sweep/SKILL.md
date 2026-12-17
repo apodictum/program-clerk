@@ -179,11 +179,12 @@ and nothing else of the sweep.
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin --dry-run` with the person's options.
    One sweep runs at a time in an account: when its `running` names another, report whose it is,
    since when, and when its lease lapses, and stop. When the person asked for `--dry-run`, report
-   its counts and lists and stop. When its `allowance.low` names a bucket, the account's day
-   allowance is down to the share it keeps for live work: report that bucket's `available` of its
-   `capacity`, and stop, since the sweep waits for it to refill. Otherwise read its `sizeBound` and
-   `ungroupedPieces`, then dispatch one `program-clerk:sweep-tools` agent per note, all in one
-   message:
+   its counts and lists and stop: `wouldSettle` names each log that `begin` would delete, each note
+   it would archive, as the server last listed them, and each unused tag it would drop. When its
+   `allowance.low` names a bucket, the account's day allowance is down to the share it keeps for
+   live work: report that bucket's `available` of its `capacity`, and stop, since the sweep waits
+   for it to refill. Otherwise read its `sizeBound` and `ungroupedPieces`, then dispatch one
+   `program-clerk:sweep-tools` agent per note, all in one message:
    - A note past its bound (`remedy` exactly `split`): read its `##` headings with their sizes, name
      topics, and `split` it with `topics`. A decisions note splits with no topics, one note a
      decision.

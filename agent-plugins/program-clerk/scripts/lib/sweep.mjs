@@ -323,6 +323,22 @@ export const run = async (
     return {archived, errors};
   };
 
+  // What `begin` settles by itself, with nothing written: the scan would write its list, so the notes are
+  // as it last listed them.
+  const wouldSettle = async () => {
+    const [{logs = []}, {tags = []}, listed] = await Promise.all([
+      api('POST', '/maintenance/expire-logs?dryRun=1', {optional: true}),
+      api('POST', '/maintenance/gc-tags?dryRun=1', {optional: true}),
+      pendingItems('archiveCandidate')
+    ]);
+    const named = ({filePath, ageDays}) => ({filePath, ageDays});
+    return {
+      logs: logs.map(named),
+      notes: listed.filter(isExpired).map(({payload}) => named(payload)),
+      tags
+    };
+  };
+
   const actionSet = () => (opts.include ?? ALL_KINDS).filter(k => !opts.exclude.includes(k));
 
   // The nonce keeps two sweeps of one day apart: their holders name worksheet and report files.
@@ -563,6 +579,7 @@ export const run = async (
         actionSet: actionSet(),
         counts,
         wouldRun: actionSet().filter(k => counts[k] > 0),
+        wouldSettle: await wouldSettle(),
         waitingFolders: lists.waiting,
         ...(await closingLint())
       });

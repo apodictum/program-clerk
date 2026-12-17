@@ -236,6 +236,7 @@ test("Codex: a sweep's agents run on the session's model, since its lead does, u
   const {home, top, env, put} = homeOf();
   const server = await fakeServer({
     'GET /system/lint': {body: {ok: true, coverage: {enrichment: {}}, checks: {}}},
+    'GET /suggestions': {body: {items: [], total: 0}},
     'GET /suggestions/summary': {body: {byKind: {duplicate: 1}}},
     'GET /system/status': {body: {ok: true}},
     'POST /notes/query': {body: {items: []}}

@@ -261,12 +261,35 @@ test('a dry run measures and writes nothing', async t => {
   try {
     world.by = {newTag: 3, compactionCandidate: 2};
     world.unenriched = 5;
+    server.routes['POST /maintenance/expire-logs'] = {
+      body: {logs: [{recordId: 'l', filePath: 'logs/a.md', ageDays: 91}], deleted: 0}
+    };
+    server.routes['POST /maintenance/gc-tags'] = {body: {tags: ['unused'], deleted: 0}};
+    const listed = (filePath, more) => ({
+      payload: {recordId: 'r', filePath, type: 'query', ageDays: 181, rule: 'query > 180d', ...more}
+    });
+    world.pending.archiveCandidate = [
+      listed('queries/b.md'),
+      listed('raw/c.md', {type: 'fleeting'}),
+      listed('logs/a.md', {type: 'log'})
+    ];
     const plan = await sweep(['begin', '--dry-run', '--exclude=duplicate']);
     t.deepEqual(plan.wouldRun, ['enrichBackfill', 'newTag', 'compactionCandidate']);
     t.notOk(plan.actionSet.includes('duplicate'));
+    t.deepEqual(
+      plan.wouldSettle,
+      {
+        logs: [{filePath: 'logs/a.md', ageDays: 91}],
+        notes: [{filePath: 'queries/b.md', ageDays: 181}],
+        tags: ['unused']
+      },
+      'what begin settles by itself, by name'
+    );
     t.notOk(
-      server.requests.some(r => r.method === 'POST' && r.path !== '/notes/query'),
-      'no one-shot on a dry run'
+      server.requests.some(
+        ({method, url}) => method !== 'GET' && !/^\/notes\/query|\?dryRun=1$/.test(url)
+      ),
+      'and nothing is written'
     );
     t.notOk(existsSync(sweepDir(env)), 'no state');
   } finally {
@@ -689,7 +712,10 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
 test("a sweep leaves each bucket's live reserve to live work: begin starts nothing, next ends with the residue", async t => {
   const {env, server, world, sweep, done} = await setUp();
   const bucket = available => ({available, capacity: 180, perDay: 60});
-  const posts = () => server.requests.filter(r => r.method === 'POST' && r.path !== '/notes/query');
+  const posts = () =>
+    server.requests.filter(
+      ({method, url}) => method === 'POST' && !/^\/notes\/query|\?dryRun=1$/.test(url)
+    );
   try {
     world.by = {newTag: 150, edgeType: 2};
     world.allowance = {liveReserve: 0.25, requests: bucket(45), writes: bucket(46)};

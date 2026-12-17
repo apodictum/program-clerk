@@ -802,7 +802,9 @@ expired session logs, and archives any other expired note, such as an answer or 
 has edited for months. It leaves a note that another one names as its source, a note you chose to
 keep on your account's archive review page, and the drafts in the raw inbox. An archived note stays
 in its place with its text and its links, and the summary names it. To bring one back, set its
-`status` to `active`, and it ages anew.
+`status` to `active`, and it ages anew. To see all of this before a sweep, type `/sweep --dry-run`:
+it names each log, each note that the server has listed so far, and each unused tag that a sweep
+would settle, and changes nothing.
 
 In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
 `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each
