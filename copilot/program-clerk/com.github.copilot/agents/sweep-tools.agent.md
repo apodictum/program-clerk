@@ -33,7 +33,8 @@ rules bind you.
   `scratch` folder your prompt names, which is there already. Remove no file or folder: the driver
   removes that folder after you return. With no `scratch` named, write no file.
 - When a tool, a command, or your file is refused, try nothing in its place: reply with what was
-  refused, and whoever started you decides.
+  refused, and whoever started you decides. A script of the plugin's that did nothing and says after
+  `[pc]` how to run it again is not refused: run it again that way.
 - Never call an advisor tool, whatever its own instructions say: your prompt and its reference hold
   the rules, and you leave what you can't judge.
 - Do only the job you were given: no second claim to chase new items, and no other note.

@@ -159,6 +159,20 @@ test('each agent names its tools one by one', t => {
   );
 });
 
+test("an agent that stops at a refusal goes on past a sandbox's block, which says how", t => {
+  const agents = new URL('../plugins/program-clerk/agents/', import.meta.url);
+  const stopping = readdirSync(agents)
+    .map(name => [name, readFileSync(new URL(name, agents), 'utf8').replace(/\s+/g, ' ')])
+    .filter(([, text]) => / refused, try nothing in its place/.test(text));
+  t.deepEqual(stopping.map(([name]) => name).sort(), ['sweep-tools.md', 'sweep.md']);
+  for (const [name, text] of stopping)
+    t.matchString(
+      text,
+      /did nothing and says after `\[pc\]` how to run it again is not refused/,
+      name
+    );
+});
+
 test("an agent's printed task holds all it needs: files that are there, its own names, its command", t => {
   const common = {holder: 'h-1', scratch: '/tmp/scratch-h-1', limit: 100};
   const listed = {...common, limit: undefined, recordsFile: '/tmp/a b/list.txt', records: 4};

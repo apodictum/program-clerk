@@ -25,7 +25,8 @@ reference's steps and rules bind you.
   Remove no file or folder: the driver removes that folder after you return. With no `scratch`
   named, write no file.
 - When one of the harness's commands or your file is refused, try nothing in its place: reply with
-  what was refused, and whoever started you decides.
+  what was refused, and whoever started you decides. A command of the harness's that did nothing and
+  says after `[pc]` how to run it again is not refused: run it again that way.
 - Never call an advisor tool, whatever its own instructions say: the reference holds the rules, and
   you skip an item you can't judge.
 - Run only the pass you were given: no second `prepare` to chase new items, and no command after the
