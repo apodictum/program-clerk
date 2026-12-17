@@ -8,15 +8,16 @@ import {dirname, join, resolve} from 'node:path';
 import {teamRulesFor} from './account-rules.mjs';
 import {modelFor} from './agents-model.mjs';
 import {asksHelp, commandOf} from './args.mjs';
-import {cacheDir, fileSafe, pruneOlder, readText, sessionOf, writePrivate} from './common.mjs';
+import {fileSafe, pruneOlder, readText, sessionOf, writePrivate} from './common.mjs';
 import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
+import {HELD, RUN, RUNS_KEPT_MS, openRunsOf, runsDir} from './reflect-hold.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
-import {agentFolder, dropAgentFolder, pagesFolder} from './sandbox.mjs';
+import {agentFolder, dropAgentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
 import {READ_NAMES, readerOf} from './sessions/index.mjs';
 import {lastTypedSince, unreadSessions} from './turns.mjs';
 
@@ -24,16 +25,16 @@ export const USAGE = `usage:
   reflect.mjs start [--model=NAME]   write the person's unread messages in pages for the readers
   reflect.mjs file <run folder>      file what the readers found, and remove the pages; where the
                                      person has to pick first, list it, and once they answered,
-                                     file what they picked`;
+                                     file what they picked
+  reflect.mjs drop <run folder>      end a run with nothing filed, and remove the pages`;
 
-const COMMANDS = {start: {values: ['model']}, file: {words: 1}};
+const COMMANDS = {start: {values: ['model']}, file: {words: 1}, drop: {words: 1}};
 
 const PAGE_MAX = 40_000;
 export const READER_MAX = 180_000;
 export const READERS = 3;
 // Measured on six runs of the readers, pages and rules together.
 const CHARS_A_TOKEN = 2.4;
-const RUNS_KEPT_MS = 864e5;
 // Claude Code keeps a transcript for less, so a state this old says nothing.
 const STATES_KEPT_MS = 180 * 864e5;
 const ONCE_KEPT_MS = 90 * 864e5;
@@ -41,7 +42,6 @@ const ONCE_KEPT = 100;
 const PROPOSED_KEPT = 50;
 const FOUND_MAX = 10;
 
-const runsDir = env => join(cacheDir(env), 'reflect');
 const CHOSEN_BY = {
   command: 'this command',
   person: "the person's own",
@@ -52,6 +52,19 @@ const plural = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' 
 const listed = new Intl.ListFormat('en');
 const about = n => (Math.round(n / 1000) * 1000).toLocaleString('en-US');
 const dayOf = at => at.slice(0, 10);
+
+// A run's folder goes at its end, so it is one `start` made.
+const runAt = (folder, env) => {
+  const ours = dirname(resolve(folder)) === resolve(runsDir(env));
+  const run = ours ? jsonOf(readText(join(folder, RUN))) : null;
+  if (run === null) throw new TypeError(`no run is at ${folder}\n${USAGE}`);
+  return run;
+};
+
+const endRun = (folder, {readers}) => {
+  for (const {folder, found} of readers) for (const dir of [found, folder]) dropAgentFolder(dir);
+  rmSync(folder, {recursive: true, force: true});
+};
 
 // ── start ───────────────────────────────────────────────────────────────
 
@@ -232,6 +245,9 @@ const start = async ({opts, env, cwd, now}) => {
 
   pruneOlder(statesDir(env), STATES_KEPT_MS, {now});
   pruneOlder(runsDir(env), RUNS_KEPT_MS, {now});
+  // One this session gave up: it read the same messages, and would hold the account's tools.
+  const session = sessionOf(env);
+  for (const folder of openRunsOf(session, env, now)) endRun(folder, runAt(folder, env));
   const run = join(runsDir(env), `${fileSafe(project.name)}-${now.toString(36)}`);
   const readers = pagesOf(sessions).map((pages, i) => {
     const folder = pagesFolder(join(run, `reader-${i + 1}`), env);
@@ -241,8 +257,9 @@ const start = async ({opts, env, cwd, now}) => {
     return {folder, found, pages: pages.length, characters: rules.length + pages.join('').length};
   });
   writePrivate(
-    join(run, 'run.json'),
+    join(run, RUN),
     JSON.stringify({
+      session,
       project: project.name,
       started: new Date(now).toISOString(),
       kept: found.kept,
@@ -446,8 +463,6 @@ const sent = async ({api, app, name}, {path, heading, edit, body, words, title})
   };
 };
 
-const HELD = 'held.json';
-
 const listOfOffers = ({offers, reader}) => [
   `Nothing is filed yet: ${reader.name} doesn't mark what you paste, so any of these can come from a text you pasted. Your team can read what you keep.`,
   ...offers.flatMap(({offered, edit, body, quotes}, i) => [
@@ -480,10 +495,7 @@ export const pickedIn = (said, offers) => {
 };
 
 const file = async ({folder, env, cwd, now, out}) => {
-  // The folder goes at the end, so it is one `start` made.
-  const ours = dirname(resolve(folder)) === resolve(runsDir(env));
-  const run = ours ? jsonOf(readText(join(folder, 'run.json'))) : null;
-  if (run === null) throw new TypeError(`no run is at ${folder}\n${USAGE}`);
+  const run = runAt(folder, env);
   const {readers} = run;
   const held = jsonOf(readText(join(folder, HELD)));
   const all = held ? held.all : readers.flatMap(foundBy);
@@ -612,8 +624,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     {read, last: {at: new Date(now).toISOString(), tokens}},
     env
   );
-  for (const {folder, found} of readers) for (const dir of [found, folder]) dropAgentFolder(dir);
-  rmSync(folder, {recursive: true, force: true});
+  endRun(folder, run);
 
   for (const line of refused) out(`not filed: ${line}`);
   if (dropped)
@@ -641,5 +652,9 @@ export const run = async (
   }
   const [folder] = opts._;
   if (!folder) throw new TypeError(USAGE);
-  return file({folder, env, cwd, now, out});
+  if (command === 'file') return file({folder, env, cwd, now, out});
+  stopInSandbox(env);
+  endRun(folder, runAt(folder, env));
+  out('nothing filed, and the pages are gone: the next run reads the same messages again');
+  return 0;
 };

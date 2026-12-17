@@ -45,15 +45,17 @@ const mcpResultOf = (message, tools) => MCP_RESULTS[message.method]?.(message, t
 const askedIn = url =>
   (new URL(url, 'http://127.0.0.1').searchParams.get('tools') ?? '').split(',').filter(Boolean);
 
-// One tool, and with `served`, each one the address asks for. `seen` keeps each request's verb, path,
-// MCP method or body, whether it carried `key`, and its User-Agent; a request without the key is
-// refused.
-export const mcpStandIn = async (key, {served = false} = {}) => {
+// One tool and `tools`, and with `served`, each one the address asks for. `seen` keeps each request's
+// verb, path, MCP method or body, whether it carried `key`, and its User-Agent, and `calls` each tool
+// called; a request without the key is refused, unless `key` is null.
+export const mcpStandIn = async (key, {served = false, tools = []} = {}) => {
   const seen = [];
+  const calls = [];
   const server = http.createServer(async (req, res) => {
     let text = '';
     for await (const chunk of req) text += chunk;
-    const has = req.headers.authorization === `Bearer ${key}` ? 'the key' : 'no key';
+    const isKnown = key === null || req.headers.authorization === `Bearer ${key}`;
+    const has = isKnown ? 'the key' : 'no key';
     let message = null;
     try {
       message = JSON.parse(text || 'null');
@@ -63,9 +65,10 @@ export const mcpStandIn = async (key, {served = false} = {}) => {
     const what =
       message?.method ?? (text ? `a body of no method: ${text.slice(0, 120)}` : 'no body');
     seen.push(`${req.method} ${req.url} ${what} with ${has}, ${req.headers['user-agent']}`);
-    if (req.method === 'POST' && has === 'the key')
+    if (isKnown && message?.method === 'tools/call') calls.push(message.params.name);
+    if (req.method === 'POST' && isKnown)
       answerAsMcp(res, message, m =>
-        mcpResultOf(m, ['whoami', ...(served ? askedIn(req.url) : [])])
+        mcpResultOf(m, ['whoami', ...tools, ...(served ? askedIn(req.url) : [])])
       );
     else
       res
@@ -76,6 +79,7 @@ export const mcpStandIn = async (key, {served = false} = {}) => {
   return {
     url: `http://127.0.0.1:${server.address().port}/mcp`,
     seen,
+    calls,
     report: () =>
       `\n== the stand-in MCP endpoint saw\n${seen.map(line => `  ${line}`).join('\n') || '  nothing'}`,
     close: () => {

@@ -1,7 +1,8 @@
 // An adapter a harness, named by its hooks file's `--harness=`; none is Claude Code. Each gives the
 // payload in the shape the hooks read (Claude Code's, with `cwd` always text and `editTargets`
 // added), names the tools that edit, and writes the answers in its harness's form. `lease`: a
-// harness with no session-end event takes a short one.
+// harness with no session-end event takes a short one. `account_tool`, where `/pc reflect`'s readers
+// have the account's tools: the one a call names (`reflect-hold.mjs`).
 
 import {isAbsolute, posix, resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
@@ -92,6 +93,16 @@ const CLAUDE_CODE = {
   blockPrompt: message => JSON.stringify({decision: 'block', reason: message})
 };
 
+// The account's tools go through `call_mcp_tool`, and one the person sets to load up front by a name of
+// its own. A plugin's server has the plugin's name before it, and one the person adds has none.
+const AGY_SERVER = /^(?:program-clerk_)?program-clerk$/;
+const AGY_EAGER = /^mcp_(?:program-clerk_)?program-clerk_(\w+)$/;
+
+const agyAccountTool = (tool, args) =>
+  tool === 'call_mcp_tool' && AGY_SERVER.test(args?.ServerName)
+    ? textOf(args.ToolName)
+    : AGY_EAGER.exec(tool)?.[1];
+
 // It runs a plugin's hooks in the plugin's own folder, so the workspace comes from the payload
 // alone. It ignores a non-zero exit, and reads `{}` from a PreToolUse hook as a refusal, so the
 // gate prints nothing to allow. An agent is a conversation of its own, with the person's as its root.
@@ -137,6 +148,7 @@ const ANTIGRAVITY = {
     const path = textOf(raw.toolCall?.args?.Path);
     const target = path && (isAbsolute(path) ? path : cwd && resolve(cwd, path));
     const [own, root] = [textOf(raw.conversationId), textOf(raw.rootConversationId)];
+    const account = agyAccountTool(tool, raw.toolCall?.args);
     return {
       session_id: root || own,
       ...(root && own !== root ? {agent_id: own} : {}),
@@ -145,6 +157,7 @@ const ANTIGRAVITY = {
       ...(tool === 'run_command'
         ? {command: textOf(raw.toolCall.args?.CommandLine), call_id: textOf(raw.toolCall.id)}
         : {}),
+      ...(account ? {account_tool: account} : {}),
       editTargets: target && ANTIGRAVITY.editTools.includes(tool) ? [target] : []
     };
   },
@@ -294,6 +307,14 @@ const modifiedPaths = profile =>
       ])
     : [];
 
+// Kiro gives a hook each call of a Power's MCP tool under this one name, whatever its model called.
+const kiroAccountTool = ({tool_name, tool_input}) =>
+  tool_name === 'kiro_powers' &&
+  tool_input?.action === 'use' &&
+  tool_input.serverName === 'program-clerk'
+    ? textOf(tool_input.toolName)
+    : '';
+
 const AGENT_PLUGINS = {
   name: 'agent-plugins',
   toolsReadKeyFile: true,
@@ -317,15 +338,21 @@ const AGENT_PLUGINS = {
     afterTool: true
   },
   lease: SHORT_LEASE,
-  payload: raw => ({
-    ...raw,
-    cwd: textOf(raw.cwd),
-    editTargets: [
-      ...new Set(
-        modifiedPaths(raw.tool_profile).filter(path => typeof path === 'string' && isAbsolute(path))
-      )
-    ]
-  }),
+  payload: raw => {
+    const account = kiroAccountTool(raw);
+    return {
+      ...raw,
+      cwd: textOf(raw.cwd),
+      ...(account ? {account_tool: account} : {}),
+      editTargets: [
+        ...new Set(
+          modifiedPaths(raw.tool_profile).filter(
+            path => typeof path === 'string' && isAbsolute(path)
+          )
+        )
+      ]
+    };
+  },
   context: (event, text) =>
     CONTEXT_EVENTS.has(event) && text !== '' ? JSON.stringify({additional_context: text}) : '',
   deny: message => ({
@@ -411,6 +438,8 @@ const COPILOT = {
   })
 };
 
+const CODEX_ACCOUNT_TOOL = /^mcp__program_clerk__(\w+)$/;
+
 // An edit in Codex is `apply_patch`, its files named in the patch text alone. A start's plain
 // answer that opens with `[` fails, so every answer is JSON. Exit 2 refuses, and a handler that
 // fails lets the call through. A hook's context is cut at about 2,500 tokens unless the handler's
@@ -448,7 +477,13 @@ const CODEX = {
   payload: raw => {
     const cwd = textOf(raw.cwd);
     const patch = raw.tool_name === 'apply_patch' ? raw.tool_input?.command : '';
-    return {...raw, cwd, editTargets: targetsIn(patchedPaths(patch), cwd)};
+    const account = CODEX_ACCOUNT_TOOL.exec(raw.tool_name)?.[1];
+    return {
+      ...raw,
+      cwd,
+      ...(account ? {account_tool: account} : {}),
+      editTargets: targetsIn(patchedPaths(patch), cwd)
+    };
   },
   context: (event, text) =>
     CONTEXT_EVENTS.has(event) && text !== ''

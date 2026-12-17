@@ -1,7 +1,7 @@
 // What the stages on a stand-in model share: Antigravity with the plugin under test and a made-up key,
 // past its first-run screens, driven in its terminal interface, with each question it puts counted.
 
-import {existsSync, rmSync} from 'node:fs';
+import {existsSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -27,15 +27,21 @@ export const shell = (command, more) => ({
   args: {CommandLine: command, WaitMsBeforeAsync: 10_000, toolSummary: 'Stage step', ...more}
 });
 export const scriptAt = name => `node "${join(PLUGIN, 'scripts', `${name}.mjs`)}"`;
+export const accountTool = (name, ServerName = 'program-clerk_program-clerk') => ({
+  name: 'call_mcp_tool',
+  args: {ServerName, ToolName: name, Arguments: {}}
+});
 export const helper = prompt => ({
   name: 'invoke_subagent',
   args: {TypeName: 'self', Role: 'Stage helper', Prompt: prompt, Workspace: 'inherit'}
 });
 
-export const agyStage = async (project, routes) => {
+/** `server`: a stand-in for the account's tools, which no session has without it. */
+export const agyStage = async (project, routes, {server} = {}) => {
   const tree = join(pluginTree(process.env.REF), 'plugins', 'program-clerk');
   // Its sign-in has no place here.
-  rmSync(join(tree, 'mcp_config.json'));
+  const mcpServers = server ? {'program-clerk': server} : {};
+  writeFileSync(join(tree, 'mcp_config.json'), JSON.stringify({mcpServers}));
   console.log('agy:', run('agy', ['--version']));
   console.log(run('agy', ['plugin', 'install', tree]));
   saveKey('fake-key');

@@ -44,6 +44,16 @@
         ]
       },
       {
+        "matcher": "call_mcp_tool|mcp_.*program-clerk_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hooks/lease-gate.mjs --harness=antigravity",
+            "timeout": 5
+          }
+        ]
+      },
+      {
         "matcher": "run_command",
         "hooks": [
           {

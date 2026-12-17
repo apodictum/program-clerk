@@ -202,8 +202,8 @@ test("Antigravity's hooks: one named group, run from the plugin's folder, the ad
   ]);
   t.deepEqual(
     events.PreToolUse.map(group => group.matcher),
-    [harnessOf(AGY).editTools.join('|'), 'run_command'],
-    'the gate matches the tools the adapter reads, and the one question the shell'
+    [harnessOf(AGY).editTools.join('|'), 'call_mcp_tool|mcp_.*program-clerk_.*', 'run_command'],
+    "the gate matches the tools the adapter reads, and the account's, and the one question the shell"
   );
   t.deepEqual(
     events.PostToolUse.map(group => group.matcher),

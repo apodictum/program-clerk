@@ -32,6 +32,13 @@ export const added = (path, text) => ({
   input: `text(JSON.stringify({out: await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${path}\n+${text}\n*** End Patch`)}), exit: 0}));`
 });
 
+export const accountTool = name => ({
+  type: 'custom_tool_call',
+  status: 'completed',
+  name: 'exec',
+  input: `text(JSON.stringify({out: JSON.stringify(await tools.mcp__program_clerk__${name}({})), exit: 0}));`
+});
+
 // The call's own `{out, exit}`, out of the text Codex wraps it in.
 export const resultIn = output => {
   for (const part of Array.isArray(output) ? output : [{text: output}]) {
@@ -41,12 +48,15 @@ export const resultIn = output => {
   return {out: JSON.stringify(output), exit: null};
 };
 
-/** `config`: lines of the person's own at the top of Codex's configuration. */
-export const codexStage = async (project, routes, {config = ''} = {}) => {
+/**
+ * `config`: lines of the person's own at the top of Codex's configuration. `mcpUrl`: a stand-in for the
+ * account's tools, which no session has without it.
+ */
+export const codexStage = async (project, routes, {config = '', mcpUrl} = {}) => {
   getCodex();
   const tree = pluginTree(process.env.REF);
   const api = await fakeServer(routes);
-  pointMcpAt(tree, `${api.base}/mcp`);
+  pointMcpAt(tree, mcpUrl ?? `${api.base}/mcp`);
   saveKey('fake-key');
   const cwd = makeSandbox(project);
   // The first call of a session can come before Codex has its tools ready.

@@ -1,5 +1,6 @@
-// PreToolUse on the edit tools. Fails open: a block always means a real, current lease of someone
-// else's.
+// PreToolUse on the edit tools, and, where `/pc reflect`'s readers have them, on the account's. Fails
+// open: a block always means a real, current lease of someone else's, or a run whose readers hold the
+// person's words.
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
@@ -15,6 +16,7 @@ import {
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {jsonOf} from '../lib/http.mjs';
+import {heldMessage} from '../lib/reflect-hold.mjs';
 import {keysOf, outsideLease, remoteOf, topOf, topOfPath} from '../lib/checkout.mjs';
 import {
   LEASE_TTL,
@@ -123,9 +125,14 @@ const refusalFor = async (conn, payload, target) => {
 };
 
 const main = async () => {
+  const payload = readPayload();
+  const held = heldMessage(payload);
+  if (held !== null) {
+    refuse(held);
+    return;
+  }
   const conn = connectionOf();
   if (!conn) return;
-  const payload = readPayload();
   if (EDIT_TOOLS !== null && !EDIT_TOOLS.includes(payload.tool_name)) return;
   // One edit can write several files on some harnesses; the first refused one refuses the call.
   for (const target of payload.editTargets ?? []) {

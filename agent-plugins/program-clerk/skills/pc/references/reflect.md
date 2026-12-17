@@ -78,8 +78,13 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    they asked, and show them the list's last line again.
 
    When it says a reader left no findings, let one that is still at work finish. One that returned,
-   and that you have started once, start again; after a second time, tell the person that nothing
-   was filed, and that they can type the command again, with another model.
+   and that you have started once, start again; after a second time, end the run, and tell the
+   person that nothing was filed, and that they can type the command again, with another model. End
+   it too when the person gives it up:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/reflect.mjs" drop <run>
+   ```
 
 Then show the person every line it printed, each proposal with its address: only they accept a rule.
 Change no rule or file because of a finding.

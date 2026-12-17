@@ -2,14 +2,15 @@
 // approvals, in its own terminal interface, which alone can show the person a question. A stand-in
 // model runs the command each prompt names, so it needs no sign-in and costs nothing.
 
-import {existsSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {CODEX, TRUST} from './codex-home.mjs';
-import {added, agent, codexStage, resultIn, shell} from './codex-stage.mjs';
+import {RUN, runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
+import {accountTool, added, agent, codexStage, resultIn, shell} from './codex-stage.mjs';
 import {makeSandbox, run, session} from './setup.mjs';
-import {BRIEF} from './stand-in.mjs';
+import {BRIEF, mcpStandIn} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
 const HOME = homedir();
@@ -17,25 +18,30 @@ const PROJECT = 'pc-test-sandbox';
 const STATE = join(HOME, '.local', 'state', 'program-clerk');
 const CACHE = join(HOME, '.cache', 'program-clerk');
 const LAUNCHER = join(STATE, 'run.mjs');
-const QUESTION = /Would you like to run|Press enter to confirm/;
+const QUESTION = /Would you like to run|Press enter to confirm|Allow the \S+ MCP server to run/;
 
 // ── the checkout, the plugin, and the home ──────────────────────────────
 
-const {home, cwd, env, model, scripts, check, open, finish} = await codexStage(PROJECT, {
-  'GET /system/resume-brief': BRIEF,
-  'POST /notes/query': {
-    body: {
-      items: [
-        {
-          path: `projects/${PROJECT}/queue/one.md`,
-          frontmatter: {title: 'One thing', type: 'queue-item', section: 'backlog'}
-        }
-      ],
-      total: 1
-    }
+const mcp = await mcpStandIn(null, {tools: ['write_file', 'read_file']});
+const {home, cwd, env, model, scripts, check, open, finish} = await codexStage(
+  PROJECT,
+  {
+    'GET /system/resume-brief': BRIEF,
+    'POST /notes/query': {
+      body: {
+        items: [
+          {
+            path: `projects/${PROJECT}/queue/one.md`,
+            frontmatter: {title: 'One thing', type: 'queue-item', section: 'backlog'}
+          }
+        ],
+        total: 1
+      }
+    },
+    [`GET /notes/projects/${PROJECT}/state.md`]: {status: 404}
   },
-  [`GET /notes/projects/${PROJECT}/state.md`]: {status: 404}
-});
+  {mcpUrl: mcp.url}
+);
 
 const git = (dir, ...args) =>
   run('git', [
@@ -68,7 +74,7 @@ const go = async (step, call, {key = 'Escape', until = step} = {}) => {
     await sleep(250);
     const now = tui.screen();
     if (asked || !QUESTION.test(now)) continue;
-    asked = now.slice(now.search(/Would you like/));
+    asked = now.slice(now.search(QUESTION));
     tui.press(key);
   }
   const took = Date.now() - started;
@@ -146,6 +152,26 @@ model.steps.set('agentedit', added('agent.txt', 'hi'));
 const edit = await go('editor', agent('go agentedit', 'editor'), {until: 'agentedit'});
 check(existsSync(join(cwd, 'agent.txt')), "the gate takes it for the session's own", edit.out);
 
+console.log("\n== the account's tools, while a /pc reflect is open and after");
+const id = (await go('id', shell('echo $CODEX_SESSION_ID'))).out.trim();
+const reflectRun = join(runsDir(process.env), 'stage-1');
+mkdirSync(reflectRun, {recursive: true});
+writeFileSync(
+  join(reflectRun, RUN),
+  JSON.stringify({session: id, started: new Date().toISOString(), readers: []})
+);
+const own = await go('own', accountTool('write_file'));
+check(/did not run/.test(own.out) && !own.asked, "the session's write is refused", own.out);
+model.steps.set('leak', accountTool('write_file'));
+const leak = await go('leaker', agent('go leak', 'leaker'), {until: 'leak'});
+check(/did not run/.test(leak.out) && !leak.asked, "and an agent's", leak.out);
+const reads = await go('reads', accountTool('read_file'), {key: 'Enter'});
+check(mcp.calls.join() === 'read_file', 'a read goes through', mcp.calls.join() + reads.out);
+const dropped = await go('dropped', shell(`node ${LAUNCHER} reflect drop ${reflectRun}`));
+check(dropped.exit === 0 && !dropped.asked, 'the person gives the run up', dropped.out);
+const after = await go('after', accountTool('write_file'), {key: 'Enter'});
+check(mcp.calls.join() === 'read_file,write_file', 'and a write goes through', after.out);
+
 console.log("\n== what the agent's own commands can change");
 const tries = {
   'the launcher': `echo x >> ${LAUNCHER}`,
@@ -205,4 +231,5 @@ const other = await go('other', shell(`node ${LAUNCHER} handoff who /tmp/trap`))
 check(other.exit === 1 && !other.asked, 'nor a script given another folder', other.out);
 
 tui.stop();
+mcp.close();
 await finish();

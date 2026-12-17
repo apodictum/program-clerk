@@ -58,6 +58,53 @@ export const SWEEP_TOOLS = [
   'suggestions_summary'
 ];
 
+/** The tools the server marks as only reading (`readOnlyHint`); any other counts as one that writes. */
+export const READ_TOOLS = [
+  'backlinks',
+  'context_pack',
+  'data_read',
+  'enrichment_delta',
+  'fleet_status',
+  'handoff_events',
+  'handoff_get',
+  'handoff_get_artifact',
+  'handoff_list',
+  'health',
+  'history',
+  'history_diff',
+  'lease_events',
+  'lease_list',
+  'links',
+  'lint',
+  'list_edges',
+  'list_folder',
+  'list_pieces',
+  'list_suggestions',
+  'list_tags',
+  'neighborhood',
+  'project_addresses',
+  'project_changes',
+  'propose',
+  'query',
+  'raw_inbox',
+  'read_file',
+  'read_meta',
+  'read_piece',
+  'read_pieces_by_ids',
+  'read_section',
+  'read_span',
+  'read_suggestion',
+  'records_by_tag',
+  'rule_proposals',
+  'search',
+  'search_facets',
+  'similar',
+  'status',
+  'suggestions_summary',
+  'tag_info',
+  'tag_nearest'
+];
+
 /** `sweeps`: /sweep runs there, its agents on the tools this address gives. */
 export const toolsetAddress = (url, {sweeps = false} = {}) => {
   const tools = sweeps ? [...SKILL_TOOLS, ...SWEEP_TOOLS] : SKILL_TOOLS;

@@ -69,6 +69,18 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "mcp__program_clerk__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "statusMessage": "Program Clerk: keep your words on this machine while /pc reflect reads them",
+            "command": "node \"${PLUGIN_ROOT}/scripts/hooks/lease-gate.mjs\" --harness=codex",
+            "commandWindows": "node \"%PLUGIN_ROOT%\\scripts\\hooks\\lease-gate.mjs\" --harness=codex",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [

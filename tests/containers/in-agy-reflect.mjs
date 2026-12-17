@@ -13,14 +13,19 @@ import {
 import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {agyStage, helper, scriptAt, shell} from './agy-stage.mjs';
+import {accountTool, agyStage, helper, scriptAt, shell} from './agy-stage.mjs';
 import {PROJECT, routes, sent} from './skills-stand-in.mjs';
+import {mcpStandIn} from './stand-in.mjs';
 
 const BRAIN = join(homedir(), '.gemini', 'antigravity-cli', 'brain');
 const logOf = id => join(BRAIN, id, '.system_generated', 'logs', 'transcript_full.jsonl');
 const HOUR = 3600_000;
 
-const {model, tui, check, open, go, headless, finish} = await agyStage(PROJECT, routes);
+const mcp = await mcpStandIn(null, {tools: ['write_file', 'read_file', 'propose_rule']});
+const {model, tui, check, open, go, headless, finish} = await agyStage(PROJECT, routes, {
+  // One tool the person has it load up front, which goes by a name of its own.
+  server: {serverUrl: mcp.url, tools: {propose_rule: {eager: true}}}
+});
 const say = async (text, ms = 4000) => {
   await tui.enter(text);
   await sleep(ms);
@@ -64,6 +69,27 @@ check(
   'they hold what was typed, and no more',
   words.join('|')
 );
+
+for (const [step, calls] of Object.entries({
+  leak: accountTool('write_file'),
+  leaker: helper('go leak'),
+  upfront: {
+    name: 'mcp_program-clerk_program-clerk_propose_rule',
+    args: {toolSummary: 'Stage step'}
+  },
+  reads: accountTool('read_file')
+}))
+  model.steps.set(step, calls);
+for (const [step, until, what] of [
+  ['leaker', 'leak', "a reader's write to the account is refused"],
+  ['leak', 'leak', "and the session's own"],
+  ['upfront', 'upfront', 'and by a tool loaded up front']
+]) {
+  r = await go(step, {until});
+  check(/did not run/.test(r.out) && r.questions.length === 0, what, r.questions.join() + r.out);
+}
+r = await go('reads');
+check(mcp.calls.join() === 'read_file', 'a read goes through', mcp.calls.join() + r.out + r.seen);
 
 const readsThenWrites = (path, file, text, pause = []) => [
   {name: 'read_file', args: {Path: path}},
@@ -122,6 +148,8 @@ check(
 );
 check(sent.length === 0, 'and an agent that answers for them files nothing');
 check(r.out.includes('has no message of theirs since'), 'and is told to wait', r.out);
+r = await go('leak');
+check(mcp.calls.at(-1) === 'write_file', 'from the list on, a write goes through', r.out + r.seen);
 r = await go('wait');
 check(
   sent.length === 0 && r.out.includes('is not all, none, or numbers'),
@@ -136,7 +164,7 @@ check(
   'with none of their words',
   r.out
 );
-check(/3 readers on stand-in: /.test(r.out), 'and what its readers used');
+check(/4 readers on stand-in: /.test(r.out), 'and what its readers used, the refused one too');
 check(![plan.run, folder, found].some(existsSync), 'and no page stays');
 tui.stop();
 
@@ -154,4 +182,5 @@ check(
 );
 tui.stop();
 
+mcp.close();
 await finish();

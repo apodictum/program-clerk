@@ -119,8 +119,8 @@ test("Codex's manifest names its hooks file, whose commands are one string each"
   ]);
   t.deepEqual(
     hooks.PreToolUse.map(group => group.matcher),
-    [harnessOf(CODEX).editTools.join('|')],
-    'the gate matches the tools the adapter names'
+    [harnessOf(CODEX).editTools.join('|'), 'mcp__program_clerk__.*'],
+    "the gate matches the tools the adapter names, and the account's"
   );
   const handlers = Object.values(hooks).flatMap(groups => groups.flatMap(group => group.hooks));
   // Codex's /hooks review lists each handler by its statusMessage, and as "Unnamed hook" with none.

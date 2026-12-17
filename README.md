@@ -243,9 +243,7 @@ What differs there:
   its own name, such as `/pickup` or `/pc reflect`. `/sweep` doesn't run there:
   [Tools you run when you want them](#tools-you-run-when-you-want-them) names the agents it runs in.
 - Kiro asks you about each of the plugin's scripts, and about each file it or an agent of its opens
-  outside the checkout, so stay near while `/pc reflect` runs. The agents that read your messages
-  are told to call none of the account's tools, but Kiro gives them those too: should it ask about
-  `program-clerk/write_file` while they read, refuse it, since your team reads what that writes.
+  outside the checkout, so stay near while `/pc reflect` runs.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In GitHub Copilot CLI
@@ -504,6 +502,9 @@ What differs there:
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.
+- **Before a tool of the account writes**, in Codex, Antigravity, and Kiro, it checks that no
+  `/pc reflect` is reading your messages in the session, as
+  [What you keep telling your agents](#what-you-keep-telling-your-agents) describes.
 - **After each tool call**, it renews the session's lease every 15 minutes and passes on new service
   notices.
 - **At session end**, it releases the session's leases, records what the session did for the next
@@ -880,6 +881,11 @@ back.
   read your messages read it too.
 - **What your team can read:** each proposal, and for each of the project's rules the number of
   sessions it had to be repeated in. From Claude Code, a proposal holds one sentence of yours.
+- **While it reads in Codex, Antigravity, and Kiro,** the agents that read your messages have the
+  account's tools too. Your team reads what those write, so from the start of a run until it lists
+  what it found, the plugin refuses each one that writes, in that whole session. If you don't want
+  to finish a run, tell the agent: it ends the run and removes the pages, and the tools write again.
+  A run left open holds them for a day at most.
 - **You pick first in the other agents.** A rule drawn from an email you pasted could carry its
   words, so there the agent shows you each proposal and question with the sentence behind it, and
   files only the ones you keep. Answer `all`, `none`, or the numbers, such as `1, 3`, and nothing

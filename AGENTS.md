@@ -61,8 +61,18 @@ What each harness loads:
 
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
-  except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The one
-  block is the edit gate's refusal of a lease another holder has.
+  except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The gate
+  blocks two things: an edit under a lease another holder has, and a tool that writes to the account
+  while a `/pc reflect` is open.
+- **The account's writing tools are refused while `/pc reflect` is open, where its readers have
+  them:** in Codex, Antigravity, and Kiro, in the whole session, from `reflect.mjs start` until
+  `file` first has every reader's findings, or `drop` (`lib/reflect-hold.mjs`). The run's folder is
+  the one record of it, so a `file` that stops for a missing reader ends nothing.
+  - A port whose readers have the account's tools gives `account_tool` in its payload, and matches
+    those tools in its hooks file. Copilot's hooks file stays without one, since a hook that fails
+    there refuses the call.
+  - `READ_TOOLS` (`lib/skill-tools.mjs`) copies what the server marks `readOnlyHint`; a tool it
+    doesn't name is refused. Add each new one that only reads.
 - **A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout.** The exceptions are
   `digest-prepare.mjs`, `digest.mjs` on `/pickup`, and `pair.mjs` on `/pc pair` at 60 s, and
   `key-renew.mjs` in the background at 30 s. A forge's collection stops at `COLLECT_CAP_MS`; a

@@ -10,6 +10,7 @@ import {
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {transcriptsDirOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {openRunsOf} from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {READER_MAX, pickedIn, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {modelOf} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
 import {linesOf, wordsOf} from '../plugins/program-clerk/scripts/lib/sessions/claude-code.mjs';
@@ -335,6 +336,37 @@ test('start: a reader sees what waits and what was rejected, from any agent or p
       '- A question for Dana: always a table?',
       'and no other item'
     );
+  } finally {
+    await s.close();
+  }
+});
+
+test('a run stays open until its findings are read, and the person can give it up', async t => {
+  const s = await setup();
+  const open = () => openRunsOf(CURRENT, s.env, NOW);
+  const isLeft = plan => existsSync(plan.run) || existsSync(plan.readers[0].folder);
+  try {
+    s.session('a', exchange('2026-12-10', 'what do others do?'));
+    const first = await s.start();
+    t.deepEqual(open(), [first.run]);
+    const second = await s.start([], NOW + 1000);
+    t.deepEqual(open(), [second.run], 'a new one ends the one before it');
+    t.notOk(isLeft(first), 'with its pages');
+    await t.rejects(s.call(['file', second.run]), /still at work/);
+    t.deepEqual(open(), [second.run], 'and no reader is hurried');
+
+    const {code, lines} = await s.call(['drop', second.run]);
+    t.deepEqual([code, open(), isLeft(second)], [0, [], false]);
+    t.matchString(lines.join(), /nothing filed/);
+    t.equal(s.proposals.length, 0);
+    const third = await s.start([], NOW + 2000);
+    t.equal(third.status, 'read', 'the same messages wait');
+    s.found(third, []);
+    await s.call(['file', third.run]);
+    t.deepEqual(open(), [], 'filed');
+    for (const argv of [['drop'], ['drop', s.home], ['drop', third.run]])
+      await t.rejects(s.call(argv), TypeError, argv.join(' '));
+    t.ok(existsSync(s.home), 'a folder that is no run stays');
   } finally {
     await s.close();
   }
