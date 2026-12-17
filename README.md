@@ -1161,22 +1161,11 @@ The plugin changes a few calls in other ways:
 ### Choices that are yours
 
 These settings decide how much your agent does without asking you, and when the plugin's code
-changes, so the plugin leaves each to you.
+changes, so the plugin leaves each to you:
 
-When your agent offers to remember `node`, a yes covers every program that Node.js can run. For the
-plugin's scripts, use the plugin's own question, or in Claude Code the first rule here:
-
-- **Claude Code: run the plugin's scripts without asking.** Type `/permissions`, and add this allow
-  rule with your own home folder in it:
-
-  ```text
-  Bash(node "/home/you/.claude/plugins/cache/program-clerk/program-clerk/*/scripts/*.mjs" *)
-  ```
-
-  Claude Code still asks about any other command, and about one chained to a script. The rule
-  matches text alone, so it also covers the script that saves your key, and a path that leads out of
-  the folder with `..`.
-
+- **Any agent: say no when it offers to remember `node`.** A yes covers every program that Node.js
+  can run. For the plugin's scripts, answer the plugin's own question where it asks one. Claude Code
+  and Grok Build have no such question: there, allow each script when the agent asks about it.
 - **Kiro: call the account's tools without asking.** Add this rule to
   `~/.kiro/settings/permissions.yaml`, under its `rules:` line if it has one:
 
@@ -1202,8 +1191,7 @@ plugin's scripts, use the plugin's own question, or in Claude Code the first rul
 
 ### What the plugin reads of your agent's
 
-The plugin reads some of your agent's own files on your machine. Program Clerk gets only what you
-pick from them in `/pc reflect`:
+The plugin reads some of your agent's own files on your machine:
 
 - **Its session records,** to tell which session an agent works for, whether another session is
   idle, and whether you typed the message that started the work. `/pc reflect` also has agents read
@@ -1211,6 +1199,10 @@ pick from them in `/pc reflect`:
   describes.
 - **Its permission settings, and the command that started it,** to see whether you would be asked,
   and whether a rule of yours comes first.
+
+Program Clerk gets none of their text but what `/pc reflect` files. In Claude Code, that is every
+proposal and question it makes, some with a sentence of yours. In the other agents, it is the ones
+you pick.
 
 ## Keys
 

@@ -261,7 +261,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - **The README's Permissions section says what the plugin answers for the person in each agent, and
   what it reads of the agent's.** A change to either changes it. What would help but is the person's
   to decide, such as an allow rule for the account's tools, goes there with its exact steps, tried
-  in a real run: the plugin never sets it.
+  in a real run: the plugin never sets it. An agent matches a rule by its text, where a `*` in a
+  path takes `..` too, so the README offers none with one: `tests/test-checkout.mjs` checks.
 - **In Devin, a hook has no question of its own, so it has the agent ask one.** At the first script
   Devin would ask about (`PermissionRequest`), the hook stops the call with the question, which the
   agent asks by `ask_user_question`. The Yes is read from the answer Devin writes

@@ -212,14 +212,15 @@ const files = dir =>
     const path = join(dir, name);
     return statSync(path).isDirectory() ? files(path) : [path];
   });
-// What a user reads: the plugin, the marketplaces and manifests, Goose's hooks, the Agent Plugins
-// package and Devin's, and the documents; the tests are left out.
+// What a user reads: the plugin, the marketplaces and manifests, Goose's hooks, the other agents'
+// packages, and the documents; the tests are left out.
 const shipped = () => [
   ...files(join(ROOT, 'plugins')),
   ...files(join(ROOT, '.claude-plugin')),
   ...files(join(ROOT, '.goose-plugin')),
   ...files(join(ROOT, 'hooks')),
   ...files(join(ROOT, 'agent-plugins')),
+  ...files(join(ROOT, 'copilot')),
   ...files(join(ROOT, 'devin')),
   ...files(join(ROOT, '.github')),
   ...readdirSync(ROOT)
@@ -260,6 +261,17 @@ test('no shipped text, document, or test cites an internal decision or quotes a 
     ],
     []
   );
+});
+
+// An agent matches a rule by its text, where a `*` in a path takes `..` too, so it reaches any script.
+test('no permission rule a document offers has a wildcard in the path of a script', t => {
+  const wide = /\b(?:Bash|Exec|command|shell|unsandboxed)\([^)]*\*\S*\.mjs/;
+  const found = shipped().flatMap(file =>
+    readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .flatMap((line, i) => (wide.test(line) ? [`${relative(ROOT, file)}:${i + 1}`] : []))
+  );
+  t.deepEqual(found, []);
 });
 
 // Claude Code drops a skill's whole frontmatter when it does not parse, silently: a `: ` inside an
