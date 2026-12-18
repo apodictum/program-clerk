@@ -125,6 +125,7 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
     `${queue} file demo --title x --body-file=${temp}/body.md`,
     `${queue} file demo --title x --body-file in.md`,
     `node ${script('wrap')} ${temp}/body.md --slug a`,
+    `node ${script('notes')} put topics/a.md --file in.md --title "A" --type permanent`,
     `node ${script('handoff')} who`,
     `node ${script('sweep/triage')} show --worksheet=${home}/cache/program-clerk/sweep/${S1}/w.json`
   ])
@@ -137,6 +138,7 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
     `${queue} file demo --title x --body-file ${temp}/link.md`,
     `${queue} file demo --title x --body-file ${temp}/broken.md`,
     `node ${script('wrap')} /etc/passwd`,
+    `node ${script('notes')} put topics/a.md --file ${outside}/secret --title A --type permanent`,
     `node ${script('key')} show`,
     `node ${script('mcp-headers')}`,
     `node ${script('hooks/brief')}`,

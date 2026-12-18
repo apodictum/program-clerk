@@ -211,8 +211,13 @@ export const missingProject = (name, names, named) => {
 };
 
 // The project a command was given by name: one the account has, the one of the checkout at `top`, its
-// address recorded before a write (`writes`), or a new one where the command says so (`fresh`).
-export const namedProject = async (conn, name, {top, ask, writes = false, fresh = false, env}) => {
+// address recorded before a write (`writes`), or a new one where the command says so (`fresh`), which
+// a command that takes no `--new` never does (`starts`).
+export const namedProject = async (
+  conn,
+  name,
+  {top, ask, writes = false, starts = writes, fresh = false, env}
+) => {
   if (fresh) {
     if (PROJECT.test(name)) return name;
     throw new Error(`no name for a project: "${name}"; use lowercase letters, digits, and hyphens`);
@@ -222,6 +227,9 @@ export const namedProject = async (conn, name, {top, ask, writes = false, fresh 
   if (own?.name === name) return writes ? (await recordedOf(conn, own, ask, env)).name : name;
   const names = await projectNames(ask);
   if (names?.includes(name)) return name;
-  const again = writes ? 'Check the name, or add `--new` to start it.' : 'Check the name.';
+  const checkout = writes && own ? ` This checkout's project is ${own.name}.` : '';
+  const again = starts
+    ? 'Check the name, or add `--new` to start it.'
+    : `Check the name.${checkout}`;
   throw new Error(missingLine(name, names, again));
 };

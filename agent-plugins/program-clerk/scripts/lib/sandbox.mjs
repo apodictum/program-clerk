@@ -40,6 +40,7 @@ const LAUNCHED = new Set([
   'folder',
   'key-scan',
   'lint',
+  'notes',
   'queue',
   'reflect',
   'rules',

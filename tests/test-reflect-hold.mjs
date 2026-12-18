@@ -117,6 +117,7 @@ for (const [name, {call, others, session = SESSION, refusal}] of Object.entries(
     }
   });
 
+const NOTE = 'projects/shop/design/a.md';
 const ITEM = ['--title', 'Found words', '--section', 'inbox', '--body', 'x'];
 const LOG = 'title: Found words\nsummary: It found words.\n---\nThe words.\n';
 const SHELLS = {
@@ -149,6 +150,7 @@ for (const [name, shell] of Object.entries(SHELLS))
       writeFileSync(log, LOG);
       for (const [script, ...args] of [
         ['queue.mjs', 'file', 'shop', ...ITEM],
+        ['notes.mjs', 'put', NOTE, '--file', log, '--title', 'A', '--type', 'project'],
         ['wrap.mjs', log]
       ]) {
         const {code, stderr} = await runs(script, ...args);

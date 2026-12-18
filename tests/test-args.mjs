@@ -85,6 +85,7 @@ const WORDS = {
   'key.mjs': ['show'],
   'key-scan.mjs': [],
   'lint.mjs': [],
+  'notes.mjs': ['put', 'topics/a.md'],
   'queue.mjs': ['list', 'demo'],
   'reflect.mjs': ['start'],
   'rules.mjs': ['show'],
