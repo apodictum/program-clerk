@@ -62,7 +62,9 @@ const takeItem = async (api, project, ref, env) => {
   saveToken(holder, resource, body.claimToken, env);
   saveStamp(resource, secondsNow(), env);
   if (session) keepItemTaken(session, resource, true, env);
-  return {path, resource, holder};
+  // A list shows titles alone, and the work starts from the text.
+  const note = await api(`/notes/${path}`);
+  return {path, resource, holder, text: note?.status === 200 ? note.text : null};
 };
 
 // The release's status: a lease gone (404) is let go too.

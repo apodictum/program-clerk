@@ -4,9 +4,10 @@ description:
   Hands work in a repository to the session that holds its lease, and takes in the work others hand
   to this session's own checkout, through Program Clerk's handoffs. It files a handoff with its
   patch, rings the holder, waits, and reworks a returned one; it lists, applies, verifies, and
-  resolves the ones that arrive. Use when an edit is blocked because another session holds the
-  checkout, when a session is subordinate or works in a repository it doesn't hold, or when the
-  person asks to check, send, or apply handoffs.
+  resolves the ones that arrive, those for a role that a team gives its agents, such as a QA worker,
+  included. Use when an edit is blocked because another session holds the checkout, when a session
+  is subordinate or works in a repository it doesn't hold, or when you are asked to send, take,
+  check, or apply a handoff, before you call a handoff tool.
 user-invocable: false
 metadata: {internal: true}
 ---
@@ -22,6 +23,18 @@ A handoff asks the session that holds a repository's lease to take a change, a c
 It is addressed to the repository's role, `repo:<remote>`, never to a session, so it waits for
 whoever holds the lease next, a session that starts tomorrow included. Nobody resolves a handoff but
 the session that claimed it.
+
+## A team's own roles
+
+A team can give its agents roles, such as a coder and a QA worker, and have one hand its work to the
+other's, `role:qa`. The steps of both references hold, with two differences:
+
+- **To send one,** `to` is the role as you were told it, and `project` is this checkout's own. No
+  lease decides it, and the branch you are on is the worktree to attach from.
+- **To take one,** call `handoff_list` with `project` and `status: "open"`, and pick those whose
+  `to` is your role. Claim it, then fetch its patch with the script in
+  [references/receive.md](references/receive.md) and apply that file. Never write a patch out from a
+  tool's answer: your checks would be of your copy, not of the patch.
 
 A refused edit always means a real, current lease of someone else's. The hooks gate no shell
 command: hand off a change you would make with one, too.

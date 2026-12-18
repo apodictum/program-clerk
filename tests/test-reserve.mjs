@@ -19,6 +19,7 @@ import {
 const S1 = '6f1e2d3c-4b5a-4968-8776-655443322110';
 const S2 = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d';
 const ITEM = 'item:p/a-task';
+const TEXT = '---\ntitle: A task.\n---\nWhat it asks for.\n';
 
 const note = (slug, title, recordId) => ({
   path: `projects/p/queue/${slug}.md`,
@@ -29,6 +30,7 @@ const note = (slug, title, recordId) => ({
 
 const queueRoutes = () => ({
   'GET /notes/projects/': {body: {files: ['p/']}},
+  'GET /notes/projects/p/queue/a-task.md': {body: TEXT},
   'POST /notes/query': ({json}) => ({
     body: {
       items:
@@ -69,7 +71,8 @@ test('take reserves an item for the session, and another session is told who has
     t.deepEqual(s.last(), {
       path: 'projects/p/queue/a-task.md',
       resource: ITEM,
-      holder: `${host}/${S1.slice(0, 8)}`
+      holder: `${host}/${S1.slice(0, 8)}`,
+      text: TEXT
     });
     t.equal(s.server.holderOf(ITEM), `${host}/${S1.slice(0, 8)}`, 'a lease named after the item');
     t.deepEqual(itemsTaken(S1, s.base), [ITEM], 'kept for the session, whose hooks renew it');
@@ -82,6 +85,9 @@ test('take reserves an item for the session, and another session is told who has
       "another session's take is refused, naming the holder"
     );
     t.equal(s.server.holderOf(ITEM), `${host}/${S1.slice(0, 8)}`, 'which keeps it');
+    await s.queue(['take', 'p', 'B task.'], S2);
+    t.equal(s.last().text, null, 'a text that was not read is said, and the item is taken');
+    t.equal(s.server.holderOf('item:p/b-task'), `${host}/${S2.slice(0, 8)}`);
   } finally {
     await s.done();
   }

@@ -1,9 +1,9 @@
 ---
 name: queue
 description:
-  Lists, files, moves, and archives the items on a project's queue in Program Clerk, and shows where
-  the project's work is tracked. Use when work is planned or put off, when an item ships or is
-  dropped, or when the person asks what is queued.
+  Lists, files, reserves, moves, and archives the items on a project's queue in Program Clerk, and
+  shows where the project's work is tracked. Use before you start on an item of the queue, when work
+  is planned or put off, when an item ships or is dropped, or when the person asks what is queued.
 user-invocable: false
 metadata: {internal: true}
 ---
@@ -56,7 +56,11 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
   item, so another session doesn't start it too: another session's `take` is refused and names who
   has it, so pick another item. The session's hooks renew the lease, `archive` releases it when the
   item ships, and `release` lets it go when you put the item down; one left behind lapses unrenewed.
-  `list` shows who has each item.
+  `list` shows who has each item. Run `take` by itself and read the `text` it prints before you
+  change anything: `list` shows titles, and the text holds what the item asks for. When it prints
+  none, read the item by its `path`.
+- **When another agent takes the work next,** such as a QA worker, load the handoff skill to send
+  it.
 - `trackers` shows where the project's work is tracked, from `trackers:` in
   `projects/<project>/queue/_about.md`, and any problem in that list.
 
