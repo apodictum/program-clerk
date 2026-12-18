@@ -1970,6 +1970,12 @@ test("a caller's header, counters, and footer print a fleet brief with no fleet 
   }
 });
 
+test('the quiet count reads a stored fleet size by its camelCase name too', t => {
+  const [, digest] = BRIEF_CASES.find(([label]) => label === 'stored');
+  const {fleet_size: fleetSize, ...rest} = digest.stored;
+  t.equal(renderBrief({...digest, stored: {...rest, fleetSize}}), GOLDEN.stored);
+});
+
 test('appendRuns stores a run with no events when asked, with the fields given', async t => {
   const {api, calls} = memoryApi();
   const quiet = {...FLEET_DIGEST, mode: 'repos', repos: [{...ALPHA, events: []}]};

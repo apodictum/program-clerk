@@ -1235,7 +1235,10 @@ export const renderBrief = (digest, {header = true, footer = null, counters = nu
   if (partial) lines.push(`- partial errors: ${partial} (details in the collected JSON)`);
   if (footer) lines.push(...footer(numbers));
   else {
-    const fleetSize = digest.stored ? digest.stored.fleet_size : numbers.live;
+    // fleet_size: what fleet-status wrote before the rename
+    const fleetSize = digest.stored
+      ? (digest.stored.fleetSize ?? digest.stored.fleet_size)
+      : numbers.live;
     const quiet = fleet && fleetSize !== null ? fleetSize - active : 0;
     if (quiet > 0) lines.push(`- quiet: ${plural(quiet, 'repository', 'repositories')}`);
   }
