@@ -23,13 +23,11 @@ level, and the same signal is filed again only when the metric reaches 1.25 time
 
 This pass has no harness: call the tools directly.
 
-1. **Claim or list.**
-   - In a sweep, claim with `claim_suggestions` once for each kind: `kind`, your `holder` and
-     `limit` from the prompt, and `expand: "context"`. Keep the `claimToken` each claim returns:
-     resolving and reopening that claim's items need it.
-   - Run alone, list both kinds in one call with `list_suggestions`:
-     `kind: ["inefficiencyDetected", "infrastructureUpgrade"]`, `status: ["pending"]`, `limit: 20`,
-     and `expand: "context"`, which inlines the note briefs.
+1. **Claim** with `claim_suggestions` once for each kind, `inefficiencyDetected` and
+   `infrastructureUpgrade`: `kind`, your `holder` and `limit`, and `expand: "context"`, which
+   inlines the note briefs. In a sweep, the holder and the limit come from the prompt; run alone,
+   the holder is `<host>/<session>` and the limit 20. Keep the `claimToken` each claim returns:
+   resolving and reopening that claim's items need it.
 
 2. **Check each signal against live data.** The payload holds the numbers at filing time; judge
    against what is true now. Use `status` for the note and edge counts, `lint` for orphans,
@@ -55,8 +53,8 @@ This pass has no harness: call the tools directly.
      An acceptance with no tracked remediation is an alarm dismissed. The batch resolve keeps no
      note, so your report's line for the accept names the queue item.
 
-   - **`infrastructureUpgrade`: leave it pending.** Reopen it if you claimed it, and give it word
-     for word in your report.
+   - **`infrastructureUpgrade`: leave it pending.** Reopen its claim, and give it word for word in
+     your report.
 
 4. **Resolve** with `resolve_suggestions_batch`, one call for each claim: `resolvedBy` (your
    holder), that claim's `claimToken`, and `items: [{id, decision}]`. Then call `reopen_suggestion`

@@ -42,8 +42,8 @@ You make the judgment; the harness does the rest.
 Each worksheet item carries the link's `snippet` (about 120 characters on each side), the `from` and
 `to` note briefs (title and summary), a `prior` when the source note's `agent.edge_classifications`
 covers this target. When the snippet and the briefs aren't enough, a sweep's agent, which has no
-tool that reads a note, answers by Judgment's rule for doubt; run alone, read both bodies in one
-call, with `read_pieces_by_ids` and the two record ids.
+tool that reads a note, answers by Judgment's rule for doubt; run alone, read both notes with
+`read_file` and each brief's `filePath`.
 
 The decisions map holds one value per item id:
 

@@ -421,7 +421,7 @@ export const run = async (
         'GET',
         '/suggestions?kind=compactionCandidate&status=pending&limit=100'
       );
-      entry.candidates = pending.items.map(item => item.payload);
+      entry.candidates = pending.items.map(item => ({...item.payload, id: item.id}));
     } else {
       const shards = Math.min(4, Math.ceil(count / 100));
       for (let i = 0; i < shards; ++i) {

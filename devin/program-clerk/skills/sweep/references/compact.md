@@ -15,13 +15,12 @@ with its `folderPath` as the folder. `/sweep compact` runs this pass alone.
 ## Candidates
 
 The server's compaction scan files a `compactionCandidate` suggestion for each folder whose cold
-pieces, those past their type's hot window, pass a count threshold. `run_scans` refreshes the
-candidates.
+pieces, those past their type's hot window, pass a count threshold; `execute` runs the scan again
+for its folder.
 
-To decline a candidate, when the folder's count is meant to be high, find its id with
-`list_suggestions` (`kind: ["compactionCandidate"]`, `status: ["pending"]`) and reject it with
-`resolve_suggestions_batch` and one item, `{id, decision: "reject"}`. It answers 200 either way, so
-read its `failed` count.
+To decline a candidate, when the folder's count is meant to be high, reject it with
+`resolve_suggestions_batch` and one item, `{id, decision: "reject"}`, the `id` its entry in
+`candidates` gives. It answers 200 either way, so read its `failed` count.
 
 ## Steps
 

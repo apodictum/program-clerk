@@ -765,7 +765,7 @@ test('a closing embed that fails is said, and the sweep still reads its lint and
   }
 });
 
-test('compaction lists its candidate folders for the main session, with no agents', async t => {
+test('compaction lists its candidate folders for the main session, each with its id, with no agents', async t => {
   const {world, sweep, done} = await setUp();
   try {
     world.by = {compactionCandidate: 1};
@@ -774,7 +774,7 @@ test('compaction lists its candidate folders for the main session, with no agent
     };
     const plan = await sweep(['begin']);
     t.match(plan.dispatch, [{kind: 'compactionCandidate', pass: 'compact', agents: []}]);
-    t.deepEqual(plan.dispatch[0].candidates, [{folder: 'projects/p/logs'}]);
+    t.deepEqual(plan.dispatch[0].candidates, [{folder: 'projects/p/logs', id: 'c1'}]);
     t.equal(plan.estimateSeconds, null);
   } finally {
     await done();

@@ -119,8 +119,7 @@ confidence, and after the person confirms it. Then:
    note's summary true.
 4. **Archive the redundant note,** which keeps its record id, embeddings, and history: `move` it to
    `<dir>/archive/<YYYY>/<name>.md` with the lease's `claimToken`, then set its `status` to
-   `superseded` with `patch_fm`. Delete a note with `delete_file` only when it is junk with no
-   history.
+   `superseded` with `patch_fm`.
 5. **Accept the suggestion** with `resolve_suggestions_batch` and one item,
    `{id, decision: "accept"}`. It answers 200 either way, so read its `failed` count.
 6. **Release the lease** with `lease_release`, your holder, and the `claimToken`.

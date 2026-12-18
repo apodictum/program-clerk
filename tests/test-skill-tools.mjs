@@ -132,7 +132,14 @@ test('the plugin names no tool the server retires', t => {
 });
 
 // A tool's name in code font that means something else in its file, by the file and the word.
-const NOT_TOOLS = new Set([['notes/references/format.md', 'query'].join('\t')]);
+const NOT_TOOLS = new Set(
+  [
+    ['notes/references/format.md', 'query'],
+    ['sweep/references/duplicates.md', 'query']
+  ].map(pair => pair.join('\t'))
+);
+// A tool a skill names only to forbid it, by the file and the word.
+const FORBIDDEN = new Set([['sweep/SKILL.md', 'join'].join('\t')]);
 
 test("the plugin's list is every tool the skills outside /sweep name in code font", t => {
   t.equal(SERVER_TOOLS.size, 90);
@@ -157,6 +164,54 @@ test("the sweep's own list is every tool its agents hold and no other skill name
       held.add(tool);
   t.ok(held.size > 0);
   t.deepEqual(SWEEP_TOOLS, [...held].filter(tool => !SKILL_TOOLS.includes(tool)).sort());
+});
+
+// The server's `core` toolset, which every address asks for.
+const CORE = new Set([
+  'append',
+  'context_pack',
+  'data_read',
+  'handoff_claim',
+  'handoff_create',
+  'handoff_list',
+  'handoff_put_artifact',
+  'handoff_resolve',
+  'insert_item',
+  'lease_claim',
+  'lease_list',
+  'lease_release',
+  'list_folder',
+  'list_pieces',
+  'move_item',
+  'patch_fm',
+  'propose_rule',
+  'read_file',
+  'read_meta',
+  'read_section',
+  'read_span',
+  'remove_item',
+  'replace',
+  'replace_section',
+  'resume_bundle',
+  'search',
+  'status',
+  'update_piece',
+  'write_file'
+]);
+
+test("the sweep's steps name only the tools the address gives where an agent sweeps", t => {
+  const skills = new URL('../plugins/program-clerk/skills/', import.meta.url);
+  const given = new Set([...CORE, ...SKILL_TOOLS, ...SWEEP_TOOLS]);
+  const missing = new Set();
+  for (const name of readdirSync(skills, {recursive: true}).map(n => n.replaceAll('\\', '/'))) {
+    if (!name.startsWith('sweep/') || !name.endsWith('.md')) continue;
+    for (const [, word] of readFileSync(new URL(name, skills), 'utf8').matchAll(/`([a-z_]+)`/g)) {
+      const key = [name, word].join('\t');
+      if (SERVER_TOOLS.has(word) && !given.has(word) && !NOT_TOOLS.has(key) && !FORBIDDEN.has(key))
+        missing.add(`${name}: ${word}`);
+    }
+  }
+  t.deepEqual([...missing], []);
 });
 
 test("the address asks the server for core and the skills' tools, each by a line for Goose, with the sweep's", t => {
