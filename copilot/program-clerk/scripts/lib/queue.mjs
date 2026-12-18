@@ -87,6 +87,10 @@ const queryAll = async (api, folder, match) => {
   }
 };
 
+/** An item's title, or its file's name for a note that another tool wrote with none. */
+const titleOf = ({path, title, frontmatter}) =>
+  String(frontmatter.title || title || path.slice(path.lastIndexOf('/') + 1, -'.md'.length));
+
 const isItem = n => !FRAME_FILES.has(n.path.slice(n.path.lastIndexOf('/') + 1));
 
 // Where a project's work is tracked, from `trackers:` in `queue/_about.md`. With no declaration the
@@ -296,7 +300,7 @@ export const queueOf = async (api, project) => {
 };
 
 const shaped = n => ({
-  title: n.frontmatter.title ?? n.title,
+  title: titleOf(n),
   section: n.frontmatter.section ?? null,
   priority: n.frontmatter.priority ?? 0,
   source: n.frontmatter.source ?? null,
@@ -392,9 +396,7 @@ export const fileItem = async (
   if (source && !SOURCE_RE.test(source)) throw new RangeError(`${SOURCE_HELP}; got: ${source}`);
   await readyToFile(api, project);
   const notes = (await queryAll(api, folderOf(project))).filter(isItem);
-  const same = notes.find(
-    n => (source && n.frontmatter.source === source) || (n.frontmatter.title ?? n.title) === title
-  );
+  const same = notes.find(n => (source && n.frontmatter.source === source) || titleOf(n) === title);
   const held = same?.frontmatter ?? {};
   const folder = folderOf(project);
   const sequence = same
@@ -469,10 +471,7 @@ export const listAll = async (api, {section, priority, limit} = {}) => {
 const findNote = async (api, project, ref) => {
   const notes = (await queryAll(api, folderOf(project))).filter(isItem);
   const hits = notes.filter(
-    n =>
-      (n.frontmatter.title ?? n.title) === ref ||
-      n.path.endsWith(`/${ref}`) ||
-      n.path.endsWith(`/${ref}.md`)
+    n => titleOf(n) === ref || n.path.endsWith(`/${ref}`) || n.path.endsWith(`/${ref}.md`)
   );
   if (hits.length !== 1) throw new Error(`${hits.length} open items of ${project} match "${ref}"`);
   return hits[0];
@@ -481,7 +480,7 @@ const findNote = async (api, project, ref) => {
 /** An open item's note path and title, found by its title or its file's name. */
 export const findItem = async (api, project, ref) => {
   const note = await findNote(api, project, ref);
-  return {path: note.path, title: note.frontmatter.title ?? note.title};
+  return {path: note.path, title: titleOf(note)};
 };
 
 const patchScalars = async (api, recordId, fields) => {
@@ -520,6 +519,10 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
     throw new RangeError(`a reason is one of ${CLOSE_REASONS.join(', ')}`);
   }
   const note = await findNote(api, project, ref);
+  const folder = closedFolderOf(project);
+  const closed = (await queryAll(api, folder)).filter(isItem);
+  const taken = new Set(closed.map(n => n.path.slice(folder.length + 1)));
+  const to = `${folder}/${uniqueName(slugOf(titleOf(note)), taken)}`;
   const date = today();
   const name = reason[0].toUpperCase() + reason.slice(1);
   expectJson(
@@ -533,8 +536,6 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
     }),
     `trail on ${note.path}`
   );
-  const folder = closedFolderOf(project);
-  const closed = (await queryAll(api, folder)).filter(isItem);
   await patchScalars(api, note.recordId, {
     status: 'archived',
     closed_at: date,
@@ -542,8 +543,6 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
     section: null,
     sequence_key: Math.max(0, ...closed.map(n => n.frontmatter.sequence_key ?? 0)) + 1
   });
-  const taken = new Set(closed.map(n => n.path.slice(folder.length + 1)));
-  const to = `${folder}/${uniqueName(slugOf(note.frontmatter.title ?? note.title), taken)}`;
   expectJson(
     await api(`/notes/move`, {method: 'POST', body: {from: note.path, to}}),
     `move ${note.path}`

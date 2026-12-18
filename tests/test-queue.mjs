@@ -5,6 +5,7 @@ import test from 'tape-six';
 import {
   archiveItem,
   fileItem,
+  findItem,
   itemsFrom,
   listAll,
   listItems,
@@ -481,6 +482,47 @@ test('moving sets the section and the priority; archiving trails, closes, and mo
     body: {from: 'projects/p/queue/a.md', to: 'projects/p/queue-archive/a.md'}
   });
   await t.rejects(archiveItem(api, 'p', 'A.', {reason: 'done'}), RangeError);
+});
+
+test("an item with no title goes by its file's name, and one titled by a number by that", async t => {
+  for (const [title, name] of [
+    [undefined, 'by-hand'],
+    [null, 'by-hand'],
+    [2026, '2026']
+  ]) {
+    const item = {
+      path: 'projects/p/queue/by-hand.md',
+      recordId: 'r',
+      title: null,
+      frontmatter: {type: 'queue-item', section: 'backlog', title}
+    };
+    const writes = [];
+    const api = async (path, {body} = {}) => {
+      if (path !== '/notes/query') writes.push(path);
+      const items = body.folder === 'projects/p/queue' ? [item] : [];
+      return {status: 200, text: JSON.stringify(path === '/notes/query' ? {items} : {})};
+    };
+    t.equal((await listItems(api, 'p'))[0].title, name);
+    t.deepEqual(await findItem(api, 'p', name), {path: item.path, title: name});
+    const {path} = await archiveItem(api, 'p', 'by-hand', {reason: 'shipped'});
+    t.equal(path, `projects/p/queue-archive/${name}.md`);
+    t.deepEqual(writes, ['/notes/edit', '/sections/r/fm', '/notes/move']);
+  }
+});
+
+test('an item is not marked archived when its new place is not known', async t => {
+  const writes = [];
+  const api = async (path, {body} = {}) => {
+    if (path !== '/notes/query') writes.push(path);
+    return body.folder === 'projects/p/queue'
+      ? {status: 200, text: JSON.stringify({items: [note('a', {title: 'A.', section: 'backlog'})]})}
+      : {status: 500, text: 'down'};
+  };
+  await t.rejects(
+    archiveItem(api, 'p', 'a', {reason: 'shipped'}),
+    /query projects\/p\/queue-archive/
+  );
+  t.deepEqual(writes, []);
 });
 
 test('the tracker line names the queue, the primary, and each secondary with its intake', t => {
