@@ -1,5 +1,6 @@
-// Asked for beside the server's `core`. `tests/test-skill-tools.mjs` holds the first list to the text
-// of the skills but /sweep's, and the second to its agents'.
+// Asked for beside the server's `core`, whose own tools are named too: one that leaves `core` still
+// reaches the skills. `tests/test-skill-tools.mjs` holds the first list to the text of the skills but
+// /sweep's, and the second to its agents'.
 
 export const SKILL_TOOLS = [
   'append',
