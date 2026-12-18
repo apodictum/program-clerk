@@ -300,8 +300,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   and ends a line at a bare carriage return. In Devin the hook takes `write` and `edit` alone, since
   nobody has seen what its `apply_patch` sends. Antigravity asks nothing about a file in the temp
   folder.
-- **Only the Yes to its own question is kept,** by the call's id, once a session. A question that
-  comes to cover more keeps its answer in a file of a new name, so an old Yes never grows.
+- **Only the Yes to its own question is kept,** by the call's id, once a session. A question whose
+  words change to cover more keeps its answer in a file of a new name, so an old Yes never grows. A
+  new script within the launcher's limits is covered by the words as they stand.
 - **Copilot and Devin ask about no read in the checkout, the plugin's own folder, or the temp
   folder.** Kiro asks about each outside the checkout, so there the Yes covers a read of the
   plugin's own files and of a run's pages (`isOwnRead`), and a load of its skills. Copilot asks
