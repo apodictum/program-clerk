@@ -357,6 +357,32 @@ test('begin archives each note the retention scan lists, but a log, a raw note, 
   }
 });
 
+test("what needs a look is the closing lint's to say, never a count from before the passes", async t => {
+  const {server, sweep, done} = await setUp();
+  const fixed = {orphanEmbeddings: {recordsAffected: 2, chunksDeleted: 5}};
+  const needsReview = {
+    embeddingHashDrift: 1,
+    recordsWithoutEmbeddings: 0,
+    temporalAnomalies: 0,
+    danglingTagAliases: 1
+  };
+  server.routes['POST /maintenance/cleanup-lint'] = {body: {totalFixed: 2, fixed, needsReview}};
+  const left = {embeddingHashDrift: {count: 1, samples: [{id: 'r1', filePath: 'a.md'}]}};
+  try {
+    for (const checks of [{}, left]) {
+      server.routes['GET /system/lint'] = {
+        body: {ok: checks !== left, totalIssues: 0, coverage: {}, checks}
+      };
+      const report = await sweep(['begin']);
+      t.equal(report.status, 'done');
+      t.deepEqual(report.oneShots.cleanupLint, {totalFixed: 2, fixed}, 'what it mended stays');
+      t.deepEqual(report.lint.failing, checks, 'what is left, each by name');
+    }
+  } finally {
+    await done();
+  }
+});
+
 test('begin runs the one-shots, then plans the first stage with work; next moves on and floors', async t => {
   const {env, server, world, sweep, done} = await setUp();
   try {

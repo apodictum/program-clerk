@@ -603,6 +603,8 @@ export const run = async (
         api('POST', '/maintenance/expire-logs', {optional: true}),
         api('POST', '/maintenance/gc-tags', {optional: true})
       ]);
+    // Counted before the passes; the closing lint names what they leave.
+    delete oneShots.cleanupLint.needsReview;
     // Once expired logs are gone, so that none is archived.
     oneShots.archiveExpired = await archiveExpired();
     // After the one-shots, which can close or file what the passes drain.
