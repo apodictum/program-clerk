@@ -103,6 +103,10 @@ for (const [name, {call, others, session = SESSION, refusal}] of Object.entries(
       const said = await asks(call('write_file', {agent: AGENT}));
       t.matchString(said, /^\[pc\] write_file did not run\./, "an agent's call");
       t.doesNotMatchString(said, /\.mjs|\bdrop\b/, 'and names it no way past');
+      t.matchString(said, /A \/pc reflect is open .* the person's own words,/);
+      putRun(env, 'shop-1', {session, kind: 'rules'});
+      const inRules = await asks(call('write_file'));
+      t.matchString(inRules, /A \/pc rules is open .* the rules that are the person's alone,/);
       t.matchString(await asks(call('propose_rule')), /did not run/, "the session's own");
       t.matchString(await asks(call('a_new_tool')), /did not run/, 'a tool it does not know');
       t.equal(await asks(call('read_file')), '', 'one that reads goes through');

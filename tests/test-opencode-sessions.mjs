@@ -349,7 +349,7 @@ test('the agents the plugin gives OpenCode are the ones Claude Code has', t => {
     "all but the sweep's lead, since an agent starts none there"
   );
   const [reflect, sweep, tools] = agents;
-  t.matchString(reflect.prompt, /^You are one reader of `\/pc reflect`\./);
+  t.matchString(reflect.prompt, /^You are a reader of `\/pc reflect`/);
   t.deepEqual([reflect.tools, sweep.tools], [[], []], "none of the account's tools");
   t.ok(tools.tools.includes('split') && tools.tools.includes('read_file'));
   t.equal(new Set(tools.tools).size, tools.tools.length, 'each once');

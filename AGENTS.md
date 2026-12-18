@@ -66,11 +66,11 @@ What each harness loads:
   answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
   except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The gate
   blocks two things: an edit under a lease another holder has, and a tool that writes to the account
-  while a `/pc reflect` is open.
-- **The plugin lets no reader of an open `/pc reflect` write to the account:** the hold is on the
-  whole session, from `reflect.mjs start` until `file` first has every reader's findings, or `drop`
-  (`lib/reflect-hold.mjs`). The run's `run.json` is the one record of it, so a `file` that stops for
-  a missing reader ends nothing.
+  while a `/pc reflect` or a `/pc rules` is open.
+- **The plugin lets no reader of an open `/pc reflect` or `/pc rules` write to the account:** the
+  hold is on the whole session, from the run's `start` until `file`, or `list` of `/pc rules`, first
+  has every reader's findings, or `drop` (`lib/reflect-hold.mjs`). The run's `run.json` is the one
+  record of it, so a `file` that stops for a missing reader ends nothing.
   - A refusal names no command, since a refused agent runs the one it names, and `drop` takes a
     message that the person typed since the run began.
   - The gate refuses the account's tools in Codex, Antigravity, and Kiro. A port whose readers have
@@ -486,6 +486,11 @@ holds the harness's side: the question, whether someone can answer it, and the a
     its `file` lists and files nothing until the person's latest message in the session's own record
     is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so
     it can neither give one for the person nor misstate theirs.
+  - `rules-review.mjs` is `/pc rules`, run by `reflect.mjs`'s machinery. The team can read each
+    proposal, so one names a heading of the person's own rules or instruction file and quotes
+    nothing of them, and a change to either is printed for the person to make. There the agent's
+    call does carry the pick: what it files holds no words of a session, and only the person accepts
+    it.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

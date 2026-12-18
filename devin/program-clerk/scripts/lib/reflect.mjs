@@ -14,7 +14,7 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
-import {RUN, RUNS_KEPT_MS, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
+import {RUN, RUNS_KEPT_MS, kindOf, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, dropAgentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
@@ -35,7 +35,7 @@ const PAGE_MAX = 40_000;
 export const READER_MAX = 180_000;
 export const READERS = 3;
 // Measured on six runs of the readers, pages and rules together.
-const CHARS_A_TOKEN = 2.4;
+export const CHARS_A_TOKEN = 2.4;
 // Claude Code keeps a transcript for less, so a state this old says nothing.
 const STATES_KEPT_MS = 180 * 864e5;
 const ONCE_KEPT_MS = 90 * 864e5;
@@ -44,26 +44,26 @@ const PROPOSED_KEPT = 50;
 const FOUND_MAX = 10;
 const FINDINGS = 'findings.json';
 
-const CHOSEN_BY = {
+export const CHOSEN_BY = {
   command: 'this command',
   person: "the person's own",
   account: "the account's default"
 };
 
-const plural = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
+export const plural = (n, what) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
 const listed = new Intl.ListFormat('en');
-const about = n => (Math.round(n / 1000) * 1000).toLocaleString('en-US');
+export const about = n => (Math.round(n / 1000) * 1000).toLocaleString('en-US');
 const dayOf = at => at.slice(0, 10);
 
-// A run's folder goes at its end, so it is one `start` made.
-const runAt = (folder, env) => {
+/** A run of the command `kind`. Its folder goes at its end, so it is one `start` made. */
+export const runAt = (folder, env, {kind = 'reflect', usage = USAGE} = {}) => {
   const ours = dirname(resolve(folder)) === resolve(runsDir(env));
   const run = ours ? runIn(folder) : null;
-  if (run === null) throw new TypeError(`no run is at ${folder}\n${USAGE}`);
+  if (run === null || kindOf(run) !== kind) throw new TypeError(`no run is at ${folder}\n${usage}`);
   return run;
 };
 
-const endRun = (folder, {readers}) => {
+export const endRun = (folder, {readers}) => {
   for (const {folder, found} of readers) for (const dir of [found, folder]) dropAgentFolder(dir);
   rmSync(folder, {recursive: true, force: true});
 };
@@ -186,11 +186,11 @@ const contextOf = async (env, cwd) => {
   return {conn, top, api, project};
 };
 
-const lastSaid = last => {
+export const lastSaid = (last, what = 'The last run here') => {
   if (!last) return '';
   return last.tokens
-    ? `The last run here read ${about(last.tokens)} tokens.`
-    : `The last run here was on ${dayOf(last.at)}.`;
+    ? `${what} read ${about(last.tokens)} tokens.`
+    : `${what} was on ${dayOf(last.at)}.`;
 };
 
 const start = async ({opts, env, cwd, now}) => {
@@ -249,7 +249,7 @@ const start = async ({opts, env, cwd, now}) => {
   pruneOlder(runsDir(env), RUNS_KEPT_MS, {now});
   // One this session gave up: it read the same messages, and would hold the account's tools.
   const session = sessionOf(env);
-  for (const folder of openRunsOf(session, env, now)) endRun(folder, runAt(folder, env));
+  for (const folder of openRunsOf(session, env, now)) endRun(folder, runIn(folder));
   const run = join(runsDir(env), `${fileSafe(project.name)}-${now.toString(36)}`);
   const readers = pagesOf(sessions).map((pages, i) => {
     const folder = pagesFolder(join(run, `reader-${i + 1}`), env);
@@ -292,11 +292,18 @@ const start = async ({opts, env, cwd, now}) => {
   };
 };
 
+/** What the run's readers used, a row a model. */
+export const usageOfReaders = (reader, {started}, env) =>
+  (reader?.usageSince(started, env) ?? []).filter(row => row.who === 'agents');
+
+export const usageLine = ({model, agents, cacheRead, input, output}) =>
+  `${plural(agents, 'reader')} on ${model}: ${about(input)} tokens read, ${about(cacheRead)} of them from the cache, and ${about(output)} written`;
+
 // ── file ────────────────────────────────────────────────────────────────
 
-const oneLine = text => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '');
+export const oneLine = text => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '');
 const headOf = text => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
-const firstParagraph = body => body.split(/\n\s*\n/)[0];
+export const firstParagraph = body => body.split(/\n\s*\n/)[0];
 const headingOf = title => `## ${oneLine(title).replace(/^#+\s*/, '')}`;
 
 const foundBy = ({folder, found: dir}) => {
@@ -511,9 +518,9 @@ const sessionHere = (reader, cwd, env) => ({
 });
 
 // An agent that a hold refused would end the run to get past it, so a run ends on the person's word alone.
-const drop = ({folder, env, cwd, out}) => {
+export const drop = ({folder, env, cwd, out}, {as, again = 'the same messages'} = {}) => {
   stopInSandbox(env);
-  const run = runAt(folder, env);
+  const run = runAt(folder, env, as);
   const reader = readerOf(callerOf([], env), env);
   if (reader === null) throw new Error('give the run up in the agent that started it');
   if (!lastTypedSince(run.started, sessionHere(reader, cwd, env)))
@@ -521,7 +528,7 @@ const drop = ({folder, env, cwd, out}) => {
       `[pc] Only the person gives a run up, and ${reader.name}'s record of this session has no message of theirs since it began. The session asks them; an agent of the run never does.`
     );
   endRun(folder, run);
-  out('nothing filed, and the pages are gone: the next run reads the same messages again');
+  out(`nothing filed, and the pages are gone: the next run reads ${again} again`);
   return 0;
 };
 
@@ -643,8 +650,7 @@ const file = async ({folder, env, cwd, now, out}) => {
     env
   );
 
-  const usage = reader.usageSince(run.started, env);
-  const readersUsage = (usage ?? []).filter(row => row.who === 'agents');
+  const readersUsage = usageOfReaders(reader, run, env);
   const tokens = readersUsage.reduce((sum, row) => sum + row.input + row.output, 0);
   const kept = new Set(run.kept);
   const state = readState(stateNameOf(harness, name), env);
@@ -662,10 +668,7 @@ const file = async ({folder, env, cwd, now, out}) => {
   if (dropped)
     out(`${plural(dropped, 'finding')} dropped: the quote or the turns are not in the pages`);
   if (proposed.length + items === 0) out(held ? 'nothing filed' : 'nothing to propose');
-  for (const {model, agents, cacheRead, input, output} of readersUsage)
-    out(
-      `${plural(agents, 'reader')} on ${model}: ${about(input)} tokens read, ${about(cacheRead)} of them from the cache, and ${about(output)} written`
-    );
+  for (const row of readersUsage) out(usageLine(row));
   return refused.length ? 1 : 0;
 };
 

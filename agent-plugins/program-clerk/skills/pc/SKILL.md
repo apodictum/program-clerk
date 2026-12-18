@@ -5,9 +5,9 @@ description:
   notes, reports the checkout's drift since the last /wrap, runs the integrity and hygiene lints,
   declares where a project's work is tracked, reads a busy repository's forge once with no time
   limit, moves the rules of a CLAUDE.md into the person's rules note, proposes rules from what the
-  person keeps telling their agents, and pairs this machine with a key. Use when the person types
-  /pc, /pc query, /pc check, /pc lint, /pc trackers, /pc collect, /pc import, /pc reflect, or /pc
-  pair.
+  person keeps telling their agents, finds the rules that repeat or disagree across projects, and
+  pairs this machine with a key. Use when the person types /pc, /pc query, /pc check, /pc lint, /pc
+  trackers, /pc collect, /pc import, /pc reflect, /pc rules, or /pc pair.
 metadata: {internal: true}
 ---
 
@@ -27,6 +27,7 @@ that https://github.com/apodictum/program-clerk#install has the steps.
 /pc collect                  the checkout's forge read once, whole, with no time limit
 /pc import                   the person's CLAUDE.md moved into their rules note
 /pc reflect [--model=NAME]   rules proposed from what the person keeps telling their agents
+/pc rules [--model=NAME]     rules that repeat or disagree across the account's projects
 /pc pair [code]              this machine paired with a key from the Keys page
 ```
 
@@ -174,6 +175,11 @@ settle: they say which text stands.
 ## /pc reflect [--model=NAME]
 
 Read `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/reflect.md` and follow it. It spends the person's
+tokens, so run it only when they type it or ask for it.
+
+## /pc rules [--model=NAME]
+
+Read `${CLAUDE_PLUGIN_ROOT}/skills/pc/references/rules.md` and follow it. It spends the person's
 tokens, so run it only when they type it or ask for it.
 
 ## /pc trackers [project]

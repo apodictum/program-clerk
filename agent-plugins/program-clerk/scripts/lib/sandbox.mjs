@@ -44,6 +44,7 @@ const LAUNCHED = new Set([
   'queue',
   'reflect',
   'rules',
+  'rules-review',
   'sweep/compact',
   'sweep/enrich',
   'sweep/retire',

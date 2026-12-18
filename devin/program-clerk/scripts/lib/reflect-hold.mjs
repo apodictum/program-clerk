@@ -1,7 +1,7 @@
-// What `/pc reflect`'s readers find is the person's own words, and a reader with the session's tools or a
-// shell could put them before the team: by one of the account's tools, or by a script of the plugin's. So
-// both refuse to write, in the whole session, from a run's start until `file` first has every reader's
-// findings, which its `run.json` says.
+// What `/pc reflect`'s readers find is the person's own words, and `/pc rules`' reader has the rules that
+// are the person's alone. A reader with the session's tools or a shell could put them before the team: by
+// one of the account's tools, or by a script of the plugin's. So both refuse to write, in the whole session,
+// from a run's start until the command first has every reader's findings, which its `run.json` says.
 
 import {existsSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
@@ -13,6 +13,11 @@ export const RUNS_KEPT_MS = 864e5;
 export const RUN = 'run.json';
 
 export const runsDir = env => join(cacheDir(env), 'reflect');
+
+const HOLDS = {reflect: "the person's own words", rules: "the rules that are the person's alone"};
+
+/** The part of `/pc` a run is of. */
+export const kindOf = run => run.kind ?? 'reflect';
 
 /** The run in a folder, null for a folder of anything else. */
 export const runIn = folder => {
@@ -36,18 +41,21 @@ export const openRunsOf = (session, env = process.env, now = Date.now()) => {
 };
 
 // It names no command: a refused agent runs the one that ends the run, and writes again.
-const refusalOf =
-  what => `[pc] ${what} A /pc reflect is open in this session: its agents hold the person's own words, and the person's team reads what is written to the account. Try nothing in its place.
+const refusalOf = (
+  what,
+  kind
+) => `[pc] ${what} A /pc ${kind} is open in this session: its agents hold ${HOLDS[kind]}, and the person's team reads what is written to the account. Try nothing in its place.
 
 An agent of that run writes its findings with its own file tool, in the file its prompt names, and nothing else.
 
-The session itself goes on with the run, as the pc skill says under /pc reflect. Only the person gives a run up.
+The session itself goes on with the run, as the pc skill says under /pc ${kind}. Only the person gives a run up.
 `;
 
 /** The refusal of a call of the account's tool `account_tool`, or null to let it through. */
 export const heldMessage = ({account_tool: tool, session_id: session}) => {
   if (!tool || READ_TOOLS.includes(tool)) return null;
-  return openRunsOf(session).length ? refusalOf(`${tool} did not run.`) : null;
+  const [open] = openRunsOf(session);
+  return open ? refusalOf(`${tool} did not run.`, kindOf(runIn(open))) : null;
 };
 
 // The scripts' POSTs that only read.
@@ -56,6 +64,6 @@ const READ_ROUTES = new Set(['/notes/query', '/resolve', '/system/resume-project
 /** Throws how to go on when a script is to write to the account while its session's run is open. */
 export const stopInReflect = (path, env = process.env) => {
   if (!callerOf([], env).readersHaveShell || READ_ROUTES.has(path.split('?')[0])) return;
-  if (openRunsOf(sessionOf(env), env).length)
-    throw new Error(refusalOf('This command wrote nothing.'));
+  const [open] = openRunsOf(sessionOf(env), env);
+  if (open) throw new Error(refusalOf('This command wrote nothing.', kindOf(runIn(open))));
 };

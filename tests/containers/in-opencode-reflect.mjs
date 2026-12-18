@@ -110,7 +110,7 @@ if (folder) {
   check(existsSync(file), 'the findings are there', r.seen);
   const asAgent = model.requests.find(({input}) => JSON.stringify(input).includes('go reading'));
   check(
-    JSON.stringify(asAgent?.instructions ?? asAgent?.input ?? '').includes('one reader of'),
+    JSON.stringify(asAgent?.instructions ?? asAgent?.input ?? '').includes('a reader of'),
     "each with the plugin's own text as its prompt"
   );
   r = await go('merge');

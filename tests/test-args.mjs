@@ -89,6 +89,7 @@ const WORDS = {
   'queue.mjs': ['list', 'demo'],
   'reflect.mjs': ['start'],
   'rules.mjs': ['show'],
+  'rules-review.mjs': ['start'],
   'wrap.mjs': ['log.md'],
   'sweep/compact.mjs': ['plan', 'logs'],
   'sweep/enrich.mjs': ['prepare'],

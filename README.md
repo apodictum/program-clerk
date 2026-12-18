@@ -247,8 +247,8 @@ and Node.js 22 or later and git on your `PATH`.
 
 Your answer in step 4 covers the plugin's own scripts, run by themselves in a git checkout on files
 in that checkout, the system's temp folder, or the plugin's cache. It also covers the plugin's own
-skills and files, the pages that `/pc reflect` cuts for its agents, and a file that an agent writes
-in a folder that a script made for it in the temp folder. Kiro still asks about every other file and
+skills and files, the pages that its scripts cut for its agents, and a file that an agent writes in
+a folder that a script made for it in the temp folder. Kiro still asks about every other file and
 command, about a skill that it loads before you answered, and about each of the account's tools,
 which [a rule of your own can allow](#choices-that-are-yours). A `deny` or `ask` rule of your own
 still counts. Type the answer alone: the plugin takes no other words for a yes. With **Approve for
@@ -263,9 +263,9 @@ What differs there:
   names one of its keywords, such as "program clerk", "pickup", or "wrap". You type each command by
   its own name, such as `/pickup` or `/pc reflect`.
 - A smaller model runs commands of its own on the way, such as `ls`, and Kiro asks about each, so
-  stay near while `/pc reflect` or `/sweep` runs. Read each command before you allow it. In one of
-  our test runs, an agent that had lost its way asked to print the key file, and **Approve all
-  pending** would have let it.
+  stay near while `/pc reflect`, `/pc rules`, or `/sweep` runs. Read each command before you allow
+  it. In one of our test runs, an agent that had lost its way asked to print the key file, and
+  **Approve all pending** would have let it.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In GitHub Copilot CLI
@@ -808,14 +808,18 @@ arrived for the project, and what it sent that another session hasn't resolved.
 
 ## Tools you run when you want them
 
-Two of the plugin's commands spend tokens on agents of their own, and only you start them. Both run
-in Claude Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, in the
-Goose CLI, and in the Kiro CLI.
+These commands spend tokens on agents of their own, and only you start them. They run in Claude
+Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, in the Goose CLI,
+and in the Kiro CLI.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
   what you typed in the project since the last run. See
   [What you keep telling your agents](#what-you-keep-telling-your-agents).
+- **`/pc rules`** compares the rules of all your projects with each other and with your own, and
+  lists the ones that repeat, disagree, or read as rules for every project. Your team sees a
+  proposal for each one you pick. Its cost grows with the rules your projects have. See
+  [Rules that repeat or disagree](#rules-that-repeat-or-disagree).
 - **`/sweep`** writes and refreshes the notes' summaries, archives expired notes, and settles the
   suggestions that pile up as notes change. Your team sees every change, in the notes. Its cost
   grows with the notes that anyone changed since the last sweep. See [/sweep](#sweep).
@@ -879,6 +883,7 @@ it names the projects whose Inbox waits.
 | `/pc collect`                | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
 | `/pc import`                 | The sections of your `~/.claude/CLAUDE.md` proposed as your own rules, and cut from the file once you accept them, with `scripts/rules.mjs`.                                                                                                        |
 | `/pc reflect [--model=NAME]` | Your own messages from this project's sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                                              |
+| `/pc rules [--model=NAME]`   | The rules of all your projects compared with each other and with your own, and the ones you pick from the list proposed, as in [Rules that repeat or disagree](#rules-that-repeat-or-disagree).                                                     |
 | `/pc pair [code]`            | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
 
 ## Your rules and your team's
@@ -992,10 +997,47 @@ sends them to that agent's model alone.
 You choose the model that reads, as [Which model the agents run on](#which-model-the-agents-run-on)
 says.
 
+## Rules that repeat or disagree
+
+A rule you gave in two projects stays in both, also after you move it to your own rules. To find
+such rules, type `/pc rules` in any project, in Claude Code, OpenCode, or Kiro. In Codex, type
+`$program-clerk:pc rules`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
+`/program-clerk:pc rules`. It runs only when you type it.
+
+One line says how many rules it reads, and about how many tokens they take, without the whole text
+of each rule it names. One agent then reads each project's rules as a session gets them, the heading
+and the first paragraph, beside your own rules, your team's, and the instruction file your agent
+loads everywhere, such as `~/.claude/CLAUDE.md`. You get one numbered list:
+
+- **A copy:** a project's rule says what your own rules, your team's, or your file says. The entry
+  names what only the copy says. If you pick it, the copy's retirement is proposed. Anyone else on
+  the project, and a machine or an agent without your rules or that file, would lose the rule, and
+  the plugin can't tell whether there is one.
+- **Two rules that disagree:** say which one is right, and new words are proposed for each place
+  that says the other thing.
+- **A rule for every project:** if you pick it, it's proposed for your own rules, and its retirement
+  in the project beside it.
+- **A rule that stops too soon:** its first paragraph ends in a colon, so a session never sees the
+  instruction. If you pick it, words that put the instruction first are proposed.
+
+Answer with the numbers, such as `1, 2a, 4`, or `none`. Nothing is proposed until you answer, and no
+rule changes until you accept its proposal on the account's proposed rules page.
+
+- **What your team can read:** each proposal. It names a heading of your own rules or your file, and
+  quotes nothing from them. A change to either is yours to make: the command prints it for you.
+- **What it doesn't read:** past 360,000 characters of rules, it leaves out the projects longest
+  without a `/wrap`, and names them.
+- **While the agent reads,** nothing else in that session writes to your account in the agents where
+  that holds for `/pc reflect`, and for the same reason: your own rules are yours alone.
+
+In December 2026, Claude Opus 5.5 compared 293 rules in 26 projects for $1.37, at Anthropic's list
+price. A stronger model also finds the rules that disagree. A cheaper one mostly finds the copies.
+
 ## Which model the agents run on
 
-`/pc reflect` and `/sweep` start agents of their own, and you choose their model. The first of these
-that is set counts:
+`/pc reflect`, `/pc rules`, and `/sweep` start agents of their own, and you choose their model.
+`/pc rules` takes what is said here of `/pc reflect`, and the account's default under the same key.
+The first of these that is set counts:
 
 1. **The command, for one run:** `/pc reflect --model=opus`, or `/sweep --model=haiku`. `current` is
    the model your session runs on (with `/sweep`, the default version of its family, such as Opus).
@@ -1187,14 +1229,14 @@ after a yes its hook answers for its own scripts.
 
 ### What the plugin answers for you
 
-| Agent                        | Who asks about the plugin's scripts                              | What the plugin does after your yes                                                                              |
-| ---------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Claude Code, Grok Build      | The agent, by its own settings                                   | No change                                                                                                        |
-| The GitHub Copilot app       | The app, until you trust the repository                          | No change                                                                                                        |
-| OpenCode, Goose              | Nobody, unless you set the agent to ask                          | No change                                                                                                        |
-| Codex                        | Codex, with a rule for you to save                               | No change: the rule is yours                                                                                     |
-| Antigravity                  | The plugin, once                                                 | Approves its scripts, and runs them outside the sandbox, where they reach your account                           |
-| Copilot CLI, Devin, and Kiro | The plugin, once, in Copilot's own dialog or by the agent itself | Approves its scripts and its agents' working files, and in Kiro its own skills, files, and `/pc reflect`'s pages |
+| Agent                        | Who asks about the plugin's scripts                              | What the plugin does after your yes                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code, Grok Build      | The agent, by its own settings                                   | No change                                                                                                                     |
+| The GitHub Copilot app       | The app, until you trust the repository                          | No change                                                                                                                     |
+| OpenCode, Goose              | Nobody, unless you set the agent to ask                          | No change                                                                                                                     |
+| Codex                        | Codex, with a rule for you to save                               | No change: the rule is yours                                                                                                  |
+| Antigravity                  | The plugin, once                                                 | Approves its scripts, and runs them outside the sandbox, where they reach your account                                        |
+| Copilot CLI, Devin, and Kiro | The plugin, once, in Copilot's own dialog or by the agent itself | Approves its scripts and its agents' working files, and in Kiro its own skills, files, and the pages it writes for its agents |
 
 A yes covers one plain command at a time that runs a script of the plugin's in a git checkout. It
 doesn't cover another program, a command that does more, or the script that saves your key. Each yes
@@ -1213,7 +1255,7 @@ Your own rules come first:
 The plugin changes a few calls in other ways:
 
 - It can refuse an edit, as [Leases](#leases) describes, and a tool that writes notes while
-  `/pc reflect` reads your messages.
+  `/pc reflect` reads your messages, or `/pc rules` your rules.
 - It gives its own scripts more time: up to ten minutes in OpenCode 1, and 280 seconds in Devin.
 - In OpenCode, the agents of a sweep get only the tools their work needs, and your own session
   doesn't get the tools that those agents alone use. Your own rules win here too.
@@ -1257,6 +1299,8 @@ The plugin reads some of your agent's own files on your machine:
   idle, and whether you typed the message that started the work. `/pc reflect` also has agents read
   the messages you typed, as [What you keep telling your agents](#what-you-keep-telling-your-agents)
   describes.
+- **Its instruction files,** such as `~/.claude/CLAUDE.md`, which an agent of `/pc reflect` or
+  `/pc rules` reads beside your rules.
 - **Its permission settings, and the command that started it,** to see whether you would be asked,
   and whether a rule of yours comes first.
 
