@@ -54,6 +54,8 @@ const LAUNCHED = new Set([
 ]);
 // Options that name a file to write.
 const WRITES = /^--(?:out|state)(?:=|$)/;
+// The one that names another folder, which git would run in.
+const ELSEWHERE = /^--from(?:=|$)/;
 const SHEET = '--worksheet';
 
 // The pages shown are noted beside a worksheet, so it is one the scripts made.
@@ -67,7 +69,10 @@ const sheetsOf = args =>
 
 /** Whether the launcher runs the script with these arguments: it takes no other folder, no key, and no file to write. */
 export const isLaunched = (name, args, env = process.env) => {
-  if (name === 'handoff') return args.length === 1 && args[0] === 'who';
+  if (name === 'handoff')
+    return args[0] === 'verify'
+      ? !args.some(arg => ELSEWHERE.test(arg))
+      : args.length === 1 && args[0] === 'who';
   return (
     LAUNCHED.has(name) &&
     !args.some(arg => WRITES.test(arg)) &&

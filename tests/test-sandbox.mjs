@@ -99,6 +99,7 @@ test(
           ['check'],
           ['digest'],
           ['handoff', 'who'],
+          ['handoff', 'verify', 'id-1', `--file=${log}`, '--check=lint', '--exit=0'],
           ['lint'],
           ['queue', 'list', 'repo'],
           ['reflect', 'start'],
@@ -142,6 +143,7 @@ test(
         for (const [cwd, name, ...args] of [
           [s.cwd, 'handoff', 'who', other],
           [s.cwd, 'handoff', 'attach', 'id-1'],
+          [s.cwd, 'handoff', 'verify', 'id-1', '--from', other, '--check=lint', '--exit=0'],
           [s.cwd, 'sweep/enrich', 'prepare', '--limit=1', '--out=/tmp/x.json'],
           [other, 'check']
         ]) {

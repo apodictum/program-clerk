@@ -127,6 +127,7 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
     `node ${script('wrap')} ${temp}/body.md --slug a`,
     `node ${script('notes')} put topics/a.md --file in.md --title "A" --type permanent`,
     `node ${script('handoff')} who`,
+    `node ${script('handoff')} verify h1 --file ${temp}/body.md --check "npm test" --exit 0`,
     `node ${script('sweep/triage')} show --worksheet=${home}/cache/program-clerk/sweep/${S1}/w.json`
   ])
     t.ok(own(command), command);
@@ -143,6 +144,8 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
     `node ${script('mcp-headers')}`,
     `node ${script('hooks/brief')}`,
     `node ${script('handoff')} remove ${repo}`,
+    `node ${script('handoff')} verify h1 --from ${repo} --check "npm test" --exit 0`,
+    `node ${script('handoff')} verify h1 --file ${outside}/secret --check "npm test" --exit 0`,
     `node ${script('sweep/sweep')} next --state=${temp}/body.md`,
     `node ${temp}/scripts/queue.mjs list demo`,
     `node --require ${temp}/body.md ${script('queue')} list demo`,

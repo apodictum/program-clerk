@@ -54,8 +54,17 @@ script prints what it found; tell the person, and send it again only on their wo
 `handoff_put_artifact` with `allowSecret`. A binary change or a bundle goes through
 `handoff_put_artifact` with `ext: "bundle"` and base64 too.
 
-Then record each check you ran: `handoff_verify` with `check`, `sha` (the commit the check ran on),
-`exit`, and `by` (your holder id). A pass recorded before the patch changed reads `stale`.
+Then record each check you ran there, with its exit status:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" verify <id> --from <worktree> --base <the target's main branch> --check "<the command>" --exit <its status>
+```
+
+The script names the commit and the patch itself, from the worktree's commits, so run it before you
+commit more there. With a patch you attached by `--file`, give the same `--file` beside `--from`. A
+pass recorded before the patch changed reads `stale`. For a handoff with no patch, call
+`handoff_verify` with `check`, `sha` (the commit the check ran on), `exit`, and `by` (your holder
+id).
 
 ## 4. Ring the holder
 

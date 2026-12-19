@@ -157,6 +157,92 @@ test('fetch: the patch written to a file, checked against the server sha256', as
   }
 });
 
+// The server's own reading: a check that names its patch is compared with the one the handoff carries.
+const verifyRoute = store => ({
+  'POST /handoffs/verify': ({json}) => {
+    const {id, ...check} = json;
+    const mismatch = store.body === undefined ? null : check.testedSha256 !== sha256Of(store.body);
+    (store.checks ??= []).push({...check, mismatch});
+    return {body: {status: 'ok', handoff: {id, verifications: store.checks}}};
+  }
+});
+
+test('verify: a check names the commit it ran on, and the patch by its own bytes', async t => {
+  const store = {};
+  const s = await setup({...artifactRoutes(store), ...verifyRoute(store)});
+  const by = `${host}/${SESSION.slice(0, 8)}`;
+  try {
+    const top = makeRepo(join(s.home, 'demo'));
+    const base = git(top, 'rev-parse', 'HEAD');
+    writeFileSync(join(top, 'a.txt'), 'hi\n');
+    git(top, 'add', 'a.txt');
+    git(top, 'commit', '-q', '-m', 'Added a.');
+    const from = ['--from', top, '--base', base];
+    const passed = ['--check', 'npm test', '--exit', '0'];
+    await s.handoff(['attach', 'h1', ...from]);
+    await s.handoff(['verify', 'h1', ...from, ...passed]);
+    const sha = git(top, 'rev-parse', 'HEAD');
+    const testedSha256 = sha256Of(store.body);
+    t.deepEqual(store.checks, [
+      {check: 'npm test', sha, exit: 0, by, testedSha256, mismatch: false}
+    ]);
+    t.equal(s.last().mismatch, false, 'the patch of the commits is the one attached');
+
+    await s.handoff(['fetch', 'h1']);
+    const {path} = s.last();
+    await s.handoff([
+      'verify',
+      'h1',
+      '--from',
+      top,
+      '--file',
+      path,
+      '--check',
+      'lint',
+      '--exit',
+      '2'
+    ]);
+    t.deepEqual([s.last().mismatch, store.checks.at(-1).exit], [false, 2], 'and so is its file');
+    const copy = join(s.home, 'typed-again.patch');
+    writeFileSync(copy, store.body.replace('hi', 'hi '));
+    await s.handoff(['verify', 'h1', '--from', top, '--file', copy, ...passed]);
+    t.equal(s.last().mismatch, true, 'a copy typed out again is not');
+    t.matchString(s.last().next, /not the patch that the handoff carries/);
+
+    writeFileSync(join(top, 'b.txt'), 'more\n');
+    git(top, 'add', 'b.txt');
+    git(top, 'commit', '-q', '-m', 'Added b.');
+    await s.handoff(['verify', 'h1', ...from, ...passed]);
+    t.equal(s.last().mismatch, true, 'nor is one with a commit made since');
+  } finally {
+    await s.done();
+  }
+});
+
+test('verify: nothing is sent without a check, a status, and a session, and a refusal is said', async t => {
+  const store = {body: 'From 0 Mon Sep 17 00:00:00 2001\n'};
+  const s = await setup(verifyRoute(store));
+  try {
+    const top = makeRepo(join(s.home, 'demo'));
+    const file = join(s.home, 'w.patch');
+    writeFileSync(file, store.body);
+    const of = ['verify', 'h1', '--from', top, '--file', file];
+    for (const more of [[], ['--check', 'x'], ['--exit', '0'], ['--check', 'x', '--exit', 'ok']])
+      await t.rejects(s.handoff([...of, ...more]), /usage/, more.join(' ') || 'neither');
+    const whole = [...of, '--check', 'x', '--exit', '0'];
+    const {CLAUDE_CODE_SESSION_ID: _, ...noSession} = s.env;
+    await t.rejects(run(whole, {env: noSession}), /no id to sign/);
+    t.equal(store.checks, undefined, 'and none was sent');
+    s.server.routes['POST /handoffs/verify'] = {
+      status: 409,
+      body: {code: 'handoffResolved', error: 'h1 is done'}
+    };
+    await t.rejects(s.handoff(whole), /not recorded.*h1 is done/);
+  } finally {
+    await s.done();
+  }
+});
+
 // A repository with a submodule, and a linked worktree of it whose submodule is checked out.
 const withWorktree = () => {
   const home = scratch();

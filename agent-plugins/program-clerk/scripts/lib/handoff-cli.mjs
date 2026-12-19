@@ -157,11 +157,14 @@ const patchOf = (from, base) => {
   return Buffer.from(git(['format-patch', `--base=${mergeBase}`, `${base}..HEAD`, '--stdout']));
 };
 
-const attach = async ({conn, id, opts, env}) => {
-  const bytes = opts.file
-    ? readFileSync(opts.file)
-    : patchOf(resolve(opts.from ?? '.'), opts.base ?? 'main');
+const bytesOf = ({file, from = '.', base = 'main'}) => {
+  const bytes = file ? readFileSync(file) : patchOf(resolve(from), base);
   if (bytes.length === 0) throw new Error('the patch is empty: no commits past the base');
+  return bytes;
+};
+
+const attach = async ({conn, id, opts, env}) => {
+  const bytes = bytesOf(opts);
   if (bytes.length > MAX_BYTES) {
     throw new RangeError(
       `the patch is ${bytes.length} bytes, past the server's ${MAX_BYTES}: name a branch in the handoff's ref instead`
@@ -205,10 +208,33 @@ const fetchArtifact = async ({conn, id, file, env}) => {
   return {id, path, bytes: bytes.length, sha256: got};
 };
 
+/** The check is recorded with the sha256 of the patch it ran on, so one of a copy shows. */
+const verify = async ({conn, id, opts, env}) => {
+  const by = holderFrom(env);
+  if (by === null) throw new Error('this session has no id to sign the check with');
+  const tested = sha256Of(bytesOf(opts));
+  const sha = git('-C', resolve(opts.from ?? '.'), 'rev-parse', 'HEAD');
+  const exit = Number(opts.exit);
+  const answer = await request(conn, '/handoffs/verify', {
+    method: 'POST',
+    body: {id, check: opts.check, sha, exit, by, testedSha256: tested},
+    env
+  });
+  if (answer === null) throw new Error('no answer from Program Clerk');
+  if (answer.status !== 200) throw refusalOf(answer, 'the check was not recorded');
+  const all = jsonOf(answer.text)?.handoff?.verifications ?? [];
+  const mismatch = all.findLast(v => v.by === by && v.testedSha256 === tested)?.mismatch ?? null;
+  const recorded = {id, check: opts.check, exit, sha, sha256: tested, mismatch};
+  return mismatch
+    ? {...recorded, next: 'this is not the patch that the handoff carries: check that one instead'}
+    : recorded;
+};
+
 const USAGE = `usage:
   handoff.mjs who [<path>]
   handoff.mjs attach <id> [--from WORKTREE] [--base BRANCH] [--file PATCH]
   handoff.mjs fetch <id> [<file>]
+  handoff.mjs verify <id> --check COMMAND --exit STATUS [--from WORKTREE] [--base BRANCH] [--file PATCH]
   handoff.mjs remove <worktree>
 each prints JSON with --json`;
 
@@ -216,6 +242,7 @@ const COMMANDS = {
   who: {words: 1, flags: ['json']},
   attach: {words: 1, values: ['from', 'base', 'file'], flags: ['json']},
   fetch: {words: 2, flags: ['json']},
+  verify: {words: 1, values: ['check', 'exit', 'from', 'base', 'file'], flags: ['json']},
   remove: {words: 1, flags: ['json']}
 };
 
@@ -227,6 +254,7 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
   const {command, opts} = commandOf(argv, COMMANDS, USAGE);
   const [arg, file] = opts._;
   if (command !== 'who' && !arg) throw new TypeError(USAGE);
+  if (command === 'verify' && !(opts.check && /^\d+$/.test(opts.exit))) throw new TypeError(USAGE);
   // Each command writes a file, or reads the server, before anything else could say so.
   stopInSandbox(env);
   const resultOf = async () => {
@@ -234,6 +262,7 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
     const conn = keyedConnection(env);
     if (command === 'who') return who({conn, path: arg ?? '.', env});
     if (command === 'attach') return attach({conn, id: arg, opts, env});
+    if (command === 'verify') return verify({conn, id: arg, opts, env});
     return fetchArtifact({conn, id: arg, file, env});
   };
   const result = await resultOf();

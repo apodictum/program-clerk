@@ -15,8 +15,9 @@ left alone for about half an hour reopens on its own.
 ## 2. Read before applying
 
 Read the item's `overlaps` (other handoffs in flight on the same files or symbols) and each
-verification's `stale` (a check that ran on an earlier patch). Then fetch the patch to a file, out
-of your context:
+verification's `stale` (a check that ran on an earlier patch) and `mismatch` (one that ran on
+another file than the patch the handoff carried). Neither kind says anything of this patch. Then
+fetch the patch to a file, out of your context:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" fetch <id>
@@ -41,8 +42,17 @@ refuses a patch whose base moved, `git apply --3way` merges it, but it stages wh
 unstage it again with `git restore --staged <files>`. A change that loosens a check or a permission
 waits for the person's word.
 
-Run the repository's checks on the result, then `handoff_verify` with `check`, `sha` (the commit you
-applied it on), `exit`, and `by`.
+Run the repository's checks on the result, then record each one with its exit status, from your
+checkout:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" verify <id> --file <the patch> --check "<the command>" --exit <its status>
+```
+
+`<the patch>` is the file you applied, and the script takes its checksum. On `mismatch: true`, it
+isn't the patch that the handoff carries now: fetch that one, apply it in place of yours, and run
+the checks again. For a handoff with no patch, call `handoff_verify` with `check`, `sha` (the commit
+the check ran on), `exit`, and `by` (your holder id).
 
 Keep the patch file until the change is recorded the way the project records changes (its rules say
 who commits): resolving deletes the server's copy, and the submitter's branch may be gone.
