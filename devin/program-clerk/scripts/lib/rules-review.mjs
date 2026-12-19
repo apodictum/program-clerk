@@ -18,9 +18,7 @@ import {
   about,
   drop,
   endRun,
-  firstParagraph,
   lastSaid,
-  oneLine,
   plural,
   runAt,
   usageLine,
@@ -28,7 +26,7 @@ import {
 } from './reflect.mjs';
 import {RUN, RUNS_KEPT_MS, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {readState, saveState} from './reflect-state.mjs';
-import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
+import {firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
 import {readerOf} from './sessions/index.mjs';
 

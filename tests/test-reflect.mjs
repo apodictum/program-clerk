@@ -524,6 +524,133 @@ test('file: each finding goes where a person settles it, and nothing without its
   }
 });
 
+// What the server answers to a search by meaning: every near note, the rules of projects among them.
+const near = (...hits) => ({
+  body: hits.map(([filename, ...headings]) => ({
+    ...{filename, title: 'x', score: 0.6},
+    matches: [{match: {start: 0, end: 1}, context: 'x', at: {headings}}]
+  }))
+});
+const WISH = {
+  ...{
+    kind: 'new',
+    scope: 'this project',
+    title: 'Compare before asking',
+    about: 'You asked twice.'
+  },
+  ...{why: 'The person asked twice.', rule: 'Read what others do first.'},
+  ...{turns: ['S1.1', 'S2.1'], quote: 'see what others do first'}
+};
+const withWish = async options => {
+  const s = await setup(options);
+  s.session('a', exchange('2026-12-10', 'see what others do first'));
+  s.session('b', exchange('2026-12-11', 'again, see what others do first'));
+  s.server.routes['GET /notes/projects/depot/feedback.md'] = {
+    body: '# depot\n\n## Look at others\n\nSee what similar products do\nbefore a choice.\n\n**Why:** a secret plan.\n\n## Other\n\nNo.\n'
+  };
+  s.server.routes['POST /search/simple'] = near(
+    ['projects/depot/decisions.md', '## Look at others'],
+    [NOTE, '## Name the test account'],
+    ['projects/depot/feedback/early.md', '# depot', '## Look at others', '### A part'],
+    ['projects/depot/feedback.md', '## Gone since'],
+    ['projects/depot/archive/feedback/old.md', '## Other']
+  );
+  return s;
+};
+
+test('file: a wish another project has as a rule is moved up in its words, once the session said so', async t => {
+  const s = await withWish();
+  try {
+    const plan = await s.start();
+    s.found(plan, [{...WISH, quote: 'never said'}, WISH]);
+    const first = await s.call(['file', plan.run]);
+    t.equal(first.code, 0);
+    t.equal(s.proposals.length, 0, 'nothing is filed before the session compared them');
+    t.matchString(first.lines[0], /^Nothing is filed yet: .* --same=1a, .* --same=none\./);
+    t.deepEqual(first.lines.slice(1), [
+      '',
+      '1. The wish "Compare before asking": Read what others do first.',
+      '   a. depot, "Look at others": See what similar products do before a choice.'
+    ]);
+    const asked = s.server.requests.filter(r => r.path === '/search/simple');
+    t.equal(asked.length, 1, 'a finding that is dropped is not searched for');
+    const query = new URL(asked[0].url, 'http://x').searchParams;
+    t.deepEqual(
+      [query.get('mode'), query.get('query')],
+      ['semantic', 'Compare before asking. Read what others do first.']
+    );
+
+    t.deepEqual((await s.call(['file', plan.run])).lines, first.lines, 'said again with no answer');
+    for (const same of ['1b', '2a', '0a', 'a', 'yes', '1a,1a', '1a,none'])
+      await t.rejects(s.call(['file', plan.run, `--same=${same}`]), TypeError, same);
+    t.equal(s.proposals.length, 0);
+
+    const {code, lines} = await s.call(['file', plan.run, '--same=1a']);
+    t.equal(code, 0);
+    t.deepEqual(
+      s.proposals.map(({path, heading, body}) => ({path, heading, body})),
+      [
+        {
+          ...{path: MINE, heading: '## Look at others'},
+          body: 'See what similar products do\nbefore a choice.\n\n**Why:** a secret plan.'
+        }
+      ]
+    );
+    t.deepEqual(lines.slice(0, 2), [
+      'proposed for every project, "Look at others", which depot has already: You asked twice. at https://app.example.test/ui/proposals#p-1',
+      'depot keeps its own copy: once you accept the rule, /pc rules can retire that one'
+    ]);
+    t.equal(s.server.requests.filter(r => r.path === '/search/simple').length, 1, 'searched once');
+    t.notOk(existsSync(plan.run));
+  } finally {
+    await s.close();
+  }
+});
+
+test('file: a wish no other project has is proposed as before, as is one whose search failed', async t => {
+  for (const [answer, args, said] of [
+    [null, ['--same=none'], /^proposed for this project/],
+    [{body: []}, [], /^proposed for this project/],
+    [{status: 500, body: {}}, [], /^The other projects' rules could not be searched/],
+    [{body: [], headers: {'search-fallback': 'lexical'}}, [], /could not search by meaning$/]
+  ]) {
+    const s = await withWish();
+    try {
+      if (answer) s.server.routes['POST /search/simple'] = answer;
+      const plan = await s.start();
+      s.found(plan, [WISH]);
+      if (args.length) {
+        const early = await s.call(['file', plan.run, ...args]);
+        t.matchString(early.lines[0], /^Nothing is filed yet/, 'an answer before the list is none');
+      }
+      const {lines} = await s.call(['file', plan.run, ...args]);
+      t.matchString(lines[0], said);
+      t.deepEqual(
+        s.proposals.map(p => [p.path, p.heading]),
+        [[NOTE, '## Compare before asking']]
+      );
+    } finally {
+      await s.close();
+    }
+  }
+});
+
+test("file: with no note of the person's own, the wish stays the project's", async t => {
+  const s = await withWish({mine: false});
+  try {
+    const plan = await s.start();
+    s.found(plan, [WISH]);
+    await s.call(['file', plan.run]);
+    await s.call(['file', plan.run, '--same=1a']);
+    t.deepEqual(
+      s.proposals.map(p => [p.path, p.heading]),
+      [[NOTE, '## Compare before asking']]
+    );
+  } finally {
+    await s.close();
+  }
+});
+
 test("a person's message picks from the list only when it is a pick and nothing else", t => {
   const offers = ['a', 'b', 'c'];
   for (const said of ['all', 'All.', 'ALL!']) t.deepEqual(pickedIn(said, offers), offers, said);

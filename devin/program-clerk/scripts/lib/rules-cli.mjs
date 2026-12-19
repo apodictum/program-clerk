@@ -67,6 +67,11 @@ const readOk = async (api, path, what) => {
   return answer.text;
 };
 
+export const oneLine = text => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '');
+
+/** What a session is shown of a rule. */
+export const firstParagraph = body => body.split(/\n\s*\n/)[0];
+
 // The note's path, which the route names before there is a note, and the rules it holds.
 export const noteOf = async (api, whose) => {
   const what = `the ${whose === 'me' ? "person's" : "team's"} rules could not be read`;

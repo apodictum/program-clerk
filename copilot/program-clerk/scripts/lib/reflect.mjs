@@ -6,6 +6,7 @@
 import {readdirSync, rmSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {teamRulesFor} from './account-rules.mjs';
+import {alikeTo, listOfAlike, sameIn} from './alike.mjs';
 import {modelFor} from './agents-model.mjs';
 import {asksHelp, commandOf} from './args.mjs';
 import {fileSafe, pruneOlder, readText, sessionOf, writePrivate} from './common.mjs';
@@ -16,7 +17,7 @@ import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './projec
 import {fileItem, listItems} from './queue.mjs';
 import {RUN, RUNS_KEPT_MS, kindOf, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
-import {noteOf, placeOf, sectionsOf} from './rules-cli.mjs';
+import {firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, dropAgentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
 import {READ_NAMES, readerOf} from './sessions/index.mjs';
 import {lastTypedSince, unreadSessions} from './turns.mjs';
@@ -26,10 +27,12 @@ export const USAGE = `usage:
   reflect.mjs file <run folder>      file what the readers found, and remove the pages; where the
                                      person has to pick first, list it, and once they answered,
                                      file what they picked
+      [--same=1a,2b|none]            which rule of another project says what a wish does, once it
+                                     listed the nearest
   reflect.mjs drop <run folder>      end a run with nothing filed, and remove the pages, once the person
                                      said so`;
 
-const COMMANDS = {start: {values: ['model']}, file: {words: 1}, drop: {words: 1}};
+const COMMANDS = {start: {values: ['model']}, file: {words: 1, values: ['same']}, drop: {words: 1}};
 
 const PAGE_MAX = 40_000;
 export const READER_MAX = 180_000;
@@ -301,9 +304,7 @@ export const usageLine = ({model, agents, cacheRead, input, output}) =>
 
 // ── file ────────────────────────────────────────────────────────────────
 
-export const oneLine = text => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '');
 const headOf = text => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
-export const firstParagraph = body => body.split(/\n\s*\n/)[0];
 const headingOf = title => `## ${oneLine(title).replace(/^#+\s*/, '')}`;
 
 const foundBy = ({folder, found: dir}) => {
@@ -374,6 +375,8 @@ const repeatItem = entries =>
     )
     .join('\n')}`;
 
+const isWish = f => f.kind === 'new' && oneLine(f.title) !== '' && oneLine(f.rule) !== '';
+
 /**
  * What the findings come to: the `offers` for the rules notes and the Inbox, each with `what` it is to the
  * person, and what stays on this machine.
@@ -408,7 +411,19 @@ const judged = ({findings, run, notes, reader, who, day}) => {
     if ((file && rule) || oneLine(f.check)) forItem.push({...f, rule: file ? rule : ''});
   }
 
-  for (const f of findings.filter(f => f.kind === 'new' && oneLine(f.title) && oneLine(f.rule))) {
+  for (const f of findings.filter(isWish)) {
+    const mine = noteFor('person');
+    if (f.same && mine.path) {
+      const {project, heading, body} = f.same;
+      if (mine.rules.some(r => r.heading === heading)) continue;
+      const title = heading.replace(/^#+\s*/, '');
+      offers.push({
+        ...{path: mine.path, heading, body, words: '', quotes: [f.quote], project},
+        offered: `the rule "${title}" of ${project}, for every project: ${f.about}`,
+        what: `proposed for every project, "${title}", which ${project} has already: ${f.about}`
+      });
+      continue;
+    }
     const note = noteFor(f.scope === 'every project' ? 'person' : 'project');
     const heading = headingOf(f.title);
     if (!note?.path) {
@@ -477,6 +492,7 @@ const sent = async ({api, app, name}, {path, heading, edit, body, words, title})
 };
 
 const HELD = 'held.json';
+const ALIKE = 'alike.json';
 
 const listOfOffers = ({offers, reader}) => [
   `Nothing is filed yet: ${reader.name} doesn't mark what you paste, so any of these can come from a text you pasted. Your team can read what you keep.`,
@@ -532,11 +548,24 @@ export const drop = ({folder, env, cwd, out}, {as, again = 'the same messages'} 
   return 0;
 };
 
-const file = async ({folder, env, cwd, now, out}) => {
+// A wish that another project has as a rule is a second copy here, so the session compares them first.
+const nearestRules = async ({api, wishes, name, out}) => {
+  try {
+    return await alikeTo(api, wishes, name);
+  } catch (err) {
+    out(
+      `The other projects' rules could not be searched, so a rule proposed here may stand in one already: ${err.message}`
+    );
+    return [];
+  }
+};
+
+const file = async ({folder, same, env, cwd, now, out}) => {
   const run = runAt(folder, env);
   const {readers} = run;
   const held = jsonOf(readText(join(folder, HELD)));
-  const all = held ? held.all : readers.flatMap(foundBy);
+  const asked = held ? null : jsonOf(readText(join(folder, ALIKE)));
+  const all = held?.all ?? asked?.all ?? readers.flatMap(foundBy);
   // Every reader is done, so the account can be written to again, by what follows first.
   const at = new Date(now).toISOString();
   if (!run.found) writePrivate(join(folder, RUN), JSON.stringify({...run, found: at}));
@@ -558,10 +587,22 @@ const file = async ({folder, env, cwd, now, out}) => {
       (Array.isArray(turns) ? turns : []).filter(id => id in run.turns).map(id => id.split('.')[0])
     ).size;
 
-  const findings = all
-    .map(f => ({...f, sessions: sessionsOf(f)}))
+  const real = all
+    .map((f, at) => ({...f, at, sessions: sessionsOf(f)}))
     .filter(f => f.real && f.sessions > 0)
     .slice(0, FOUND_MAX * readers.length);
+  if (!held) {
+    const wishes =
+      asked?.wishes ?? (await nearestRules({api, wishes: real.filter(isWish), name, out}));
+    const said = asked && same !== undefined ? sameIn(same, wishes, USAGE) : null;
+    if (wishes.length && said === null) {
+      writePrivate(join(folder, ALIKE), JSON.stringify({all, wishes}));
+      for (const line of listOfAlike(wishes)) out(line);
+      return 0;
+    }
+    for (const [at, rule] of said ?? []) all[at].same = rule;
+  }
+  const findings = real.map(f => ({...f, same: all[f.at].same}));
   const dropped = all.length - findings.length;
   const who = personOf(conn, env).person;
   const {offers, said, repeated, once} = judged({findings, run, notes, reader, who, day});
@@ -604,6 +645,10 @@ const file = async ({folder, env, cwd, now, out}) => {
     if (path) proposed.push({path, heading, at: day});
     else ++items;
     out(`${what} ${place}`);
+    if (offer.project)
+      out(
+        `${offer.project} keeps its own copy: once you accept the rule, ${reader.command} rules can retire that one`
+      );
   }
 
   const ofProject = repeated.filter(r => r.whose === 'project');
@@ -687,5 +732,5 @@ export const run = async (
   }
   const [folder] = opts._;
   if (!folder) throw new TypeError(USAGE);
-  return (command === 'file' ? file : drop)({folder, env, cwd, now, out});
+  return (command === 'file' ? file : drop)({folder, same: opts.same, env, cwd, now, out});
 };

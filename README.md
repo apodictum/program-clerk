@@ -951,6 +951,9 @@ back.
 
 - **Before it reads,** one line says how many sessions and messages are new since the last run, and
   about how many tokens they take. A run has a bound: what doesn't fit waits for the next one.
+- **Before it proposes a new rule,** it looks for the same rule in your other projects. When one has
+  it already, that rule is proposed for your own rules, in the words it has there, so you don't get
+  a second copy. The other project keeps its own until you pick it in `/pc rules`.
 - **After,** it lists each proposal with its address, whether the rules you accepted earlier held,
   and the tokens its readers used. A wish it can't read goes to the project's Inbox as a question to
   you. Rules on record that you had to repeat go there as one item, with clearer words or with what

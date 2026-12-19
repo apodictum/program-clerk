@@ -59,7 +59,12 @@ export const heldMessage = ({account_tool: tool, session_id: session}) => {
 };
 
 // The scripts' POSTs that only read.
-const READ_ROUTES = new Set(['/notes/query', '/resolve', '/system/resume-project']);
+const READ_ROUTES = new Set([
+  '/notes/query',
+  '/resolve',
+  '/search/simple',
+  '/system/resume-project'
+]);
 
 /** Throws how to go on when a script is to write to the account while its session's run is open. */
 export const stopInReflect = (path, env = process.env) => {

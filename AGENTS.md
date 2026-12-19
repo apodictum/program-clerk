@@ -486,6 +486,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
     its `file` lists and files nothing until the person's latest message in the session's own record
     is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so
     it can neither give one for the person nor misstate theirs.
+  - `alike.mjs` finds the rules of the account's other projects that are near a new wish of
+    `/pc reflect`, by the server's search by meaning. `file` proposes nothing until the session has
+    named the ones that say the same (`--same`): a step that the prompt alone asks for gets skipped,
+    so the script waits for it. A score tells no match from a miss, so none decides.
   - `rules-review.mjs` is `/pc rules`, run by `reflect.mjs`'s machinery. The team can read each
     proposal, so one names a heading of the person's own rules or instruction file and quotes
     nothing of them, and a change to either is printed for the person to make. There the agent's

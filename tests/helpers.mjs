@@ -291,7 +291,12 @@ export const fakeServer = async (routes = {}) => {
   const projects = new Map();
   const state = {now: () => Date.now()};
   const requests = [];
-  const all = {...leaseRoutes(leases, () => state.now()), ...projectRoutes(projects), ...routes};
+  const all = {
+    ...leaseRoutes(leases, () => state.now()),
+    ...projectRoutes(projects),
+    'POST /search/simple': {body: []},
+    ...routes
+  };
   const server = http.createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
