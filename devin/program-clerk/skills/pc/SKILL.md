@@ -168,10 +168,14 @@ section leaves the file only once this machine has a copy of the note that the a
 3. **Cut** the sections that read `ready to cut`, in Claude Code, or `it can be cut`, in Codex: in
    another agent, the file keeps its text, so say that and stop here. First tell the person that the
    text leaves the file, and that another machine or agent that shares the file needs the key and
-   this version of the plugin, or it loses those rules. In Codex, tell them the whole cost that the
-   list ends with, and end your turn there: the script cuts nothing before they answer. On their
-   yes, run `cut` with `--all` or the headings, as for `propose`. When the file it names is in a
-   repository, say that the change waits there for a commit.
+   this version of the plugin, or it loses those rules.
+   - In Claude Code, on their yes, run `cut` with `--all` or the headings, as for `propose`.
+   - In Codex, tell them the whole cost that the list ends with, show the numbered sections under
+     it, and end your turn there. Once they answer, run `cut` with nothing after it: the script
+     reads their answer itself, `all`, `none`, or numbers, and cuts nothing on any other. When it
+     says that their message is no pick, answer what they said, and ask again.
+
+   When the file it names is in a repository, say that the change waits there for a commit.
 
 Report every other line as it reads. A section the note holds with other text is the person's to
 settle: they say which text stands.

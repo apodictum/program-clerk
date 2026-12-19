@@ -916,7 +916,8 @@ from your note, so no rule is loaded twice. If another machine shares the file, 
 its plugin before you cut. Devin reads this file too, and so does OpenCode where it has none of its
 own: after a cut, they get those rules from the server alone. In Codex, it offers the cut too, and
 says what it costs: each session gets your whole note as it starts, so a session whose hooks you
-haven't approved would have none of those rules. It cuts nothing before you answer. In the other
+haven't approved would have none of those rules. It numbers the sections, and cuts the ones you
+answer with: `all`, `none`, or numbers, such as `1, 3`. Any other answer cuts nothing. In the other
 agents, your file keeps its text, and the agent reads a moved rule twice, since they get a short
 form of each rule, which gets shorter as your note grows. A file that opens with settings, such as
 Kiro's for some files alone, is proposed only by the headings you name, since a rule of yours

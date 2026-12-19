@@ -11,10 +11,10 @@ import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {transcriptsDirOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {openRunsOf} from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
-import {READER_MAX, pickedIn, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
+import {READER_MAX, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {modelOf} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
 import {linesOf, wordsOf} from '../plugins/program-clerk/scripts/lib/sessions/claude-code.mjs';
-import {turnsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {pickedIn, turnsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {fakeServer, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');

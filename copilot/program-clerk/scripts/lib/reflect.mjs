@@ -21,7 +21,7 @@ import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-st
 import {CHARS_A_TOKEN, firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, dropAgentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
 import {READ_NAMES, readerOf} from './sessions/index.mjs';
-import {lastTypedSince, sessionHere, unreadSessions} from './turns.mjs';
+import {lastTypedSince, pickedIn, sessionHere, unreadSessions} from './turns.mjs';
 
 export const USAGE = `usage:
   reflect.mjs start [--model=NAME]   write the person's unread messages in pages for the readers
@@ -546,21 +546,6 @@ const listOfOffers = ({offers, reader}) => [
   '',
   'Which do you keep? Answer all, none, or the numbers, such as 1, 3.'
 ];
-
-const PICK = /^(?:all|none|\d+(?:(?:\s*,\s*and\s+|\s*[,&]\s*|\s+and\s+|\s+)\d+)*)[.!]?$/i;
-
-/**
- * What the person's message picks of the list, null when it is anything but a pick: in "1 and 3, not 2",
- * a number can mean either.
- */
-export const pickedIn = (said, offers) => {
-  if (!PICK.test(said)) return null;
-  if (/^all/i.test(said)) return offers;
-  if (/^none/i.test(said)) return [];
-  const picked = said.match(/\d+/g).map(Number);
-  if (picked.some(n => n < 1 || n > offers.length)) return null;
-  return offers.filter((_, i) => picked.includes(i + 1));
-};
 
 // An agent that a hold refused would end the run to get past it, so a run ends on the person's word alone.
 export const drop = ({folder, env, cwd, out}, {as, again = 'the same messages'} = {}) => {

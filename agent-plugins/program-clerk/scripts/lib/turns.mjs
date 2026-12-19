@@ -52,6 +52,21 @@ export const lastTypedSince = (since, {reader, tops, current, env}) => {
   return last && Date.parse(last.at) > Date.parse(since) ? last.said.trim() : '';
 };
 
+const PICK = /^(?:all|none|\d+(?:(?:\s*,\s*and\s+|\s*[,&]\s*|\s+and\s+|\s+)\d+)*)[.!]?$/i;
+
+/**
+ * What the person's message picks of the list, null when it is anything but a pick: in "1 and 3, not 2",
+ * a number can mean either.
+ */
+export const pickedIn = (said, offers) => {
+  if (!PICK.test(said)) return null;
+  if (/^all/i.test(said)) return offers;
+  if (/^none/i.test(said)) return [];
+  const picked = said.match(/\d+/g).map(Number);
+  if (picked.some(n => n < 1 || n > offers.length)) return null;
+  return offers.filter((_, i) => picked.includes(i + 1));
+};
+
 /** The session a command runs in, for `lastTypedSince`. */
 export const sessionHere = (reader, cwd, env) => ({
   reader,

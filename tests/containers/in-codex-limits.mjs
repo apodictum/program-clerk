@@ -73,11 +73,11 @@ const CAP_MS = 60_000;
 const FAST_MS = 10_000;
 
 /** Runs a step to its output; answers the question it meets with `key`, and says what was asked. */
-const go = async (step, call, {key = 'Escape', until = step} = {}) => {
+const go = async (step, call, {key = 'Escape', until = step, typed = `go ${step}`} = {}) => {
   model.steps.set(step, call);
   model.outputs.delete(until);
   const started = Date.now();
-  await tui.enter(`go ${step}`);
+  await tui.enter(typed);
   let asked = '';
   while (!model.outputs.has(until) && Date.now() - started < CAP_MS) {
     await sleep(250);
@@ -150,7 +150,7 @@ check(
 console.log("\n== the person's own file of rules, whose section their note holds");
 const stands = await go('stands', [
   shell(`node ${LAUNCHER} rules import`),
-  shell(`node ${LAUNCHER} rules cut --all`)
+  shell(`node ${LAUNCHER} rules cut`)
 ]);
 check(
   /nothing is cut: show the person/.test(stands.out),
@@ -160,8 +160,10 @@ check(
 check(readFileSync(ownFile, 'utf8') === `${HELD}\n${KEPT}`, 'and the file is as it was');
 const shown = await go('shown', shell(`node ${LAUNCHER} rules import`));
 check(
-  shown.out.includes(ownFile) && /it can be cut, at the cost named below/.test(shown.out),
-  'the list offers it, with the cost',
+  shown.out.includes(ownFile) &&
+    /it can be cut, at the cost named below/.test(shown.out) &&
+    /\n1\. ## Lint first\n/.test(shown.out),
+  'the list offers it, with the cost and a number',
   shown.out
 );
 // The file holds the same words, so the line before them tells the note's from the file's.
@@ -173,8 +175,15 @@ check(
   'the start gives the model every line of the note',
   given.slice(0, 2000)
 );
-const cuts = await go('cuts', shell(`node ${LAUNCHER} rules cut --all`));
-check(cuts.exit === 0 && !cuts.asked, "it is cut on the person's next message", cuts.out);
+const refused = await go('no', shell(`node ${LAUNCHER} rules cut`), {typed: 'no'});
+check(
+  /last message, "no", is not all, none, or numbers/.test(refused.out),
+  'a no cuts nothing',
+  refused.out
+);
+check(readFileSync(ownFile, 'utf8') === `${HELD}\n${KEPT}`, 'and the file is still as it was');
+const cuts = await go('all', shell(`node ${LAUNCHER} rules cut`), {typed: 'all'});
+check(cuts.exit === 0 && !cuts.asked, 'it is cut once the person picks it', cuts.out);
 check(readFileSync(ownFile, 'utf8').trim() === KEPT.trim(), 'and the other section stays');
 
 console.log("\n== the person's answer, as a script finds it in the session's own record");

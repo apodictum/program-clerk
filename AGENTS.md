@@ -440,9 +440,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
   person's own file only when each session of the agent has its whole text: by a file that this
   machine keeps, as in Claude Code, or by what a start gives its model, as in Codex (`givesWhole`).
   A Codex session whose hooks the person has not trusted has none of it, so there the list says what
-  a cut costs, and `cut` runs only on a message that the person typed after it (`lastTypedSince`).
-  The other agents get a short form, which the server makes shorter as the note grows, so there it
-  only proposes.
+  a cut costs, and `cut` takes the sections from the person's own answer to it, never from the call
+  (`lastTypedSince`, `pickedIn`). Claude Code's cut costs no session a rule, so there the call names
+  them. The other agents get a short form, which the server makes shorter as the note grows, so
+  there it only proposes.
 - **`/pickup` gives the rules where the start's lines reached no model:** a session with no mark
   (`markRulesGiven`, `lib/lease.mjs`), and a project `/pickup` names. `session-mark.mjs` leaves its
   own mark first (`markStarted`), so a Codex session with none is told that Codex ran no hook, and

@@ -280,7 +280,7 @@ const typedIn = (w, text, at = new Date(Date.now() + 1000).toISOString()) => {
   writeFileSync(file, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
 };
 
-test('codex: its own file alone, and a cut once the person was shown its cost and answered', async t => {
+test('codex: its own file alone, and a cut once the person was shown its cost and picked', async t => {
   const w = await world({...inCodex, rules: [LINT]});
   const own = w.at('codex/AGENTS.md');
   await w.cli('import');
@@ -293,34 +293,63 @@ test('codex: its own file alone, and a cut once the person was shown its cost an
     'no start gave it yet'
   );
   t.notOk(text.includes('What a cut'));
-  await w.cli('cut', '--all');
+  await w.cli('cut');
   t.matchString(w.lines.join('\n'), /no section is ready/);
 
   markRulesGiven(SESSION, w.env, 'me');
   typedIn(w, 'before the list', new Date(Date.now() - 60_000).toISOString());
-  await t.rejects(w.cli('cut', '--all'), /show the person the list/, 'with no list shown');
+  await t.rejects(w.cli('cut'), /show the person the list/, 'with no list shown');
   await w.cli('import');
   text = w.lines.join('\n');
   t.matchString(text, /## Run lint .*it can be cut, at the cost named below/);
   t.matchString(text, /What a cut of the 1 section above means:/);
   t.matchString(text, /about \d+ tokens more/);
   t.matchString(text, /start hooks don't run has none of them/);
-  await t.rejects(w.cli('cut', '--all'), /show the person the list/, 'and with no answer since');
+  await t.rejects(w.cli('cut'), /show the person the list/, 'and with no answer since');
   t.equal(readFileSync(own, 'utf8'), FILE);
 
-  typedIn(w, 'yes, cut it');
-  const offer = join(w.env.XDG_CACHE_HOME, 'program-clerk', 'sessions', `${SESSION}.cut-offer`);
-  const shown = readFileSync(offer, 'utf8');
-  writeFileSync(offer, JSON.stringify({...JSON.parse(shown), headings: ['## Another']}));
-  await t.rejects(
-    w.cli('cut', 'Run lint'),
-    /show the person the list/,
-    'one the list did not offer'
-  );
-  writeFileSync(offer, shown);
-  t.equal(await w.cli('cut', '--all'), 0);
+  typedIn(w, 'all');
+  t.equal(await w.cli('cut'), 0);
   t.equal(readFileSync(own, 'utf8'), FILE.slice(0, LINT.from) + FILE.slice(LINT.to));
   t.equal(readFileSync(w.file, 'utf8'), inCodex.text);
+  await w.done();
+});
+
+test("codex: a cut takes the sections from the person's own answer, and no other message cuts", async t => {
+  const w = await world({...inCodex, rules: [LINT, SMALL, BRIEF]});
+  const own = w.at('codex/AGENTS.md');
+  markRulesGiven(SESSION, w.env, 'me');
+  const list = async () => {
+    await w.cli('import');
+    return w.lines.join('\n');
+  };
+  const isWhole = what => t.equal(readFileSync(own, 'utf8'), FILE, what);
+  t.matchString(await list(), /\n1\. ## Run lint\n2\. ## Commit small\n3\. ## Be brief\n/);
+  for (const said of ['no', 'wait, why?', 'yes, cut it', 'Run lint', '4', '1, not 2']) {
+    typedIn(w, said);
+    await t.rejects(w.cli('cut'), /is not all, none, or numbers/, said);
+    isWhole(said);
+  }
+  typedIn(w, 'all');
+  for (const pick of ['--all', 'Run lint'])
+    await t.rejects(w.cli('cut', pick), /usage/, 'the call carries no pick');
+  isWhole('nor is one read beside it');
+
+  typedIn(w, 'none');
+  t.equal(await w.cli('cut'), 0);
+  t.matchString(w.lines.join('\n'), /^0 sections cut from /m);
+  isWhole('none');
+  typedIn(w, 'all');
+  await t.rejects(w.cli('cut'), /show the person the list/, 'a list takes one answer');
+
+  await list();
+  typedIn(w, '1, 3');
+  t.equal(await w.cli('cut'), 0);
+  t.equal(
+    readFileSync(own, 'utf8'),
+    FILE.slice(0, LINT.from) + FILE.slice(SMALL.from, SMALL.to) + FILE.slice(BRIEF.to)
+  );
+  await t.rejects(w.cli('cut'), /show the person the list/, 'and the same answer cuts once');
   await w.done();
 });
 
@@ -330,8 +359,9 @@ test('codex: a note past what a start gives whole offers no cut', async t => {
   markRulesGiven(SESSION, w.env, 'me');
   await w.cli('import');
   t.matchString(w.lines.join('\n'), /## Run lint .*it stays in the file too/);
-  typedIn(w, 'cut it');
-  await t.rejects(w.cli('cut', 'Run lint'), /it stays in the file too/);
+  typedIn(w, 'all');
+  await w.cli('cut');
+  t.matchString(w.lines.join('\n'), /no section is ready/);
   t.equal(readFileSync(w.at('codex/AGENTS.md'), 'utf8'), FILE);
   await w.done();
 });
@@ -363,8 +393,8 @@ test('kiro: each of its files, none cut, and one for some files alone only by it
   );
   t.equal(await w.cli('propose', 'Styles'), 0, 'where the person means it for every file');
   t.equal(w.posted.at(-1).heading, '## Styles');
-  await w.cli('cut', '--all');
-  await t.rejects(w.cli('cut', 'Run lint'), /it stays in the file too/);
+  await w.cli('cut');
+  t.matchString(w.lines.join('\n'), /no section is ready/);
   for (const [path, held] of Object.entries(files)) t.equal(readFileSync(w.at(path), 'utf8'), held);
   await w.done();
 });

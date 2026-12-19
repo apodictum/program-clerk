@@ -2,7 +2,7 @@
 // their note holds its text and each session of the agent has it whole: by a file this machine keeps, or, with
 // the person's word for the risk, by what a start gives it.
 
-import {realpathSync, writeFileSync} from 'node:fs';
+import {realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {givesWhole, rulesFileOf} from './account-rules.mjs';
 import {asksHelp, commandOf} from './args.mjs';
@@ -11,7 +11,7 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {rulesGiven} from './lease.mjs';
 import {ownFilesOf, readerOf} from './sessions/index.mjs';
-import {lastTypedSince, sessionHere} from './turns.mjs';
+import {lastTypedSince, pickedIn, sessionHere} from './turns.mjs';
 
 // Measured on six runs of `/pc reflect`'s readers, pages and rules together.
 export const CHARS_A_TOKEN = 2.4;
@@ -20,7 +20,8 @@ export const USAGE = `usage:
   rules.mjs show                                the notes above the project, and the rules each holds
   rules.mjs import                              where each section of the person's own files stands
   rules.mjs propose (--all | "<heading>" ...)   propose sections for the person's note
-  rules.mjs cut (--all | "<heading>" ...)       cut the sections the agent loads from the note`;
+  rules.mjs cut (--all | "<heading>" ...)       in Claude Code: cut the sections it loads from the note
+  rules.mjs cut                                 in Codex: cut the sections the person's answer picks`;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
 
@@ -198,7 +199,7 @@ const show = async (api, out) => {
   return 0;
 };
 
-// When the person was last shown what a cut costs in this session, and of which sections.
+// When the person was last shown what a cut costs in this session, and the sections they pick from.
 const offerFile = env => join(cacheDir(env), 'sessions', `${sessionOf(env)}.cut-offer`);
 
 const costOf = offered => {
@@ -210,7 +211,9 @@ const costOf = offered => {
     `- Today each session reads them twice, from the file and from the note: about ${tokens.toLocaleString('en-US')} tokens more.`,
     "- After it, a session whose start hooks don't run has none of them, as before the person approves the plugin's hooks, or after an update that changes them.",
     '- One that starts while the server is out of reach has the last copy this machine got.',
-    'Tell the person all of this, and ask which to cut. Nothing is cut before they answer.'
+    'Tell the person all of this, and ask which of these to cut:',
+    ...offered.map(({heading}, i) => `${i + 1}. ${heading}`),
+    'They answer all, none, or the numbers, such as 1, 3. Nothing is cut on any other answer.'
   ];
 };
 
@@ -263,34 +266,39 @@ const propose = async (api, conn, {path, sections}, pick, env, out) => {
   return sent === picked.length ? 0 : 1;
 };
 
-// A cut whose cost the person has to know is made on a message of theirs that came after it was shown: the
-// agent can say that they agreed, and its harness asks them nothing.
-const isAnswered = (picked, harness, {env, cwd}) => {
-  const {at, headings = []} = jsonOf(readText(offerFile(env))) ?? {};
+// The headings that the person's own answer to the list picks: the agent can say that they agreed, and its
+// harness asks them nothing.
+const answeredIn = (harness, {env, cwd}) => {
+  const {at, headings} = jsonOf(readText(offerFile(env))) ?? {};
   const reader = readerOf(harness, env);
-  return (
-    reader !== null &&
-    picked.every(({heading}) => headings.includes(heading)) &&
-    lastTypedSince(at, sessionHere(reader, cwd, env)) !== ''
-  );
+  const said = at && reader ? lastTypedSince(at, sessionHere(reader, cwd, env)) : '';
+  if (!said)
+    throw new Error(
+      'nothing is cut: show the person the list of `rules.mjs import` with its cost, and run this again once they have answered'
+    );
+  const names = pickedIn(said, headings);
+  if (names === null)
+    throw new Error(
+      `nothing is cut: the person's last message, "${oneLine(said).slice(0, 80)}", is not all, none, or numbers of the list. Ask them for one of these, and run this again once they have answered`
+    );
+  return names;
 };
 
 // Claude Code has one file, and so has Codex.
 const cut = ({harness, files: [{file, text}], sections}, pick, where, out) => {
-  const picked = chosen(sections, pick, [harness.rulesFolder ? 'ready' : 'offer']);
-  if (picked.length === 0) {
+  const stands = harness.rulesFolder ? 'ready' : 'offer';
+  if (!sections.some(s => s.stands === stands) && pick.names.length === 0) {
     out('no section is ready to cut');
     return 0;
   }
-  if (!harness.rulesFolder && !isAnswered(picked, harness, where))
-    throw new Error(
-      'nothing is cut: show the person the list of `rules.mjs import` with its cost, and run this again once they have answered'
-    );
+  const names = harness.rulesFolder ? pick.names : answeredIn(harness, where);
+  const picked = chosen(sections, {...pick, names}, [stands]);
   let left = text;
   for (const {from, to} of picked.toSorted((a, b) => b.from - a.from)) {
     left = left.slice(0, from) + left.slice(to);
   }
-  writeFileSync(file, left);
+  if (picked.length) writeFileSync(file, left);
+  rmSync(offerFile(where.env), {force: true});
   for (const {heading} of picked) out(`cut: ${heading}`);
   out(`${counted(picked.length)} cut from ${file}`);
   return 0;
@@ -299,10 +307,14 @@ const cut = ({harness, files: [{file, text}], sections}, pick, where, out) => {
 const PICKING = {words: Infinity, flags: ['all']};
 const COMMANDS = {show: {}, import: {}, propose: PICKING, cut: PICKING};
 
-const optionsOf = argv => {
+const optionsOf = (argv, env) => {
   const {command, opts} = commandOf(argv, COMMANDS, USAGE);
   const {_: names, all = false} = opts;
-  if (COMMANDS[command] === PICKING && all === names.length > 0) throw new TypeError(USAGE);
+  const isNamed = names.length > 0;
+  // Only in Claude Code does a cut cost no session a rule, so elsewhere the person picks, never the call.
+  const isAnswered = command === 'cut' && !callerOf([], env).rulesFolder;
+  if (COMMANDS[command] === PICKING && (isAnswered ? all || isNamed : all === isNamed))
+    throw new TypeError(USAGE);
   return {command, all, names};
 };
 
@@ -314,7 +326,7 @@ export const run = async (
     out(USAGE);
     return 0;
   }
-  const pick = optionsOf(argv);
+  const pick = optionsOf(argv, env);
   const conn = keyedConnection(env);
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (pick.command === 'show') return show(api, out);
