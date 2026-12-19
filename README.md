@@ -1444,6 +1444,14 @@ A change on the Projects page reaches a session when it starts, and at `/pickup`
 For help with the plugin or your account, write to
 [support@apodictum.com](mailto:support@apodictum.com).
 
+## Release notes
+
+- 0.9.0 _New `/pc rules` finds the rules that repeat or disagree across your projects. `/pc import`
+  reads the rules file of the agent you run it in. `/pc reflect` shows a rule of your own that you
+  had to repeat to you alone, no longer to your team. A session that starts while the server is down
+  gets the rules that your machine kept from the last start. Copilot CLI 1.0.129 loads the plugin's
+  skills again._
+
 ## License
 
 Apache-2.0. For more information, see [LICENSE](./LICENSE).
