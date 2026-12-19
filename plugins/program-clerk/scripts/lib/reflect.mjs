@@ -15,6 +15,7 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
+import {repeats} from './quotes.mjs';
 import {RUN, RUNS_KEPT_MS, kindOf, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
@@ -375,18 +376,37 @@ const repeatItem = entries =>
     )
     .join('\n')}`;
 
+// A file under the home folder, or one a tool keeps out of git by its name, is the person's alone.
+const OWN_FILE = /^~\/|\.local\.md$/;
+
 const isWish = f => f.kind === 'new' && oneLine(f.title) !== '' && oneLine(f.rule) !== '';
 
 /**
  * What the findings come to: the `offers` for the rules notes and the Inbox, each with `what` it is to the
- * person, and what stays on this machine.
+ * person, and what stays on this machine. A repeated rule of the person's own, and anything that would carry
+ * the words of one, is `said` to them alone, since the team reads each offer.
  */
-const judged = ({findings, run, notes, reader, who, day}) => {
+const judged = ({findings, run, notes, files, reader, who, day}) => {
   const offers = [];
   const said = [];
   const repeated = [];
   const forItem = [];
   const noteFor = whose => notes.find(note => note.whose === whose);
+  const textOf = (notes, files) =>
+    [
+      ...notes.flatMap(({rules}) => rules.map(({heading, body}) => `${heading}\n\n${body}`)),
+      ...files.map(({text}) => text)
+    ].join('\n\n');
+  const isSharedNote = ({whose}) => whose !== 'person';
+  const isSharedFile = ({file}) => !OWN_FILE.test(file);
+  const isOwnWords = repeats(
+    textOf(
+      notes.filter(note => !isSharedNote(note)),
+      files.filter(file => !isSharedFile(file))
+    ),
+    textOf(notes.filter(isSharedNote), files.filter(isSharedFile))
+  );
+  const tellsOwn = (...texts) => texts.some(text => isOwnWords(oneLine(text)));
 
   for (const f of findings.filter(f => f.kind === 'broken')) {
     const note = notes.find(n => n.path === f.source);
@@ -397,8 +417,17 @@ const judged = ({findings, run, notes, reader, who, day}) => {
       `said again, in ${plural(f.sessions, 'session')}: "${oneLine(f.existing)}" (${f.source})`
     );
     const rule = oneLine(f.rule);
-    const isNew = held && rule && rule !== oneLine(firstParagraph(held.body));
-    if (isNew && note.whose !== 'team')
+    const check = oneLine(f.check);
+    const isNew = rule !== '' && rule !== oneLine(firstParagraph(held?.body ?? ''));
+    const isShared = note
+      ? isSharedNote(note)
+      : files.some(file => file.file === f.source && isSharedFile(file));
+    if (!isShared || tellsOwn(f.existing, rule, check)) {
+      if (isNew) said.push(`  clearer words, shown to you alone: ${rule}`);
+      if (check) said.push(`  what a check would look for, shown to you alone: ${check}`);
+      continue;
+    }
+    if (isNew && note?.whose === 'project')
       offers.push({
         path: note.path,
         heading: held.heading,
@@ -408,7 +437,7 @@ const judged = ({findings, run, notes, reader, who, day}) => {
         what: `clearer words proposed for "${f.existing}":`
       });
     const file = !note || note.whose === 'team';
-    if ((file && rule) || oneLine(f.check)) forItem.push({...f, rule: file ? rule : ''});
+    if ((file && rule) || check) forItem.push({...f, rule: file ? rule : ''});
   }
 
   for (const f of findings.filter(isWish)) {
@@ -422,6 +451,12 @@ const judged = ({findings, run, notes, reader, who, day}) => {
         offered: `the rule "${title}" of ${project}, for every project: ${f.about}`,
         what: `proposed for every project, "${title}", which ${project} has already: ${f.about}`
       });
+      continue;
+    }
+    if (tellsOwn(f.title, f.rule, f.why, f.about)) {
+      said.push(
+        `not proposed, since its words repeat your own rules: "${oneLine(f.title)}": ${oneLine(f.rule)}`
+      );
       continue;
     }
     const note = noteFor(f.scope === 'every project' ? 'person' : 'project');
@@ -459,8 +494,12 @@ const judged = ({findings, run, notes, reader, who, day}) => {
       forItem.map(f => f.quote)
     );
   const question = findings.find(f => f.kind === 'question' && oneLine(f.about));
-  if (question) {
-    const readings = (Array.isArray(question.readings) ? question.readings : []).map(oneLine);
+  const readings = (Array.isArray(question?.readings) ? question.readings : []).map(oneLine);
+  if (question && tellsOwn(question.about, ...readings))
+    said.push(
+      `a question to you, not filed, since its words repeat your own rules: ${oneLine(question.about)} ${readings.join(' ')}`
+    );
+  else if (question) {
     const words = reader.marksPastes ? ` You said: "${question.quote}"` : '';
     item(
       `${QUESTION}${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
@@ -577,7 +616,7 @@ const file = async ({folder, same, env, cwd, now, out}) => {
   const harness = callerOf([], env);
   const reader = readerOf(harness, env);
   if (reader === null) throw new Error(`file the run from the agent that started it`);
-  const {notes} = await rulesInForce({reader, api, project: name, top, env});
+  const {notes, files} = await rulesInForce({reader, api, project: name, top, env});
   const waiting = await proposalsOf(api, notes, 'open');
   const app = await appOf(conn, {env});
   const day = dayOf(new Date(now).toISOString());
@@ -605,7 +644,7 @@ const file = async ({folder, same, env, cwd, now, out}) => {
   const findings = real.map(f => ({...f, same: all[f.at].same}));
   const dropped = all.length - findings.length;
   const who = personOf(conn, env).person;
-  const {offers, said, repeated, once} = judged({findings, run, notes, reader, who, day});
+  const {offers, said, repeated, once} = judged({findings, run, notes, files, reader, who, day});
   // One of the same rule waits already, as after a run cut short.
   const isWaiting = ({path, heading}) =>
     waiting.some(p => p.path === path && p.heading === heading);

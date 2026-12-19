@@ -386,6 +386,7 @@ test('a run stays open until its findings are read, and the person can give it u
 test('file: each finding goes where a person settles it, and nothing without its quote', async t => {
   const s = await setup();
   try {
+    writeFileSync(join(s.home, 'shop', 'CLAUDE.md'), 'Always lint.\n');
     s.session('a', exchange('2026-12-10', 'what do others do? which account is it?'));
     s.session('b', exchange('2026-12-11', 'see what others do first. which account?'));
     const plan = await s.start();
@@ -423,7 +424,7 @@ test('file: each finding goes where a person settles it, and nothing without its
       },
       {
         kind: 'broken',
-        source: '~/.claude/CLAUDE.md',
+        source: 'CLAUDE.md',
         existing: 'Always lint',
         about: 'x',
         rule: null,
@@ -477,7 +478,7 @@ test('file: each finding goes where a person settles it, and nothing without its
     );
     t.matchString(items[1].json.body, /^Found by `\/pc reflect` in Claude Code on 2026-12-12\./);
     t.ok(items[0].json.body.includes('a commit with no lint run'));
-    t.ok(items[0].json.body.includes('(~/.claude/CLAUDE.md), in 1 session'));
+    t.ok(items[0].json.body.includes('(CLAUDE.md), in 1 session'));
     const text = lines.join('\n');
     t.matchString(
       text,
@@ -646,6 +647,63 @@ test("file: with no note of the person's own, the wish stays the project's", asy
       s.proposals.map(p => [p.path, p.heading]),
       [[NOTE, '## Compare before asking']]
     );
+  } finally {
+    await s.close();
+  }
+});
+
+test("file: what is the person's own is shown to them alone, whatever the reader made of it", async t => {
+  const s = await setup();
+  const secret = 'never name the second client in a report that the whole team reads';
+  try {
+    mkdirSync(s.env.CLAUDE_CONFIG_DIR, {recursive: true});
+    writeFileSync(
+      join(s.env.CLAUDE_CONFIG_DIR, 'CLAUDE.md'),
+      `# Mine\n\n## Clients\n\nAlways ${secret}.\n\n## Lint\n\nLint it.\n`
+    );
+    writeFileSync(join(s.home, 'shop', 'AGENTS.md'), 'Run the tests.\n');
+    s.session('a', exchange('2026-12-10', 'no client names, I said'));
+    s.session('b', exchange('2026-12-11', 'again: no client names'));
+    const plan = await s.start();
+    const given = {turns: ['S1.1', 'S2.1'], quote: 'no client names', about: 'You said it twice.'};
+    const broken = {...given, kind: 'broken', check: null};
+    s.found(plan, [
+      {...broken, source: '~/.claude/CLAUDE.md', existing: 'Clients', rule: 'Leave clients out.'},
+      {
+        ...broken,
+        source: '~/.claude/CLAUDE.md',
+        existing: 'Lint',
+        rule: null,
+        check: 'no lint run'
+      },
+      {...broken, source: MINE, existing: 'Compare first', rule: 'Read two others first.'},
+      {...broken, source: 'notes of mine', existing: 'Secret', rule: 'Hush.'},
+      {...broken, source: 'AGENTS.md', existing: 'Run the tests.', rule: 'Run every test.'},
+      {...broken, source: 'AGENTS.md', existing: 'Run the tests', rule: `Test, and ${secret}.`},
+      {...given, kind: 'new', scope: 'this project', title: 'Names', rule: `In shop, ${secret}.`},
+      {...given, kind: 'question', about: `Do you ${secret}?`, readings: ['Yes.', 'A one-off.']}
+    ]);
+    const {code, lines} = await s.call(['file', plan.run]);
+    const text = lines.join('\n');
+    t.equal(code, 0, text);
+    t.deepEqual(s.proposals, [], text);
+    const items = s.server.requests.filter(r => r.method === 'PUT' && r.path.includes('/queue/'));
+    t.equal(items.length, 1);
+    const sent = JSON.stringify(items.map(r => r.json));
+    t.ok(sent.includes('Run every test.'), "the checkout's own file is the team's too");
+    t.notOk(
+      /client|Lint|lint|Compare|two others|Secret|Hush/.test(sent.replace(/no client names/g, ''))
+    );
+    for (const words of [
+      'Leave clients out.',
+      'no lint run',
+      'Read two others first.',
+      'Hush.',
+      `Test, and ${secret}.`,
+      `In shop, ${secret}.`,
+      `Do you ${secret}?`
+    ])
+      t.ok(text.includes(words), words);
   } finally {
     await s.close();
   }

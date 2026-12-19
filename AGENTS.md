@@ -489,6 +489,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
     its `file` lists and files nothing until the person's latest message in the session's own record
     is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so
     it can neither give one for the person nor misstate theirs.
+  - `/pc reflect` files a repeated rule of the project's, the team's, or a file of the checkout. One
+    of the person's note, or of a file under their home folder in any agent, is printed for them, as
+    is each finding whose words `quotes.mjs` finds in those.
   - `alike.mjs` finds the rules of the account's other projects that are near a new wish of
     `/pc reflect`, by the server's search by meaning. `file` proposes nothing until the session has
     named the ones that say the same (`--same`): a step that the prompt alone asks for gets skipped,

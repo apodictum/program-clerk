@@ -956,8 +956,10 @@ back.
   a second copy. The other project keeps its own until you pick it in `/pc rules`.
 - **After,** it lists each proposal with its address, whether the rules you accepted earlier held,
   and the tokens its readers used. A wish it can't read goes to the project's Inbox as a question to
-  you. Rules on record that you had to repeat go there as one item, with clearer words or with what
-  a check, such as a hook, would look for.
+  you. The project's and the team's rules that you had to repeat go there as one item, with clearer
+  words or with what a check, such as a hook, would look for. A repeated rule of your own, from your
+  rules note or from your agent's own file, such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`,
+  is shown to you alone.
 - **What stays on your machine:** the pages it cuts from the sessions your agent keeps, which it
   removes after the run, and what it met only once. The commands you run with `!` are left out, and
   in Claude Code the text you paste. The other agents don't mark a paste, so there the agents that
