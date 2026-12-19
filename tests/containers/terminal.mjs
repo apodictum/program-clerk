@@ -19,6 +19,7 @@ export const terminal = (name = 'stage') => {
       );
     },
     press: key => tmux('send-keys', '-t', 't', key),
+    pid: () => Number(tmux('list-panes', '-t', 't', '-F', '#{pane_pid}')),
     enter: async text => {
       tmux('send-keys', '-t', 't', '-l', text);
       await sleep(500);

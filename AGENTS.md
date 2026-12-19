@@ -379,6 +379,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
     `end`, and a row in `tests/test-idle.mjs`. Run `STAGE=sessions` of `codex.sh`, `copilot.sh`,
     `agy.sh`, `devin.sh`, `goose.sh`, and `opencode.sh` on each new version: they fail when an
     agent's files change form.
+  - In Claude Code no session hands the checkout over: the first keeps it until it ends, and one
+    that was killed until a session starts an hour after its last renewal. `sessions.sh` shows it in
+    both lease modes.
 - **A private repository is collected only when an admin opts it in,** by its address under
   `private_repositories` in `projects/<project>/_admin/settings.md` (`optedInOf`,
   `lib/digest-run.mjs`), since its threads reach every member. An agent proposes that note whole
@@ -525,7 +528,7 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - `tests/containers/build.sh`: the test images. Then `tests/containers/<stage>.sh [<commit>]`, HEAD
   by default, `--tree` for the working tree, untracked files included. Each script's header says
   what it shows, whose account's usage it spends, the sign-in volume it needs, and its `STAGE`
-  values. `smoke.sh` needs no account.
+  values. `smoke.sh` and `sessions.sh` need no account.
 - **The stages on the real server are `account.sh`, `agy-account.sh`, and `wrap.sh`,** in the
   throwaway project `pc-test-sandbox`; the others run on a stand-in. They stop before saving the key
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test
