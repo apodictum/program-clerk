@@ -957,6 +957,12 @@ also removes your key and the rules kept for an outage, or delete `~/.claude/rul
 after you uninstall the plugin. A version of Claude Code earlier than 2.1.345 loads a changed file
 from the next session on, and the session that wrote it gets the short form.
 
+Program Clerk carries rules alone. Keep your own settings, skills, and hooks in a private Git
+repository or a dotfiles manager. Share a team's skills and hooks in the project's repository or as
+a plugin, and set what everyone must have in your agent's managed settings. Tools that copy such
+files between machines, agents, or team members exist too. Compare what each one covers for the
+agents you use before you choose one.
+
 ## What you keep telling your agents
 
 Type `/pc reflect` in a project's checkout, in Claude Code, OpenCode, or Kiro. In Codex, type
