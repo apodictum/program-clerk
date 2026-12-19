@@ -536,6 +536,14 @@ const proposalsOf = async (answer, conn, env) => {
   return {count, app: count > 0 ? await appOf(conn, {env}) : null};
 };
 
+// The account's notes past their size bound, which the integrity checks leave out of `ok`.
+const pastBoundOf = async api => {
+  const answer = await api('/system/lint/sizeBound');
+  if (!isUnserved(answer)) return expectJson(answer, 'the notes past their size bound').samples;
+  const report = await api('/system/lint');
+  return isUnserved(report) ? [] : expectJson(report, 'the lint').checks.sizeBound.samples;
+};
+
 // `inbox` is null where the server counts none, and the digest then counts the queue's notes.
 const waitingOf = async (api, project, conn, env) => {
   const answer = await api('/system/waiting');
@@ -795,14 +803,7 @@ export const digestRun = async ({
         null,
         'The notices'
       ),
-      // The account's notes past their size bound, which the integrity checks leave out of `ok`.
-      orElse(
-        api('/system/lint').then(answer =>
-          answer?.status === 200 ? (jsonOf(answer.text)?.checks?.sizeBound?.samples ?? []) : []
-        ),
-        [],
-        'The size bounds'
-      ),
+      orElse(pastBoundOf(api), [], 'The size bounds'),
       orElse(waitingOf(api, project, conn, env), null, 'The proposed rules'),
       planPromise
     ]);

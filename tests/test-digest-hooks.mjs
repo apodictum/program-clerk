@@ -45,7 +45,7 @@ test('another prompt leaves the hook at its first test, with no call', async t =
   });
 });
 
-test("/pickup names the notes lint finds past their size bound, and goes on when lint can't answer", async t => {
+test('/pickup names the notes past their size bound by that check alone, or by the report of a server without it', async t => {
   const sizeBound = {
     count: 1,
     advisory: true,
@@ -60,7 +60,8 @@ test("/pickup names the notes lint finds past their size bound, and goes on when
       }
     ]
   };
-  const lint = {
+  const check = 'GET /system/lint/sizeBound';
+  const report = {
     'GET /system/lint': {body: {ok: true, totalIssues: 0, checks: {sizeBound: sizeBound}}}
   };
   const contextOf = async (home, server, repo) => {
@@ -71,17 +72,42 @@ test("/pickup names the notes lint finds past their size bound, and goes on when
     );
     return JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   };
-  await withRepo(async ({home, server, repo}) => {
-    t.ok(
-      (await contextOf(home, server, repo)).includes(
-        '- Past its size bound: projects/p/plans/big.md, 29,990 of 20,480 bytes; trim it by hand'
-      )
+  const asked = server => server.requests.map(r => r.path).filter(p => /^\/system\/lint/.test(p));
+  const isNamed = context =>
+    context.includes(
+      '- Past its size bound: projects/p/plans/big.md, 29,990 of 20,480 bytes; trim it by hand'
     );
-  }, lint);
+  await withRepo(
+    async ({home, server, repo}) => {
+      t.ok(isNamed(await contextOf(home, server, repo)));
+      t.deepEqual(asked(server), ['/system/lint/sizeBound'], 'and the report is not read');
+    },
+    {...report, [check]: {body: sizeBound}}
+  );
+  for (const [status, code] of [
+    [404, 'routeNotFound'],
+    [501, 'notSupported']
+  ])
+    await withRepo(
+      async ({home, server, repo}) => {
+        t.ok(isNamed(await contextOf(home, server, repo)), `a ${status}: by the report`);
+      },
+      {...report, [check]: {status, body: {code}}}
+    );
+  await withRepo(
+    async ({home, server, repo}) => {
+      const context = await contextOf(home, server, repo);
+      t.ok(context.includes('# p\n'));
+      t.matchString(context, /The size bounds could not be read/);
+      t.deepEqual(asked(server), ['/system/lint/sizeBound'], 'a failure asks for no more work');
+    },
+    {...report, [check]: {status: 500, body: {code: 'internal'}}}
+  );
   await withRepo(async ({home, server, repo}) => {
     const context = await contextOf(home, server, repo);
     t.ok(context.includes('# p\n'), 'a server with no lint answer still gets its digest');
     t.notOk(context.includes('Past its size bound'));
+    t.notOk(context.includes('The size bounds could not be read'), 'and no problem');
   });
 });
 
