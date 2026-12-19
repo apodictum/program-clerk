@@ -63,10 +63,11 @@ What each harness loads:
 ### Hooks
 
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
-  answer, or a folder outside a checkout means no output and exit 0. A missing key means the same,
-  except that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The gate
-  blocks two things: an edit under a lease another holder has, and a tool that writes to the account
-  while a `/pc reflect` or a `/pc rules` is open.
+  answer, or a folder outside a checkout means no output and exit 0, but for the rules, whose start
+  hooks then give the last ones kept (`lib/kept-rules.mjs`). A missing key means the same, except
+  that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The gate blocks
+  two things: an edit under a lease another holder has, and a tool that writes to the account while
+  a `/pc reflect` or a `/pc rules` is open.
 - **The plugin lets no reader of an open `/pc reflect` or `/pc rules` write to the account:** the
   hold is on the whole session, from the run's `start` until `file`, or `list` of `/pc rules`, first
   has every reader's findings, or `drop` (`lib/reflect-hold.mjs`). The run's `run.json` is the one
@@ -324,6 +325,11 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - **A service outside the machine that does not answer is said, and its last record kept.** With
   npm's registry down, `drift.mjs` compares no npm versions, the baseline keeps those it recorded,
   and a line says so. Only a 404 means a package has no versions.
+- **So are the rules.** `rules.mjs` and `account-rules.mjs` keep the text each start gave, a file a
+  key, a kind of rules, a place, and an agent, and a start in an outage gives it under a line that
+  says from when. Such a start is not marked as given, so `/pickup` gives the current ones. A
+  refused key or a suspended account is no outage, and gets none. What the account no longer has is
+  forgotten at the next start, the rest after `KEPT_RULES_MS`, and all of it by `key.mjs remove`.
 - **A bulk pass leaves the account's live reserve to live work.** Before a script starts a run of
   many reads or writes, it reads `GET /system/status`'s `allowance` (`lib/allowance.mjs`), and stops
   when a bucket's `available` is at or under `liveReserve` of its `capacity`. A skill that runs such
@@ -431,8 +437,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - **An import never leaves a rule without a copy:** `lib/rules-cli.mjs` cuts a section from the
   person's own file only when this machine holds its whole text from the note in a file that the
   agent loads, as in Claude Code. The other agents have the note from the server as a session
-  starts, and a start in an outage, or one whose hooks the person has not trusted, has none of it.
-  So there it proposes, and never cuts.
+  starts, or the last one kept in an outage, and a start whose hooks the person has not trusted has
+  none of it. So there it proposes, and never cuts.
 - **`/pickup` gives the rules where the start's lines reached no model:** a session with no mark
   (`markRulesGiven`, `lib/lease.mjs`), and a project `/pickup` names. `session-mark.mjs` leaves its
   own mark first (`markStarted`), so a Codex session with none is told that Codex ran no hook, and

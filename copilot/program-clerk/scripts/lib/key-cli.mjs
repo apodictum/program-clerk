@@ -6,6 +6,7 @@ import {createInterface} from 'node:readline';
 import {argsOf, asksHelp} from './args.mjs';
 import {KEY_SCRIPT, baseOf, keyIdOf, personKeyFileOf, readText, saveKey} from './common.mjs';
 import {removeRulesFiles} from './account-rules.mjs';
+import {removeKeptRules} from './kept-rules.mjs';
 import {request} from './http.mjs';
 import {
   KEY_NOT_CODE,
@@ -194,6 +195,7 @@ export const run = async (
     rmSync(file, {force: true});
     // The rules a key's sessions read go with it, since nothing keeps them current after.
     removeRulesFiles(env);
+    removeKeptRules(env);
     out(`removed the key from ${file}`);
     return;
   }

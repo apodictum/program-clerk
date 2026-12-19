@@ -27,7 +27,7 @@ const QUESTION = /Would you like to run|Press enter to confirm|Allow the \S+ MCP
 // ── the checkout, the plugin, and the home ──────────────────────────────
 
 const mcp = await mcpStandIn(null, {tools: ['write_file', 'read_file']});
-const {home, cwd, env, model, scripts, check, open, finish} = await codexStage(
+const {home, cwd, env, api, model, scripts, check, open, finish} = await codexStage(
   PROJECT,
   {
     'GET /system/resume-brief': BRIEF,
@@ -271,4 +271,17 @@ check(other.exit === 1 && !other.asked, 'nor a script given another folder', oth
 
 tui.stop();
 mcp.close();
+console.log('\n== a session that starts in an outage');
+for (const key of Object.keys(api.routes)) api.routes[key] = {status: 500, body: {}};
+const before = model.requests.length;
+await session(['exec', ...TRUST, 'go again'], {cwd, env, command: CODEX, cap: CAP_MS});
+const late = JSON.stringify(model.requests.slice(before).map(({input}) => input));
+check(
+  /did not answer as this session started, so these are the person's rules as of .{0,700}whole only with this line/.test(
+    late
+  ),
+  'the model has the rules the last start got, and is told from when',
+  late.slice(0, 3000)
+);
+
 await finish();

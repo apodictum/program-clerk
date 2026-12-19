@@ -606,7 +606,11 @@ What differs there:
   agents (`reflect`). For the whole list, see [/ingest and /pc](#ingest-and-pc).
 
 Every hook fails open: when the server is unreachable, a hook stays silent and the session goes on.
-With no key, a session starts with one `[pc]` line that says so and how to save one.
+The rules are the exception. Each start keeps the ones it got on your machine, in
+`~/.local/state/program-clerk/rules/`, and a start that gets no answer gives your agent those, with
+a line that says from when. They can be out of date by then, and `/pickup` gives the current ones
+once the server answers. A machine's first session in a project has none kept, and after 90 days
+they go. With no key, a session starts with one `[pc]` line that says so and how to save one.
 
 ## /pickup
 
@@ -903,11 +907,11 @@ pick, and you accept them on the account's proposed rules page. In Claude Code, 
 again in a later session: it offers to cut from the file the sections that this machine now loads
 from your note, so no rule is loaded twice. If another machine shares the file, pair it and update
 its plugin before you cut. Devin reads this file too, and so does OpenCode where it has none of its
-own: after a cut, they get those rules from the server alone. The other agents get your note from
-the server as each session starts, so a session that starts in an outage would have none of it:
-there the file keeps its text, and the agent reads a moved rule twice. A file that opens with
-settings, such as Kiro's for some files alone, is proposed only by the headings you name, since a
-rule of yours applies everywhere. In Grok Build, the plugin doesn't know your file yet.
+own: after a cut, they get those rules from the server alone. The other agents keep no file of your
+note that they load by themselves: there your own file keeps its text, and the agent reads a moved
+rule twice. A file that opens with settings, such as Kiro's for some files alone, is proposed only
+by the headings you name, since a rule of yours applies everywhere. In Grok Build, the plugin
+doesn't know your file yet.
 
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:
@@ -940,9 +944,9 @@ give it these notes: the session passes on what that agent's task needs.
 In Claude Code, the plugin writes the file with your rules again when the note changes, over any
 change you make to it. Claude Code loads the file in every session on the machine, even with the
 plugin turned off. To remove it, run `node "<the plugin's folder>/scripts/key.mjs" remove`, which
-also removes your key, or delete `~/.claude/rules/program-clerk/` after you uninstall the plugin. A
-version of Claude Code earlier than 2.1.345 loads a changed file from the next session on, and the
-session that wrote it gets the short form.
+also removes your key and the rules kept for an outage, or delete `~/.claude/rules/program-clerk/`
+after you uninstall the plugin. A version of Claude Code earlier than 2.1.345 loads a changed file
+from the next session on, and the session that wrote it gets the short form.
 
 ## What you keep telling your agents
 

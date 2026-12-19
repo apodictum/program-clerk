@@ -8,6 +8,7 @@ import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {readText, writePrivate} from './common.mjs';
 import {harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
+import {keepRules, keptRules, watched} from './kept-rules.mjs';
 import {SETTINGS_PATH, isTeams, readSettings, teamRepositoriesOf} from './settings.mjs';
 
 const TITLES = {team: "The team's rules", me: "The person's rules, for every project"};
@@ -94,16 +95,8 @@ const inFile = async (ask, digest, env) => {
   return digest.text;
 };
 
-// `given`: the session has the rules, or there are none. A server out of reach gives nothing, and a
-// file written before stays.
-export const accountRules = async (
-  conn,
-  whose,
-  {cwd, harness = harnessOf(), deadline, env = process.env}
-) => {
-  const ask = (path, opts) => call(conn, path, {...opts, deadline, env});
+const currentRules = async (ask, whose, {top, harness, deadline, env}) => {
   if (whose === 'team') {
-    const top = topOf(cwd, deadline);
     const {given, digest, text} = await teamRulesFor(ask, () =>
       top ? addressesAt(top, deadline) : []
     );
@@ -120,4 +113,22 @@ export const accountRules = async (
     ? await inFile(ask, digest, env)
     : await inContext(ask, whose, digest, harness);
   return {given: true, text};
+};
+
+// `given`: the session has the rules as they are now, or there are none. A server out of reach leaves Claude
+// Code's file as it was, and elsewhere gives the rules that the last start here got, not as given, so
+// `/pickup` gives the current ones.
+export const accountRules = async (
+  conn,
+  whose,
+  {cwd, harness = harnessOf(), deadline, env = process.env}
+) => {
+  const {ask, seen} = watched((path, opts) => call(conn, path, {...opts, deadline, env}));
+  const top = whose === 'team' ? topOf(cwd, deadline) : '';
+  const found = await currentRules(ask, whose, {top, harness, deadline, env});
+  if (whose === 'me' && harness?.rulesFolder) return found;
+  const at = {whose, place: top, harness};
+  if (seen.isSure) keepRules(conn, at, found.given ? found.text : '', env);
+  if (found.given || !seen.isOut) return found;
+  return {given: false, text: keptRules(conn, at, env)};
 };

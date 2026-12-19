@@ -135,7 +135,7 @@ const fileState = async (api, env) => {
   const against = {
     times,
     held: byHeading(note.rules),
-    // The others have the note from the server as each session starts, so one in an outage has none of it.
+    // The others are given the note as each session starts, and have no file of it that they load.
     loaded: harness.rulesFolder ? byHeading(sectionsOf(readText(rulesFileOf(env)))) : null,
     proposals: listed?.items ?? []
   };

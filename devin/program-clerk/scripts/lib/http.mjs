@@ -67,6 +67,8 @@ const codeOf = text => {
   return body && typeof body === 'object' ? body.code : undefined;
 };
 
+export const isSuspended = answer => answer?.status === 503 && codeOf(answer.text) === SUSPENDED;
+
 const STEPS = new Set(['retry', 'wait', 'mend']);
 
 // The server between answers. A 500 is a route that failed, final even where it says to retry: one
