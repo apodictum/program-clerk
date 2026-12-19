@@ -12,6 +12,7 @@ import {pruneOlder, readText, sessionOf, writePrivate} from './common.mjs';
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, keyedConnection, refusalOf, request} from './http.mjs';
 import {pool} from './pool.mjs';
+import {repeats} from './quotes.mjs';
 import {
   CHARS_A_TOKEN,
   CHOSEN_BY,
@@ -52,6 +53,7 @@ const PAGE_MAX = 40_000;
 export const RULES_MAX = 360_000;
 const INTRO_MAX = 1000;
 const REASON_MAX = 900;
+const OWN = 'own.md';
 const FINDINGS = 'findings.json';
 const HELD = 'held.json';
 // The state of these runs, of no project: no project's name holds a capital.
@@ -221,7 +223,7 @@ const start = async ({opts, env, now}) => {
   const folder = pagesFolder(join(run, 'reader-1'), env);
   const found = agentFolder(join(folder, 'found'), env);
   const pages = pagesOf(taken);
-  writePrivate(join(folder, 'own.md'), own);
+  writePrivate(join(folder, OWN), own);
   for (const [i, page] of pages.entries()) writePrivate(join(folder, `page-${i + 1}.md`), page);
   for (const {id, heading, body} of rules)
     writePrivate(join(folder, 'whole', `${id.replace('/', '-')}.md`), `${heading}\n\n${body}\n`);
@@ -298,7 +300,7 @@ const sideOf = (side, run) => {
     const words = textOf(place?.from);
     const from = at?.id ? passageIn(at.body, words) : words;
     const to = textOf(place?.to);
-    return at && from && to ? {...at, from, to} : null;
+    return at && from && to ? {...at, from, to, byHand: run.isTheirWords(to)} : null;
   });
   return says && places.length && places.every(Boolean) ? {says, places} : null;
 };
@@ -315,7 +317,9 @@ const OFFERS = {
   cut: (f, run) => {
     const rule = run.rules.find(r => r.id === f.id);
     const words = textOf(f.rule);
-    return isProject(rule) && isCut(rule) && words ? {rules: [rule], words} : null;
+    return isProject(rule) && isCut(rule) && words
+      ? {rules: [rule], words, byHand: run.isTheirWords(words)}
+      : null;
   },
   copy: (f, run) => {
     const rule = run.rules.find(r => r.id === f.id);
@@ -323,7 +327,13 @@ const OFFERS = {
     if (!isProject(rule) || !home || (home.id && isProject(home))) return null;
     const {path, owner, file} = home;
     const where = home.where ?? titleOf(home.heading);
-    return {rules: [rule], home: {path, owner, file, where}, lost: oneLine(f.lost)};
+    // A file's heading is the reader's word for it.
+    const isNamed = home.id !== undefined || run.headings.has(where);
+    const lost = oneLine(f.lost);
+    return {
+      ...{rules: [rule], home: {path, owner, file, where, isNamed}},
+      ...{lost, isLostTheirs: run.isTheirWords(lost)}
+    };
   },
   general: (f, run) => {
     const rules = listIn(f.ids).map(id => run.rules.find(r => r.id === id));
@@ -331,15 +341,21 @@ const OFFERS = {
   }
 };
 
-// The person's own note is theirs to edit: a proposal for it would show the team its words.
-const isTheirs = ({owner, file}) => file !== undefined || owner === ME;
+// The team reads a proposal, so the person's own note is theirs to edit, and so is a change that would carry
+// their own words.
+const isOwn = ({owner, file}) => file !== undefined || owner === ME;
+const isTheirs = place => place.byHand || isOwn(place);
+const BY_HAND = ' (you make this change yourself, since its words repeat your own rules)';
 
 const changeOf = ({from, to}) => `"${oneLine(from)}" becomes "${oneLine(to)}"`;
 
 const changesOf = (letter, places) =>
   places
-    .filter(place => !isTheirs(place))
-    .map(place => `With ${letter}, ${changeOf(place)} in ${whoseOf(place)}`);
+    .filter(place => !isOwn(place))
+    .map(
+      place =>
+        `With ${letter}, ${changeOf(place)} in ${whoseOf(place)}${place.byHand ? BY_HAND : ''}`
+    );
 
 const GROUPS = {
   differs: 'Rules that disagree. Pick one by the letter of the side that is right.',
@@ -357,13 +373,20 @@ const LINES = {
     ...changesOf('a', b.places),
     ...changesOf('b', a.places)
   ],
-  cut: ({rules: [rule], words}) => [nameOf(rule), oneLine(words)],
-  copy: ({rules: [rule], home, lost}) => [
+  cut: ({rules: [rule], words, byHand}) => [
+    nameOf(rule),
+    `${oneLine(words)}${byHand ? BY_HAND : ''}`
+  ],
+  copy: ({rules: [rule], home, lost, isLostTheirs}) => [
     `${nameOf(rule)} is in ${whoseOf(home)}, under "${home.where}"`,
     ...(home.owner === TEAM
       ? ["The team's rules reach only the repositories that an admin lists."]
       : []),
-    ...(lost ? [`Only the copy says: ${lost}`] : [])
+    ...(lost
+      ? [
+          `Only the copy says: ${lost}${isLostTheirs ? ' (not in the proposal, since it repeats your own rules)' : ''}`
+        ]
+      : [])
   ],
   general: ({rules}) => [listed.format(rules.map(nameOf))]
 };
@@ -389,6 +412,15 @@ const list = async ({folder, env, now, out}) => {
   stopInSandbox(env);
   const run = runAt(folder, env, AS);
   const findings = foundBy(run);
+  const own = readText(join(run.readers[0].folder, OWN));
+  const shared = run.rules.filter(({owner}) => owner !== ME);
+  const checks = {
+    isTheirWords: repeats(
+      own,
+      shared.map(({heading, body}) => `${heading}\n\n${body}`).join('\n\n')
+    ),
+    headings: new Set([...own.matchAll(/^#{1,6}[ \t]+(.+)$/gm)].map(([, title]) => oneLine(title)))
+  };
   // The reader is done, so the session can write to the account again.
   if (!run.found)
     writePrivate(join(folder, RUN), JSON.stringify({...run, found: new Date(now).toISOString()}));
@@ -404,7 +436,7 @@ const list = async ({folder, env, now, out}) => {
   const made = Object.keys(OFFERS).flatMap(kind =>
     findings
       .filter(finding => finding?.kind === kind)
-      .map(finding => ({kind, ...OFFERS[kind](finding, run)}))
+      .map(finding => ({kind, ...OFFERS[kind](finding, {...run, ...checks})}))
       .filter(({rules}) => rules)
   );
   const offers = made
@@ -470,8 +502,12 @@ const retirement = (rule, reason, absorbedBy) => ({
   }
 });
 
-const copyReason = ({home, lost}) =>
-  `${home.owner === TEAM ? "The team's rules say" : "The proposer's own rules say"} this, under "${home.where}".${lost ? ` Only this copy says: ${lost}` : ''}`;
+const copyReason = ({home, lost, isLostTheirs}) =>
+  [
+    home.owner === TEAM ? "The team's rules say this" : "The proposer's own rules say this",
+    home.isNamed ? `, under "${home.where}".` : '.',
+    lost && !isLostTheirs ? ` Only this copy says: ${lost}` : ''
+  ].join('');
 
 const MOVED =
   "Proposed for the proposer's own rules, for every project: accept this once that one is accepted.";
@@ -502,7 +538,9 @@ const stepsOf = (picks, mine) => {
     }
   for (const {offer} of of('cut')) {
     const [rule] = offer.rules;
-    change(rule, `${offer.words}\n\n${textOfRule(rule)}`);
+    if (offer.byHand)
+      said.push(`yours to edit, in ${nameOf(rule)}: put this first: "${oneLine(offer.words)}"`);
+    else change(rule, `${offer.words}\n\n${textOfRule(rule)}`);
   }
   // A rule goes once, whatever the picks say of it.
   const retire = (rule, reason, absorbedBy) => {

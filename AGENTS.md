@@ -492,9 +492,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
     so the script waits for it. A score tells no match from a miss, so none decides.
   - `rules-review.mjs` is `/pc rules`, run by `reflect.mjs`'s machinery. The team can read each
     proposal, so one names a heading of the person's own rules or instruction file and quotes
-    nothing of them, and a change to either is printed for the person to make. There the agent's
-    call does carry the pick: what it files holds no words of a session, and only the person accepts
-    it.
+    nothing of them, and a change to either is printed for the person to make. `quotes.mjs` holds
+    that: it checks each text the reader wrote against the person's, since a prompt alone doesn't.
+    There the agent's call does carry the pick: what it files holds no words of a session, and only
+    the person accepts it.
   - `forges/` holds one module a forge behind `index.mjs`'s interface; `placeRemote` finds the forge
     of a remote. `github.mjs` also holds the shapes every forge shares: the digest, the runs, and a
     baseline at `data/<kind>.json`.

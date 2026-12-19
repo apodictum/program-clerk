@@ -304,6 +304,93 @@ test("file: only what was picked, each rule's text as it stands, and none of the
   }
 });
 
+test("no words of the person's own rules or file are proposed: what repeats them is theirs to write", async t => {
+  const secret = 'never tell the auditors which customer asked for the second contract review';
+  const s = await setup({
+    file: `# Mine\n\n## Clients\n\nAlways remember: ${secret}. Hide the ACME deal from Bob.\n\nRun each test twice before a release, and write down what was slow.\n`,
+    projects: {
+      shop: noteOf([
+        ['Reports', 'Send the report to all.'],
+        ['Docs', 'Write so:\n\n- short'],
+        ['Copy', 'Say who asked.'],
+        ['Tests', 'Run tests once.']
+      ]),
+      depot: noteOf([
+        ['Slow', 'Run each test twice before a release, and write down what was slow.']
+      ])
+    }
+  });
+  const file = {source: '~/.claude/CLAUDE.md', where: 'Clients', from: 'x', to: 'y'};
+  const differs = (id, from, to) => ({
+    ...{kind: 'differs', about: 'Who reads it.', b: {says: 'as here', places: [{id, from, to}]}},
+    a: {says: 'as mine', places: [file]}
+  });
+  try {
+    const plan = await s.start();
+    s.found(plan, [
+      differs(
+        'shop/1',
+        'to all',
+        `to the lead, and NEVER tell the auditors "which customer" asked for the second one`
+      ),
+      differs('shop/1', 'the report', 'it, but hide the ACME deal from Bob'),
+      differs(
+        'shop/4',
+        'Run tests once',
+        'Run each test twice before a release, and write down what was slow'
+      ),
+      {kind: 'cut', id: 'shop/2', rule: `Write it short, and ${secret}.`},
+      {
+        kind: 'copy',
+        id: 'shop/3',
+        of: '~/.claude/CLAUDE.md',
+        where: 'Clients',
+        lost: `It says to ${secret}.`
+      }
+    ]);
+    const listed = await s.call(['list', plan.run]);
+    const byHand = listed.lines.filter(line => line.includes('you make this change yourself'));
+    t.equal(byHand.length, 3, listed.text);
+    t.matchString(
+      listed.text,
+      /Only the copy says: .*\(not in the proposal, since it repeats your own rules\)/
+    );
+    const {code, lines} = await s.call(['file', plan.run, '1a', '2a', '3a', '4', '5']);
+    t.equal(code, 0);
+    t.deepEqual(
+      s.posted.map(p => [p.heading, p.body, p.retire?.reason]),
+      [
+        [
+          '## Tests',
+          'Run each test twice before a release, and write down what was slow.',
+          undefined
+        ],
+        ['## Copy', 'Say who asked.', 'The proposer\'s own rules say this, under "Clients".']
+      ],
+      'only what a project says already, and the copy with no word of theirs'
+    );
+    t.notOk(/auditors|ACME/i.test(JSON.stringify(s.posted)));
+    t.equal(
+      lines.filter(line => line.startsWith('yours to edit, in shop: ')).length,
+      3,
+      lines.join('\n')
+    );
+    const next = await s.start();
+    s.found(next, [
+      {kind: 'copy', id: 'shop/3', of: '~/.claude/CLAUDE.md', where: 'Hide the deal', lost: ''}
+    ]);
+    await s.call(['list', next.run]);
+    await s.call(['file', next.run, '1']);
+    t.equal(
+      s.posted.at(-1).retire.reason,
+      "The proposer's own rules say this.",
+      'a heading the file does not have is not passed on'
+    );
+  } finally {
+    await s.done();
+  }
+});
+
 test('file: one proposal a rule, with every picked change to it, and the moved one has them too', async t => {
   const s = await setup({
     projects: {shop: noteOf([['Docs', 'Write so:\n\n- short\n- plain\n- no tables']])}

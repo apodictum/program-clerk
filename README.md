@@ -1027,7 +1027,9 @@ Answer with the numbers, such as `1, 2a, 4`, or `none`. Nothing is proposed unti
 rule changes until you accept its proposal on the account's proposed rules page.
 
 - **What your team can read:** each proposal. It names a heading of your own rules or your file, and
-  quotes nothing from them. A change to either is yours to make: the command prints it for you.
+  quotes nothing from them: the command checks the agent's words against yours, and new words that
+  repeat them are printed for you to apply, never proposed. A change to your rules or your file is
+  yours to make too, and printed the same way.
 - **What it doesn't read:** past 360,000 characters of rules, it leaves out the projects longest
   without a `/wrap`, and names them.
 - **While the agent reads,** nothing else in that session writes to your account in the agents where
