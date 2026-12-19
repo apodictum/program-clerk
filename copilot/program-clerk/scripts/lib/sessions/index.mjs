@@ -18,6 +18,7 @@
 // `ruleFiles`: the files of rules it loads in a checkout, each with the name anyone on the team can
 // read, since an Inbox item can carry it.
 
+import {readText} from '../common.mjs';
 import {sessions as antigravity} from './antigravity.mjs';
 import {sessions as claudeCode} from './claude-code.mjs';
 import {sessions as codex} from './codex.mjs';
@@ -40,6 +41,16 @@ const BY_HARNESS = new Map([
 
 /** The harnesses whose sessions the plugin reads, as a person calls them. */
 export const READ_NAMES = [...BY_HARNESS.values()].map(({name}) => name);
+
+/**
+ * The files of rules that are the person's alone, which an agent loads in every project: `{file, path, text}`
+ * for each that holds any, once where two of the names lead to one.
+ */
+export const ownFilesOf = (harness, env = process.env) =>
+  (BY_HARNESS.get(harness.name)?.ruleFiles('', env) ?? [])
+    .filter(([file]) => file.startsWith('~/'))
+    .map(([file, path]) => ({file, path, text: readText(path)}))
+    .filter(({text}, i, all) => text.trim() && all.findIndex(other => other.text === text) === i);
 
 /** Null for a harness whose files the plugin doesn't read, and in an app of one that keeps its own. */
 export const readerOf = (harness, env = process.env) => {

@@ -2,6 +2,7 @@ import {mkdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {rulesFileOf} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
+import {markRulesGiven} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {run, sectionsOf} from '../plugins/program-clerk/scripts/lib/rules-cli.mjs';
 import {fakeServer, hookEnv, removeAll, runScript, scratch} from './helpers.mjs';
 
@@ -36,7 +37,16 @@ const [LINT, SMALL, BRIEF] = sectionsOf(FILE);
 
 // The person's note with `rules`, the proposals `open` and settled, and what the calls wrote.
 const APP = {body: {url: 'https://app.example/'}};
-const world = async ({rules = [], proposals = [], text = FILE, refuse = {}, app = APP} = {}) => {
+// `given`: more of the environment, by the home folder, and `files`, more of the person's own there.
+const world = async ({
+  rules = [],
+  proposals = [],
+  text = FILE,
+  refuse = {},
+  app = APP,
+  given = () => ({}),
+  files = {}
+} = {}) => {
   const home = scratch();
   const posted = [];
   const note = rules.map(({heading, body}) => `${heading}\n\n${body}\n`).join('\n');
@@ -55,7 +65,11 @@ const world = async ({rules = [], proposals = [], text = FILE, refuse = {}, app 
     },
     'GET /system/app': app
   });
-  const env = hookEnv(home, server.base);
+  const env = hookEnv(home, server.base, given(home));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(home, path)), {recursive: true});
+    writeFileSync(join(home, path), text);
+  }
   const file = join(env.CLAUDE_CONFIG_DIR, 'CLAUDE.md');
   mkdirSync(dirname(file), {recursive: true});
   writeFileSync(file, text);
@@ -63,6 +77,7 @@ const world = async ({rules = [], proposals = [], text = FILE, refuse = {}, app 
   return {
     env,
     file,
+    at: path => join(home, path),
     posted,
     lines,
     deliver: sections => {
@@ -243,4 +258,74 @@ test("a server that names no app: the proposals' page, and no address made up", 
   t.equal(w.lines[0], "proposed: ## Run lint, to accept on the account's proposals page");
   t.notOk(w.lines.join('\n').includes('http'));
   await w.done();
+});
+
+const SESSION = '01a28184-43c7-7a13-8f70-6633e4a8e1aa';
+const inCodex = {
+  given: home => ({CODEX_HOME: join(home, 'codex'), CODEX_SESSION_ID: SESSION}),
+  files: {'codex/AGENTS.md': FILE},
+  text: '## For another agent\n\nNo.\n'
+};
+
+test('codex: its own file alone, proposed and never cut, whatever its start gave', async t => {
+  const w = await world({...inCodex, rules: [LINT]});
+  markRulesGiven(SESSION, w.env, 'me');
+  await w.cli('import');
+  const text = w.lines.join('\n');
+  t.equal(text.match(/^file: /gm).length, 1, "not the checkout's, which is here");
+  t.matchString(text, /^file: .*AGENTS\.md$/m);
+  t.notOk(text.includes('For another agent'), "nor Claude Code's");
+  t.matchString(text, /## Run lint .*it stays in the file too/);
+  t.equal(await w.cli('propose', 'Be brief'), 0);
+  t.deepEqual(
+    w.posted.map(p => p.heading),
+    ['## Be brief']
+  );
+  await w.cli('cut', '--all');
+  t.matchString(w.lines.join('\n'), /no section is ready/);
+  await t.rejects(w.cli('cut', 'Run lint'), /it stays in the file too/);
+  t.equal(readFileSync(w.at('codex/AGENTS.md'), 'utf8'), FILE);
+  t.equal(readFileSync(w.file, 'utf8'), inCodex.text);
+  await w.done();
+});
+
+test('kiro: each of its files, none cut, and one for some files alone only by its name', async t => {
+  const files = {
+    'kiro/steering/a.md': '## Run lint\n\nRun it before you stop.\n\n## Two\n\nFirst.\n',
+    'kiro/steering/b.md':
+      '---\ninclusion: fileMatch\nfileMatchPattern: "*.css"\n---\n\n## Styles\n\nNo ids.\n',
+    'kiro/steering/c.md':
+      '---\ninclusion: always\n---\n\n## Two\n\nSecond.\n\n## Plain\n\nPlain words.\n'
+  };
+  const w = await world({
+    files,
+    given: home => ({KIRO_HOME: join(home, 'kiro'), KIRO_SESSION_ID: `sess_${SESSION}`}),
+    rules: [{heading: '## Run lint', body: 'Run it before you stop.'}]
+  });
+  markRulesGiven(`sess_${SESSION}`, w.env, 'me');
+  await w.cli('import');
+  const text = w.lines.join('\n');
+  t.equal(text.match(/^file: /gm).length, 3);
+  t.matchString(text, /## Run lint .*it stays in the file too/);
+  t.matchString(text, /## Styles .*settings that say when it applies/);
+  t.equal(text.match(/## Two .*more than once/g).length, 2, 'in two of the files');
+  t.equal(await w.cli('propose', '--all'), 0);
+  t.deepEqual(
+    w.posted.map(p => p.heading),
+    ['## Plain']
+  );
+  t.equal(await w.cli('propose', 'Styles'), 0, 'where the person means it for every file');
+  t.equal(w.posted.at(-1).heading, '## Styles');
+  await w.cli('cut', '--all');
+  await t.rejects(w.cli('cut', 'Run lint'), /it stays in the file too/);
+  for (const [path, held] of Object.entries(files)) t.equal(readFileSync(w.at(path), 'utf8'), held);
+  await w.done();
+});
+
+test('an agent with no file of the person, or whose file is not known, is told so', async t => {
+  for (const given of [inCodex.given, () => ({GROK_SESSION_ID: SESSION})]) {
+    const w = await world({given});
+    await t.rejects(w.cli('import'), /no file of rules of your own/);
+    await w.done();
+  }
 });

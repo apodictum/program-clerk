@@ -881,7 +881,7 @@ it names the projects whose Inbox waits.
 | `/pc lint`                   | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
 | `/pc trackers`               | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
 | `/pc collect`                | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
-| `/pc import`                 | The sections of your `~/.claude/CLAUDE.md` proposed as your own rules, and cut from the file once you accept them, with `scripts/rules.mjs`.                                                                                                        |
+| `/pc import`                 | The sections of your agent's own file, such as `~/.claude/CLAUDE.md`, proposed as your own rules, and, in Claude Code, cut from the file once you accept them, with `scripts/rules.mjs`.                                                            |
 | `/pc reflect [--model=NAME]` | Your own messages from this project's sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                                              |
 | `/pc rules [--model=NAME]`   | The rules of all your projects compared with each other and with your own, and the ones you pick from the list proposed, as in [Rules that repeat or disagree](#rules-that-repeat-or-disagree).                                                     |
 | `/pc pair [code]`            | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
@@ -896,11 +896,18 @@ person writes them, in the app or by accepting an agent's proposal:
 - **`_rules/team.md`**: your team's rules. They apply in the repositories that your team lists, so a
   member's own project, or an open-source clone, stays free of them.
 
-To move the rules you already keep in `~/.claude/CLAUDE.md`, type `/pc import` in Claude Code. It
-lists the file's `## ` sections and proposes the ones you pick, and you accept them on the account's
-proposed rules page. In a later session, type `/pc import` again: it offers to cut from the file the
-sections that this machine now loads from your note, so no rule is loaded twice. If other machines
-share the file, pair each one and update its plugin before you cut.
+To move the rules you already keep in your agent's own file, such as `~/.claude/CLAUDE.md` or
+`~/.codex/AGENTS.md`, type `/pc import` in that agent, or the form it takes, such as
+`$program-clerk:pc import` in Codex. It lists the file's `## ` sections and proposes the ones you
+pick, and you accept them on the account's proposed rules page. In Claude Code, type `/pc import`
+again in a later session: it offers to cut from the file the sections that this machine now loads
+from your note, so no rule is loaded twice. If another machine shares the file, pair it and update
+its plugin before you cut. Devin reads this file too, and so does OpenCode where it has none of its
+own: after a cut, they get those rules from the server alone. The other agents get your note from
+the server as each session starts, so a session that starts in an outage would have none of it:
+there the file keeps its text, and the agent reads a moved rule twice. A file that opens with
+settings, such as Kiro's for some files alone, is proposed only by the headings you name, since a
+rule of yours applies everywhere. In Grok Build, the plugin doesn't know your file yet.
 
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:

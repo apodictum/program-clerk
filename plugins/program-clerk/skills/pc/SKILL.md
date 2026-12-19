@@ -4,10 +4,10 @@ description:
   Program Clerk's account commands. It shows the account's status, answers a question from its
   notes, reports the checkout's drift since the last /wrap, runs the integrity and hygiene lints,
   declares where a project's work is tracked, reads a busy repository's forge once with no time
-  limit, moves the rules of a CLAUDE.md into the person's rules note, proposes rules from what the
-  person keeps telling their agents, finds the rules that repeat or disagree across projects, and
-  pairs this machine with a key. Use when the person types /pc, /pc query, /pc check, /pc lint, /pc
-  trackers, /pc collect, /pc import, /pc reflect, /pc rules, or /pc pair.
+  limit, moves the person's own file of rules, such as CLAUDE.md, into their rules note, proposes
+  rules from what the person keeps telling their agents, finds the rules that repeat or disagree
+  across projects, and pairs this machine with a key. Use when the person types /pc, /pc query, /pc
+  check, /pc lint, /pc trackers, /pc collect, /pc import, /pc reflect, /pc rules, or /pc pair.
 metadata: {internal: true}
 ---
 
@@ -25,7 +25,7 @@ that https://github.com/apodictum/program-clerk#install has the steps.
 /pc lint                     the integrity lint and the hygiene lint
 /pc trackers [project]       where a project's work is tracked
 /pc collect                  the checkout's forge read once, whole, with no time limit
-/pc import                   the person's CLAUDE.md moved into their rules note
+/pc import                   the person's own file of rules moved into their rules note
 /pc reflect [--model=NAME]   rules proposed from what the person keeps telling their agents
 /pc rules [--model=NAME]     rules that repeat or disagree across the account's projects
 /pc pair [code]              this machine paired with a key from the Keys page
@@ -140,9 +140,10 @@ repository is too busy for even this read, and nothing changed.
 
 ## /pc import
 
-Moves the `## ` sections of the person's `~/.claude/CLAUDE.md` into their rules note, which every
+Moves the `## ` sections of the person's own file of rules, the one this agent loads in every
+project, such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`, into their rules note, which every
 session of theirs gets, in any agent. It takes two runs: only the person accepts a rule, and a
-section leaves the file only once this machine loads its copy from the note.
+section leaves the file only once this machine has a copy of the note that the agent loads.
 
 1. **See where each section stands,** and show the person the list:
 
@@ -150,11 +151,11 @@ section leaves the file only once this machine loads its copy from the note.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" import
    ```
 
-   When the file has no `## ` section, offer to propose its rules one by one with `propose_rule`,
-   each under a heading the person agrees to, on the path the `note:` line names.
+   When a file has no `## ` section, offer to propose its rules one by one with `propose_rule`, each
+   under a heading the person agrees to, on the path the `note:` line names.
 
 2. **Propose** the sections that read `not proposed`, once the person says which. Advise leaving in
-   the file a section that only Claude Code or this machine can use. Then run:
+   the file a section that only this agent or this machine can use. Then run:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" propose --all
@@ -164,10 +165,12 @@ section leaves the file only once this machine loads its copy from the note.
    Give the person the addresses it prints, to accept each one at, and say to type `/pc import`
    again in a session started after that.
 
-3. **Cut** the sections that read `ready to cut`. First tell the person that the text leaves the
-   file, and that another machine that shares the file needs the key and this version of the plugin,
-   or it loses those rules. On their yes, run `cut` with `--all` or the headings, as for `propose`.
-   When the file it names is in a repository, say that the change waits there for a commit.
+3. **Cut** the sections that read `ready to cut`, as they do in Claude Code alone: in another agent,
+   the file keeps its text, so say that and stop here. First tell the person that the text leaves
+   the file, and that another machine or agent that shares the file needs the key and this version
+   of the plugin, or it loses those rules. On their yes, run `cut` with `--all` or the headings, as
+   for `propose`. When the file it names is in a repository, say that the change waits there for a
+   commit.
 
 Report every other line as it reads. A section the note holds with other text is the person's to
 settle: they say which text stands.

@@ -18,6 +18,10 @@ const PROJECT = 'pc-test-sandbox';
 const STATE = join(HOME, '.local', 'state', 'program-clerk');
 const CACHE = join(HOME, '.cache', 'program-clerk');
 const LAUNCHER = join(STATE, 'run.mjs');
+const MINE = '_rules/people/p1.md';
+const HELD =
+  '## Lint first\n\nLint before you stop.\n\n**Why:** it is whole only with this line.\n';
+const KEPT = '## Only here\n\nThis one stays.\n';
 const QUESTION = /Would you like to run|Press enter to confirm|Allow the \S+ MCP server to run/;
 
 // ── the checkout, the plugin, and the home ──────────────────────────────
@@ -27,6 +31,9 @@ const {home, cwd, env, model, scripts, check, open, finish} = await codexStage(
   PROJECT,
   {
     'GET /system/resume-brief': BRIEF,
+    'GET /rules/me': {body: {path: MINE, rules: 1, shortened: 1, omitted: 0, text: 'short'}},
+    [`GET /notes/${MINE}`]: {body: `---\ntitle: rules\n---\n${HELD}`},
+    'GET /proposals': {body: {items: []}},
     'POST /notes/query': {
       body: {
         items: [
@@ -88,6 +95,8 @@ const go = async (step, call, {key = 'Escape', until = step} = {}) => {
   return {...result, asked, took};
 };
 
+const ownFile = join(home, 'AGENTS.md');
+writeFileSync(ownFile, `${HELD}\n${KEPT}`);
 await open(tui);
 
 // ── the steps ───────────────────────────────────────────────────────────
@@ -137,6 +146,26 @@ check(
   'and in codex exec, which can ask nothing',
   exec.out
 );
+
+console.log("\n== the person's own file of rules, whose section their note holds");
+const stands = await go('stands', shell(`node ${LAUNCHER} rules import`));
+check(
+  stands.out.includes(ownFile) && /## Lint first .*it stays in the file too/.test(stands.out),
+  'it is the one /pc import reads',
+  stands.out
+);
+// The file holds the same words, so the line before them tells the note's from the file's.
+const given = JSON.stringify(model.requests[0]?.input ?? []);
+check(
+  /\[pc\] The person's rules, for every project, from _rules.{0,400}whole only with this line/.test(
+    given
+  ),
+  'the start gives the model every line of the note',
+  given.slice(0, 2000)
+);
+const cuts = await go('cuts', shell(`node ${LAUNCHER} rules cut --all`));
+check(/no section is ready/.test(cuts.out), 'and nothing is cut', cuts.out);
+check(readFileSync(ownFile, 'utf8') === `${HELD}\n${KEPT}`, 'so a start in an outage has the rule');
 
 console.log("\n== the person's answer, as a script finds it in the session's own record");
 const TYPED = 'node /src/tests/containers/typed-since.mjs';

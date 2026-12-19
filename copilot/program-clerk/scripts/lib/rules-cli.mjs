@@ -1,18 +1,19 @@
-// Only a person accepts a rule, so a section leaves `CLAUDE.md` only once the person's note holds its
-// text and this machine loads it from there.
+// Only a person accepts a rule, so a section leaves the person's own file, such as `CLAUDE.md`, only once
+// their note holds its text and this machine has a copy of it that the agent loads.
 
-import {readFileSync, realpathSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
-import {claudeFolderOf, rulesFileOf} from './account-rules.mjs';
+import {realpathSync, writeFileSync} from 'node:fs';
+import {rulesFileOf} from './account-rules.mjs';
 import {asksHelp, commandOf} from './args.mjs';
 import {readText} from './common.mjs';
+import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
+import {ownFilesOf} from './sessions/index.mjs';
 
 export const USAGE = `usage:
   rules.mjs show                                the notes above the project, and the rules each holds
-  rules.mjs import                              where each section of ~/.claude/CLAUDE.md stands
+  rules.mjs import                              where each section of the person's own files stands
   rules.mjs propose (--all | "<heading>" ...)   propose sections for the person's note
-  rules.mjs cut (--all | "<heading>" ...)       cut the sections this machine loads from the note`;
+  rules.mjs cut (--all | "<heading>" ...)       cut the sections the agent loads from the note`;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
 
@@ -49,8 +50,12 @@ const STANDS = {
   rejected: 'rejected on the proposals page',
   held: 'accepted: a session started from now on loads it, and then it can be cut',
   ready: 'accepted and loaded on this machine: ready to cut',
+  stays:
+    'accepted: it stays in the file too, since this agent keeps no copy of the note on this machine',
+  bound:
+    'its file opens with settings that say when it applies, and a rule in the note applies everywhere: propose it by its heading where that is meant',
   differs: 'the note holds this heading with other text',
-  twice: 'the heading stands more than once in the file',
+  twice: 'the heading stands more than once',
   empty: 'no text under it'
 };
 
@@ -91,45 +96,58 @@ const standOf = (section, {times, held, loaded, proposals}) => {
   if (section.body === '') return 'empty';
   if (held.has(section.heading)) {
     if (held.get(section.heading) !== section.body) return 'differs';
+    if (loaded === null) return 'stays';
     return loaded.get(section.heading) === section.body ? 'ready' : 'held';
   }
   const last = proposals.find(p => p.heading === section.heading)?.status;
   if (last === 'open') return 'proposed';
-  return last === 'rejected' ? 'rejected' : 'new';
+  if (last === 'rejected') return 'rejected';
+  return section.isBound ? 'bound' : 'new';
+};
+
+// Kiro's files can open with settings, such as the files that one applies to.
+const isBound = text => {
+  const settings = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1].trim() ?? '';
+  return settings !== '' && !/^inclusion: *always$/.test(settings);
 };
 
 const fileState = async (api, env) => {
-  const link = join(claudeFolderOf(env), 'CLAUDE.md');
-  let text;
-  try {
-    text = readFileSync(link, 'utf8');
-  } catch (cause) {
-    throw new Error(`${link} could not be read`, {cause});
-  }
-  const {path, rules} = await noteOf(api, 'me');
-  if (path === null) throw new Error(NO_PERSON);
+  const harness = callerOf([], env);
+  const own = ownFilesOf(harness, env);
+  if (own.length === 0)
+    throw new Error('there is no file of rules of your own that this agent loads in every project');
+  const note = await noteOf(api, 'me');
+  if (note.path === null) throw new Error(NO_PERSON);
   const listed = jsonOf(
     await readOk(
       api,
-      `/proposals?path=${encodeURIComponent(path)}`,
+      `/proposals?path=${encodeURIComponent(note.path)}`,
       'the proposals could not be read'
     )
   );
-  const found = sectionsOf(text);
+  const found = own.map(({path, text}) => ({
+    ...{file: realpathSync(path), text},
+    sections: sectionsOf(text).map(section => ({...section, isBound: isBound(text)}))
+  }));
   const times = new Map();
-  for (const {heading} of found) times.set(heading, (times.get(heading) ?? 0) + 1);
+  for (const {heading} of found.flatMap(({sections}) => sections))
+    times.set(heading, (times.get(heading) ?? 0) + 1);
   const against = {
     times,
-    held: byHeading(rules),
-    loaded: byHeading(sectionsOf(readText(rulesFileOf(env)) ?? '')),
+    held: byHeading(note.rules),
+    // The others have the note from the server as each session starts, so one in an outage has none of it.
+    loaded: harness.rulesFolder ? byHeading(sectionsOf(readText(rulesFileOf(env)))) : null,
     proposals: listed?.items ?? []
   };
-  const sections = found.map(s => ({
-    ...s,
-    stands: standOf(s, against),
-    proposal: against.proposals.find(p => p.heading === s.heading)?.id
+  const files = found.map(({sections, ...file}) => ({
+    ...file,
+    sections: sections.map(section => ({
+      ...section,
+      stands: standOf(section, against),
+      proposal: against.proposals.find(p => p.heading === section.heading)?.id
+    }))
   }));
-  return {file: realpathSync(link), text, path, sections};
+  return {path: note.path, files, sections: files.flatMap(({sections}) => sections)};
 };
 
 const headingOf = name => (name.startsWith('## ') ? name : `## ${name}`).trim();
@@ -162,26 +180,28 @@ const show = async (api, out) => {
   return 0;
 };
 
-const list = async (conn, {file, text, path, sections}, env, out) => {
-  out(`file: ${file}`);
+const list = async (conn, {files, path, sections}, env, out) => {
   out(`note: ${path}`);
-  if (sections.length === 0) {
-    out('the file has no `## ` section to import');
-    return 0;
-  }
   const waits = sections.some(s => s.stands === 'proposed');
   const app = waits ? await appOf(conn, {env}) : null;
-  for (const s of sections) {
-    const where = s.stands === 'proposed' ? ` ${placeOf(app, s.proposal)}` : '';
-    out(`${s.heading} (${s.to - s.from} characters): ${STANDS[s.stands]}${where}`);
+  for (const {file, text, sections} of files) {
+    out(`file: ${file}`);
+    if (sections.length === 0) {
+      out('no `## ` section to import');
+      continue;
+    }
+    for (const s of sections) {
+      const where = s.stands === 'proposed' ? ` ${placeOf(app, s.proposal)}` : '';
+      out(`${s.heading} (${s.to - s.from} characters): ${STANDS[s.stands]}${where}`);
+    }
+    const outside = text.length - sections.reduce((sum, s) => sum + s.to - s.from, 0);
+    if (outside > 0) out(`outside any section: ${outside} characters, left in the file`);
   }
-  const outside = text.length - sections.reduce((sum, s) => sum + s.to - s.from, 0);
-  if (outside > 0) out(`outside any section: ${outside} characters, left in the file`);
   return 0;
 };
 
 const propose = async (api, conn, {path, sections}, pick, env, out) => {
-  const picked = chosen(sections, pick, ['new', 'rejected']);
+  const picked = chosen(sections, pick, ['new', 'rejected', 'bound']);
   if (picked.length === 0) {
     out('no section is left to propose');
     return 0;
@@ -203,7 +223,8 @@ const propose = async (api, conn, {path, sections}, pick, env, out) => {
   return sent === picked.length ? 0 : 1;
 };
 
-const cut = ({file, text, sections}, pick, out) => {
+// Only Claude Code's sections come to be ready, and it has one file.
+const cut = ({files: [{file, text}], sections}, pick, out) => {
   const picked = chosen(sections, pick, ['ready']);
   if (picked.length === 0) {
     out('no section is ready to cut');

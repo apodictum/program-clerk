@@ -29,7 +29,7 @@ import {RUN, RUNS_KEPT_MS, openRunsOf, runIn, runsDir} from './reflect-hold.mjs'
 import {readState, saveState} from './reflect-state.mjs';
 import {firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
-import {readerOf} from './sessions/index.mjs';
+import {ownFilesOf, readerOf} from './sessions/index.mjs';
 
 export const USAGE = `usage:
   rules-review.mjs start [--model=NAME]   write every project's rules in pages for one reader
@@ -192,11 +192,7 @@ const start = async ({opts, env, now}) => {
   const teams = await noteOf(api, 'team');
   const me = rulesOf(ME, mine.path, mine.rules);
   const team = rulesOf(TEAM, teams.path, teams.rules);
-  const files = (reader?.ruleFiles('', env) ?? [])
-    .filter(([file]) => file.startsWith('~/'))
-    .map(([file, path]) => ({file, text: readText(path).trim()}))
-    // One file can stand at two of the paths, by a link.
-    .filter(({text}, i, all) => text && all.findIndex(other => other.text === text) === i);
+  const files = ownFilesOf(harness, env).map(({file, text}) => ({file, text: text.trim()}));
   const notes = [
     {path: mine.path, rules: me},
     {path: teams.path, rules: team}
