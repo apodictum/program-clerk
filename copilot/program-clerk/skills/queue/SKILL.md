@@ -5,7 +5,7 @@ description:
   shows where the project's work is tracked. Use before you start on an item of the queue, when work
   is planned or put off, when an item ships or is dropped, or when the person asks what is queued.
 user-invocable: false
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # The queue

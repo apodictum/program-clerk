@@ -5,7 +5,7 @@ description:
   items in Program Clerk, archives each source once its notes are written, then triages the
   project's Inbox. Use when the person types /ingest or asks to ingest ready notes or triage the
   Inbox.
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # /ingest

@@ -5,7 +5,7 @@ description:
   the last session finished, what is upcoming and open, the project's GitHub, GitLab, Forgejo, or
   Gitea threads and its Linear or Jira items, and the notes changed since. Use when the person types
   /pickup or asks where the project stands.
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # /pickup

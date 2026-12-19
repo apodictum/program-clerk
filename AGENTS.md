@@ -41,6 +41,8 @@ What each harness loads:
   no prose their reader doesn't act on.** `tests/test-checkout.mjs` checks the quotes and the
   numbers. No shipped text names the product's earlier name or a machine.
 - **Lines a session reads start with `[pc]`.**
+- **A skill's `metadata` holds text alone,** `'true'` and never `true`, as the Agent Skills standard
+  says: Copilot loads no skill that breaks it, and tells the person only how many failed.
 - **Split text on `/\r?\n/`**, never on `'\n'`: the tests run on Windows.
 - **The packages' `scripts/` and `skills/` are copies, and Copilot's and Devin's agent files are
   written from the plugin's** (`copilot-agents.mjs`, `devin-agents.mjs`), as is Devin's `/sweep`

@@ -9,7 +9,7 @@ description:
   is subordinate or works in a repository it doesn't hold, or when you are asked to send, take,
   check, or apply a handoff, before you call a handoff tool.
 user-invocable: false
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # Handoffs

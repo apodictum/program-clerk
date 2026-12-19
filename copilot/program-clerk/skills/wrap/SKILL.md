@@ -5,7 +5,7 @@ description:
   writes the session's log for the next /pickup, and records the checkout's state so the next
   /pickup reports what moved since. Use when the person types /wrap or asks to wrap up, save the
   session, or log the work, and when they ask to remember something before the wrap.
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # /wrap

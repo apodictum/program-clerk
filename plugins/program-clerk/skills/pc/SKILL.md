@@ -8,7 +8,7 @@ description:
   rules from what the person keeps telling their agents, finds the rules that repeat or disagree
   across projects, and pairs this machine with a key. Use when the person types /pc, /pc query, /pc
   check, /pc lint, /pc trackers, /pc collect, /pc import, /pc reflect, /pc rules, or /pc pair.
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # /pc

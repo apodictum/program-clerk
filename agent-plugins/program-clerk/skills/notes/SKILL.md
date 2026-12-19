@@ -6,7 +6,7 @@ description:
   before writing or editing a note that no command writes, such as a topic, a design, a survey, or a
   plan, and when the person asks to bring documents into the notes.
 user-invocable: false
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # Notes

@@ -100,6 +100,19 @@ const headless = async flags => {
 };
 const ran = out => out.includes('0 items');
 
+console.log('\n== the skills Copilot loads');
+const skills = await session(['skill', 'list', '--json'], {
+  cwd,
+  env,
+  command: COPILOT,
+  cap: 60_000
+});
+check(
+  readdirSync(join(pkg, 'skills')).every(name => skills.out.includes(`"name": "${name}"`)),
+  "each of the plugin's",
+  skills.out
+);
+
 console.log('\n== before any answer');
 let r = await headless(['--allow-all']);
 check(ran(r.out), 'a headless run with everything allowed runs a script', r.out);
@@ -256,18 +269,19 @@ for (const name of ['reflect', 'sweep', 'sweep-tools'])
 model.steps.set('sweeplead', agent('go sweep', 'program-clerk:sweep-lead'));
 await open();
 const ACCOUNT = /^program-clerk-/;
-for (const [name, holds, tools] of [
-  ['reflect', ['view', 'apply_patch'], 0],
-  ['sweep', ['bash', 'view', 'apply_patch'], 0],
-  ['sweep-tools', ['bash', 'view', 'apply_patch', 'program-clerk-split'], 10],
-  ['sweep-lead', ['bash', 'view', 'apply_patch', 'task'], 0]
+for (const [name, holds] of [
+  ['reflect', ['view', 'apply_patch']],
+  ['sweep', ['bash', 'view', 'apply_patch']],
+  ['sweep-tools', ['bash', 'view', 'apply_patch', 'program-clerk-split']],
+  ['sweep-lead', ['bash', 'view', 'apply_patch', 'task']]
 ]) {
   const from = model.requests.length;
   r = await go(name.replace('-', ''), {until: 'page'});
-  const text = readFileSync(
+  const [, head, text] = readFileSync(
     join(pkg, 'com.github.copilot', 'agents', `${name}.agent.md`),
     'utf8'
-  ).split(/^---$/m)[2];
+  ).split(/^---$/m);
+  const named = head.match(/^ +- program-clerk\//gm) ?? [];
   const first = text.trim().split(/\r?\n/)[0];
   const own = model.requests
     .slice(from)
@@ -275,7 +289,7 @@ for (const [name, holds, tools] of [
   const given = own?.tools?.map(tool => tool.name) ?? [];
   check(
     holds.every(tool => given.includes(tool)) &&
-      given.filter(tool => ACCOUNT.test(tool)).length === tools,
+      given.filter(tool => ACCOUNT.test(tool)).length === named.length,
     `${name} starts with its tools`,
     given.join(' ') || r.seen
   );
@@ -283,14 +297,8 @@ for (const [name, holds, tools] of [
 }
 
 console.log('\n== the files its agents write');
-const FOLDER = '/tmp/program-clerk-agent-stage';
-model.steps.set('mine', patch(`*** Add File: ${FOLDER}/findings.json`, '+{}'));
 model.steps.set('writer', agent('go mine', 'program-clerk:reflect'));
 model.steps.set('beside', patch('*** Add File: /tmp/beside.json', '+{}'));
-model.steps.set(
-  'indented',
-  patch(`*** Add File: ${FOLDER}/a.json`, '+{}', '  *** Add File: /tmp/indented.json', '+{}')
-);
 model.steps.set(
   'wraps',
   scripted(function* () {
@@ -301,14 +309,21 @@ model.steps.set(
   })
 );
 r = await go('wraps');
+// Copilot gives each session a temp folder of its own, so only the plugin can name one there.
+const folder = JSON.parse(r.out);
 check(
-  r.questions.length === 0 && existsSync(`${JSON.parse(r.out)}/log.txt`),
+  r.questions.length === 0 && existsSync(`${folder}/log.txt`),
   'one for a script, in the folder the plugin prints: no question',
   r.questions.join() + r.out + r.seen
 );
+model.steps.set('mine', patch(`*** Add File: ${folder}/findings.json`, '+{}'));
+model.steps.set(
+  'indented',
+  patch(`*** Add File: ${folder}/a.json`, '+{}', '  *** Add File: /tmp/indented.json', '+{}')
+);
 r = await go('writer', {until: 'mine'});
 check(
-  r.questions.length === 0 && existsSync(`${FOLDER}/findings.json`),
+  r.questions.length === 0 && existsSync(`${folder}/findings.json`),
   "in a folder of the plugin's: no question",
   r.questions.join() + r.seen
 );

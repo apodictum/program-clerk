@@ -516,7 +516,8 @@ test("every skill file that names the plugin's root says what it stands for", t 
 test('a skill copied without the plugin is kept out of listings, and says what is missing', t => {
   for (const name of readdirSync(join(PLUGIN, 'skills'))) {
     const text = readFileSync(join(PLUGIN, 'skills', name, 'SKILL.md'), 'utf8');
-    t.ok(/^metadata: \{internal: true\}$/m.test(text.split(/^---$/m)[1]), `${name}: internal`);
+    // Text, as the Agent Skills standard has it: Copilot loads no skill with another value.
+    t.ok(/^metadata: \{internal: 'true'\}$/m.test(text.split(/^---$/m)[1]), `${name}: internal`);
     t.ok(
       text
         .replace(/\s+/g, ' ')

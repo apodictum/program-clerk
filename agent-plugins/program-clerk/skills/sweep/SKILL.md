@@ -8,7 +8,7 @@ description:
   when the person types /sweep, /sweep <pass>, or asks to clean up or maintain the notes.
 context: fork
 agent: program-clerk:sweep-lead
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # /sweep

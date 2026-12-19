@@ -6,7 +6,7 @@ description:
   new tags, tag suggestions, link types, duplicates, old folders to compact, and the server's
   reports), runs the data model's retirement pass, and reports what it changed and what it left. Use
   when the person types /sweep, /sweep <pass>, or asks to clean up or maintain the notes.
-metadata: {internal: true}
+metadata: {internal: 'true'}
 ---
 
 # /sweep
