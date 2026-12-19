@@ -63,6 +63,13 @@ To set up Claude Code by hand:
 4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
    checkout's lease.
 
+In [Orca](https://github.com/stablyai/orca), a bot or a worker that runs on Claude Code has the
+plugin once Claude Code does, with nothing to turn on in Orca. A worker finds its project by the
+repository it works in. A bot works in a folder of its own, also when you link it to a project in
+Orca, so name the project in the bot's description: "Its notes are in Program Clerk, in the project
+shop: start each chat with /pickup shop." In a chat that is open, type `/pickup shop`. These steps
+were checked in Orca 1.4.314 on Linux.
+
 ### In Grok Build
 
 Grok Build's terminal agent, `grok`, loads the plugins Claude Code installed, this one among them,
@@ -885,7 +892,7 @@ it names the projects whose Inbox waits.
 | `/pc lint`                   | The server's integrity lint and the hygiene lint, `scripts/lint.mjs`: frontmatter, empty bodies, broken links, link density, retention, duplicates, and queue items.                                                                                |
 | `/pc trackers`               | Where a project's work is tracked, declared one tracker at a time and written to its `trackers:` list. With none declared, it offers to find a Linear or Jira tracker from the issue keys in the checkout's recent commits, `scripts/key-scan.mjs`. |
 | `/pc collect`                | The checkout's forge read once with no time limit, its open threads read whole, when `/pickup` said a busy repository took longer than it waits, or that the open threads were last read whole over 30 days ago.                                    |
-| `/pc import`                 | The sections of your agent's own file, such as `~/.claude/CLAUDE.md`, proposed as your own rules, and, in Claude Code, cut from the file once you accept them, with `scripts/rules.mjs`.                                                            |
+| `/pc import`                 | The sections of your agent's own file, such as `~/.claude/CLAUDE.md`, proposed as your own rules, and, in Claude Code and Codex, cut from the file once you accept them, with `scripts/rules.mjs`.                                                  |
 | `/pc reflect [--model=NAME]` | Your own messages from this project's sessions read for what you keep telling your agents, and each proposed as a rule, as in [What you keep telling your agents](#what-you-keep-telling-your-agents).                                              |
 | `/pc rules [--model=NAME]`   | The rules of all your projects compared with each other and with your own, and the ones you pick from the list proposed, as in [Rules that repeat or disagree](#rules-that-repeat-or-disagree).                                                     |
 | `/pc pair [code]`            | This machine paired with a key from the Keys page, as in [Install](#install), run by a hook when you type it.                                                                                                                                       |
@@ -1403,7 +1410,7 @@ When you stop using a machine, recall its key on the Keys page.
 | `PROGRAM_CLERK_KEY` | The key when no key file is saved. The hooks and scripts read it; the MCP tools read only the key file. |
 | `PROGRAM_CLERK_URL` | The address the hooks and scripts call. The default is `https://api.programclerk.dev`.                  |
 | `XDG_CACHE_HOME`    | Where the hooks keep their cache (`program-clerk/` under it).                                           |
-| `XDG_STATE_HOME`    | Where the plugin keeps your key file, the hooks' claim tokens, and unfinished releases.                 |
+| `XDG_STATE_HOME`    | Where the plugin keeps what lasts, such as your key file and the rules kept for an outage.              |
 
 Without the `XDG_` variables, the hooks use `~/.cache/program-clerk/` and
 `~/.local/state/program-clerk/`.
