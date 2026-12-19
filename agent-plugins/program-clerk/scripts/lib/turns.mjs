@@ -1,5 +1,8 @@
 // What a person typed in a checkout's past sessions.
 
+import {topOf} from './checkout.mjs';
+import {sessionOf} from './common.mjs';
+
 // A transcript written to this lately is a session still open: its end is not there yet.
 const OPEN_MS = 120_000;
 // Some harnesses keep a session for ever.
@@ -48,6 +51,14 @@ export const lastTypedSince = (since, {reader, tops, current, env}) => {
   const last = (lines ?? []).findLast(({said}) => said?.trim());
   return last && Date.parse(last.at) > Date.parse(since) ? last.said.trim() : '';
 };
+
+/** The session a command runs in, for `lastTypedSince`. */
+export const sessionHere = (reader, cwd, env) => ({
+  reader,
+  tops: [topOf(cwd), cwd],
+  current: sessionOf(env),
+  env
+});
 
 /**
  * The sessions of the checkout at `tops`, its path in each form known, that hold turns `read` has not

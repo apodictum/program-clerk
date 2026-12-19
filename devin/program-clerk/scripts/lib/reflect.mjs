@@ -18,10 +18,10 @@ import {fileItem, listItems} from './queue.mjs';
 import {repeats} from './quotes.mjs';
 import {RUN, RUNS_KEPT_MS, kindOf, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
-import {firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
+import {CHARS_A_TOKEN, firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, dropAgentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
 import {READ_NAMES, readerOf} from './sessions/index.mjs';
-import {lastTypedSince, unreadSessions} from './turns.mjs';
+import {lastTypedSince, sessionHere, unreadSessions} from './turns.mjs';
 
 export const USAGE = `usage:
   reflect.mjs start [--model=NAME]   write the person's unread messages in pages for the readers
@@ -38,8 +38,6 @@ const COMMANDS = {start: {values: ['model']}, file: {words: 1, values: ['same']}
 const PAGE_MAX = 40_000;
 export const READER_MAX = 180_000;
 export const READERS = 3;
-// Measured on six runs of the readers, pages and rules together.
-export const CHARS_A_TOKEN = 2.4;
 // Claude Code keeps a transcript for less, so a state this old says nothing.
 const STATES_KEPT_MS = 180 * 864e5;
 const ONCE_KEPT_MS = 90 * 864e5;
@@ -563,14 +561,6 @@ export const pickedIn = (said, offers) => {
   if (picked.some(n => n < 1 || n > offers.length)) return null;
   return offers.filter((_, i) => picked.includes(i + 1));
 };
-
-// The session the command runs in, for `lastTypedSince`.
-const sessionHere = (reader, cwd, env) => ({
-  reader,
-  tops: [topOf(cwd), cwd],
-  current: sessionOf(env),
-  env
-});
 
 // An agent that a hold refused would end the run to get past it, so a run ends on the person's word alone.
 export const drop = ({folder, env, cwd, out}, {as, again = 'the same messages'} = {}) => {

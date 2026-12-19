@@ -435,10 +435,12 @@ holds the harness's side: the question, whether someone can answer it, and the a
   `contextMax` and short past it, or with none. A server out of reach leaves the file as it was; a
   note that is gone removes it, and so does `key.mjs remove`.
 - **An import never leaves a rule without a copy:** `lib/rules-cli.mjs` cuts a section from the
-  person's own file only when this machine holds its whole text from the note in a file that the
-  agent loads, as in Claude Code. The other agents have the note from the server as a session
-  starts, or the last one kept in an outage, and a start whose hooks the person has not trusted has
-  none of it. So there it proposes, and never cuts.
+  person's own file only when each session of the agent has its whole text: by a file that this
+  machine keeps, as in Claude Code, or by what a start gives its model, as in Codex (`givesWhole`).
+  A Codex session whose hooks the person has not trusted has none of it, so there the list says what
+  a cut costs, and `cut` runs only on a message that the person typed after it (`lastTypedSince`).
+  The other agents get a short form, which the server makes shorter as the note grows, so there it
+  only proposes.
 - **`/pickup` gives the rules where the start's lines reached no model:** a session with no mark
   (`markRulesGiven`, `lib/lease.mjs`), and a project `/pickup` names. `session-mark.mjs` leaves its
   own mark first (`markStarted`), so a Codex session with none is told that Codex ran no hook, and

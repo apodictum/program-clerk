@@ -1,13 +1,20 @@
 // Only a person accepts a rule, so a section leaves the person's own file, such as `CLAUDE.md`, only once
-// their note holds its text and this machine has a copy of it that the agent loads.
+// their note holds its text and each session of the agent has it whole: by a file this machine keeps, or, with
+// the person's word for the risk, by what a start gives it.
 
 import {realpathSync, writeFileSync} from 'node:fs';
-import {rulesFileOf} from './account-rules.mjs';
+import {join} from 'node:path';
+import {givesWhole, rulesFileOf} from './account-rules.mjs';
 import {asksHelp, commandOf} from './args.mjs';
-import {readText} from './common.mjs';
+import {SESSION_ID, cacheDir, readText, sessionOf, writePrivate} from './common.mjs';
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
-import {ownFilesOf} from './sessions/index.mjs';
+import {rulesGiven} from './lease.mjs';
+import {ownFilesOf, readerOf} from './sessions/index.mjs';
+import {lastTypedSince, sessionHere} from './turns.mjs';
+
+// Measured on six runs of `/pc reflect`'s readers, pages and rules together.
+export const CHARS_A_TOKEN = 2.4;
 
 export const USAGE = `usage:
   rules.mjs show                                the notes above the project, and the rules each holds
@@ -50,8 +57,9 @@ const STANDS = {
   rejected: 'rejected on the proposals page',
   held: 'accepted: a session started from now on loads it, and then it can be cut',
   ready: 'accepted and loaded on this machine: ready to cut',
+  offer: 'accepted, and given whole as each session starts: it can be cut, at the cost named below',
   stays:
-    'accepted: it stays in the file too, since this agent keeps no copy of the note on this machine',
+    'accepted: it stays in the file too, since a session of this agent is not given the whole note as it starts',
   bound:
     'its file opens with settings that say when it applies, and a rule in the note applies everywhere: propose it by its heading where that is meant',
   differs: 'the note holds this heading with other text',
@@ -85,24 +93,34 @@ export const noteOf = async (api, whose) => {
   const body = jsonOf(answer.text);
   if (answer.status === 404) return {path: body?.details?.path ?? null, rules: []};
   if (answer.status !== 200 || typeof body?.path !== 'string') throw refusalOf(answer, what);
-  return {path: body.path, rules: sectionsOf(await readOk(api, `/notes/${body.path}`, what))};
+  const text = await readOk(api, `/notes/${body.path}`, what);
+  return {path: body.path, rules: sectionsOf(text), text};
 };
 
 const NO_PERSON =
   "this key is no person's, so it has no rules note: pair the machine with a key of your own";
 
-const standOf = (section, {times, held, loaded, proposals}) => {
+const standOf = (section, {times, held, loaded, loads, proposals}) => {
   if (times.get(section.heading) > 1) return 'twice';
   if (section.body === '') return 'empty';
   if (held.has(section.heading)) {
     if (held.get(section.heading) !== section.body) return 'differs';
     if (loaded === null) return 'stays';
-    return loaded.get(section.heading) === section.body ? 'ready' : 'held';
+    return loaded.get(section.heading) === section.body ? loads : 'held';
   }
   const last = proposals.find(p => p.heading === section.heading)?.status;
   if (last === 'open') return 'proposed';
   if (last === 'rejected') return 'rejected';
   return section.isBound ? 'bound' : 'new';
+};
+
+// What each session has of the note whole: the file that Claude Code loads, or the lines of a start, where
+// its model takes them whole, as Codex's does, and the person trusts the hooks. Null for a short form.
+const loadedBy = (harness, {path, rules, text = ''}, env) => {
+  if (harness.rulesFolder) return byHeading(sectionsOf(readText(rulesFileOf(env))));
+  if (!harness.contextMax || !givesWhole(harness, path, text)) return null;
+  const session = sessionOf(env);
+  return byHeading(SESSION_ID.test(session) && rulesGiven(session, env, 'me') ? rules : []);
 };
 
 // Kiro's files can open with settings, such as the files that one applies to.
@@ -135,8 +153,8 @@ const fileState = async (api, env) => {
   const against = {
     times,
     held: byHeading(note.rules),
-    // The others are given the note as each session starts, and have no file of it that they load.
-    loaded: harness.rulesFolder ? byHeading(sectionsOf(readText(rulesFileOf(env)))) : null,
+    loaded: loadedBy(harness, note, env),
+    loads: harness.rulesFolder ? 'ready' : 'offer',
     proposals: listed?.items ?? []
   };
   const files = found.map(({sections, ...file}) => ({
@@ -147,7 +165,7 @@ const fileState = async (api, env) => {
       proposal: against.proposals.find(p => p.heading === section.heading)?.id
     }))
   }));
-  return {path: note.path, files, sections: files.flatMap(({sections}) => sections)};
+  return {harness, path: note.path, files, sections: files.flatMap(({sections}) => sections)};
 };
 
 const headingOf = name => (name.startsWith('## ') ? name : `## ${name}`).trim();
@@ -180,7 +198,23 @@ const show = async (api, out) => {
   return 0;
 };
 
-const list = async (conn, {files, path, sections}, env, out) => {
+// When the person was last shown what a cut costs in this session, and of which sections.
+const offerFile = env => join(cacheDir(env), 'sessions', `${sessionOf(env)}.cut-offer`);
+
+const costOf = offered => {
+  const characters = offered.reduce((sum, {from, to}) => sum + to - from, 0);
+  const tokens = Math.max(10, Math.round(characters / CHARS_A_TOKEN / 10) * 10);
+  return [
+    '',
+    `What a cut of the ${counted(offered.length)} above means:`,
+    `- Today each session reads them twice, from the file and from the note: about ${tokens.toLocaleString('en-US')} tokens more.`,
+    "- After it, a session whose start hooks don't run has none of them, as before the person approves the plugin's hooks, or after an update that changes them.",
+    '- One that starts while the server is out of reach has the last copy this machine got.',
+    'Tell the person all of this, and ask which to cut. Nothing is cut before they answer.'
+  ];
+};
+
+const list = async (conn, {files, path, sections}, {env, now}, out) => {
   out(`note: ${path}`);
   const waits = sections.some(s => s.stands === 'proposed');
   const app = waits ? await appOf(conn, {env}) : null;
@@ -196,6 +230,12 @@ const list = async (conn, {files, path, sections}, env, out) => {
     }
     const outside = text.length - sections.reduce((sum, s) => sum + s.to - s.from, 0);
     if (outside > 0) out(`outside any section: ${outside} characters, left in the file`);
+  }
+  const offered = sections.filter(s => s.stands === 'offer');
+  if (offered.length) {
+    const at = new Date(now).toISOString();
+    writePrivate(offerFile(env), JSON.stringify({at, headings: offered.map(s => s.heading)}));
+    for (const line of costOf(offered)) out(line);
   }
   return 0;
 };
@@ -223,13 +263,29 @@ const propose = async (api, conn, {path, sections}, pick, env, out) => {
   return sent === picked.length ? 0 : 1;
 };
 
-// Only Claude Code's sections come to be ready, and it has one file.
-const cut = ({files: [{file, text}], sections}, pick, out) => {
-  const picked = chosen(sections, pick, ['ready']);
+// A cut whose cost the person has to know is made on a message of theirs that came after it was shown: the
+// agent can say that they agreed, and its harness asks them nothing.
+const isAnswered = (picked, harness, {env, cwd}) => {
+  const {at, headings = []} = jsonOf(readText(offerFile(env))) ?? {};
+  const reader = readerOf(harness, env);
+  return (
+    reader !== null &&
+    picked.every(({heading}) => headings.includes(heading)) &&
+    lastTypedSince(at, sessionHere(reader, cwd, env)) !== ''
+  );
+};
+
+// Claude Code has one file, and so has Codex.
+const cut = ({harness, files: [{file, text}], sections}, pick, where, out) => {
+  const picked = chosen(sections, pick, [harness.rulesFolder ? 'ready' : 'offer']);
   if (picked.length === 0) {
     out('no section is ready to cut');
     return 0;
   }
+  if (!harness.rulesFolder && !isAnswered(picked, harness, where))
+    throw new Error(
+      'nothing is cut: show the person the list of `rules.mjs import` with its cost, and run this again once they have answered'
+    );
   let left = text;
   for (const {from, to} of picked.toSorted((a, b) => b.from - a.from)) {
     left = left.slice(0, from) + left.slice(to);
@@ -250,7 +306,10 @@ const optionsOf = argv => {
   return {command, all, names};
 };
 
-export const run = async (argv, {env = process.env, out = text => console.log(text)} = {}) => {
+export const run = async (
+  argv,
+  {env = process.env, cwd = process.cwd(), now = Date.now(), out = text => console.log(text)} = {}
+) => {
   if (asksHelp(argv)) {
     out(USAGE);
     return 0;
@@ -260,7 +319,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (pick.command === 'show') return show(api, out);
   const state = await fileState(api, env);
-  if (pick.command === 'import') return list(conn, state, env, out);
-  if (pick.command === 'cut') return cut(state, pick, out);
+  if (pick.command === 'import') return list(conn, state, {env, now}, out);
+  if (pick.command === 'cut') return cut(state, pick, {env, cwd}, out);
   return propose(api, conn, state, pick, env, out);
 };

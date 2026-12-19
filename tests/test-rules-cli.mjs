@@ -1,7 +1,7 @@
 import {mkdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
-import {rulesFileOf} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
+import {FULL_RULES_MAX, rulesFileOf} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
 import {markRulesGiven} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {run, sectionsOf} from '../plugins/program-clerk/scripts/lib/rules-cli.mjs';
 import {fakeServer, hookEnv, removeAll, runScript, scratch} from './helpers.mjs';
@@ -89,7 +89,7 @@ const world = async ({
     },
     cli: async (...argv) => {
       lines.length = 0;
-      return run(argv, {env, out: line => lines.push(line)});
+      return run(argv, {env, cwd: home, out: line => lines.push(line)});
     },
     done: async () => {
       await server.close();
@@ -267,25 +267,72 @@ const inCodex = {
   text: '## For another agent\n\nNo.\n'
 };
 
-test('codex: its own file alone, proposed and never cut, whatever its start gave', async t => {
+// What the person types in Codex's terminal, in the form its record has.
+const typedIn = (w, text, at = new Date(Date.now() + 1000).toISOString()) => {
+  const file = w.at(`codex/sessions/2026/12/10/rollout-2026-12-10T09-00-00-${SESSION}.jsonl`);
+  const meta = {id: SESSION, session_id: SESSION, timestamp: at, cwd: w.at(''), source: 'vscode'};
+  const item = {type: 'UserMessage', content: [{type: 'text', text}]};
+  const rows = [
+    {timestamp: at, type: 'session_meta', payload: {...meta, originator: 'codex-tui'}},
+    {timestamp: at, type: 'event_msg', payload: {type: 'item_completed', item}}
+  ];
+  mkdirSync(dirname(file), {recursive: true});
+  writeFileSync(file, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+};
+
+test('codex: its own file alone, and a cut once the person was shown its cost and answered', async t => {
   const w = await world({...inCodex, rules: [LINT]});
-  markRulesGiven(SESSION, w.env, 'me');
+  const own = w.at('codex/AGENTS.md');
   await w.cli('import');
-  const text = w.lines.join('\n');
+  let text = w.lines.join('\n');
   t.equal(text.match(/^file: /gm).length, 1, "not the checkout's, which is here");
-  t.matchString(text, /^file: .*AGENTS\.md$/m);
   t.notOk(text.includes('For another agent'), "nor Claude Code's");
-  t.matchString(text, /## Run lint .*it stays in the file too/);
-  t.equal(await w.cli('propose', 'Be brief'), 0);
-  t.deepEqual(
-    w.posted.map(p => p.heading),
-    ['## Be brief']
+  t.matchString(
+    text,
+    /## Run lint .*a session started from now on loads it/,
+    'no start gave it yet'
   );
+  t.notOk(text.includes('What a cut'));
   await w.cli('cut', '--all');
   t.matchString(w.lines.join('\n'), /no section is ready/);
+
+  markRulesGiven(SESSION, w.env, 'me');
+  typedIn(w, 'before the list', new Date(Date.now() - 60_000).toISOString());
+  await t.rejects(w.cli('cut', '--all'), /show the person the list/, 'with no list shown');
+  await w.cli('import');
+  text = w.lines.join('\n');
+  t.matchString(text, /## Run lint .*it can be cut, at the cost named below/);
+  t.matchString(text, /What a cut of the 1 section above means:/);
+  t.matchString(text, /about \d+ tokens more/);
+  t.matchString(text, /start hooks don't run has none of them/);
+  await t.rejects(w.cli('cut', '--all'), /show the person the list/, 'and with no answer since');
+  t.equal(readFileSync(own, 'utf8'), FILE);
+
+  typedIn(w, 'yes, cut it');
+  const offer = join(w.env.XDG_CACHE_HOME, 'program-clerk', 'sessions', `${SESSION}.cut-offer`);
+  const shown = readFileSync(offer, 'utf8');
+  writeFileSync(offer, JSON.stringify({...JSON.parse(shown), headings: ['## Another']}));
+  await t.rejects(
+    w.cli('cut', 'Run lint'),
+    /show the person the list/,
+    'one the list did not offer'
+  );
+  writeFileSync(offer, shown);
+  t.equal(await w.cli('cut', '--all'), 0);
+  t.equal(readFileSync(own, 'utf8'), FILE.slice(0, LINT.from) + FILE.slice(LINT.to));
+  t.equal(readFileSync(w.file, 'utf8'), inCodex.text);
+  await w.done();
+});
+
+test('codex: a note past what a start gives whole offers no cut', async t => {
+  const long = {heading: '## Long', body: 'x'.repeat(FULL_RULES_MAX)};
+  const w = await world({...inCodex, rules: [LINT, long]});
+  markRulesGiven(SESSION, w.env, 'me');
+  await w.cli('import');
+  t.matchString(w.lines.join('\n'), /## Run lint .*it stays in the file too/);
+  typedIn(w, 'cut it');
   await t.rejects(w.cli('cut', 'Run lint'), /it stays in the file too/);
   t.equal(readFileSync(w.at('codex/AGENTS.md'), 'utf8'), FILE);
-  t.equal(readFileSync(w.file, 'utf8'), inCodex.text);
   await w.done();
 });
 

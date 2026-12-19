@@ -165,12 +165,13 @@ section leaves the file only once this machine has a copy of the note that the a
    Give the person the addresses it prints, to accept each one at, and say to type `/pc import`
    again in a session started after that.
 
-3. **Cut** the sections that read `ready to cut`, as they do in Claude Code alone: in another agent,
-   the file keeps its text, so say that and stop here. First tell the person that the text leaves
-   the file, and that another machine or agent that shares the file needs the key and this version
-   of the plugin, or it loses those rules. On their yes, run `cut` with `--all` or the headings, as
-   for `propose`. When the file it names is in a repository, say that the change waits there for a
-   commit.
+3. **Cut** the sections that read `ready to cut`, in Claude Code, or `it can be cut`, in Codex: in
+   another agent, the file keeps its text, so say that and stop here. First tell the person that the
+   text leaves the file, and that another machine or agent that shares the file needs the key and
+   this version of the plugin, or it loses those rules. In Codex, tell them the whole cost that the
+   list ends with, and end your turn there: the script cuts nothing before they answer. On their
+   yes, run `cut` with `--all` or the headings, as for `propose`. When the file it names is in a
+   repository, say that the change waits there for a commit.
 
 Report every other line as it reads. A section the note holds with other text is the person's to
 settle: they say which text stands.

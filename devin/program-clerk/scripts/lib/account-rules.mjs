@@ -71,13 +71,23 @@ export const teamRulesFor = async (ask, identitiesOf) => {
     : none(false);
 };
 
+const wholeOf = (harness, whose, path, body) => {
+  const whole = `[pc] ${TITLES[whose]}, from ${path}:\n\n${body}`;
+  return whole.length < harness.contextMax ? whole : null;
+};
+
+/** Whether a harness's start gives its model the whole of the person's note, whose text this is. */
+export const givesWhole = (harness, path, note) => {
+  const body = note.replace(FRONTMATTER, '').trim();
+  return body.length <= FULL_RULES_MAX && wholeOf(harness, 'me', path, body) !== null;
+};
+
 // In the hook's answer: whole where it fits, its closing line break counted, else short.
 const inContext = async (ask, whose, digest, harness) => {
   if (!harness?.contextMax) return digest.text;
   const body = await fullOf(ask, digest);
   if (body === null || body === digest.text) return digest.text;
-  const whole = `[pc] ${TITLES[whose]}, from ${digest.path}:\n\n${body}`;
-  return whole.length < harness.contextMax ? whole : digest.text;
+  return wholeOf(harness, whose, digest.path, body) ?? digest.text;
 };
 
 const inFile = async (ask, digest, env) => {

@@ -148,11 +148,21 @@ check(
 );
 
 console.log("\n== the person's own file of rules, whose section their note holds");
-const stands = await go('stands', shell(`node ${LAUNCHER} rules import`));
+const stands = await go('stands', [
+  shell(`node ${LAUNCHER} rules import`),
+  shell(`node ${LAUNCHER} rules cut --all`)
+]);
 check(
-  stands.out.includes(ownFile) && /## Lint first .*it stays in the file too/.test(stands.out),
-  'it is the one /pc import reads',
+  /nothing is cut: show the person/.test(stands.out),
+  'no cut in the turn that lists it',
   stands.out
+);
+check(readFileSync(ownFile, 'utf8') === `${HELD}\n${KEPT}`, 'and the file is as it was');
+const shown = await go('shown', shell(`node ${LAUNCHER} rules import`));
+check(
+  shown.out.includes(ownFile) && /it can be cut, at the cost named below/.test(shown.out),
+  'the list offers it, with the cost',
+  shown.out
 );
 // The file holds the same words, so the line before them tells the note's from the file's.
 const given = JSON.stringify(model.requests[0]?.input ?? []);
@@ -164,8 +174,8 @@ check(
   given.slice(0, 2000)
 );
 const cuts = await go('cuts', shell(`node ${LAUNCHER} rules cut --all`));
-check(/no section is ready/.test(cuts.out), 'and nothing is cut', cuts.out);
-check(readFileSync(ownFile, 'utf8') === `${HELD}\n${KEPT}`, 'so a start in an outage has the rule');
+check(cuts.exit === 0 && !cuts.asked, "it is cut on the person's next message", cuts.out);
+check(readFileSync(ownFile, 'utf8').trim() === KEPT.trim(), 'and the other section stays');
 
 console.log("\n== the person's answer, as a script finds it in the session's own record");
 const TYPED = 'node /src/tests/containers/typed-since.mjs';

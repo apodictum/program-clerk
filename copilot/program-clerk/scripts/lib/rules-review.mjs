@@ -14,7 +14,6 @@ import {appOf, jsonOf, keyedConnection, refusalOf, request} from './http.mjs';
 import {pool} from './pool.mjs';
 import {repeats} from './quotes.mjs';
 import {
-  CHARS_A_TOKEN,
   CHOSEN_BY,
   about,
   drop,
@@ -27,7 +26,7 @@ import {
 } from './reflect.mjs';
 import {RUN, RUNS_KEPT_MS, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {readState, saveState} from './reflect-state.mjs';
-import {firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
+import {CHARS_A_TOKEN, firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
 import {agentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
 import {ownFilesOf, readerOf} from './sessions/index.mjs';
 

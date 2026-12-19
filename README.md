@@ -907,11 +907,13 @@ pick, and you accept them on the account's proposed rules page. In Claude Code, 
 again in a later session: it offers to cut from the file the sections that this machine now loads
 from your note, so no rule is loaded twice. If another machine shares the file, pair it and update
 its plugin before you cut. Devin reads this file too, and so does OpenCode where it has none of its
-own: after a cut, they get those rules from the server alone. The other agents keep no file of your
-note that they load by themselves: there your own file keeps its text, and the agent reads a moved
-rule twice. A file that opens with settings, such as Kiro's for some files alone, is proposed only
-by the headings you name, since a rule of yours applies everywhere. In Grok Build, the plugin
-doesn't know your file yet.
+own: after a cut, they get those rules from the server alone. In Codex, it offers the cut too, and
+says what it costs: each session gets your whole note as it starts, so a session whose hooks you
+haven't approved would have none of those rules. It cuts nothing before you answer. In the other
+agents, your file keeps its text, and the agent reads a moved rule twice, since they get a short
+form of each rule, which gets shorter as your note grows. A file that opens with settings, such as
+Kiro's for some files alone, is proposed only by the headings you name, since a rule of yours
+applies everywhere. In Grok Build, the plugin doesn't know your file yet.
 
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:
