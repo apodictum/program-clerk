@@ -36,7 +36,8 @@ What each harness loads:
 ### Text and code
 
 - **The plugin's scripts use Node's built-in modules only.** Claude Code copies the plugin's folder
-  and runs no `npm install`. The repository's `devDependencies` serve the tests and the formatter.
+  and runs no `npm install`. The repository's `devDependencies` serve the tests, the formatter, and
+  the linter.
 - **Skills, scripts, and tests hold no quote of a person, no decision, question, or arc number, and
   no prose their reader doesn't act on.** `tests/test-checkout.mjs` checks the quotes and the
   numbers. No shipped text names the product's earlier name or a machine.
@@ -539,7 +540,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - `npm run test:crlf`: the same on the working tree as a Windows checkout has it, with CRLF line
   ends, untracked files included. Run it before each push: CI's Windows jobs fail where a test or a
   script takes `\n` alone.
-- `npm run lint` / `npm run lint:fix`: Prettier.
+- `npm run lint`: Prettier, then oxlint for a name that nothing binds, such as a missing import's,
+  or that only CommonJS has (`.oxlintrc.json`). `npm run lint:fix`: Prettier alone.
 - `npm run packages`: the packages' copies of the plugin's scripts and skills.
 - `claude plugin validate .` and `claude plugin validate plugins/program-clerk`: the manifests.
 - `tests/containers/build.sh`: the test images. Then `tests/containers/<stage>.sh [<commit>]`, HEAD

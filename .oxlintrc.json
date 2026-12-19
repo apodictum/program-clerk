@@ -1,0 +1,12 @@
+{
+  "categories": {
+    "correctness": "off"
+  },
+  "env": {
+    "node": true
+  },
+  "rules": {
+    "no-undef": "error",
+    "no-restricted-globals": ["error", "require", "module", "exports", "__dirname", "__filename"]
+  }
+}

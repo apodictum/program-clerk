@@ -39,7 +39,7 @@ npm install
 ```
 
 1. Make your changes.
-2. Format: `npm run lint:fix`
+2. Format: `npm run lint:fix`, then `npm run lint`, which also finds names that nothing defines
 3. Test: `npm test`
 4. Check the manifests: `claude plugin validate .`
 
