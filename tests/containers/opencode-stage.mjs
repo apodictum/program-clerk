@@ -121,10 +121,12 @@ export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
       console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
     },
     open: async () => {
+      // An earlier window's line stays in the file. Version 2's service outlives a window, and says it once.
+      const loads = () => readText(TRACE).match(/"what":"(?:server|setup)"/g)?.length ?? 0;
+      const before = FIRST ? loads() : 0;
       tui.start([BIN], {cwd, env});
       const started = Date.now();
-      while (!/"what":"(?:server|setup)"/.test(readText(TRACE)) && Date.now() - started < LOAD_MS)
-        await sleep(500);
+      while (loads() <= before && Date.now() - started < LOAD_MS) await sleep(500);
       await sleep(15_000);
     },
     /** Runs a step in the terminal, allows what it asks, and says how often it asked. */

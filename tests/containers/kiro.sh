@@ -26,7 +26,7 @@ ref=$(ref_of "$repo" "${1:-}")
 stage=in-kiro
 if [[ ${STAGE:-} =~ ^(reflect|sweep|wrap)$ ]]; then stage=in-kiro-skills; fi
 if [[ ${STAGE:-} =~ ^(hold|questions)$ ]]; then stage=in-kiro-$STAGE; fi
-docker run --rm --label program-clerk.test=1 --name "pc-test-kiro-$$" \
+docker run --rm --init --label program-clerk.test=1 --name "pc-test-kiro-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   -v "$volume:/home/tester/.local/share/kiro-cli" \
   -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" \

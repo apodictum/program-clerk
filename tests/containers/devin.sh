@@ -41,7 +41,7 @@ inside=in-devin.mjs
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-docker run --rm --label program-clerk.test=1 --name "pc-test-devin-$$" \
+docker run --rm --init --label program-clerk.test=1 --name "pc-test-devin-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   "${mount[@]}" \
   -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" -e PROMPT="${PROMPT:-}" -e MODEL="${MODEL:-}" -e ANSWER="${ANSWER:-}" \

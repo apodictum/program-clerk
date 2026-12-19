@@ -10,7 +10,7 @@ set -euo pipefail
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-docker run --rm --label program-clerk.test=1 --name "pc-test-sessions-$$" \
+docker run --rm --init --label program-clerk.test=1 --name "pc-test-sessions-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   -v "$repo:/src:ro" -e REF="$ref" \
   pc-test-claude node /src/tests/containers/in-sessions.mjs

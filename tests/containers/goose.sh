@@ -33,6 +33,10 @@ esac
 asset=goose-$arch-unknown-linux-gnu.tar.gz
 # A stall ends after 30 seconds under 1 KB/s, and curl tries again thrice, waiting longer each time.
 stall_cap=(--connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 3)
+mkdir -p "$cache"
+# Stages that run side by side would write one download at once.
+exec 9> "$cache/.lock"
+flock 9
 releases=$(curl -fsSL "${stall_cap[@]}" 'https://api.github.com/repos/aaif-goose/goose/releases?per_page=30')
 # A release can come out before its CLI does (1.62.0 carried the ACP server alone), so the newest
 # release with the asset.
@@ -58,9 +62,10 @@ fi
 for old in "$cache"/v*; do
   if [[ $old != "$dir" ]]; then rm -rf "${old:?}"; fi
 done
+exec 9>&-
 
 if [[ ${SIGNED:-} == 1 ]]; then
-  OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 --name "pc-test-goose-$$" \
+  OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 --name "pc-test-goose-$$" \
     --add-host api.programclerk.dev:127.0.0.1 \
     -e OPENROUTER_API_KEY -e SPEND_UNTIL="${SPEND_UNTIL:-$(spend_until "$key")}" \
     -e MODEL="${MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}" -e STAGE -e PROMPT -e NOTES -e LONG \
@@ -70,13 +75,13 @@ if [[ ${SIGNED:-} == 1 ]]; then
 fi
 
 if [[ ${STAGE:-} =~ ^(reflect|sweep|sessions)$ ]]; then
-  docker run --rm --label program-clerk.test=1 --name "pc-test-goose-$$" --network none \
+  docker run --rm --init --label program-clerk.test=1 --name "pc-test-goose-$$" --network none \
     -e STAGE -e REF="$ref" -v "$dir:/goose:ro" -v "$repo:/src:ro" \
     pc-test-base node "/src/tests/containers/in-goose-$STAGE.mjs"
   exit
 fi
 
-OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 --name "pc-test-goose-$$" \
+OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 --name "pc-test-goose-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   -e OPENROUTER_API_KEY -e MODEL="${MODEL:-deepseek/deepseek-v4.1-flash-1017}" -e STAGE="${STAGE:-gate}" \
   -v "$dir:/goose:ro" -e GOOSE_BIN=/goose/goose \

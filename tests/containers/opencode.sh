@@ -43,6 +43,10 @@ releases=$(curl -fsSL "${stall_cap[@]}" 'https://api.github.com/repos/anomalyco/
 # its newest release alone.
 opencode_of() {
   local major=$1 tag dir old
+  mkdir -p "$cache"
+  # Stages that run side by side would write one download at once.
+  exec 9> "$cache/.lock"
+  flock 9
   tag=$(MAJOR=$major node -e '
     const releases = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const name = new RegExp(`^v${process.env.MAJOR}\\.\\d+\\.\\d+$`);
@@ -76,7 +80,7 @@ read -r -a versions <<< "${VERSIONS:-1 2}"
 for major in "${versions[@]}"; do
   dir=$(opencode_of "$major")
   if [[ ${SIGNED:-} == 1 ]]; then
-    if OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 \
+    if OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 \
       --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
       -e OPENROUTER_API_KEY -e SPEND_UNTIL="$SPEND_UNTIL" -e OPENCODE_MAJOR="$major" -e STAGE -e PROMPT -e NOTES -e LONG -e REF="$ref" \
       -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4-pro-0813}" \
@@ -89,7 +93,7 @@ for major in "${versions[@]}"; do
   if [[ ${STAGE:-} =~ ^(reflect|sweep|sessions)$ ]]; then
     network=(--network none)
     if [[ $major == 1 ]]; then network=(--add-host api.programclerk.dev:127.0.0.1); fi
-    if docker run --rm --label program-clerk.test=1 --name "pc-test-opencode-$major-$$" \
+    if docker run --rm --init --label program-clerk.test=1 --name "pc-test-opencode-$major-$$" \
       "${network[@]}" -e OPENCODE_MAJOR="$major" -e STAGE -e REF="$ref" \
       -v "$dir:/opencode:ro" -v "$repo:/src:ro" \
       pc-test-base node "/src/tests/containers/in-opencode-$STAGE.mjs"; then
@@ -97,7 +101,7 @@ for major in "${versions[@]}"; do
     fi
     continue
   fi
-  if OPENROUTER_API_KEY=$key docker run --rm --label program-clerk.test=1 \
+  if OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 \
     --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
     -e OPENROUTER_API_KEY -e OPENCODE_MAJOR="$major" -e STAGE="${STAGE:-gate}" \
     -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4.1-flash-1017}" \

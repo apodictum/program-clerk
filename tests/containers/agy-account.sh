@@ -18,7 +18,7 @@ fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-docker run --rm -i --label program-clerk.test=1 --name "pc-test-agy-account-$$" \
+docker run --rm --init -i --label program-clerk.test=1 --name "pc-test-agy-account-$$" \
   -v "$volume:/home/tester/.gemini" \
   -v "$repo:/src:ro" -e REF="$ref" \
   pc-test-agy node /src/tests/containers/in-agy-account.mjs < "$key"

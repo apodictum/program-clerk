@@ -12,7 +12,7 @@ failed=0
 
 # start <image> <hook> <environment>: the hook's output in a checkout, git absent from slim images.
 start() {
-  docker run --rm --network none --label program-clerk.test=1 -v "$repo:/src:ro" "$1" sh -c "
+  docker run --rm --init --network none --label program-clerk.test=1 -v "$repo:/src:ro" "$1" sh -c "
     mkdir -p /tmp/demo/.git && cd /tmp/demo &&
     printf '[remote \"origin\"]\n\turl = https://github.com/example/demo.git\n' > .git/config &&
     echo '$payload' | env XDG_STATE_HOME=/tmp/s XDG_CACHE_HOME=/tmp/c $3 \

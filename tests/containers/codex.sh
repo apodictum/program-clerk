@@ -39,7 +39,7 @@ inside=in-codex.mjs
 [[ ${STAGE:-} =~ ^(limits|sessions)$ ]] && inside=in-codex-$STAGE.mjs
 # Docker's own limits keep Codex from making the namespaces its sandbox is.
 limits=(--security-opt seccomp=unconfined --security-opt apparmor=unconfined)
-docker run --rm --label program-clerk.test=1 --name "pc-test-codex-$$" \
+docker run --rm --init --label program-clerk.test=1 --name "pc-test-codex-$$" \
   "${limits[@]}" \
   --add-host api.programclerk.dev:127.0.0.1 \
   "${signin[@]}" \

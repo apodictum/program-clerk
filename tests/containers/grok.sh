@@ -16,7 +16,7 @@ fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-docker run --rm --label program-clerk.test=1 --name "pc-test-grok-$$" \
+docker run --rm --init --label program-clerk.test=1 --name "pc-test-grok-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   -v "$volume:/home/tester/.grok" \
   -v "$repo:/src:ro" -e REF="$ref" \

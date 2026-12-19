@@ -19,7 +19,7 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 ref=$(ref_of "$repo" "${1:-}")
 if [[ ${SIGNED:-} != 1 && ${STAGE:-} =~ ^(limits|reflect|sweep|sessions)$ ]]; then
   # Docker's own limits keep the sandbox from making the namespaces it is, and its /proc.
-  exec docker run --rm --label program-clerk.test=1 --name "pc-test-agy-$$" --network none \
+  exec docker run --rm --init --label program-clerk.test=1 --name "pc-test-agy-$$" --network none \
     --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
     --security-opt systempaths=unconfined \
     -v "$repo:/src:ro" -e REF="$ref" -e STAGE \
@@ -42,7 +42,7 @@ if [[ ${SIGNED:-} == 1 ]]; then
   for name in brain conversations history.jsonl settings.json; do
     over+=(-v "$work/$name:/home/tester/.gemini/antigravity-cli/$name")
   done
-  docker run --rm --label program-clerk.test=1 --name "pc-test-agy-$$" \
+  docker run --rm --init --label program-clerk.test=1 --name "pc-test-agy-$$" \
     --add-host api.programclerk.dev:127.0.0.1 \
     --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
     --security-opt systempaths=unconfined \
@@ -55,7 +55,7 @@ fi
 machine=$(mktemp)
 trap 'rm -f "$machine"' EXIT
 printf '%s\n' 0123456789abcdef0123456789abcdef > "$machine"
-docker run --rm --label program-clerk.test=1 --name "pc-test-agy-$$" \
+docker run --rm --init --label program-clerk.test=1 --name "pc-test-agy-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   -v "$volume:/home/tester/.gemini" \
   -v "$machine:/etc/machine-id:ro" \

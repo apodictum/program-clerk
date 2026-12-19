@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# The test images. One that installs its harness when built is built without the cache, so it takes the
-# latest release; the others install theirs at each run.
+# The test images, or the ones named. One that installs its harness when built is built without the cache, so
+# it takes the latest release; the others install theirs at each run. An image that a new one replaces goes.
 #
-#   tests/containers/build.sh
+#   tests/containers/build.sh [<name>…]   (such as `claude agy`; all of them by default)
 
 set -euo pipefail
 
 here=$(dirname "$0")
-docker build --pull --build-arg UID="$(id -u)" -t pc-test-base -f "$here/base.Dockerfile" "$here"
-docker build --no-cache -t pc-test-claude -f "$here/claude.Dockerfile" "$here"
-docker build --no-cache -t pc-test-agy -f "$here/agy.Dockerfile" "$here"
-docker build -t pc-test-grok -f "$here/grok.Dockerfile" "$here"
-docker build -t pc-test-kiro -f "$here/kiro.Dockerfile" "$here"
-docker build -t pc-test-copilot -f "$here/copilot.Dockerfile" "$here"
-docker build --no-cache -t pc-test-copilot-app -f "$here/copilot-app.Dockerfile" "$here"
-docker build -t pc-test-codex -f "$here/codex.Dockerfile" "$here"
-docker build -t pc-test-devin -f "$here/devin.Dockerfile" "$here"
+names=("$@")
+if ((${#names[@]} == 0)); then
+  names=(base claude agy grok kiro copilot copilot-app codex devin)
+fi
+for name in "${names[@]}"; do
+  case $name in
+    base) flags=(--pull --build-arg "UID=$(id -u)") ;;
+    claude | agy | copilot-app) flags=(--no-cache) ;;
+    *) flags=() ;;
+  esac
+  docker build "${flags[@]}" -t "pc-test-$name" -f "$here/$name.Dockerfile" "$here"
+done
+docker image prune --force --filter label=program-clerk.test=1

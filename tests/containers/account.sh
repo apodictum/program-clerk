@@ -13,7 +13,7 @@ test -r "$dir/claude-token" || { echo "no token at $dir/claude-token" >&2; exit 
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-docker run --rm -i --label program-clerk.test=1 --name "pc-test-account-$$" \
+docker run --rm --init -i --label program-clerk.test=1 --name "pc-test-account-$$" \
   --env-file <(printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(cat "$dir/claude-token")") \
   -v "$repo:/src:ro" -e REF="$ref" \
   pc-test-claude node /src/tests/containers/in-account.mjs < "$dir/key"

@@ -27,7 +27,7 @@ fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-docker run --rm -i --label program-clerk.test=1 --name "pc-test-wrap-$$" "${host[@]}" \
+docker run --rm --init -i --label program-clerk.test=1 --name "pc-test-wrap-$$" "${host[@]}" \
   --env-file <(printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(cat "$dir/claude-token")") \
   -v "$repo:/src:ro" -e REF="$ref" -e STAND_IN="$stand_in" \
   pc-test-claude node /src/tests/containers/in-wrap.mjs < "$key"

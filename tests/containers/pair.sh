@@ -12,7 +12,7 @@ test -r "$token" || { echo "no token at $token" >&2; exit 1; }
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
-docker run --rm --label program-clerk.test=1 --name "pc-test-pair-$$" \
+docker run --rm --init --label program-clerk.test=1 --name "pc-test-pair-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   --env-file <(printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(cat "$token")") \
   -v "$repo:/src:ro" -e REF="$ref" \

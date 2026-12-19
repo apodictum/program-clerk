@@ -544,7 +544,12 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - `tests/containers/build.sh`: the test images. Then `tests/containers/<stage>.sh [<commit>]`, HEAD
   by default, `--tree` for the working tree, untracked files included. Each script's header says
   what it shows, whose account's usage it spends, the sign-in volume it needs, and its `STAGE`
-  values. `smoke.sh` and `sessions.sh` need no account.
+  values.
+- `tests/containers/free.sh [<commit>]`: every stage that costs nothing, several at a time, on the
+  latest release of each agent, since CI starts no agent. Run it at a release's prep, and after a
+  change to a hook, a skill's frontmatter, or a stage. A new stage with no sign-in and no cost joins
+  its list. Its stages run side by side, so one that downloads an agent into the cache takes a lock
+  first.
 - **The stages on the real server are `account.sh`, `agy-account.sh`, and `wrap.sh`,** in the
   throwaway project `pc-test-sandbox`; the others run on a stand-in. They stop before saving the key
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test
