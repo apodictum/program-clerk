@@ -461,7 +461,7 @@ test('a section is named in any letter case, and a name that is none is refused'
   await t.rejects(listAll(api, {section}), RangeError);
   await t.rejects(fileItem(api, 'p', {title: 'x', body: 'b', section}), RangeError);
   await t.rejects(moveItem(api, 'p', 'A.', {section}), /backlog, watching; got: backlgo/);
-  await t.rejects(moveItem(api, 'p', 'A.', {}), RangeError, 'a move names its section');
+  await t.rejects(moveItem(api, 'p', 'A.', {}), /names its section, its priority, or both/);
   t.deepEqual(calls, [], 'refused before any call');
 });
 
@@ -483,6 +483,12 @@ test('moving sets the section and the priority; archiving trails, closes, and mo
   });
   await moveItem(api, 'p', 'b', {section: 'backlog', priority: 0});
   t.deepEqual(calls.at(-1).body.ops[1], {op: 'remove', path: '/priority'});
+  t.deepEqual(
+    await moveItem(api, 'p', 'A.', {priority: 3}),
+    {path: 'projects/p/queue/a.md', section: 'backlog'},
+    'a priority alone keeps the section'
+  );
+  t.deepEqual(calls.at(-1).body.ops, [{op: 'set', path: '/priority', value: 3}]);
   await t.rejects(moveItem(api, 'p', 'A.', {section: 'later'}), RangeError);
   await t.rejects(moveItem(api, 'p', 'Nothing.', {section: 'active'}), /0 open items of p match/);
 
@@ -622,6 +628,9 @@ test('the script: each command through the API with the key, its output, and no 
     lines.length = 0;
     await queue(['move', 'p', 'a', '--section', 'active']);
     t.deepEqual(JSON.parse(lines[0]), {path: 'projects/p/queue/a.md', section: 'active'});
+    lines.length = 0;
+    await queue(['move', 'p', 'a', '--priority', '2']);
+    t.deepEqual(server.requests.at(-1).json, {ops: [{op: 'set', path: '/priority', value: 2}]});
     lines.length = 0;
     await queue(['trackers', 'p']);
     t.deepEqual(lines, [

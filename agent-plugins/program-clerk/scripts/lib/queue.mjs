@@ -504,13 +504,16 @@ const patchScalars = async (api, recordId, fields) => {
 
 export const moveItem = async (api, project, ref, {section, priority}) => {
   const named = sectionOf(section);
-  if (!named) throw new RangeError(`a move names its section, one of ${SECTIONS.join(', ')}`);
+  if (!named && priority === undefined)
+    throw new RangeError(
+      `a move names its section, its priority, or both; a section is one of ${SECTIONS.join(', ')}`
+    );
   const note = await findNote(api, project, ref);
   await patchScalars(api, note.recordId, {
-    section: named,
+    ...(named ? {section: named} : {}),
     ...(priority === undefined ? {} : {priority: priority === 0 ? null : priority})
   });
-  return {path: note.path, section: named};
+  return {path: note.path, section: named ?? note.frontmatter.section};
 };
 
 /** Whether a closed item mirrors this ticket. */
