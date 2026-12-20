@@ -38,7 +38,8 @@ const world = async (routes = {}) => {
   const env = {
     ...hookEnv(home, server.base),
     GOOSE_PATH_ROOT: join(home, 'goose'),
-    CODEX_HOME: join(home, 'codex')
+    CODEX_HOME: join(home, 'codex'),
+    HOME: home
   };
   const projects = join(env.CLAUDE_CONFIG_DIR, 'projects');
   const folder = (name, cwd, notes) => {
@@ -526,6 +527,7 @@ test("memory reads Codex's handbook by working folder, and its summary for every
       [
         '# Task Group: Shop builds',
         `applies_to: cwd=${w.shop}; reuse_rule=this checkout`,
+        '',
         '## Task 1: ran the checks',
         '',
         '# Task Group: Elsewhere',
@@ -575,6 +577,17 @@ test("memory reads Codex's handbook by working folder, and its summary for every
       readFileSync(at('memory_summary.md'), 'utf8').includes('Brief answers.'),
       'Codex keeps its files'
     );
+    w.lines.length = 0;
+    await w.cli(['memory', '3']);
+    const [, block] = /^3\. Codex, shop: (.*)$/.exec(w.lines[0]) ?? [];
+    t.equal(await w.cli(['memory-file', block, '--as', 'recorded']), 0);
+    w.lines.length = 0;
+    await w.cli(['memory']);
+    t.equal(
+      w.lines[5],
+      '  3. task group, 2026-12-05: Shop builds (MEMORY.md); settled as recorded: held in Codex, which rebuilds its memory from its sessions',
+      'a block with a blank line keeps its record'
+    );
   } finally {
     await w.done();
   }
@@ -623,4 +636,82 @@ test('the skill says that a note the person leaves takes no command, since a lat
   const words = text => new RegExp(text.split(' ').join('\\s+'));
   t.matchString(skill, words('takes no command'), 'a note to leave as it is');
   t.matchString(skill, words('a later cut removes'), 'why recorded and stale are not for that');
+});
+
+test("memory reads Kiro's newest export in Downloads, Global for every project and a repository by Kiro's name", async t => {
+  const w = await world({
+    'GET /proposals': {body: {items: []}},
+    'GET /notes/*': {status: 404, body: {}}
+  });
+  try {
+    const downloads = join(w.env.HOME, 'Downloads');
+    mkdirSync(downloads, {recursive: true});
+    const record = (id, type, scope, title, summary, content, at) =>
+      JSON.stringify({
+        id,
+        memoryType: type,
+        scope,
+        scopes: [scope],
+        title,
+        summary,
+        content,
+        metadata: {},
+        createdAt: at,
+        updatedAt: at
+      });
+    writeFileSync(
+      join(downloads, 'kiro-memories.jsonl'),
+      record('m0', 'SEMANTIC', 'Global', 'old', 'An older export', 'Old.', '2026-12-01T10:00:00Z') +
+        '\n'
+    );
+    utimesSync(
+      join(downloads, 'kiro-memories.jsonl'),
+      new Date('2026-12-01T12:00:00Z'),
+      new Date('2026-12-01T12:00:00Z')
+    );
+    writeFileSync(
+      join(downloads, 'kiro-memories-2.jsonl'),
+      [
+        record(
+          'm1',
+          'USER_PREFERENCE',
+          'Global',
+          'tabs',
+          'Tabs in every project',
+          'Indent with tabs.',
+          '2026-12-05T10:00:00Z'
+        ),
+        record(
+          'm2',
+          'SEMANTIC',
+          'repo:github/example/shop',
+          'deploy',
+          'Deploys with make ship',
+          'This repository deploys with make ship.',
+          '2026-12-06T10:00:00Z'
+        ),
+        ''
+      ].join('\n')
+    );
+    t.equal(await w.cli(['memory']), 0, w.lines.join('\n'));
+    t.deepEqual(w.lines.slice(1), [
+      `Kiro, for every project: 1 note in ${downloads}`,
+      '  1. user preference, 2026-12-05: Tabs in every project (kiro-memories-2.jsonl)',
+      `Kiro, no project found, since Kiro names it repo:github/example/shop: name its project: 1 note in ${downloads}`,
+      '  2. semantic, 2026-12-06: Deploys with make ship (kiro-memories-2.jsonl)'
+    ]);
+    w.lines.length = 0;
+    await w.cli(['memory', '2']);
+    const [, id] = /^2\. Kiro, no project found, .*: (.*)$/.exec(w.lines[0]) ?? [];
+    t.matchString(id, /kiro-memories-2\.jsonl#entry-[0-9a-f]{8}$/);
+    t.matchString(w.lines.slice(1).join('\n'), /This repository deploys with make ship\./);
+    t.equal(await w.cli(['memory-file', id, '--as', 'stale']), 0);
+    w.lines.length = 0;
+    t.equal(await w.cli(['memory-cut', '--all']), 0);
+    t.deepEqual(w.lines, [
+      'in Kiro, remove this one under /memories, which the account now holds: Deploys with make ship'
+    ]);
+  } finally {
+    await w.done();
+  }
 });

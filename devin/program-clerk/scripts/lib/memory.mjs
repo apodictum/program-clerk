@@ -30,6 +30,7 @@ const mtimeOf = file => {
 export const CLAUDE_CODE = 'Claude Code';
 export const CODEX = 'Codex';
 export const GOOSE = 'Goose';
+export const KIRO = 'Kiro';
 
 const dayOfFile = file => new Date(mtimeOf(file)).toISOString().slice(0, 10);
 
@@ -194,27 +195,70 @@ export const codexMemory = env => {
   });
 };
 
+// Kiro keeps its memory in a database of its own; what it documents is the export its `/memories` saves to
+// Downloads, a JSON record a line, numbered anew at each export, so the newest is read.
+const KIRO_EXPORT = /^kiro-memories(?:-\d+)?\.jsonl$/;
+
+/** Kiro's: the newest export, a `Global` memory for every project, and one of a repository by Kiro's name. */
+export const kiroMemory = env => {
+  const folder = join(env.HOME || homedir(), 'Downloads');
+  const [path] = namesIn(folder)
+    .filter(name => KIRO_EXPORT.test(name))
+    .map(name => join(folder, name))
+    .sort((a, b) => mtimeOf(b) - mtimeOf(a));
+  if (path === undefined) return [];
+  return readText(path)
+    .split(/\r?\n/)
+    .flatMap(line => {
+      const record = jsonOf(line);
+      if (typeof record?.id !== 'string' || typeof record.content !== 'string') return [];
+      const scope = String(record.scope ?? '');
+      const at = String(record.updatedAt ?? '');
+      const place =
+        scope === 'Global'
+          ? {cwd: '', global: true}
+          : {cwd: '', scope, why: `Kiro names it ${scope}: name its project`};
+      return [
+        {
+          ...place,
+          agent: KIRO,
+          folder,
+          file: `${path}#entry-${hashOf(record.id).slice(0, 8)}`,
+          text: [`# ${record.title ?? ''}`, record.summary ?? '', '', record.content]
+            .join('\n')
+            .trim(),
+          body: record.content.trim(),
+          changed: Date.parse(at) || mtimeOf(path),
+          kind: String(record.memoryType ?? '')
+            .toLowerCase()
+            .replaceAll('_', ' '),
+          about: record.summary || record.title || record.content,
+          day: DAY.exec(at)?.[0] ?? dayOfFile(path)
+        }
+      ];
+    });
+};
+
 /** Every agent's notes on this machine. */
 export const allMemory = env => [
   ...claudeCodeMemory(env),
   ...codexMemory(env),
-  ...gooseMemory(env)
+  ...gooseMemory(env),
+  ...kiroMemory(env)
 ];
 
-// A file, or an entry while its file holds it.
-const isThere = id => {
-  const [, path, hash] = ENTRY.exec(id) ?? [];
-  if (path === undefined) return existsSync(id);
-  return entriesOf(readText(path)).some(entry => hashOf(entry).startsWith(hash));
-};
+// A file, or an entry while its agent's reader still lists it.
+const isThere = (id, listed) => (ENTRY.test(id) ? listed().has(id) : existsSync(id));
 
 const recordFile = env => join(stateDir(env), 'memory.json');
 
 /** What each note taken became, by its file, and when each folder was last taken from; kept while they are there. */
 export const readRecord = env => {
   const {notes = {}, imports = {}} = jsonOf(readText(recordFile(env))) ?? {};
+  let ids = null;
+  const listed = () => (ids ??= new Set(allMemory(env).map(note => note.file)));
   const there = entries =>
-    Object.fromEntries(Object.entries(entries).filter(([id]) => isThere(id)));
+    Object.fromEntries(Object.entries(entries).filter(([id]) => isThere(id, listed)));
   return {notes: there(notes), imports: there(imports)};
 };
 

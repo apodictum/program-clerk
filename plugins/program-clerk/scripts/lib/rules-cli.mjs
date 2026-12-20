@@ -15,6 +15,7 @@ import {
   CLAUDE_CODE,
   CODEX,
   GOOSE,
+  KIRO,
   allMemory,
   claudeCodeElsewhere,
   cutNote,
@@ -340,8 +341,10 @@ const projectFor = async (conn, api, cwd, env) => {
   }
 };
 
-const placeOfNote = (conn, api, note, env) =>
-  note.global ? {global: true} : projectFor(conn, api, note.cwd, env);
+const placeOfNote = (conn, api, note, env) => {
+  if (note.global) return {global: true};
+  return note.why ? {why: note.why} : projectFor(conn, api, note.cwd, env);
+};
 
 const labelOf = ({agent, project, global, why}) => {
   if (global) return `${agent}, for every project`;
@@ -362,7 +365,7 @@ const memory = async (conn, api, picks, env, out) => {
   const stands = await standingsOf(api, became);
   const folders = [];
   // A folder, and the working folder its notes name: Codex keeps every project's in one file.
-  const keyOf = note => [note.folder, note.global ? '' : note.cwd].join('\t');
+  const keyOf = note => [note.folder, note.global ? '' : (note.scope ?? note.cwd)].join('\t');
   for (const key of new Set(notes.map(keyOf))) {
     const inside = notes.filter(note => keyOf(note) === key);
     const place = await placeOfNote(conn, api, inside[0], env);
@@ -425,13 +428,15 @@ const PROPOSAL_STANDS = {
 // Claude Code's files are the person's to edit; another agent's memory is removed in that agent.
 const REMOVED_IN = {
   [CODEX]: 'held in Codex, which rebuilds its memory from its sessions',
-  [GOOSE]: 'ready to remove in Goose'
+  [GOOSE]: 'ready to remove in Goose',
+  [KIRO]: 'ready to remove in Kiro'
 };
 const readyIn = agent => (agent === CLAUDE_CODE ? 'ready to cut' : REMOVED_IN[agent]);
 
 const TELL = {
   [CODEX]: 'in Codex, no note is removed alone, since it rebuilds its memory from its sessions:',
-  [GOOSE]: 'in Goose, have it forget this one, which the account now holds:'
+  [GOOSE]: 'in Goose, have it forget this one, which the account now holds:',
+  [KIRO]: 'in Kiro, remove this one under /memories, which the account now holds:'
 };
 
 const markOf = (became, stand, agent) => {

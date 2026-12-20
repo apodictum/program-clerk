@@ -185,7 +185,9 @@ settle: they say which text stands.
 
 Claude Code keeps notes of its own for each project, outside the checkout, and so do Goose, where
 the person turned on its Memory extension, and Codex, where they turned on its memories. Take them
-after the file's steps, or alone when the person asks:
+after the file's steps, or alone when the person asks. Kiro's are read from the newest export of its
+memory in the Downloads folder: when the person works in Kiro, have them run `/memories-export` in
+Kiro's CLI, and pick Save to Downloads, first.
 
 4. **List them,** and show the person the list as printed:
 

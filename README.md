@@ -924,16 +924,17 @@ Kiro's for some files alone, is proposed only by the headings you name, since a 
 applies everywhere. In Grok Build, the plugin doesn't know your file yet.
 
 Claude Code also keeps notes of its own for each project, outside the repository, in
-`~/.claude/projects/`, and so do Goose's Memory extension and Codex's memories, where you turned
-them on. No other agent reads them. `/pc import` lists them by agent and project, in any agent, with
-each note's kind, date, and description. Your agent reads the notes you pick and says where each
-would go: a rule for one project or for every project, or a fact for the project's notes or a topic
-note, which the account's other members read too. It files them once you say yes, and a rule waits
-for you on the proposed rules page. In a later session, it offers to remove from Claude Code's
-folder the notes your account now holds, and their lines in its index, on your pick, and names the
-ones to have Goose forget. A fact removed there no longer shows as each session starts, and an agent
-finds it by a search or in its note: file a fact that every session needs as a rule. `/pickup` says
-when an agent has kept notes for the project since the last import.
+`~/.claude/projects/`, and so do Goose's Memory extension, Codex's memories, and Kiro's Memory,
+where you turned them on; Kiro's are read from the export its `/memories-export` saves to your
+Downloads folder. No other agent reads them. `/pc import` lists them by agent and project, in any
+agent, with each note's kind, date, and description. Your agent reads the notes you pick and says
+where each would go: a rule for one project or for every project, or a fact for the project's notes
+or a topic note, which the account's other members read too. It files them once you say yes, and a
+rule waits for you on the proposed rules page. In a later session, it offers to remove from Claude
+Code's folder the notes your account now holds, and their lines in its index, on your pick, and
+names the ones to have Goose forget. A fact removed there no longer shows as each session starts,
+and an agent finds it by a search or in its note: file a fact that every session needs as a rule.
+`/pickup` says when an agent has kept notes for the project since the last import.
 
 To stop an agent from keeping such notes, turn off its memory, which the plugin never does for you:
 
@@ -1368,6 +1369,8 @@ The plugin reads some of your agent's own files on your machine:
 - **The memory Codex writes of its own,** `MEMORY.md` and `memory_summary.md` in
   `~/.codex/memories/`, read the same way. Codex rebuilds them from its sessions, so the plugin
   removes none of it.
+- **The newest export of Kiro's Memory,** `kiro-memories.jsonl` or a numbered one in `~/Downloads`,
+  read the same way. Kiro keeps the memory itself in a database the plugin doesn't open.
 
 Program Clerk gets none of their text but what `/pc reflect` files, and the notes of Claude Code's
 that you pick in `/pc import`. In Claude Code, that is every proposal and question it makes, some
