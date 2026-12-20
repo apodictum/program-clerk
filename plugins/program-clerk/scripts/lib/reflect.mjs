@@ -491,13 +491,14 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
       repeatItem(forItem),
       forItem.map(f => f.quote)
     );
-  const question = findings.find(f => f.kind === 'question' && oneLine(f.about));
-  const readings = (Array.isArray(question?.readings) ? question.readings : []).map(oneLine);
-  if (question && tellsOwn(question.about, ...readings))
-    said.push(
-      `a question to you, not filed, since its words repeat your own rules: ${oneLine(question.about)} ${readings.join(' ')}`
-    );
-  else if (question) {
+  for (const question of findings.filter(f => f.kind === 'question' && oneLine(f.about))) {
+    const readings = (Array.isArray(question.readings) ? question.readings : []).map(oneLine);
+    if (tellsOwn(question.about, ...readings)) {
+      said.push(
+        `a question to you, not filed, since its words repeat your own rules: ${oneLine(question.about)} ${readings.join(' ')}`
+      );
+      continue;
+    }
     const words = reader.marksPastes ? ` You said: "${question.quote}"` : '';
     item(
       `${QUESTION}${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,

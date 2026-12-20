@@ -770,6 +770,42 @@ test('a resumed run proposes nothing twice, a quote like a key stays out, and a 
   }
 });
 
+test("file: every reader's question goes to the Inbox", async t => {
+  const s = await setup();
+  try {
+    const long = 'w'.repeat(1100);
+    const rows = (day, last) => [
+      ...Array.from({length: 100}, (_, i) => {
+        const at = new Date(Date.parse(`${day}T00:00:00Z`) + i * 60_000).toISOString();
+        return [said(at, `${day} ${i} ${long}`), reply(at.replace('.000Z', '.500Z'), 'ok')];
+      }).flat(),
+      said(`${day}T02:00:00Z`, last)
+    ];
+    s.session('a', rows('2026-12-10', 'which account is it?'));
+    s.session('b', rows('2026-12-11', 'a table again?'));
+    const plan = await s.start();
+    t.equal(plan.readers.length, 2);
+    const asked = (about, quote, turns) => ({
+      kind: 'question',
+      about,
+      readings: ['Always.', 'A one-off.'],
+      turns,
+      quote
+    });
+    s.found(plan, [asked('Should the account be named?', 'which account is it?', ['S1.1'])], 0);
+    s.found(plan, [asked('Is a summary always a table?', 'a table again?', ['S2.1'])], 1);
+    const {code, lines} = await s.call(['file', plan.run]);
+    t.equal(code, 0, lines.join('\n'));
+    const items = s.server.requests.filter(r => r.method === 'PUT' && r.path.includes('/queue/'));
+    t.deepEqual(
+      items.map(r => r.json.frontmatter.title),
+      ['A question: Should the account be named?', 'A question: Is a summary always a table?']
+    );
+  } finally {
+    await s.close();
+  }
+});
+
 test('a run has a bound: the newest messages first, the rest by the next runs, none lost or read twice', async t => {
   const s = await setup();
   try {
