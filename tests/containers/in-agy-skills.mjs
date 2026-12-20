@@ -119,7 +119,7 @@ const OURS =
   /Let Program Clerk's scripts run|plugins\/program-clerk\/scripts\/|program-clerk_program-clerk\//;
 const READY = /\? for shortcuts/;
 const WORKING = /subagent\(s\)|task\(s\)/;
-const SPENT = /quota reached[^\n]*/i;
+const SPENT = /quota (?:limit )?reached[^\n]*/i;
 
 const open = async () => {
   tui.start(['agy', ...(process.env.MODEL ? ['--model', process.env.MODEL] : [])], {
