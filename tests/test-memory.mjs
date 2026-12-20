@@ -19,7 +19,7 @@ const noteText = ({name, description, type, modified, body}) =>
     ''
   ].join('\n');
 
-const world = async () => {
+const world = async (routes = {}) => {
   const home = scratch();
   const shop = makeRepo(join(home, 'shop'), 'git@github.com:example/shop.git');
   mkdirSync(join(shop, 'src'));
@@ -29,7 +29,8 @@ const world = async () => {
         url.searchParams.get('identity') === SHOP
           ? {found: true, name: 'shop', identity: SHOP, known: true}
           : {found: false}
-    })
+    }),
+    ...routes
   });
   const env = hookEnv(home, server.base);
   const projects = join(env.CLAUDE_CONFIG_DIR, 'projects');
@@ -57,6 +58,7 @@ const world = async () => {
     folder,
     shop,
     lines,
+    requests: server.requests,
     cli: argv => run(argv, {env, out: line => lines.push(line)}),
     done: async () => {
       await server.close();
@@ -142,6 +144,134 @@ test('memory says when there is none, and when Claude Code keeps it in a folder 
       w.lines.at(-1),
       'Claude Code keeps its memory in ~/notes-of-claude, by its autoMemoryDirectory setting, which this list does not read'
     );
+  } finally {
+    await w.done();
+  }
+});
+
+test('memory-file files a picked note as a proposal or a fact, and the list says what each became', async t => {
+  const w = await world({
+    'GET /rules/me': {
+      status: 404,
+      body: {code: 'notFound', details: {path: '_rules/people/p1.md'}}
+    },
+    'POST /proposals': ({json}) =>
+      json.body.includes('sk_live')
+        ? {status: 422, body: {code: 'secretDetected', error: 'it holds a secret'}}
+        : {status: 201, body: {id: `p${json.heading.length}`, status: 'open'}},
+    'POST /notes/edit': {body: {path: 'projects/shop/stack.md'}},
+    'GET /system/app': {body: {url: 'https://app.example/'}}
+  });
+  try {
+    const shopMemory = w.folder('-shop', w.shop, {
+      'feedback_lint.md': noteText({
+        name: 'lint',
+        description: 'Run lint',
+        type: 'feedback',
+        body: 'Run lint.'
+      }),
+      'project_old.md': noteText({
+        name: 'old',
+        description: 'Old work',
+        type: 'project',
+        body: 'Done.'
+      }),
+      'reference_board.md': noteText({
+        name: 'board',
+        description: 'The board',
+        type: 'reference',
+        body: 'ENG.'
+      }),
+      'user_key.md': noteText({name: 'key', description: 'A key', type: 'user', body: 'sk_live_x'})
+    });
+    const lost = w.folder('-gone', null, {
+      'feedback_go.md': noteText({
+        name: 'go',
+        description: 'Go first',
+        type: 'feedback',
+        body: 'Use Go.'
+      }),
+      'user_role.md': noteText({
+        name: 'role',
+        description: 'Ana writes Go',
+        type: 'user',
+        body: 'Go.'
+      })
+    });
+    const at = (folder, name) => join(folder, name);
+    const sent = () => w.requests.filter(r => r.method === 'POST' && r.path !== '/leases/claim');
+    const filed = (...argv) => w.cli(['memory-file', ...argv]);
+
+    t.equal(
+      await filed(at(shopMemory, 'feedback_lint.md'), '--heading', 'Run lint', '--project'),
+      0
+    );
+    t.equal(await filed(at(lost, 'feedback_go.md'), '--heading', 'Go first', '--project=shop'), 0);
+    t.equal(await filed(at(lost, 'user_role.md'), '--heading', 'Ana writes Go'), 0);
+    const stack = 'projects/shop/stack.md';
+    t.equal(
+      await filed(at(shopMemory, 'reference_board.md'), '--heading', 'The board', '--note', stack),
+      0
+    );
+    t.equal(await filed(at(shopMemory, 'project_old.md'), '--as', 'stale'), 0);
+    t.deepEqual(
+      sent().map(({path, json}) => [path, json]),
+      [
+        [
+          '/proposals',
+          {path: 'projects/shop/feedback.md', heading: '## Run lint', body: 'Run lint.'}
+        ],
+        [
+          '/proposals',
+          {path: 'projects/shop/feedback.md', heading: '## Go first', body: 'Use Go.'}
+        ],
+        ['/proposals', {path: '_rules/people/p1.md', heading: '## Ana writes Go', body: 'Go.'}],
+        ['/notes/edit', {path: stack, op: 'append', text: '\n## The board\n\nENG.\n'}]
+      ]
+    );
+    t.deepEqual(w.lines, [
+      'proposed for shop: ## Run lint, to accept at https://app.example/ui/proposals#p11',
+      'proposed for shop: ## Go first, to accept at https://app.example/ui/proposals#p11',
+      'proposed for every project: ## Ana writes Go, to accept at https://app.example/ui/proposals#p16',
+      `written: ## The board, in ${stack}`,
+      `settled as stale: ${at(shopMemory, 'project_old.md')}`
+    ]);
+
+    w.lines.length = 0;
+    t.equal(await filed(at(shopMemory, 'user_key.md'), '--heading', 'A key'), 1);
+    t.matchString(
+      w.lines.join('\n'),
+      /secretDetected/,
+      'a refusal is said, and nothing kept of it'
+    );
+
+    w.lines.length = 0;
+    await w.cli(['memory']);
+    t.deepEqual(w.lines.slice(1), [
+      `shop: 4 notes in ${shopMemory}`,
+      '  1. feedback, 2026-12-05: Run lint (feedback_lint.md); proposed for shop',
+      '  2. project, 2026-12-05: Old work (project_old.md); settled as stale',
+      `  3. reference, 2026-12-05: The board (reference_board.md); written in ${stack}`,
+      '  4. user, 2026-12-05: A key (user_key.md)',
+      `no project found, since no transcript beside it says which checkout it is: 2 notes in ${lost}`,
+      '  5. feedback, 2026-12-05: Go first (feedback_go.md); proposed for shop',
+      '  6. user, 2026-12-05: Ana writes Go (user_role.md); proposed for every project'
+    ]);
+
+    const role = at(lost, 'user_role.md');
+    for (const argv of [
+      [join(w.shop, 'README.md'), '--as', 'stale'],
+      [role, '--heading', 'x', '--project']
+    ])
+      await t.rejects(filed(...argv), Error, argv.join(' '));
+    for (const argv of [
+      [role],
+      [role, '--as', 'stale', '--heading', 'x'],
+      [role, '--heading', 'x', '--project', '--note', 'a.md'],
+      [role, '--heading', 'x', '--project=Shop Two'],
+      [role, '--as', 'later']
+    ])
+      await t.rejects(filed(...argv), TypeError, argv.join(' '));
   } finally {
     await w.done();
   }

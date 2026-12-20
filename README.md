@@ -923,6 +923,13 @@ form of each rule, which gets shorter as your note grows. A file that opens with
 Kiro's for some files alone, is proposed only by the headings you name, since a rule of yours
 applies everywhere. In Grok Build, the plugin doesn't know your file yet.
 
+Claude Code also keeps notes of its own for each project, outside the repository, in
+`~/.claude/projects/`, and no other agent reads them. `/pc import` lists them by project, in any
+agent, with each note's kind, date, and description. Your agent reads the notes you pick and says
+where each would go: a rule for one project or for every project, or a fact for the project's notes
+or a topic note, which the account's other members read too. It files them once you say yes, and a
+rule waits for you on the proposed rules page.
+
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:
 
@@ -1341,9 +1348,9 @@ The plugin reads some of your agent's own files on your machine:
   lists by project with each note's description. It reads a note whole only when you pick it, and it
   learns a folder's project from the working folder that a transcript beside it records.
 
-Program Clerk gets none of their text but what `/pc reflect` files. In Claude Code, that is every
-proposal and question it makes, some with a sentence of yours. In the other agents, it is the ones
-you pick.
+Program Clerk gets none of their text but what `/pc reflect` files, and the notes of Claude Code's
+that you pick in `/pc import`. In Claude Code, that is every proposal and question it makes, some
+with a sentence of yours. In the other agents, it is the ones you pick.
 
 ## Keys
 

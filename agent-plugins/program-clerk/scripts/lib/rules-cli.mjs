@@ -3,15 +3,15 @@
 // the person's word for the risk, by what a start gives it.
 
 import {existsSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join, resolve} from 'node:path';
 import {givesWhole, rulesFileOf} from './account-rules.mjs';
 import {asksHelp, commandOf} from './args.mjs';
 import {SESSION_ID, cacheDir, readText, sessionOf, writePrivate} from './common.mjs';
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {rulesGiven} from './lease.mjs';
-import {topOf} from './checkout.mjs';
-import {claudeCodeElsewhere, claudeCodeMemory} from './memory.mjs';
+import {PROJECT, topOf} from './checkout.mjs';
+import {bodyOf, claudeCodeElsewhere, claudeCodeMemory, keepRecord, readRecord} from './memory.mjs';
 import {projectAt} from './project.mjs';
 import {ownFilesOf, readerOf} from './sessions/index.mjs';
 import {lastTypedSince, pickedIn, sessionHere} from './turns.mjs';
@@ -25,7 +25,11 @@ export const USAGE = `usage:
   rules.mjs propose (--all | "<heading>" ...)   propose sections for the person's note
   rules.mjs cut (--all | "<heading>" ...)       in Claude Code: cut the sections it loads from the note
   rules.mjs cut                                 in Codex: cut the sections the person's answer picks
-  rules.mjs memory [<number> ...]               the notes an agent keeps of its own, and the ones picked, whole`;
+  rules.mjs memory [<number> ...]               the notes an agent keeps of its own, and the ones picked, whole
+  rules.mjs memory-file <file> --heading "<heading>" [--project[=<name>] | --note <path>]
+                                                propose a note's words as a rule, or append them to a note
+  rules.mjs memory-file <file> --as (recorded | stale)
+                                                keep that a note needs no write`;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
 
@@ -329,6 +333,7 @@ const projectFor = async (conn, api, cwd, env) => {
 const memory = async (conn, api, picks, env, out) => {
   const notes = claudeCodeMemory(env);
   const elsewhere = claudeCodeElsewhere(env);
+  const {notes: became} = readRecord(env);
   const places = new Map();
   for (const {cwd} of notes)
     if (!places.has(cwd)) places.set(cwd, await projectFor(conn, api, cwd, env));
@@ -375,7 +380,7 @@ const memory = async (conn, api, picks, env, out) => {
     );
     for (const {kind, day, about, file} of notes)
       out(
-        `  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${file.slice(folder.length + 1)})`
+        `  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${file.slice(folder.length + 1)})${markOf(became[file])}`
       );
   }
   if (elsewhere)
@@ -385,12 +390,92 @@ const memory = async (conn, api, picks, env, out) => {
   return 0;
 };
 
+const SETTLED = ['recorded', 'stale'];
+
+const markOf = became => {
+  if (became === undefined) return '';
+  if (became.as) return `; settled as ${became.as}`;
+  if (became.note) return `; written in ${became.note}`;
+  return `; proposed for ${became.whose}`;
+};
+
+// One note the person picked: a rule proposed, a fact appended to a note, or settled with no write.
+const fileMemory = async (conn, api, {file, heading, project, note: target, as}, env, now, out) => {
+  const note = claudeCodeMemory(env).find(n => n.file === resolve(file));
+  if (note === undefined)
+    throw new RangeError(`${file} is no note of an agent's memory on this machine`);
+  const keep = became => keepRecord(env, note, became, new Date(now).toISOString());
+  if (as) {
+    keep({as});
+    out(`settled as ${as}: ${note.file}`);
+    return 0;
+  }
+  const head = headingOf(heading);
+  const body = bodyOf(note.text);
+  if (target) {
+    const answer = await api('/notes/edit', {
+      method: 'POST',
+      body: {path: target, op: 'append', text: `\n${head}\n\n${body}\n`}
+    });
+    if (answer === null) throw new Error(`${target}: no answer from the server`);
+    if (answer.status !== 200) {
+      out(refusalOf(answer, target).message);
+      return 1;
+    }
+    keep({note: target});
+    out(`written: ${head}, in ${target}`);
+    return 0;
+  }
+  let path = null;
+  let whose = 'every project';
+  if (typeof project === 'string') {
+    whose = project;
+    path = `projects/${whose}/feedback.md`;
+  } else if (project) {
+    const found = await projectFor(conn, api, note.cwd, env);
+    if (found.project === undefined)
+      throw new Error(`${note.file} has no project, since ${found.why}`);
+    whose = found.project;
+    path = `projects/${whose}/feedback.md`;
+  } else {
+    ({path} = await noteOf(api, 'me'));
+    if (path === null) throw new Error(NO_PERSON);
+  }
+  const answer = await api('/proposals', {method: 'POST', body: {path, heading: head, body}});
+  if (answer === null) throw new Error(`${head}: no answer from the server`);
+  if (answer.status !== 201) {
+    out(refusalOf(answer, head).message);
+    return 1;
+  }
+  const id = jsonOf(answer.text)?.id;
+  keep({proposal: id, path, whose});
+  out(`proposed for ${whose}: ${head}, to accept ${placeOf(await appOf(conn, {env}), id)}`);
+  return 0;
+};
+
 const PICKING = {words: Infinity, flags: ['all']};
-const COMMANDS = {show: {}, import: {}, propose: PICKING, cut: PICKING, memory: {words: Infinity}};
+const COMMANDS = {
+  ...{show: {}, import: {}, propose: PICKING, cut: PICKING, memory: {words: Infinity}},
+  'memory-file': {words: 1, values: ['heading', 'note', 'as'], either: ['project']}
+};
 
 const optionsOf = (argv, env) => {
   const {command, opts} = commandOf(argv, COMMANDS, USAGE);
   const {_: names, all = false} = opts;
+  if (command === 'memory-file') {
+    const {heading, note, as, project = false} = opts;
+    const refuse = () => {
+      throw new TypeError(USAGE);
+    };
+    if (names.length !== 1) refuse();
+    if (as !== undefined) {
+      if (!SETTLED.includes(as) || heading !== undefined || project || note !== undefined) refuse();
+    } else {
+      if (heading === undefined || (project && note !== undefined)) refuse();
+      if (typeof project === 'string' && !PROJECT.test(project)) refuse();
+    }
+    return {command, file: names[0], heading, note, as, project};
+  }
   const isNamed = names.length > 0;
   // Only in Claude Code does a cut cost no session a rule, so elsewhere the person picks, never the call.
   const isAnswered = command === 'cut' && !callerOf([], env).rulesFolder;
@@ -412,6 +497,7 @@ export const run = async (
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (pick.command === 'show') return show(api, out);
   if (pick.command === 'memory') return memory(conn, api, pick.names, env, out);
+  if (pick.command === 'memory-file') return fileMemory(conn, api, pick, env, now, out);
   const state = await fileState(api, env);
   if (pick.command === 'import') return list(conn, state, {env, now}, out);
   if (pick.command === 'cut') return cut(state, pick, {env, cwd}, out);

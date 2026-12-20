@@ -1,10 +1,10 @@
 // What an agent keeps of its own across sessions on this machine, a note at a time, with the working folder
 // that names its checkout.
 
-import {readdirSync, statSync} from 'node:fs';
+import {existsSync, readdirSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {claudeFolderOf} from './account-rules.mjs';
-import {projectsDirOf, readText} from './common.mjs';
+import {projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
 import {jsonOf} from './http.mjs';
 import {headOf, rowsIn} from './sessions/rows.mjs';
 
@@ -37,10 +37,13 @@ export const fieldsOf = text => {
   return fields;
 };
 
+/** A note's text without its frontmatter. */
+export const bodyOf = text => text.replace(FRONT, '').trim();
+
 const noteAt = (file, place) => {
   const text = readText(file);
   const fields = fieldsOf(text);
-  const [first = ''] = text.replace(FRONT, '').trim().split(/\r?\n/);
+  const [first = ''] = bodyOf(text).split(/\r?\n/);
   return {
     ...place,
     file,
@@ -86,4 +89,22 @@ export const claudeCodeMemory = env => {
 export const claudeCodeElsewhere = env => {
   const named = jsonOf(readText(join(claudeFolderOf(env), 'settings.json')))?.autoMemoryDirectory;
   return typeof named === 'string' ? named : '';
+};
+
+const recordFile = env => join(stateDir(env), 'memory.json');
+
+/** What each note taken became, by its file, and when each folder was last taken from; kept while they are there. */
+export const readRecord = env => {
+  const {notes = {}, imports = {}} = jsonOf(readText(recordFile(env))) ?? {};
+  const there = entries =>
+    Object.fromEntries(Object.entries(entries).filter(([path]) => existsSync(path)));
+  return {notes: there(notes), imports: there(imports)};
+};
+
+export const keepRecord = (env, {file, folder}, became, at) => {
+  const {notes, imports} = readRecord(env);
+  writePrivate(
+    recordFile(env),
+    JSON.stringify({notes: {...notes, [file]: became}, imports: {...imports, [folder]: at}})
+  );
 };

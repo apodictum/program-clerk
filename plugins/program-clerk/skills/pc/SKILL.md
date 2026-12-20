@@ -4,10 +4,11 @@ description:
   Program Clerk's account commands. It shows the account's status, answers a question from its
   notes, reports the checkout's drift since the last /wrap, runs the integrity and hygiene lints,
   declares where a project's work is tracked, reads a busy repository's forge once with no time
-  limit, moves the person's own file of rules, such as CLAUDE.md, into their rules note, proposes
-  rules from what the person keeps telling their agents, finds the rules that repeat or disagree
-  across projects, and pairs this machine with a key. Use when the person types /pc, /pc query, /pc
-  check, /pc lint, /pc trackers, /pc collect, /pc import, /pc reflect, /pc rules, or /pc pair.
+  limit, moves the person's own file of rules, such as CLAUDE.md, into their rules note, and the
+  notes Claude Code keeps of its own into the account's notes, proposes rules from what the person
+  keeps telling their agents, finds the rules that repeat or disagree across projects, and pairs
+  this machine with a key. Use when the person types /pc, /pc query, /pc check, /pc lint, /pc
+  trackers, /pc collect, /pc import, /pc reflect, /pc rules, or /pc pair.
 metadata: {internal: 'true'}
 ---
 
@@ -179,6 +180,48 @@ section leaves the file only once this machine has a copy of the note that the a
 
 Report every other line as it reads. A section the note holds with other text is the person's to
 settle: they say which text stands.
+
+### The notes an agent keeps of its own
+
+Claude Code keeps notes of its own for each project, outside the checkout. Take them after the
+file's steps, or alone when the person asks:
+
+4. **List them,** and show the person the list as printed:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory
+   ```
+
+   Ask which to take: numbers, a project's, or all. A note whose line ends in `proposed`, `written`,
+   or `settled` was taken in an earlier run. For a folder with no project found, ask which project
+   it is, or leave it.
+
+5. **Read the picked notes whole,** and no other, with `memory` and their numbers, such as
+   `rules.mjs memory 3 5`. Show the person where each would go, with the heading it would go under:
+   - a rule for its project, or for every project, which the person accepts as a proposal;
+   - a fact of its project, appended to the note that
+     `${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md` gives it, such as `stack.md`;
+   - a fact for every project, appended to a topic note, which the account's other members read too:
+     say so;
+   - said already by a rule or a note: name where;
+   - stale, such as work since done.
+
+   Wait for their yes, or their changes.
+
+6. **File each one** they said yes to, by the path step 5 printed:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-file "<path>" --heading "<heading>"
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-file "<path>" --heading "<heading>" --project
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-file "<path>" --heading "<heading>" --note "<note>"
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-file "<path>" --as recorded
+   ```
+
+   The first proposes the note's words for every project, and `--project` for its project, or
+   `--project=<name>` for the one the person named. `--note` appends them to that note, and `--as`,
+   `recorded` or `stale`, writes nothing. Give the person the addresses it prints. A note the server
+   refuses, such as one that holds a secret, stays where it is: tell the person, and send it no
+   other way.
 
 ## /pc reflect [--model=NAME]
 
