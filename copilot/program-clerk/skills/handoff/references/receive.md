@@ -62,7 +62,9 @@ who commits): resolving deletes the server's copy, and the submitter's branch ma
 `handoff_resolve` with the `claimToken`:
 
 - `done`: applied; `result` is an object, such as `{summary}`, with the `commit` once one records
-  the change.
+  the change. A pull or merge request that you reviewed, its checks recorded, is `done` too when a
+  person merges it: say in `result` what you found, and that the merge is left to them. Left
+  claimed, the handoff reopens, and the next session reviews the same request again.
 - `rejected`: it won't be taken; `result` says why, such as the failure of `git apply --check`.
 - `returned`: it comes back for rework; `note` is required, since the critique is what makes the
   rework possible.

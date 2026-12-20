@@ -48,6 +48,17 @@ test("a filed body names the work and its checks, never the owner's apply or cle
   );
 });
 
+test("a reviewed pull request's handoff is done, its merge left to the person", t => {
+  const receive = readFileSync(
+    new URL('../plugins/program-clerk/skills/handoff/references/receive.md', import.meta.url),
+    'utf8'
+  );
+  const done = receive.split(/\r?\n(?=- `)/).find(item => item.startsWith('- `done`'));
+  const said = done.replace(/\s+/g, ' ');
+  t.matchString(said, /pull or merge request that you reviewed/);
+  t.matchString(said, /merge is left to them/);
+});
+
 test('who: the holder, the project, the role, and the lease in the account mode', async t => {
   const s = await setup(settings('repository'));
   try {
