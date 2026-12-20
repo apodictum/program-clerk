@@ -57,6 +57,7 @@ import {
 import {gather, planOf} from './retire.mjs';
 import {styledOf} from './style.mjs';
 import {sayUpkeep} from './upkeep.mjs';
+import {memoryUpkeep} from './memory.mjs';
 
 // Well past what a day's collection takes; past it the stored baseline answers.
 const COLLECT_CAP_MS = 30_000;
@@ -858,7 +859,12 @@ export const digestRun = async ({
           null,
           'The sessions here'
         );
-  const upkeep = sayUpkeep(conn, project, plan && upkeepLines(plan), env);
+  const upkeep = sayUpkeep(
+    conn,
+    project,
+    plan && [...upkeepLines(plan), ...memoryUpkeep(top, env)],
+    env
+  );
   const digest = digestOf({
     project,
     bundle,

@@ -8,6 +8,7 @@ import {claudeFolderOf} from './account-rules.mjs';
 import {hashOf, projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
 import {gooseFile, gooseRows} from './goose-home.mjs';
 import {jsonOf} from './http.mjs';
+import {isInside} from './sessions/inside.mjs';
 import {headOf, rowsIn} from './sessions/rows.mjs';
 
 const namesIn = dir => {
@@ -58,6 +59,7 @@ const noteAt = (file, place) => {
     file,
     text,
     body: bodyOf(text),
+    changed: mtimeOf(file),
     kind: fields.type ?? '',
     about: fields.description || fields.name || first,
     day: DAY.exec(fields.modified ?? '')?.[0] ?? dayOfFile(file)
@@ -126,6 +128,7 @@ const gooseNotes = (folder, place) =>
           file: `${path}#entry-${hashOf(entry).slice(0, 8)}`,
           text: entry,
           body,
+          changed: mtimeOf(path),
           kind: name.slice(0, -'.txt'.length),
           about: body.split(/\r?\n/)[0],
           day: dayOfFile(path)
@@ -171,6 +174,7 @@ const codexNotes = (folder, name, mark, place) => {
         file: `${path}#entry-${hashOf(block).slice(0, 8)}`,
         text: block,
         body: rest.join('\n').trim(),
+        changed: mtimeOf(path),
         kind: mark === '# ' ? 'task group' : 'summary',
         about: heading.slice(mark.length).replace(/^Task Group:\s*/, ''),
         day: dayOfFile(path)
@@ -238,4 +242,32 @@ export const cutNote = ({file, folder}) => {
   if (kept.length < lines.length)
     writeFileSync(index, kept.join(text.includes('\r\n') ? '\r\n' : '\n'));
   return lines.length - kept.length;
+};
+
+const listed = new Intl.ListFormat('en');
+
+/**
+ * `/pickup`'s Upkeep line for the notes agents keep of their own for this checkout that are newer than the
+ * last import of their folder: said once, and again when more come.
+ */
+export const memoryUpkeep = (top, env) => {
+  if (!top) return [];
+  const {imports} = readRecord(env);
+  const fresh = allMemory(env).filter(
+    note =>
+      !note.global &&
+      isInside(note.cwd, [top]) &&
+      note.changed > Date.parse(imports[note.folder] ?? '1970-01-01T00:00:00Z')
+  );
+  if (fresh.length === 0) return [];
+  const agents = [...new Set(fresh.map(note => note.agent))];
+  const one = agents.length === 1;
+  const notes = fresh.length === 1 ? '1 note' : `${fresh.length} notes`;
+  const newest = Math.max(...fresh.map(note => note.changed));
+  return [
+    {
+      text: `${listed.format(agents)} ${one ? 'keeps' : 'keep'} ${notes} of ${one ? 'its' : 'their'} own for this project that ${fresh.length === 1 ? 'is' : 'are'} newer than the last \`/pc import\`, which takes them into your notes`,
+      once: ['memory', fresh.length, newest].join('\t')
+    }
+  ];
 };

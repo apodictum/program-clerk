@@ -932,7 +932,19 @@ note, which the account's other members read too. It files them once you say yes
 for you on the proposed rules page. In a later session, it offers to remove from Claude Code's
 folder the notes your account now holds, and their lines in its index, on your pick, and names the
 ones to have Goose forget. A fact removed there no longer shows as each session starts, and an agent
-finds it by a search or in its note: file a fact that every session needs as a rule.
+finds it by a search or in its note: file a fact that every session needs as a rule. `/pickup` says
+when an agent has kept notes for the project since the last import.
+
+To stop an agent from keeping such notes, turn off its memory, which the plugin never does for you:
+
+- **Claude Code:** the auto-memory toggle in `/memory`, which saves `autoMemoryEnabled: false` to
+  `~/.claude/settings.json`; the same key in one project's settings; or
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
+- **Codex:** **Enable Codex memories** in the app's **Settings > Personalization**, or `memories`
+  under `[features]` in `~/.codex/config.toml`. It is off until you turn it on.
+- **Goose:** the Memory extension, under **Toggle Extensions** in `goose configure`.
+- **Kiro:** the Memory level in the Memories view, or `/memories` in the CLI. It is off until you
+  turn it on.
 
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:

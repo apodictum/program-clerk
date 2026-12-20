@@ -1,6 +1,7 @@
 import {existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
+import {memoryUpkeep} from '../plugins/program-clerk/scripts/lib/memory.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/rules-cli.mjs';
 import {isLaunched} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
@@ -574,6 +575,41 @@ test("memory reads Codex's handbook by working folder, and its summary for every
       readFileSync(at('memory_summary.md'), 'utf8').includes('Brief answers.'),
       'Codex keeps its files'
     );
+  } finally {
+    await w.done();
+  }
+});
+
+test("/pickup's line counts the notes for this checkout newer than their folder's last import, said again when more come", async t => {
+  const w = await world({'POST /notes/edit': {body: {}}});
+  try {
+    const shopMemory = w.folder('-shop', join(w.shop, 'src'), {
+      'a.md': noteText({name: 'a', description: 'A', type: 'user', body: 'a'}),
+      'b.md': noteText({name: 'b', description: 'B', type: 'user', body: 'b'})
+    });
+    w.folder('-elsewhere', join(w.shop, '..'), {
+      'c.md': noteText({name: 'c', description: 'C', type: 'user', body: 'c'})
+    });
+    const [first] = memoryUpkeep(w.shop, w.env);
+    t.equal(
+      first.text,
+      'Claude Code keeps 2 notes of its own for this project that are newer than the last `/pc import`, which takes them into your notes'
+    );
+    t.deepEqual(memoryUpkeep('', w.env), [], 'outside a checkout, none');
+    t.equal(await w.cli(['memory-file', join(shopMemory, 'a.md'), '--as', 'stale']), 0);
+    t.deepEqual(memoryUpkeep(w.shop, w.env), [], 'none newer than the import');
+    const later = new Date(Date.now() + 60_000);
+    writeFileSync(
+      join(shopMemory, 'd.md'),
+      noteText({name: 'd', description: 'D', type: 'user', body: 'd'})
+    );
+    utimesSync(join(shopMemory, 'd.md'), later, later);
+    const [again] = memoryUpkeep(w.shop, w.env);
+    t.matchString(
+      again.text,
+      /^Claude Code keeps 1 note of its own for this project that is newer/
+    );
+    t.notEqual(again.once, first.once, 'a new key, so the line is said again');
   } finally {
     await w.done();
   }
