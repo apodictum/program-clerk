@@ -437,6 +437,34 @@ test('listing: one project in order, a section alone, and every project with a q
   );
 });
 
+test('a section is named in any letter case, and a name that is none is refused', async t => {
+  const {api, calls} = queueApi();
+  t.deepEqual(
+    (await listItems(api, 'p', {section: 'Backlog'})).map(i => i.title),
+    ['A.']
+  );
+  t.deepEqual(
+    (await listAll(api, {section: 'ACTIVE'})).map(i => i.title),
+    ['B.']
+  );
+  t.deepEqual(await moveItem(api, 'p', 'A.', {section: 'Watching'}), {
+    path: 'projects/p/queue/a.md',
+    section: 'watching'
+  });
+  t.deepEqual(calls.at(-1).body.ops, [{op: 'set', path: '/section', value: 'watching'}]);
+  await fileItem(api, 'p', {title: 'New.', body: 'b', section: 'Inbox'});
+  t.equal(calls.at(-1).body.frontmatter.section, 'inbox', 'written as the notes have it');
+
+  calls.length = 0;
+  const section = 'backlgo';
+  await t.rejects(listItems(api, 'p', {section}), RangeError, 'never an empty list');
+  await t.rejects(listAll(api, {section}), RangeError);
+  await t.rejects(fileItem(api, 'p', {title: 'x', body: 'b', section}), RangeError);
+  await t.rejects(moveItem(api, 'p', 'A.', {section}), /backlog, watching; got: backlgo/);
+  await t.rejects(moveItem(api, 'p', 'A.', {}), RangeError, 'a move names its section');
+  t.deepEqual(calls, [], 'refused before any call');
+});
+
 test('moving sets the section and the priority; archiving trails, closes, and moves the note', async t => {
   const {api, calls} = queueApi();
   t.deepEqual(await moveItem(api, 'p', 'A.', {section: 'active', priority: 2}), {
@@ -600,6 +628,12 @@ test('the script: each command through the API with the key, its output, and no 
       'queue (primary); secondary: linear ENG',
       'problem: no tracker is primary; the queue is'
     ]);
+    await queue(['list', 'p', '--section', 'Backlog']);
+    t.deepEqual(server.requests.findLast(r => r.path === '/notes/query')?.json.match, {
+      section: 'backlog'
+    });
+    await t.rejects(queue(['list', 'p', '--section', 'backlgo']), /a section is one of/);
+    await t.rejects(queue(['all', '--section', 'backlgo']), /a section is one of/);
     await t.rejects(queue(['list']), /usage/);
     await t.rejects(
       queue(['move', 'p', 'a', '--section', 'active', '--priority', 'high']),

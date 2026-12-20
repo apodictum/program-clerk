@@ -380,6 +380,16 @@ const readyToFile = async (api, project) => {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+// The notes head the sections with a capital, so a caller may name one so; none named stays none.
+const sectionOf = name => {
+  if (name === undefined) return undefined;
+  const section = name.toLowerCase();
+  if (!SECTIONS.includes(section)) {
+    throw new RangeError(`a section is one of ${SECTIONS.join(', ')}; got: ${name}`);
+  }
+  return section;
+};
+
 // An open item with the same source or the same title is replaced where it stands, so a repeated
 // call files nothing twice, and keeps each field the caller names no value for; a priority of 0 and
 // an empty `blockedBy` clear theirs. `filedFrom`: the project it was filed from, when that is
@@ -389,9 +399,7 @@ export const fileItem = async (
   project,
   {title, section, priority, source, blockedBy, filedFrom = null, body}
 ) => {
-  if (section !== undefined && !SECTIONS.includes(section)) {
-    throw new RangeError(`a section is one of ${SECTIONS.join(', ')}`);
-  }
+  const named = sectionOf(section);
   if (!title || !body?.trim()) throw new TypeError('an item needs a title and a body');
   if (source && !SOURCE_RE.test(source)) throw new RangeError(`${SOURCE_HELP}; got: ${source}`);
   await readyToFile(api, project);
@@ -411,7 +419,7 @@ export const fileItem = async (
       body: {
         frontmatter: openFields({
           title,
-          section: section ?? held.section ?? 'backlog',
+          section: named ?? held.section ?? 'backlog',
           sequence,
           filed: held.filed ?? today(),
           filedFrom: same ? held.filed_from : filedFrom,
@@ -438,12 +446,14 @@ export const trackerLine = view => {
     : primary;
 };
 
-export const listItems = async (api, project, {section} = {}) =>
-  itemsFrom(
-    (await queryAll(api, folderOf(project), section ? {section} : undefined)).filter(isItem)
-  );
+export const listItems = async (api, project, {section} = {}) => {
+  const named = sectionOf(section);
+  const match = named && {section: named};
+  return itemsFrom((await queryAll(api, folderOf(project), match)).filter(isItem));
+};
 
 export const listAll = async (api, {section, priority, limit} = {}) => {
+  const named = sectionOf(section);
   const {files} = expectJson(await api(`/notes/projects/`), 'the projects');
   const names = files.filter(f => f.endsWith('/')).map(f => f.slice(0, -1));
   const {items: resolved} = expectJson(
@@ -461,8 +471,7 @@ export const listAll = async (api, {section, priority, limit} = {}) => {
   }
   const picked = inOrder(
     all.filter(
-      i =>
-        (!section || i.section === section) && (priority === undefined || i.priority === priority)
+      i => (!named || i.section === named) && (priority === undefined || i.priority === priority)
     )
   );
   return limit === undefined ? picked : picked.slice(0, limit);
@@ -494,15 +503,14 @@ const patchScalars = async (api, recordId, fields) => {
 };
 
 export const moveItem = async (api, project, ref, {section, priority}) => {
-  if (!SECTIONS.includes(section)) {
-    throw new RangeError(`a section is one of ${SECTIONS.join(', ')}`);
-  }
+  const named = sectionOf(section);
+  if (!named) throw new RangeError(`a move names its section, one of ${SECTIONS.join(', ')}`);
   const note = await findNote(api, project, ref);
   await patchScalars(api, note.recordId, {
-    section,
+    section: named,
     ...(priority === undefined ? {} : {priority: priority === 0 ? null : priority})
   });
-  return {path: note.path, section};
+  return {path: note.path, section: named};
 };
 
 /** Whether a closed item mirrors this ticket. */
