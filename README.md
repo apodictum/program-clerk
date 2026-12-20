@@ -1337,6 +1337,9 @@ The plugin reads some of your agent's own files on your machine:
   `/pc rules` reads beside your rules.
 - **Its permission settings, and the command that started it,** to see whether you would be asked,
   and whether a rule of yours comes first.
+- **The notes Claude Code keeps of its own,** in `~/.claude/projects/`, which `rules.mjs memory`
+  lists by project with each note's description. It reads a note whole only when you pick it, and it
+  learns a folder's project from the working folder that a transcript beside it records.
 
 Program Clerk gets none of their text but what `/pc reflect` files. In Claude Code, that is every
 proposal and question it makes, some with a sentence of yours. In the other agents, it is the ones

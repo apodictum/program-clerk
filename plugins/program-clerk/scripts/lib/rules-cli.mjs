@@ -2,7 +2,7 @@
 // their note holds its text and each session of the agent has it whole: by a file this machine keeps, or, with
 // the person's word for the risk, by what a start gives it.
 
-import {realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {givesWhole, rulesFileOf} from './account-rules.mjs';
 import {asksHelp, commandOf} from './args.mjs';
@@ -10,6 +10,9 @@ import {SESSION_ID, cacheDir, readText, sessionOf, writePrivate} from './common.
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {rulesGiven} from './lease.mjs';
+import {topOf} from './checkout.mjs';
+import {claudeCodeElsewhere, claudeCodeMemory} from './memory.mjs';
+import {projectAt} from './project.mjs';
 import {ownFilesOf, readerOf} from './sessions/index.mjs';
 import {lastTypedSince, pickedIn, sessionHere} from './turns.mjs';
 
@@ -21,7 +24,8 @@ export const USAGE = `usage:
   rules.mjs import                              where each section of the person's own files stands
   rules.mjs propose (--all | "<heading>" ...)   propose sections for the person's note
   rules.mjs cut (--all | "<heading>" ...)       in Claude Code: cut the sections it loads from the note
-  rules.mjs cut                                 in Codex: cut the sections the person's answer picks`;
+  rules.mjs cut                                 in Codex: cut the sections the person's answer picks
+  rules.mjs memory [<number> ...]               the notes an agent keeps of its own, and the ones picked, whole`;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
 
@@ -304,8 +308,85 @@ const cut = ({harness, files: [{file, text}], sections}, pick, where, out) => {
   return 0;
 };
 
+const plural = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+// The project of a note's working folder, or why there is none.
+const projectFor = async (conn, api, cwd, env) => {
+  if (!cwd) return {why: 'no transcript beside it says which checkout it is'};
+  const top = topOf(cwd);
+  if (!top)
+    return {
+      why: `its working folder, ${cwd}, is ${existsSync(cwd) ? 'no git checkout' : 'not on this machine'}`
+    };
+  try {
+    return {project: (await projectAt(conn, top, api, env)).name};
+  } catch (error) {
+    return {why: error.message};
+  }
+};
+
+// By project, the folders with none last; a number for each note, which the person's pick names.
+const memory = async (conn, api, picks, env, out) => {
+  const notes = claudeCodeMemory(env);
+  const elsewhere = claudeCodeElsewhere(env);
+  const places = new Map();
+  for (const {cwd} of notes)
+    if (!places.has(cwd)) places.set(cwd, await projectFor(conn, api, cwd, env));
+  const folders = [...new Set(notes.map(note => note.folder))].map(folder => {
+    const inside = notes.filter(note => note.folder === folder);
+    return {folder, notes: inside, ...places.get(inside[0].cwd)};
+  });
+  folders.sort(
+    (a, b) =>
+      Number(a.project === undefined) - Number(b.project === undefined) ||
+      (a.project ?? '').localeCompare(b.project ?? '')
+  );
+  const listed = folders.flatMap(({notes}) => notes);
+  const numbers = picks.map(word => {
+    const n = Number(word);
+    if (!Number.isInteger(n) || n < 1 || n > listed.length)
+      throw new RangeError(`no note ${word} in the list, which runs from 1 to ${listed.length}`);
+    return n;
+  });
+  if (numbers.length) {
+    for (const n of [...new Set(numbers)].sort((a, b) => a - b)) {
+      const note = listed[n - 1];
+      const {project} = folders.find(({folder}) => folder === note.folder);
+      out(`${n}. ${project ?? 'no project'}: ${note.file}`);
+      out(note.text.trimEnd());
+    }
+    return 0;
+  }
+  if (listed.length === 0) out("Claude Code's memory: no note on this machine");
+  else {
+    const characters = listed.reduce((sum, note) => sum + note.text.length, 0);
+    const tokens = Math.max(100, Math.round(characters / CHARS_A_TOKEN / 100) * 100);
+    out(
+      `Claude Code's memory: ${plural(listed.length, 'note')} in ${plural(folders.length, 'folder')}, about ${tokens.toLocaleString('en-US')} tokens to read whole`
+    );
+  }
+  let n = 0;
+  for (const {folder, notes, project, why} of folders) {
+    const count = plural(notes.length, 'note');
+    out(
+      project
+        ? `${project}: ${count} in ${folder}`
+        : `no project found, since ${why}: ${count} in ${folder}`
+    );
+    for (const {kind, day, about, file} of notes)
+      out(
+        `  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${file.slice(folder.length + 1)})`
+      );
+  }
+  if (elsewhere)
+    out(
+      `Claude Code keeps its memory in ${elsewhere}, by its autoMemoryDirectory setting, which this list does not read`
+    );
+  return 0;
+};
+
 const PICKING = {words: Infinity, flags: ['all']};
-const COMMANDS = {show: {}, import: {}, propose: PICKING, cut: PICKING};
+const COMMANDS = {show: {}, import: {}, propose: PICKING, cut: PICKING, memory: {words: Infinity}};
 
 const optionsOf = (argv, env) => {
   const {command, opts} = commandOf(argv, COMMANDS, USAGE);
@@ -330,6 +411,7 @@ export const run = async (
   const conn = keyedConnection(env);
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (pick.command === 'show') return show(api, out);
+  if (pick.command === 'memory') return memory(conn, api, pick.names, env, out);
   const state = await fileState(api, env);
   if (pick.command === 'import') return list(conn, state, {env, now}, out);
   if (pick.command === 'cut') return cut(state, pick, {env, cwd}, out);

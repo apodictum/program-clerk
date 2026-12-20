@@ -1,0 +1,89 @@
+// What an agent keeps of its own across sessions on this machine, a note at a time, with the working folder
+// that names its checkout.
+
+import {readdirSync, statSync} from 'node:fs';
+import {join} from 'node:path';
+import {claudeFolderOf} from './account-rules.mjs';
+import {projectsDirOf, readText} from './common.mjs';
+import {jsonOf} from './http.mjs';
+import {headOf, rowsIn} from './sessions/rows.mjs';
+
+const namesIn = dir => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
+
+const mtimeOf = file => {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
+
+const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+const DAY = /^\d{4}-\d{2}-\d{2}/;
+
+/** A note's frontmatter fields by name, at any depth, the first of each. */
+export const fieldsOf = text => {
+  const fields = {};
+  for (const line of (FRONT.exec(text)?.[1] ?? '').split(/\r?\n/)) {
+    const [, name, value] = /^\s*([A-Za-z]+):\s*(.*)$/.exec(line) ?? [];
+    if (name && value && !(name in fields)) fields[name] = value.replace(/^(["'])(.*)\1$/, '$2');
+  }
+  return fields;
+};
+
+const noteAt = (file, place) => {
+  const text = readText(file);
+  const fields = fieldsOf(text);
+  const [first = ''] = text.replace(FRONT, '').trim().split(/\r?\n/);
+  return {
+    ...place,
+    file,
+    text,
+    kind: fields.type ?? '',
+    about: fields.description || fields.name || first,
+    day: DAY.exec(fields.modified ?? '')?.[0] ?? new Date(mtimeOf(file)).toISOString().slice(0, 10)
+  };
+};
+
+// The working folder that a transcript beside the memory records, the newest first; '' for none.
+const cwdBeside = dir => {
+  const transcripts = namesIn(dir)
+    .filter(name => name.endsWith('.jsonl'))
+    .map(name => join(dir, name))
+    .sort((a, b) => mtimeOf(b) - mtimeOf(a));
+  for (const file of transcripts) {
+    const cwd = rowsIn(headOf(file), /"cwd"/).find(row => typeof row.cwd === 'string')?.cwd;
+    if (cwd) return cwd;
+  }
+  return '';
+};
+
+const INDEX = 'MEMORY.md';
+
+/** Claude Code's auto-memory: a folder a repository, its notes beside the index that a session loads. */
+export const claudeCodeMemory = env => {
+  const root = projectsDirOf(env);
+  return namesIn(root)
+    .sort()
+    .flatMap(name => {
+      const folder = join(root, name, 'memory');
+      const files = namesIn(folder)
+        .filter(file => file.endsWith('.md') && file !== INDEX)
+        .sort();
+      if (files.length === 0) return [];
+      const cwd = cwdBeside(join(root, name));
+      return files.map(file => noteAt(join(folder, file), {folder, cwd}));
+    });
+};
+
+/** The folder that Claude Code's setting names for its memory, which no reader here reads; '' for none. */
+export const claudeCodeElsewhere = env => {
+  const named = jsonOf(readText(join(claudeFolderOf(env), 'settings.json')))?.autoMemoryDirectory;
+  return typeof named === 'string' ? named : '';
+};

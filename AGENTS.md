@@ -504,6 +504,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
     its `file` lists and files nothing until the person's latest message in the session's own record
     is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so
     it can neither give one for the person nor misstate theirs.
+  - `memory.mjs` reads what an agent keeps of its own across sessions, a reader an agent. A Claude
+    Code folder's project comes from the `cwd` that a transcript beside it records, never from its
+    name.
   - `/pc reflect` files a repeated rule of the project's, the team's, or a file of the checkout. One
     of the person's note, or of a file under their home folder in any agent, is printed for them, as
     is each finding whose words `quotes.mjs` finds in those.
