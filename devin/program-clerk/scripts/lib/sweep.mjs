@@ -261,6 +261,20 @@ export const run = async (
       ),
       smallSplits: (lint.checks?.smallSplits?.samples ?? []).map(
         ({filePath, role, bytes, bound}) => ({filePath, role, bytes, bound})
+      ),
+      // null: the server has no such check.
+      emptyHeadings: lint.checks?.emptyHeadings
+        ? (lint.checks.emptyHeadings.samples ?? []).map(({filePath, headings}) => ({
+            filePath,
+            headings
+          }))
+        : null,
+      // The server lists 10 of these at most.
+      unlisted: Object.fromEntries(
+        ['ungroupedPieces', 'smallSplits', 'emptyHeadings']
+          .map(name => [name, lint.checks?.[name]])
+          .map(([name, check]) => [name, (check?.count ?? 0) - (check?.samples?.length ?? 0)])
+          .filter(([, more]) => more > 0)
       )
     };
   };

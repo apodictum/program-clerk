@@ -202,9 +202,8 @@ and nothing else of the sweep.
    title; read the note with `read_file` and `includeEtag`, and send `split` with `expectedEtag`,
    reading again and retrying once on a 412; on a 400 `invalid_topics`, mend the topics by the
    headings it names, and never claim a section twice or under another spelling; never `join` a note
-   to regroup it, since a join deletes every piece with its history and summary; then read each
-   piece the answer names with `read_file`; report the answer's `pieces`, `removed`, and
-   `oversized`, and each heading with no body under it, by piece.
+   to regroup it, since a join deletes every piece with its history and summary; report the answer's
+   `pieces`, `removed`, and `oversized`.
 
    What is left, a section past 20 KB by itself (by a `remedy`, or an agent's `oversized`) and a
    note no split can cut, takes one more `program-clerk:sweep-tools` agent per note, once those
@@ -280,11 +279,14 @@ and nothing else of the sweep.
      sweep drains none of them. When `embedAtClose` holds an `error`, say it: the notes written last
      were not embedded before the lint.
    - `sizeBound`, `ungroupedPieces`, and `smallSplits`: the notes step 0 cut down, and those it left
-     past their bound, with appended pieces, or split into pieces under half their bound. Name each;
-     a note left for the person carries its remedy and the question it needs. Join none, which is
-     the person's call.
-   - Each note step 0 split or regrouped, each piece a regroup removed, and each heading with no
-     body an agent found, by piece, for the person to fill or remove.
+     past their bound, with appended pieces, or split into pieces under half their bound. Name each,
+     and say how many more `unlisted` counts for a list; a note left for the person carries its
+     remedy and the question it needs. Join none, which is the person's call.
+   - Each note step 0 split or regrouped, and each piece a regroup removed.
+   - `emptyHeadings`: each piece that holds a heading with no text under it, by its path and
+     headings, and how many more `unlisted` counts, for the person to fill or remove. Such a heading
+     can stand above the sections after it on purpose, such as a summary's title: say what was
+     found, and leave it to them. When it is `null`, the server doesn't check for them: say so.
    - `waitingFolders`: each folder whose stale summary waits, with the pieces changed since it and
      the day it comes due. It is not residue.
    - `usage`, when the report has it, beside `elapsedSeconds`: what the sweep cost in tokens since

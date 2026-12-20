@@ -103,7 +103,7 @@ const setUp = async () => {
   return {dir, env, server, world, sweep, done};
 };
 
-test("step 0 keeps a topic's title and reads its pieces back; the report's counts are the driver's", t => {
+test("step 0 keeps a topic's title and reads no piece back; the report's counts are the driver's", t => {
   const skill = readFileSync(
     new URL('../plugins/program-clerk/skills/sweep/SKILL.md', import.meta.url),
     'utf8'
@@ -111,11 +111,12 @@ test("step 0 keeps a topic's title and reads its pieces back; the report's count
   const words = text => new RegExp(text.split(' ').join('\\s+'));
   const brief = /^ {3}The brief for each agent:([\s\S]*?)\r?\n\r?\n/m.exec(skill)?.[1] ?? '';
   t.matchString(brief, /`title`/, "a topic's title goes beside its name, or the slug replaces it");
-  t.matchString(brief, words('heading with no body'), 'each piece written is read back');
+  t.notOk(/heading with no body/.test(brief.replace(/\s+/g, ' ')), 'the closing lint finds them');
   t.matchString(brief, /`invalid_topics`/, 'a refused topic list is fixed, never worked around');
   const report = /^5\. \*\*Report,\*\*([\s\S]*)/m.exec(skill)?.[1] ?? '';
   t.matchString(report, words('Every count in it comes from the done report'), 'none of its own');
-  t.matchString(report, words('heading with no body'), 'an empty heading reaches the person');
+  t.matchString(report, /`emptyHeadings`/, 'an empty heading reaches the person');
+  t.matchString(report, /`unlisted`/, 'so does what the lint counted past its samples');
   t.matchString(report, /`embedAtClose`/, 'a closing embed that failed reaches the person');
   const harnesses = ['enrich', 'triage']
     .map(name =>
@@ -378,6 +379,40 @@ test("what needs a look is the closing lint's to say, never a count from before 
       t.deepEqual(report.oneShots.cleanupLint, {totalFixed: 2, fixed}, 'what it mended stays');
       t.deepEqual(report.lint.failing, checks, 'what is left, each by name');
     }
+  } finally {
+    await done();
+  }
+});
+
+test("the closing lint's empty headings reach the report, a server without the check says so", async t => {
+  const {server, sweep, done} = await setUp();
+  const lintOf = checks => ({body: {ok: true, totalIssues: 0, coverage: {}, checks}});
+  const piece = i => ({id: `r${i}`, filePath: `p/${i}.md`, headings: [`Part ${i}`]});
+  const samples = Array.from({length: 10}, (_, i) => piece(i));
+  try {
+    server.routes['GET /system/lint'] = lintOf({
+      emptyHeadings: {count: 12, samples, advisory: true},
+      smallSplits: {
+        count: 1,
+        samples: [{filePath: 's.md', role: 'x', bytes: 1, bound: 9}],
+        advisory: true
+      }
+    });
+    const report = await sweep(['begin']);
+    t.equal(report.status, 'done');
+    t.deepEqual(
+      report.emptyHeadings,
+      samples.map(({filePath, headings}) => ({filePath, headings}))
+    );
+    t.deepEqual(report.unlisted, {emptyHeadings: 2}, 'what the lint counted past its samples');
+    t.deepEqual(report.lint.failing, {}, 'an advisory check fails nothing');
+    server.routes['GET /system/lint'] = lintOf({});
+    const older = await sweep(['begin']);
+    t.deepEqual(
+      [older.emptyHeadings, older.unlisted],
+      [null, {}],
+      'not checked, so not said as none'
+    );
   } finally {
     await done();
   }
