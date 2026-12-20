@@ -15,6 +15,7 @@ import {
   linesOf,
   planOf,
   retireAll,
+  retirementLines,
   run,
   stackOf
 } from '../plugins/program-clerk/scripts/lib/retire.mjs';
@@ -477,6 +478,34 @@ test("every project's pass runs under the sweep's lease, skipping a project with
   } finally {
     await server.close();
   }
+});
+
+test('the whole retirement names the projects with something to say, then a total', t => {
+  const row = (project, more = {}) => ({
+    ...{project, first: false, activeDays: 40, lessons: 3, stale: 0, due: 0, decisions: 2, held: 1},
+    ...{use: {wraps: 4, marking: 2}, stack: 0, stackLog: false, marks: 0},
+    ...more
+  });
+  const lines = retirementLines([
+    row('quiet'),
+    row('stale', {stale: 1, marks: 1}),
+    row('due', {due: 1}),
+    row('first', {first: true, marks: 1}),
+    row('log', {stack: 6, stackLog: true}),
+    row('unmarked', {use: {wraps: 5, marking: 2}}),
+    {project: 'broken', error: '500 on GET /notes/projects/broken/'}
+  ]);
+  t.deepEqual(
+    lines.map(line => line.split(':')[0]),
+    ['stale', 'due', 'first', 'log', 'unmarked', 'broken', 'projects']
+  );
+  t.equal(
+    lines.at(-1),
+    'projects: 6 passed, 1 not read; of those passed, 5 named above and 1 with nothing to say; lessons 18; decisions 12, moves held 6, as every pass holds them until search can rank the archive with live notes'
+  );
+  t.deepEqual(retirementLines([]), [
+    'projects: 0 passed, 0 not read; of those passed, 0 named above and 0 with nothing to say; lessons 0; decisions 0, moves held 0, as every pass holds them until search can rank the archive with live notes'
+  ]);
 });
 
 test('a stack with five or more dated entries reads as a log; dates cited as provenance do not', t => {

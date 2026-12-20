@@ -474,10 +474,31 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
   }
 };
 
+// The moves held are no project's own: every pass holds them, so the total alone counts them.
+const saysSomething = row =>
+  'error' in row ||
+  row.first ||
+  row.stale > 0 ||
+  row.due > 0 ||
+  row.stackLog ||
+  row.use.marking * 2 < row.use.wraps;
+
 const rowLine = row =>
-  row.error
+  'error' in row
     ? `${row.project}: not read: ${row.error}`
     : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.activeDays} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}${row.stackLog ? `; the stack reads as a log, ${row.stack} dated entries` : ''}`;
+
+/** A line for each project with something to say, then a total of all. */
+export const retirementLines = rows => {
+  const passed = rows.filter(row => !('error' in row));
+  const named = rows.filter(saysSomething);
+  const loud = named.filter(row => !('error' in row)).length;
+  const sum = key => passed.reduce((n, row) => n + row[key], 0);
+  return [
+    ...named.map(rowLine),
+    `projects: ${passed.length} passed, ${rows.length - passed.length} not read; of those passed, ${loud} named above and ${passed.length - loud} with nothing to say; lessons ${sum('lessons')}; decisions ${sum('decisions')}, moves held ${sum('held')}, as every pass holds them until search can rank the archive with live notes`
+  ];
+};
 
 export const run = async (
   argv,
@@ -540,10 +561,8 @@ export const run = async (
     }
     const rows = await retireAll({api, text, holder, today: localDay(now()), now});
     if (opts.out) writeFileSync(opts.out, JSON.stringify(rows, null, 2) + '\n');
-    for (const row of rows) out(rowLine(row));
-    const failed = rows.filter(row => row.error).length;
-    out(`projects: ${rows.length - failed} passed, ${failed} not read`);
-    if (failed) process.exitCode = 1;
+    for (const line of retirementLines(rows)) out(line);
+    if (rows.some(row => 'error' in row)) process.exitCode = 1;
     return;
   }
   if (command === 'plan') {

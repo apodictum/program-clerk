@@ -251,8 +251,9 @@ and nothing else of the sweep.
    or when `--exclude` names `retire`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`.
    It takes the account's sweep lease the driver gave back, plans each project with lessons or
    decisions by the data model (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`),
-   writes its marks, and prints a line a project and a total. It moves no decision. When another
-   sweep holds the lease, or the allowance is that low, report the line it prints.
+   writes its marks, and prints a line for each project with something to say, then a total of all.
+   It moves no decision. When another sweep holds the lease, or the allowance is that low, report
+   the line it prints.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its
@@ -293,9 +294,11 @@ and nothing else of the sweep.
      agents you started; `advisor`) and the model. Give each row's `calls`, `input`, and `output`,
      and how much of `input` came from the cache (`cacheRead`), which is priced far lower. Name no
      price.
-   - The retirement: each project's line as printed, then its symptoms in plain words: lessons stale
-     or due (a due lesson waits for an agent's review, which the plugin does not run yet), decisions
-     whose moves are held, a project whose wraps rarely mark a lesson used, since a lesson no wrap
-     marks ages as if unused, and a stack that reads as a log, with its way out: "Tell the project's
-     agent: rewrite the stack as a current view, by the data model."
+   - The retirement: its lines as printed, the total last, then what each named project's line says,
+     in plain words: not read, with why; a first pass, which started its lessons' clocks; lessons
+     stale or due (a due lesson waits for an agent's review, which the plugin does not run yet);
+     fewer than half of its wraps marking a lesson used, since a lesson no wrap marks ages as if
+     unused; and a stack that reads as a log, with its way out: "Tell the project's agent: rewrite
+     the stack as a current view, by the data model." The moves the total holds are no symptom:
+     every pass holds them.
    - Last, this line as written: "Nothing in this report is a task until you pick it."
