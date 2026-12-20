@@ -12,9 +12,9 @@ import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {rulesGiven} from './lease.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
 import {
-  bodyOf,
+  CLAUDE_CODE,
+  allMemory,
   claudeCodeElsewhere,
-  claudeCodeMemory,
   cutNote,
   dropRecord,
   keepRecord,
@@ -338,22 +338,36 @@ const projectFor = async (conn, api, cwd, env) => {
   }
 };
 
-// By project, the folders with none last; a number for each note, which the person's pick names.
+const placeOfNote = (conn, api, note, env) =>
+  note.global ? {global: true} : projectFor(conn, api, note.cwd, env);
+
+const labelOf = ({agent, project, global, why}) => {
+  if (global) return `${agent}, for every project`;
+  return project ? `${agent}, ${project}` : `${agent}, no project found, since ${why}`;
+};
+
+// The rank of a folder's place: an agent's folder for every project, then by project, then none.
+const rankOf = ({global, project}) => {
+  if (global) return 0;
+  return project === undefined ? 2 : 1;
+};
+
+// By agent and project, the folders with none last; a number for each note, which the person's pick names.
 const memory = async (conn, api, picks, env, out) => {
-  const notes = claudeCodeMemory(env);
+  const notes = allMemory(env);
   const elsewhere = claudeCodeElsewhere(env);
   const {notes: became} = readRecord(env);
   const stands = await standingsOf(api, became);
-  const places = new Map();
-  for (const {cwd} of notes)
-    if (!places.has(cwd)) places.set(cwd, await projectFor(conn, api, cwd, env));
-  const folders = [...new Set(notes.map(note => note.folder))].map(folder => {
+  const folders = [];
+  for (const folder of new Set(notes.map(note => note.folder))) {
     const inside = notes.filter(note => note.folder === folder);
-    return {folder, notes: inside, ...places.get(inside[0].cwd)};
-  });
+    const place = await placeOfNote(conn, api, inside[0], env);
+    folders.push({folder, agent: inside[0].agent, notes: inside, ...place});
+  }
   folders.sort(
     (a, b) =>
-      Number(a.project === undefined) - Number(b.project === undefined) ||
+      a.agent.localeCompare(b.agent) ||
+      rankOf(a) - rankOf(b) ||
       (a.project ?? '').localeCompare(b.project ?? '')
   );
   const listed = folders.flatMap(({notes}) => notes);
@@ -366,32 +380,28 @@ const memory = async (conn, api, picks, env, out) => {
   if (numbers.length) {
     for (const n of [...new Set(numbers)].sort((a, b) => a - b)) {
       const note = listed[n - 1];
-      const {project} = folders.find(({folder}) => folder === note.folder);
-      out(`${n}. ${project ?? 'no project'}: ${note.file}`);
+      out(`${n}. ${labelOf(folders.find(({folder}) => folder === note.folder))}: ${note.file}`);
       out(note.text.trimEnd());
     }
     return 0;
   }
-  if (listed.length === 0) out("Claude Code's memory: no note on this machine");
+  if (listed.length === 0) out('No agent keeps a memory of its own on this machine');
   else {
     const characters = listed.reduce((sum, note) => sum + note.text.length, 0);
     const tokens = Math.max(100, Math.round(characters / CHARS_A_TOKEN / 100) * 100);
     out(
-      `Claude Code's memory: ${plural(listed.length, 'note')} in ${plural(folders.length, 'folder')}, about ${tokens.toLocaleString('en-US')} tokens to read whole`
+      `The memory that agents keep of their own: ${plural(listed.length, 'note')} in ${plural(folders.length, 'folder')}, about ${tokens.toLocaleString('en-US')} tokens to read whole`
     );
   }
   let n = 0;
-  for (const {folder, notes, project, why} of folders) {
-    const count = plural(notes.length, 'note');
-    out(
-      project
-        ? `${project}: ${count} in ${folder}`
-        : `no project found, since ${why}: ${count} in ${folder}`
-    );
-    for (const {kind, day, about, file} of notes)
-      out(
-        `  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${file.slice(folder.length + 1)})${markOf(became[file], stands.get(file))}`
-      );
+  for (const place of folders) {
+    const {folder, notes} = place;
+    out(`${labelOf(place)}: ${plural(notes.length, 'note')} in ${folder}`);
+    for (const {kind, day, about, file, agent} of notes) {
+      const name = file.slice(folder.length + 1).replace(/#entry-[0-9a-f]{8}$/, '');
+      const mark = markOf(became[file], stands.get(file), agent);
+      out(`  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${name})${mark}`);
+    }
   }
   if (elsewhere)
     out(
@@ -403,17 +413,20 @@ const memory = async (conn, api, picks, env, out) => {
 const SETTLED = ['recorded', 'stale'];
 
 const PROPOSAL_STANDS = {
-  ready: ', accepted: ready to cut',
   waits: ', waiting for you',
   rejected: ', rejected',
   gone: ', and its note holds no such rule'
 };
 
-const markOf = (became, stand) => {
+// Claude Code's files are the person's to edit; another agent's memory is removed in that agent.
+const readyIn = agent => (agent === CLAUDE_CODE ? 'ready to cut' : `ready to remove in ${agent}`);
+
+const markOf = (became, stand, agent) => {
   if (became === undefined) return '';
-  if (became.as) return `; settled as ${became.as}: ready to cut`;
-  if (became.note) return `; written in ${became.note}: ready to cut`;
-  return `; proposed for ${became.whose}${PROPOSAL_STANDS[stand]}`;
+  if (became.as) return `; settled as ${became.as}: ${readyIn(agent)}`;
+  if (became.note) return `; written in ${became.note}: ${readyIn(agent)}`;
+  const said = stand === 'ready' ? `, accepted: ${readyIn(agent)}` : PROPOSAL_STANDS[stand];
+  return `; proposed for ${became.whose}${said}`;
 };
 
 const proposalStand = (status, isHeld) => {
@@ -453,9 +466,10 @@ const standingsOf = async (api, became) => {
   return stands;
 };
 
-// The notes the person picked, of those the account holds: each file goes, and its index lines.
+// The notes the person picked, of those the account holds: each of Claude Code's files goes, and its
+// index lines; another agent's is removed in that agent.
 const cutMemory = async (api, {all, names}, env, out) => {
-  const notes = claudeCodeMemory(env);
+  const notes = allMemory(env);
   const {notes: became} = readRecord(env);
   const stands = await standingsOf(api, became);
   const isReady = note => stands.get(note.file) === 'ready';
@@ -467,7 +481,8 @@ const cutMemory = async (api, {all, names}, env, out) => {
           throw new RangeError(`${name} is no note of an agent's memory on this machine`);
         if (!isReady(note)) {
           const mark =
-            markOf(became[note.file], stands.get(note.file)) || '; nothing filed from it';
+            markOf(became[note.file], stands.get(note.file), note.agent) ||
+            '; nothing filed from it';
           throw new Error(`nothing cut: ${note.file} is not ready${mark}`);
         }
         return note;
@@ -476,21 +491,27 @@ const cutMemory = async (api, {all, names}, env, out) => {
     out('no note is ready to cut');
     return 0;
   }
-  for (const note of picked) {
+  const own = picked.filter(note => note.agent === CLAUDE_CODE);
+  for (const note of picked.filter(note => note.agent !== CLAUDE_CODE))
+    out(
+      `in ${note.agent}, have it forget this one, which the account now holds: ${oneLine(note.about)}`
+    );
+  for (const note of own) {
     const lines = cutNote(note);
     out(`cut: ${note.file}${lines ? '' : ', which no line of MEMORY.md names'}`);
   }
+  if (own.length === 0) return 0;
   dropRecord(
     env,
-    picked.map(note => note.file)
+    own.map(note => note.file)
   );
-  out(`${plural(picked.length, 'note')} cut from Claude Code's memory`);
+  out(`${plural(own.length, 'note')} cut from Claude Code's memory`);
   return 0;
 };
 
 // One note the person picked: a rule proposed, a fact appended to a note, or settled with no write.
 const fileMemory = async (conn, api, {file, heading, project, note: target, as}, env, now, out) => {
-  const note = claudeCodeMemory(env).find(n => n.file === resolve(file));
+  const note = allMemory(env).find(n => n.file === resolve(file));
   if (note === undefined)
     throw new RangeError(`${file} is no note of an agent's memory on this machine`);
   const keep = became => keepRecord(env, note, became, new Date(now).toISOString());
@@ -500,7 +521,7 @@ const fileMemory = async (conn, api, {file, heading, project, note: target, as},
     return 0;
   }
   const head = headingOf(heading);
-  const body = bodyOf(note.text);
+  const {body} = note;
   if (target) {
     const answer = await api('/notes/edit', {
       method: 'POST',
@@ -521,9 +542,11 @@ const fileMemory = async (conn, api, {file, heading, project, note: target, as},
     whose = project;
     path = `projects/${whose}/feedback.md`;
   } else if (project) {
-    const found = await projectFor(conn, api, note.cwd, env);
+    const found = await placeOfNote(conn, api, note, env);
     if (found.project === undefined)
-      throw new Error(`${note.file} has no project, since ${found.why}`);
+      throw new Error(
+        `${note.file} has no project, since ${found.why ?? 'its agent keeps it for every project'}`
+      );
     whose = found.project;
     path = `projects/${whose}/feedback.md`;
   } else {

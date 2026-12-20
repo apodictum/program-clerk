@@ -924,14 +924,15 @@ Kiro's for some files alone, is proposed only by the headings you name, since a 
 applies everywhere. In Grok Build, the plugin doesn't know your file yet.
 
 Claude Code also keeps notes of its own for each project, outside the repository, in
-`~/.claude/projects/`, and no other agent reads them. `/pc import` lists them by project, in any
-agent, with each note's kind, date, and description. Your agent reads the notes you pick and says
-where each would go: a rule for one project or for every project, or a fact for the project's notes
-or a topic note, which the account's other members read too. It files them once you say yes, and a
-rule waits for you on the proposed rules page. In a later session, it offers to remove from Claude
-Code's folder the notes your account now holds, and their lines in its index, on your pick. A fact
-removed there no longer shows as each session starts, and an agent finds it by a search or in its
-note: file a fact that every session needs as a rule.
+`~/.claude/projects/`, and so does Goose's Memory extension, where you turned it on. No other agent
+reads them. `/pc import` lists them by agent and project, in any agent, with each note's kind, date,
+and description. Your agent reads the notes you pick and says where each would go: a rule for one
+project or for every project, or a fact for the project's notes or a topic note, which the account's
+other members read too. It files them once you say yes, and a rule waits for you on the proposed
+rules page. In a later session, it offers to remove from Claude Code's folder the notes your account
+now holds, and their lines in its index, on your pick, and names the ones to have Goose forget. A
+fact removed there no longer shows as each session starts, and an agent finds it by a search or in
+its note: file a fact that every session needs as a rule.
 
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:
@@ -1350,6 +1351,8 @@ The plugin reads some of your agent's own files on your machine:
 - **The notes Claude Code keeps of its own,** in `~/.claude/projects/`, which `rules.mjs memory`
   lists by project with each note's description. It reads a note whole only when you pick it, and it
   learns a folder's project from the working folder that a transcript beside it records.
+- **The entries Goose's Memory extension keeps,** in its own folder and in `.goose/memory/` in each
+  folder that its sessions record, read the same way.
 
 Program Clerk gets none of their text but what `/pc reflect` files, and the notes of Claude Code's
 that you pick in `/pc import`. In Claude Code, that is every proposal and question it makes, some

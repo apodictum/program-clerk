@@ -4,7 +4,8 @@
 import {existsSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import {claudeFolderOf} from './account-rules.mjs';
-import {projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
+import {hashOf, projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
+import {gooseFile, gooseRows} from './goose-home.mjs';
 import {jsonOf} from './http.mjs';
 import {headOf, rowsIn} from './sessions/rows.mjs';
 
@@ -23,6 +24,11 @@ const mtimeOf = file => {
     return 0;
   }
 };
+
+export const CLAUDE_CODE = 'Claude Code';
+export const GOOSE = 'Goose';
+
+const dayOfFile = file => new Date(mtimeOf(file)).toISOString().slice(0, 10);
 
 const FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const DAY = /^\d{4}-\d{2}-\d{2}/;
@@ -46,11 +52,13 @@ const noteAt = (file, place) => {
   const [first = ''] = bodyOf(text).split(/\r?\n/);
   return {
     ...place,
+    agent: CLAUDE_CODE,
     file,
     text,
+    body: bodyOf(text),
     kind: fields.type ?? '',
     about: fields.description || fields.name || first,
-    day: DAY.exec(fields.modified ?? '')?.[0] ?? new Date(mtimeOf(file)).toISOString().slice(0, 10)
+    day: DAY.exec(fields.modified ?? '')?.[0] ?? dayOfFile(file)
   };
 };
 
@@ -91,13 +99,67 @@ export const claudeCodeElsewhere = env => {
   return typeof named === 'string' ? named : '';
 };
 
+// Goose's Memory extension: a file a category, its entries apart by a blank line, each opening with
+// its tags on a `# ` line where it has any. A note is one entry, named by its file and its text.
+const ENTRY = /^(.*)#entry-([0-9a-f]{8})$/;
+const entriesOf = text =>
+  text
+    .split(/\r?\n\r?\n/)
+    .map(entry => entry.trim())
+    .filter(Boolean);
+
+const gooseNotes = (folder, place) =>
+  namesIn(folder)
+    .filter(name => name.endsWith('.txt'))
+    .sort()
+    .flatMap(name => {
+      const path = join(folder, name);
+      return entriesOf(readText(path)).map(entry => {
+        const [first, ...rest] = entry.split(/\r?\n/);
+        const body = (first.startsWith('# ') ? rest.join('\n') : entry).trim();
+        return {
+          ...place,
+          agent: GOOSE,
+          folder,
+          file: `${path}#entry-${hashOf(entry).slice(0, 8)}`,
+          text: entry,
+          body,
+          kind: name.slice(0, -'.txt'.length),
+          about: body.split(/\r?\n/)[0],
+          day: dayOfFile(path)
+        };
+      });
+    });
+
+/** Goose's: one folder for every project, and one in each folder its sessions worked in. */
+export const gooseMemory = env => {
+  const dirs = gooseRows(env, 'SELECT DISTINCT working_dir AS dir FROM sessions')
+    .map(row => row.dir)
+    .filter(dir => typeof dir === 'string' && dir !== '')
+    .sort();
+  return [
+    ...gooseNotes(gooseFile('config', 'memory', env), {cwd: '', global: true}),
+    ...dirs.flatMap(dir => gooseNotes(join(dir, '.goose', 'memory'), {cwd: dir}))
+  ];
+};
+
+/** Every agent's notes on this machine. */
+export const allMemory = env => [...claudeCodeMemory(env), ...gooseMemory(env)];
+
+// A file, or an entry while its file holds it.
+const isThere = id => {
+  const [, path, hash] = ENTRY.exec(id) ?? [];
+  if (path === undefined) return existsSync(id);
+  return entriesOf(readText(path)).some(entry => hashOf(entry).startsWith(hash));
+};
+
 const recordFile = env => join(stateDir(env), 'memory.json');
 
 /** What each note taken became, by its file, and when each folder was last taken from; kept while they are there. */
 export const readRecord = env => {
   const {notes = {}, imports = {}} = jsonOf(readText(recordFile(env))) ?? {};
   const there = entries =>
-    Object.fromEntries(Object.entries(entries).filter(([path]) => existsSync(path)));
+    Object.fromEntries(Object.entries(entries).filter(([id]) => isThere(id)));
   return {notes: there(notes), imports: there(imports)};
 };
 

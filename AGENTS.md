@@ -506,8 +506,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
     it can neither give one for the person nor misstate theirs.
   - `memory.mjs` reads what an agent keeps of its own across sessions, a reader an agent. A Claude
     Code folder's project comes from the `cwd` that a transcript beside it records, never from its
-    name. What each note taken became is kept in the state folder's `memory.json`, an entry while
-    its file is there.
+    name. A Goose note is an entry of a category's file, named by the file and a hash of its text,
+    and only Claude Code's files are the plugin's to delete. What each note taken became is kept in
+    the state folder's `memory.json`, an entry while its file or entry is there.
   - `/pc reflect` files a repeated rule of the project's, the team's, or a file of the checkout. One
     of the person's note, or of a file under their home folder in any agent, is printed for them, as
     is each finding whose words `quotes.mjs` finds in those.

@@ -3,6 +3,7 @@ import {join} from 'node:path';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/rules-cli.mjs';
 import {isLaunched} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
+import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const SHOP = 'github.com/example/shop';
@@ -33,7 +34,7 @@ const world = async (routes = {}) => {
     }),
     ...routes
   });
-  const env = hookEnv(home, server.base);
+  const env = {...hookEnv(home, server.base), GOOSE_PATH_ROOT: join(home, 'goose')};
   const projects = join(env.CLAUDE_CONFIG_DIR, 'projects');
   const folder = (name, cwd, notes) => {
     const dir = join(projects, name);
@@ -101,24 +102,24 @@ test("memory lists Claude Code's notes by project, and reads whole the ones pick
     t.equal(await w.cli(['memory']), 0, w.lines.join('\n'));
     t.matchString(
       w.lines[0],
-      /^Claude Code's memory: 5 notes in 4 folders, about \d+ tokens to read whole$/
+      /^The memory that agents keep of their own: 5 notes in 4 folders, about \d+ tokens to read whole$/
     );
     t.deepEqual(w.lines.slice(1), [
-      `shop: 2 notes in ${shopMemory}`,
+      `Claude Code, shop: 2 notes in ${shopMemory}`,
       '  1. feedback, 2026-12-17: Run lint before you stop (feedback_lint.md)',
       '  2. reference, 2026-12-05: The board lives in Linear (reference_board.md)',
-      `no project found, since no transcript beside it says which checkout it is: 1 note in ${lost}`,
+      `Claude Code, no project found, since no transcript beside it says which checkout it is: 1 note in ${lost}`,
       '  3. user, 2026-12-05: Ana writes Go (user_role.md)',
-      `no project found, since its working folder, ${join(w.shop, '..', 'moved')}, is not on this machine: 1 note in ${moved}`,
+      `Claude Code, no project found, since its working folder, ${join(w.shop, '..', 'moved')}, is not on this machine: 1 note in ${moved}`,
       '  4. user, 2026-12-05: B (b.md)',
-      `no project found, since its working folder, ${plain}, is no git checkout: 1 note in ${loose}`,
+      `Claude Code, no project found, since its working folder, ${plain}, is no git checkout: 1 note in ${loose}`,
       '  5. user, 2026-12-05: A (a.md)'
     ]);
 
     w.lines.length = 0;
     t.equal(await w.cli(['memory', '3', '1']), 0);
     const text = w.lines.join('\n');
-    t.ok(text.includes(`1. shop: ${join(shopMemory, 'feedback_lint.md')}`), text);
+    t.ok(text.includes(`1. Claude Code, shop: ${join(shopMemory, 'feedback_lint.md')}`), text);
     t.ok(text.includes('Run lint.') && text.includes('Go.'), 'each picked note whole');
     t.notOk(text.includes('ENG.'), 'and no other');
     t.ok(text.indexOf('Run lint.') < text.indexOf('Go.'), 'in the order of the list');
@@ -133,7 +134,7 @@ test('memory says when there is none, and when Claude Code keeps it in a folder 
   const w = await world();
   try {
     t.equal(await w.cli(['memory']), 0);
-    t.deepEqual(w.lines, ["Claude Code's memory: no note on this machine"]);
+    t.deepEqual(w.lines, ['No agent keeps a memory of its own on this machine']);
     mkdirSync(w.env.CLAUDE_CONFIG_DIR, {recursive: true});
     writeFileSync(
       join(w.env.CLAUDE_CONFIG_DIR, 'settings.json'),
@@ -258,12 +259,12 @@ test('memory-file files a picked note as a proposal or a fact, and the list says
     w.lines.length = 0;
     await w.cli(['memory']);
     t.deepEqual(w.lines.slice(1), [
-      `shop: 4 notes in ${shopMemory}`,
+      `Claude Code, shop: 4 notes in ${shopMemory}`,
       '  1. feedback, 2026-12-05: Run lint (feedback_lint.md); proposed for shop, waiting for you',
       '  2. project, 2026-12-05: Old work (project_old.md); settled as stale: ready to cut',
       `  3. reference, 2026-12-05: The board (reference_board.md); written in ${stack}: ready to cut`,
       '  4. user, 2026-12-05: A key (user_key.md)',
-      `no project found, since no transcript beside it says which checkout it is: 2 notes in ${lost}`,
+      `Claude Code, no project found, since no transcript beside it says which checkout it is: 2 notes in ${lost}`,
       '  5. feedback, 2026-12-05: Go first (feedback_go.md); proposed for shop, waiting for you',
       '  6. user, 2026-12-05: Ana writes Go (user_role.md); proposed for every project, waiting for you'
     ]);
@@ -419,3 +420,89 @@ test("Codex's launcher runs the list and the filing, and no cut, which deletes o
   );
   t.notOk(isLaunched('rules', ['memory-cut', '--all']));
 });
+
+test(
+  "memory reads Goose's entries, for every project and in each folder it worked in",
+  {skip: !hasSqlite()},
+  async t => {
+    const w = await world({
+      'GET /proposals': {body: {items: []}},
+      'GET /notes/*': {status: 404, body: {}}
+    });
+    try {
+      const root = w.env.GOOSE_PATH_ROOT;
+      const shared = join(root, 'config', 'memory');
+      const local = join(w.shop, '.goose', 'memory');
+      const write = (folder, name, text) => {
+        mkdirSync(folder, {recursive: true});
+        writeFileSync(join(folder, name), text);
+        utimesSync(
+          join(folder, name),
+          new Date('2026-12-05T12:00:00Z'),
+          new Date('2026-12-05T12:00:00Z')
+        );
+      };
+      write(shared, 'preferences.txt', '# style\nUse tabs.\n\nAnswer briefly.\n\n');
+      write(local, 'build.txt', '# commands\nRun npm run check.\n\n');
+      mkdirSync(join(root, 'data', 'sessions'), {recursive: true});
+      const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
+      const db = new DatabaseSync(join(root, 'data', 'sessions', 'sessions.db'));
+      db.exec(
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY, session_type TEXT NOT NULL DEFAULT 'user', working_dir TEXT NOT NULL)"
+      );
+      db.prepare('INSERT INTO sessions (id, working_dir) VALUES (?, ?)').run('s1', w.shop);
+      db.close();
+
+      t.equal(await w.cli(['memory']), 0, w.lines.join('\n'));
+      t.deepEqual(w.lines.slice(1), [
+        `Goose, for every project: 2 notes in ${shared}`,
+        '  1. preferences, 2026-12-05: Use tabs. (preferences.txt)',
+        '  2. preferences, 2026-12-05: Answer briefly. (preferences.txt)',
+        `Goose, shop: 1 note in ${local}`,
+        '  3. build, 2026-12-05: Run npm run check. (build.txt)'
+      ]);
+
+      w.lines.length = 0;
+      await w.cli(['memory', '1']);
+      const [, id] = /^1\. Goose, for every project: (.*)$/.exec(w.lines[0]) ?? [];
+      t.matchString(id, /preferences\.txt#entry-[0-9a-f]{8}$/);
+      t.equal(w.lines[1], '# style\nUse tabs.');
+      await t.rejects(
+        w.cli(['memory-file', id, '--heading', 'Tabs', '--project']),
+        /every project/
+      );
+      t.equal(await w.cli(['memory-file', id, '--as', 'recorded']), 0);
+
+      w.lines.length = 0;
+      await w.cli(['memory']);
+      t.equal(
+        w.lines[2],
+        '  1. preferences, 2026-12-05: Use tabs. (preferences.txt); settled as recorded: ready to remove in Goose'
+      );
+      w.lines.length = 0;
+      t.equal(await w.cli(['memory-cut', '--all']), 0);
+      t.deepEqual(w.lines, [
+        'in Goose, have it forget this one, which the account now holds: Use tabs.'
+      ]);
+      t.equal(
+        readFileSync(join(shared, 'preferences.txt'), 'utf8'),
+        '# style\nUse tabs.\n\nAnswer briefly.\n\n',
+        'Goose removes its own'
+      );
+
+      write(shared, 'preferences.txt', 'Answer briefly.\n\n');
+      w.lines.length = 0;
+      await w.cli(['memory']);
+      t.equal(
+        w.lines[1],
+        `Goose, for every project: 1 note in ${shared}`,
+        'gone once Goose forgot it'
+      );
+      w.lines.length = 0;
+      t.equal(await w.cli(['memory-cut', '--all']), 0);
+      t.deepEqual(w.lines, ['no note is ready to cut'], 'and so is its record');
+    } finally {
+      await w.done();
+    }
+  }
+);
