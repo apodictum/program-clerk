@@ -614,3 +614,13 @@ test("/pickup's line counts the notes for this checkout newer than their folder'
     await w.done();
   }
 });
+
+test('the skill says that a note the person leaves takes no command, since a later cut removes a settled one', t => {
+  const skill = readFileSync(
+    new URL('../plugins/program-clerk/skills/pc/SKILL.md', import.meta.url),
+    'utf8'
+  );
+  const words = text => new RegExp(text.split(' ').join('\\s+'));
+  t.matchString(skill, words('takes no command'), 'a note to leave as it is');
+  t.matchString(skill, words('a later cut removes'), 'why recorded and stale are not for that');
+});

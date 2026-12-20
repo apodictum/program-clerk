@@ -206,7 +206,8 @@ after the file's steps, or alone when the person asks:
    - a fact for every project, appended to a topic note, which the account's other members read too:
      say so;
    - said already by a rule or a note: name where;
-   - stale, such as work since done.
+   - stale, such as work since done;
+   - left as it is, such as work still under way: it takes no command.
 
    Wait for their yes, or their changes.
 
@@ -221,9 +222,10 @@ after the file's steps, or alone when the person asks:
 
    The first proposes the note's words for every project, and `--project` for its project, or
    `--project=<name>` for the one the person named. `--note` appends them to that note, and `--as`,
-   `recorded` or `stale`, writes nothing. Give the person the addresses it prints. A note the server
-   refuses, such as one that holds a secret, stays where it is: tell the person, and send it no
-   other way.
+   `recorded` or `stale`, writes nothing. Mark a note `recorded` only where a rule or a note holds
+   its words already, and `stale` only where it no longer holds, since a later cut removes a settled
+   note. Give the person the addresses it prints. A note the server refuses, such as one that holds
+   a secret, stays where it is: tell the person, and send it no other way.
 
 7. **Cut** what the account now holds, in a later session: `memory` marks such a note
    `ready to cut`. First tell the person that a cut removes the file and its line in Claude Code's
