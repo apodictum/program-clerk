@@ -34,7 +34,11 @@ const world = async (routes = {}) => {
     }),
     ...routes
   });
-  const env = {...hookEnv(home, server.base), GOOSE_PATH_ROOT: join(home, 'goose')};
+  const env = {
+    ...hookEnv(home, server.base),
+    GOOSE_PATH_ROOT: join(home, 'goose'),
+    CODEX_HOME: join(home, 'codex')
+  };
   const projects = join(env.CLAUDE_CONFIG_DIR, 'projects');
   const folder = (name, cwd, notes) => {
     const dir = join(projects, name);
@@ -506,3 +510,71 @@ test(
     }
   }
 );
+
+test("memory reads Codex's handbook by working folder, and its summary for every project", async t => {
+  const w = await world({
+    'GET /proposals': {body: {items: []}},
+    'GET /notes/*': {status: 404, body: {}}
+  });
+  try {
+    const folder = join(w.env.CODEX_HOME, 'memories');
+    mkdirSync(folder, {recursive: true});
+    const at = name => join(folder, name);
+    writeFileSync(
+      at('MEMORY.md'),
+      [
+        '# Task Group: Shop builds',
+        `applies_to: cwd=${w.shop}; reuse_rule=this checkout`,
+        '## Task 1: ran the checks',
+        '',
+        '# Task Group: Elsewhere',
+        'applies_to: cwd=/nowhere/at/all; reuse_rule=none',
+        ''
+      ].join('\n')
+    );
+    writeFileSync(
+      at('memory_summary.md'),
+      [
+        'v1',
+        '## User Profile',
+        'Writes Go.',
+        '',
+        '## User preferences',
+        '- Brief answers.',
+        '',
+        "## What's in Memory",
+        '- shop',
+        ''
+      ].join('\n')
+    );
+    for (const name of ['MEMORY.md', 'memory_summary.md'])
+      utimesSync(at(name), new Date('2026-12-05T12:00:00Z'), new Date('2026-12-05T12:00:00Z'));
+
+    t.equal(await w.cli(['memory']), 0, w.lines.join('\n'));
+    t.deepEqual(w.lines.slice(1), [
+      `Codex, for every project: 2 notes in ${folder}`,
+      '  1. summary, 2026-12-05: User Profile (memory_summary.md)',
+      '  2. summary, 2026-12-05: User preferences (memory_summary.md)',
+      `Codex, shop: 1 note in ${folder}`,
+      '  3. task group, 2026-12-05: Shop builds (MEMORY.md)',
+      `Codex, no project found, since its working folder, /nowhere/at/all, is not on this machine: 1 note in ${folder}`,
+      '  4. task group, 2026-12-05: Elsewhere (MEMORY.md)'
+    ]);
+
+    w.lines.length = 0;
+    await w.cli(['memory', '2']);
+    const [, id] = /^2\. Codex, for every project: (.*)$/.exec(w.lines[0]) ?? [];
+    t.equal(await w.cli(['memory-file', id, '--as', 'recorded']), 0);
+    w.lines.length = 0;
+    t.equal(await w.cli(['memory-cut', '--all']), 0);
+    t.deepEqual(w.lines, [
+      'in Codex, no note is removed alone, since it rebuilds its memory from its sessions: User preferences'
+    ]);
+    t.ok(
+      readFileSync(at('memory_summary.md'), 'utf8').includes('Brief answers.'),
+      'Codex keeps its files'
+    );
+  } finally {
+    await w.done();
+  }
+});

@@ -13,6 +13,8 @@ import {rulesGiven} from './lease.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
 import {
   CLAUDE_CODE,
+  CODEX,
+  GOOSE,
   allMemory,
   claudeCodeElsewhere,
   cutNote,
@@ -359,10 +361,12 @@ const memory = async (conn, api, picks, env, out) => {
   const {notes: became} = readRecord(env);
   const stands = await standingsOf(api, became);
   const folders = [];
-  for (const folder of new Set(notes.map(note => note.folder))) {
-    const inside = notes.filter(note => note.folder === folder);
+  // A folder, and the working folder its notes name: Codex keeps every project's in one file.
+  const keyOf = note => [note.folder, note.global ? '' : note.cwd].join('\t');
+  for (const key of new Set(notes.map(keyOf))) {
+    const inside = notes.filter(note => keyOf(note) === key);
     const place = await placeOfNote(conn, api, inside[0], env);
-    folders.push({folder, agent: inside[0].agent, notes: inside, ...place});
+    folders.push({folder: inside[0].folder, key, agent: inside[0].agent, notes: inside, ...place});
   }
   folders.sort(
     (a, b) =>
@@ -380,7 +384,7 @@ const memory = async (conn, api, picks, env, out) => {
   if (numbers.length) {
     for (const n of [...new Set(numbers)].sort((a, b) => a - b)) {
       const note = listed[n - 1];
-      out(`${n}. ${labelOf(folders.find(({folder}) => folder === note.folder))}: ${note.file}`);
+      out(`${n}. ${labelOf(folders.find(({key}) => key === keyOf(note)))}: ${note.file}`);
       out(note.text.trimEnd());
     }
     return 0;
@@ -419,7 +423,16 @@ const PROPOSAL_STANDS = {
 };
 
 // Claude Code's files are the person's to edit; another agent's memory is removed in that agent.
-const readyIn = agent => (agent === CLAUDE_CODE ? 'ready to cut' : `ready to remove in ${agent}`);
+const REMOVED_IN = {
+  [CODEX]: 'held in Codex, which rebuilds its memory from its sessions',
+  [GOOSE]: 'ready to remove in Goose'
+};
+const readyIn = agent => (agent === CLAUDE_CODE ? 'ready to cut' : REMOVED_IN[agent]);
+
+const TELL = {
+  [CODEX]: 'in Codex, no note is removed alone, since it rebuilds its memory from its sessions:',
+  [GOOSE]: 'in Goose, have it forget this one, which the account now holds:'
+};
 
 const markOf = (became, stand, agent) => {
   if (became === undefined) return '';
@@ -493,9 +506,7 @@ const cutMemory = async (api, {all, names}, env, out) => {
   }
   const own = picked.filter(note => note.agent === CLAUDE_CODE);
   for (const note of picked.filter(note => note.agent !== CLAUDE_CODE))
-    out(
-      `in ${note.agent}, have it forget this one, which the account now holds: ${oneLine(note.about)}`
-    );
+    out(`${TELL[note.agent]} ${oneLine(note.about)}`);
   for (const note of own) {
     const lines = cutNote(note);
     out(`cut: ${note.file}${lines ? '' : ', which no line of MEMORY.md names'}`);

@@ -2,6 +2,7 @@
 // that names its checkout.
 
 import {existsSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {homedir} from 'node:os';
 import {basename, join} from 'node:path';
 import {claudeFolderOf} from './account-rules.mjs';
 import {hashOf, projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
@@ -26,6 +27,7 @@ const mtimeOf = file => {
 };
 
 export const CLAUDE_CODE = 'Claude Code';
+export const CODEX = 'Codex';
 export const GOOSE = 'Goose';
 
 const dayOfFile = file => new Date(mtimeOf(file)).toISOString().slice(0, 10);
@@ -143,8 +145,57 @@ export const gooseMemory = env => {
   ];
 };
 
+// Codex's memory, which its own consolidation writes and rewrites: each `# ` block of `MEMORY.md`, which
+// names its working folder in `applies_to: cwd=`, and each `## ` section of `memory_summary.md`, for every
+// project but its index.
+const sectionsAt = (text, mark) => {
+  const blocks = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith(mark)) blocks.push([line]);
+    else blocks.at(-1)?.push(line);
+  }
+  return blocks.map(lines => lines.join('\n').trim());
+};
+
+const codexNotes = (folder, name, mark, place) => {
+  const path = join(folder, name);
+  return sectionsAt(readText(path), mark)
+    .filter(block => !/^## What's in Memory/i.test(block))
+    .map(block => {
+      const [heading, ...rest] = block.split(/\r?\n/);
+      const cwd = /applies_to:\s*cwd=([^;\r\n]+)/.exec(block)?.[1].trim() ?? '';
+      return {
+        ...place(cwd),
+        agent: CODEX,
+        folder,
+        file: `${path}#entry-${hashOf(block).slice(0, 8)}`,
+        text: block,
+        body: rest.join('\n').trim(),
+        kind: mark === '# ' ? 'task group' : 'summary',
+        about: heading.slice(mark.length).replace(/^Task Group:\s*/, ''),
+        day: dayOfFile(path)
+      };
+    });
+};
+
+/** Codex's: `memories/`, or `memories_v2/` in a newer home, both while it moves to the second. */
+export const codexMemory = env => {
+  const home = env.CODEX_HOME || join(homedir(), '.codex');
+  return ['memories', 'memories_v2'].flatMap(name => {
+    const folder = join(home, name);
+    return [
+      ...codexNotes(folder, 'memory_summary.md', '## ', () => ({cwd: '', global: true})),
+      ...codexNotes(folder, 'MEMORY.md', '# ', cwd => ({cwd}))
+    ];
+  });
+};
+
 /** Every agent's notes on this machine. */
-export const allMemory = env => [...claudeCodeMemory(env), ...gooseMemory(env)];
+export const allMemory = env => [
+  ...claudeCodeMemory(env),
+  ...codexMemory(env),
+  ...gooseMemory(env)
+];
 
 // A file, or an entry while its file holds it.
 const isThere = id => {

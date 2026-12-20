@@ -183,9 +183,9 @@ settle: they say which text stands.
 
 ### The notes an agent keeps of its own
 
-Claude Code keeps notes of its own for each project, outside the checkout, and so does Goose where
-the person turned on its Memory extension. Take them after the file's steps, or alone when the
-person asks:
+Claude Code keeps notes of its own for each project, outside the checkout, and so do Goose, where
+the person turned on its Memory extension, and Codex, where they turned on its memories. Take them
+after the file's steps, or alone when the person asks:
 
 4. **List them,** and show the person the list as printed:
 
@@ -229,7 +229,7 @@ person asks:
    `ready to cut`. First tell the person that a cut removes the file and its line in Claude Code's
    index, which each session loads as it starts, so a fact cut from it is found afterward only by a
    search or in its note, and a rule reaches every session from their rules. For another agent's
-   note, the command names what to have that agent forget. On their yes:
+   note, the command says how that agent removes it, or that it can't. On their yes:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-cut --all
