@@ -4,34 +4,37 @@
 # ends, and one that fails prints the end of its output.
 #
 #   tests/containers/free.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   LANES=<n> runs n at a time, 4 by default.
+#   LANES=<n> runs n at a time, 8 by default: the stages mostly wait.
 
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 ref=${1:-HEAD}
-lanes=${LANES:-4}
-# Above the longest, which took nine minutes.
+lanes=${LANES:-8}
+# Above the longest, which took over five minutes.
 cap_s=1500
-# The longest first, which fills the lanes evenly.
+# A script, its stage, and one version of OpenCode. The longest first, which fills the lanes evenly.
 stages=(
-  'opencode.sh reflect'
-  'opencode.sh sessions'
-  'opencode.sh sweep'
+  'opencode.sh reflect 1'
+  'opencode.sh sessions 1'
   'goose.sh sessions'
+  'opencode.sh reflect 2'
   'goose.sh reflect'
   'copilot.sh questions'
   'sessions.sh'
   'copilot.sh sessions'
-  'codex.sh sessions'
   'agy.sh sessions'
+  'opencode.sh sessions 2'
+  'codex.sh sessions'
   'agy.sh limits'
+  'opencode.sh sweep 1'
   'agy.sh reflect'
   'codex.sh limits'
   'codex.sh routes'
+  'opencode.sh sweep 2'
+  'goose.sh sweep'
   'old-node.sh'
   'agy.sh sweep'
-  'goose.sh sweep'
   'smoke.sh'
 )
 
@@ -51,10 +54,10 @@ stop() {
 }
 trap stop EXIT
 
-# run <script> [<stage>]
+# run <script> [<stage> [<version>]]
 run() {
-  local name=${1%.sh}${2:+ $2} log=$logs/${1%.sh}${2:+-$2}.txt started=$SECONDS code=0
-  STAGE=${2:-} timeout "$cap_s" "$here/$1" "$ref" > "$log" 2>&1 < /dev/null 8>&- || code=$?
+  local name=${1%.sh}${2:+ $2}${3:+ $3} log=$logs/${1%.sh}${2:+-$2}${3:+-$3}.txt started=$SECONDS code=0
+  STAGE=${2:-} VERSIONS=${3:-} timeout "$cap_s" "$here/$1" "$ref" > "$log" 2>&1 < /dev/null 8>&- || code=$?
   local took="$((SECONDS - started)) s"
   if ((code == 0)); then
     echo "ok: $name, $took"
@@ -65,6 +68,8 @@ run() {
   return 1
 }
 
+echo "Tests of the Program Clerk plugin in each agent's latest release, on a stand-in model:"
+echo "${#stages[@]} stages, $lanes at a time, each listed when it ends"
 failed=0
 if ! "$here/build.sh" base claude agy codex copilot > "$logs/build.txt" 2>&1 < /dev/null 8>&-; then
   echo "FAILED: the images, whole in $logs/build.txt: the stages go on in the ones that are here"
@@ -78,10 +83,10 @@ settle() {
 }
 for stage in "${stages[@]}"; do
   if ((running == lanes)); then settle; else ((++running)); fi
-  # shellcheck disable=SC2086 # a script and its stage
+  # shellcheck disable=SC2086 # a script, its stage, and a version
   run $stage &
 done
 while ((running-- > 0)); do settle; done
 
-echo "== $passed of ${#stages[@]} stages passed"
+echo "== $passed of ${#stages[@]} stages passed in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 ((failed == 0))
