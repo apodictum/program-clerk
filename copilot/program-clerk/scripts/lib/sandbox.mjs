@@ -73,6 +73,8 @@ export const isLaunched = (name, args, env = process.env) => {
     return args[0] === 'verify'
       ? !args.some(arg => ELSEWHERE.test(arg))
       : args.length === 1 && args[0] === 'who';
+  // A cut names files to delete outside the temp folder.
+  if (name === 'rules' && args[0] === 'memory-cut') return false;
   return (
     LAUNCHED.has(name) &&
     !args.some(arg => WRITES.test(arg)) &&

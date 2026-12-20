@@ -1,7 +1,8 @@
-import {mkdirSync, utimesSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/rules-cli.mjs';
+import {isLaunched} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const SHOP = 'github.com/example/shop';
@@ -160,7 +161,16 @@ test('memory-file files a picked note as a proposal or a fact, and the list says
         ? {status: 422, body: {code: 'secretDetected', error: 'it holds a secret'}}
         : {status: 201, body: {id: `p${json.heading.length}`, status: 'open'}},
     'POST /notes/edit': {body: {path: 'projects/shop/stack.md'}},
-    'GET /system/app': {body: {url: 'https://app.example/'}}
+    'GET /system/app': {body: {url: 'https://app.example/'}},
+    'GET /proposals': {
+      body: {
+        items: [
+          {id: 'p11', status: 'open'},
+          {id: 'p16', status: 'open'}
+        ]
+      }
+    },
+    'GET /notes/*': {status: 404, body: {code: 'notFound'}}
   });
   try {
     const shopMemory = w.folder('-shop', w.shop, {
@@ -249,13 +259,13 @@ test('memory-file files a picked note as a proposal or a fact, and the list says
     await w.cli(['memory']);
     t.deepEqual(w.lines.slice(1), [
       `shop: 4 notes in ${shopMemory}`,
-      '  1. feedback, 2026-12-05: Run lint (feedback_lint.md); proposed for shop',
-      '  2. project, 2026-12-05: Old work (project_old.md); settled as stale',
-      `  3. reference, 2026-12-05: The board (reference_board.md); written in ${stack}`,
+      '  1. feedback, 2026-12-05: Run lint (feedback_lint.md); proposed for shop, waiting for you',
+      '  2. project, 2026-12-05: Old work (project_old.md); settled as stale: ready to cut',
+      `  3. reference, 2026-12-05: The board (reference_board.md); written in ${stack}: ready to cut`,
       '  4. user, 2026-12-05: A key (user_key.md)',
       `no project found, since no transcript beside it says which checkout it is: 2 notes in ${lost}`,
-      '  5. feedback, 2026-12-05: Go first (feedback_go.md); proposed for shop',
-      '  6. user, 2026-12-05: Ana writes Go (user_role.md); proposed for every project'
+      '  5. feedback, 2026-12-05: Go first (feedback_go.md); proposed for shop, waiting for you',
+      '  6. user, 2026-12-05: Ana writes Go (user_role.md); proposed for every project, waiting for you'
     ]);
 
     const role = at(lost, 'user_role.md');
@@ -275,4 +285,137 @@ test('memory-file files a picked note as a proposal or a fact, and the list says
   } finally {
     await w.done();
   }
+});
+
+test('memory-cut removes the notes the account holds, with their index lines, and no other', async t => {
+  const ids = {'## Run lint': 'pa', '## Go first': 'pb', '## Ana writes Go': 'pc'};
+  const statuses = [
+    {id: 'pa', status: 'accepted', path: 'projects/shop/feedback.md'},
+    {id: 'pb', status: 'open', path: 'projects/shop/feedback.md'},
+    {id: 'pc', status: 'rejected', path: '_rules/people/p1.md'}
+  ];
+  const w = await world({
+    'GET /rules/me': {
+      status: 404,
+      body: {code: 'notFound', details: {path: '_rules/people/p1.md'}}
+    },
+    'POST /proposals': ({json}) => ({status: 201, body: {id: ids[json.heading], status: 'open'}}),
+    'POST /notes/edit': {body: {}},
+    'GET /system/app': {body: {url: 'https://app.example/'}},
+    'GET /proposals': ({url}) => ({
+      body: {items: statuses.filter(p => p.path === url.searchParams.get('path'))}
+    }),
+    'GET /notes/projects/shop/feedback.md': {
+      body: '---\ntitle: shop\n---\n## Run lint\n\nRun lint.\n'
+    },
+    'GET /notes/*': {status: 404, body: {code: 'notFound'}}
+  });
+  try {
+    const memory = w.folder('-shop', w.shop, {
+      'feedback_go.md': noteText({
+        name: 'go',
+        description: 'Go first',
+        type: 'feedback',
+        body: 'Use Go.'
+      }),
+      'feedback_lint.md': noteText({
+        name: 'lint',
+        description: 'Run lint',
+        type: 'feedback',
+        body: 'Run lint.'
+      }),
+      'project_old.md': noteText({
+        name: 'old',
+        description: 'Old work',
+        type: 'project',
+        body: 'Done.'
+      }),
+      'reference_board.md': noteText({
+        name: 'board',
+        description: 'The board',
+        type: 'reference',
+        body: 'ENG.'
+      }),
+      'user_key.md': noteText({name: 'key', description: 'A key', type: 'user', body: 'A key.'}),
+      'user_role.md': noteText({
+        name: 'role',
+        description: 'Ana writes Go',
+        type: 'user',
+        body: 'Go.'
+      })
+    });
+    const index = join(memory, 'MEMORY.md');
+    const names = [
+      'feedback_go',
+      'feedback_lint',
+      'project_old',
+      'reference_board',
+      'user_key',
+      'user_role'
+    ];
+    writeFileSync(
+      index,
+      ['# Memory', ...names.map(name => `- [${name}](${name}.md) - its hook`), ''].join('\n')
+    );
+    const at = name => join(memory, `${name}.md`);
+    const filed = (...argv) => w.cli(['memory-file', ...argv]);
+    await filed(at('feedback_lint'), '--heading', 'Run lint', '--project');
+    await filed(at('feedback_go'), '--heading', 'Go first', '--project');
+    await filed(at('user_role'), '--heading', 'Ana writes Go');
+    await filed(
+      at('reference_board'),
+      '--heading',
+      'The board',
+      '--note',
+      'projects/shop/stack.md'
+    );
+    await filed(at('project_old'), '--as', 'stale');
+
+    w.lines.length = 0;
+    await w.cli(['memory']);
+    t.deepEqual(w.lines.slice(2), [
+      '  1. feedback, 2026-12-05: Go first (feedback_go.md); proposed for shop, waiting for you',
+      '  2. feedback, 2026-12-05: Run lint (feedback_lint.md); proposed for shop, accepted: ready to cut',
+      '  3. project, 2026-12-05: Old work (project_old.md); settled as stale: ready to cut',
+      '  4. reference, 2026-12-05: The board (reference_board.md); written in projects/shop/stack.md: ready to cut',
+      '  5. user, 2026-12-05: A key (user_key.md)',
+      '  6. user, 2026-12-05: Ana writes Go (user_role.md); proposed for every project, rejected'
+    ]);
+
+    for (const name of ['feedback_go', 'user_key', 'user_role'])
+      await t.rejects(w.cli(['memory-cut', at('feedback_lint'), at(name)]), /nothing cut/, name);
+    t.ok(existsSync(at('feedback_lint')), 'a refusal cuts nothing');
+    await t.rejects(w.cli(['memory-cut']), TypeError);
+
+    w.lines.length = 0;
+    t.equal(await w.cli(['memory-cut', '--all']), 0);
+    t.deepEqual(w.lines, [
+      `cut: ${at('feedback_lint')}`,
+      `cut: ${at('project_old')}`,
+      `cut: ${at('reference_board')}`,
+      "3 notes cut from Claude Code's memory"
+    ]);
+    t.deepEqual(readFileSync(index, 'utf8').split(/\r?\n/), [
+      '# Memory',
+      ...['feedback_go', 'user_key', 'user_role'].map(name => `- [${name}](${name}.md) - its hook`),
+      ''
+    ]);
+    t.deepEqual(
+      ['feedback_go', 'feedback_lint', 'user_key'].map(name => existsSync(at(name))),
+      [true, false, true]
+    );
+    w.lines.length = 0;
+    t.equal(await w.cli(['memory-cut', '--all']), 0);
+    t.deepEqual(w.lines, ['no note is ready to cut']);
+  } finally {
+    await w.done();
+  }
+});
+
+test("Codex's launcher runs the list and the filing, and no cut, which deletes outside the temp folder", t => {
+  t.ok(isLaunched('rules', ['memory', '3']));
+  t.ok(
+    isLaunched('rules', ['memory-file', '/home/a/.claude/projects/x/memory/a.md', '--as', 'stale'])
+  );
+  t.notOk(isLaunched('rules', ['memory-cut', '--all']));
 });

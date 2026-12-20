@@ -198,7 +198,8 @@ file's steps, or alone when the person asks:
 
 5. **Read the picked notes whole,** and no other, with `memory` and their numbers, such as
    `rules.mjs memory 3 5`. Show the person where each would go, with the heading it would go under:
-   - a rule for its project, or for every project, which the person accepts as a proposal;
+   - a rule for its project, or for every project, which the person accepts as a proposal, and so is
+     a fact that an agent needs in every session;
    - a fact of its project, appended to the note that
      `${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md` gives it, such as `stack.md`;
    - a fact for every project, appended to a topic note, which the account's other members read too:
@@ -222,6 +223,16 @@ file's steps, or alone when the person asks:
    `recorded` or `stale`, writes nothing. Give the person the addresses it prints. A note the server
    refuses, such as one that holds a secret, stays where it is: tell the person, and send it no
    other way.
+
+7. **Cut** what the account now holds, in a later session: `memory` marks such a note
+   `ready to cut`. First tell the person that a cut removes the file and its line in Claude Code's
+   index, which each session loads as it starts, so a fact cut from it is found afterward only by a
+   search or in its note, and a rule reaches every session from their rules. On their yes:
+
+   ```bash
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-cut --all
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-cut "<path>" "<path>"
+   ```
 
 ## /pc reflect [--model=NAME]
 

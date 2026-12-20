@@ -11,7 +11,15 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {rulesGiven} from './lease.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
-import {bodyOf, claudeCodeElsewhere, claudeCodeMemory, keepRecord, readRecord} from './memory.mjs';
+import {
+  bodyOf,
+  claudeCodeElsewhere,
+  claudeCodeMemory,
+  cutNote,
+  dropRecord,
+  keepRecord,
+  readRecord
+} from './memory.mjs';
 import {projectAt} from './project.mjs';
 import {ownFilesOf, readerOf} from './sessions/index.mjs';
 import {lastTypedSince, pickedIn, sessionHere} from './turns.mjs';
@@ -29,7 +37,8 @@ export const USAGE = `usage:
   rules.mjs memory-file <file> --heading "<heading>" [--project[=<name>] | --note <path>]
                                                 propose a note's words as a rule, or append them to a note
   rules.mjs memory-file <file> --as (recorded | stale)
-                                                keep that a note needs no write`;
+                                                keep that a note needs no write
+  rules.mjs memory-cut (--all | <file> ...)     remove the notes the account now holds, and their index lines`;
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
 
@@ -334,6 +343,7 @@ const memory = async (conn, api, picks, env, out) => {
   const notes = claudeCodeMemory(env);
   const elsewhere = claudeCodeElsewhere(env);
   const {notes: became} = readRecord(env);
+  const stands = await standingsOf(api, became);
   const places = new Map();
   for (const {cwd} of notes)
     if (!places.has(cwd)) places.set(cwd, await projectFor(conn, api, cwd, env));
@@ -380,7 +390,7 @@ const memory = async (conn, api, picks, env, out) => {
     );
     for (const {kind, day, about, file} of notes)
       out(
-        `  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${file.slice(folder.length + 1)})${markOf(became[file])}`
+        `  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${file.slice(folder.length + 1)})${markOf(became[file], stands.get(file))}`
       );
   }
   if (elsewhere)
@@ -392,11 +402,90 @@ const memory = async (conn, api, picks, env, out) => {
 
 const SETTLED = ['recorded', 'stale'];
 
-const markOf = became => {
+const PROPOSAL_STANDS = {
+  ready: ', accepted: ready to cut',
+  waits: ', waiting for you',
+  rejected: ', rejected',
+  gone: ', and its note holds no such rule'
+};
+
+const markOf = (became, stand) => {
   if (became === undefined) return '';
-  if (became.as) return `; settled as ${became.as}`;
-  if (became.note) return `; written in ${became.note}`;
-  return `; proposed for ${became.whose}`;
+  if (became.as) return `; settled as ${became.as}: ready to cut`;
+  if (became.note) return `; written in ${became.note}: ready to cut`;
+  return `; proposed for ${became.whose}${PROPOSAL_STANDS[stand]}`;
+};
+
+const proposalStand = (status, isHeld) => {
+  if (status === 'open') return 'waits';
+  if (status === 'rejected') return 'rejected';
+  return isHeld ? 'ready' : 'gone';
+};
+
+// A taken note is ready to cut once the account holds its words: a proposal, once its note holds the rule.
+const standingsOf = async (api, became) => {
+  const read = new Map();
+  const notesAt = async path => {
+    const listed = jsonOf(
+      await readOk(
+        api,
+        `/proposals?path=${encodeURIComponent(path)}`,
+        'the proposals could not be read'
+      )
+    )?.items;
+    const answer = await api(`/notes/${path}`);
+    if (answer === null) throw new Error(`${path}: no answer from the server`);
+    if (answer.status !== 200 && answer.status !== 404) throw refusalOf(answer, path);
+    const text = answer.status === 200 ? answer.text : '';
+    return {listed: listed ?? [], headings: new Set(sectionsOf(text).map(s => s.heading))};
+  };
+  const stands = new Map();
+  for (const [file, {proposal, path, heading}] of Object.entries(became)) {
+    if (proposal === undefined) {
+      stands.set(file, 'ready');
+      continue;
+    }
+    if (!read.has(path)) read.set(path, await notesAt(path));
+    const {listed, headings} = read.get(path);
+    const status = listed.find(p => p.id === proposal)?.status;
+    stands.set(file, proposalStand(status, headings.has(heading)));
+  }
+  return stands;
+};
+
+// The notes the person picked, of those the account holds: each file goes, and its index lines.
+const cutMemory = async (api, {all, names}, env, out) => {
+  const notes = claudeCodeMemory(env);
+  const {notes: became} = readRecord(env);
+  const stands = await standingsOf(api, became);
+  const isReady = note => stands.get(note.file) === 'ready';
+  const picked = all
+    ? notes.filter(isReady)
+    : names.map(name => {
+        const note = notes.find(n => n.file === resolve(name));
+        if (note === undefined)
+          throw new RangeError(`${name} is no note of an agent's memory on this machine`);
+        if (!isReady(note)) {
+          const mark =
+            markOf(became[note.file], stands.get(note.file)) || '; nothing filed from it';
+          throw new Error(`nothing cut: ${note.file} is not ready${mark}`);
+        }
+        return note;
+      });
+  if (picked.length === 0) {
+    out('no note is ready to cut');
+    return 0;
+  }
+  for (const note of picked) {
+    const lines = cutNote(note);
+    out(`cut: ${note.file}${lines ? '' : ', which no line of MEMORY.md names'}`);
+  }
+  dropRecord(
+    env,
+    picked.map(note => note.file)
+  );
+  out(`${plural(picked.length, 'note')} cut from Claude Code's memory`);
+  return 0;
 };
 
 // One note the person picked: a rule proposed, a fact appended to a note, or settled with no write.
@@ -448,7 +537,7 @@ const fileMemory = async (conn, api, {file, heading, project, note: target, as},
     return 1;
   }
   const id = jsonOf(answer.text)?.id;
-  keep({proposal: id, path, whose});
+  keep({proposal: id, path, whose, heading: head});
   out(`proposed for ${whose}: ${head}, to accept ${placeOf(await appOf(conn, {env}), id)}`);
   return 0;
 };
@@ -456,7 +545,8 @@ const fileMemory = async (conn, api, {file, heading, project, note: target, as},
 const PICKING = {words: Infinity, flags: ['all']};
 const COMMANDS = {
   ...{show: {}, import: {}, propose: PICKING, cut: PICKING, memory: {words: Infinity}},
-  'memory-file': {words: 1, values: ['heading', 'note', 'as'], either: ['project']}
+  'memory-file': {words: 1, values: ['heading', 'note', 'as'], either: ['project']},
+  'memory-cut': PICKING
 };
 
 const optionsOf = (argv, env) => {
@@ -498,6 +588,7 @@ export const run = async (
   if (pick.command === 'show') return show(api, out);
   if (pick.command === 'memory') return memory(conn, api, pick.names, env, out);
   if (pick.command === 'memory-file') return fileMemory(conn, api, pick, env, now, out);
+  if (pick.command === 'memory-cut') return cutMemory(api, pick, env, out);
   const state = await fileState(api, env);
   if (pick.command === 'import') return list(conn, state, {env, now}, out);
   if (pick.command === 'cut') return cut(state, pick, {env, cwd}, out);

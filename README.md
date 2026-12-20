@@ -928,7 +928,10 @@ Claude Code also keeps notes of its own for each project, outside the repository
 agent, with each note's kind, date, and description. Your agent reads the notes you pick and says
 where each would go: a rule for one project or for every project, or a fact for the project's notes
 or a topic note, which the account's other members read too. It files them once you say yes, and a
-rule waits for you on the proposed rules page.
+rule waits for you on the proposed rules page. In a later session, it offers to remove from Claude
+Code's folder the notes your account now holds, and their lines in its index, on your pick. A fact
+removed there no longer shows as each session starts, and an agent finds it by a search or in its
+note: file a fact that every session needs as a rule.
 
 To list the team's repositories, an admin adds them to the note `_admin/settings.md`, or accepts the
 change as an agent's proposal. An owner's address covers every repository under it:

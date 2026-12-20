@@ -1,8 +1,8 @@
 // What an agent keeps of its own across sessions on this machine, a note at a time, with the working folder
 // that names its checkout.
 
-import {existsSync, readdirSync, statSync} from 'node:fs';
-import {join} from 'node:path';
+import {existsSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {basename, join} from 'node:path';
 import {claudeFolderOf} from './account-rules.mjs';
 import {projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
 import {jsonOf} from './http.mjs';
@@ -107,4 +107,22 @@ export const keepRecord = (env, {file, folder}, became, at) => {
     recordFile(env),
     JSON.stringify({notes: {...notes, [file]: became}, imports: {...imports, [folder]: at}})
   );
+};
+
+export const dropRecord = (env, files) => {
+  const {notes, imports} = readRecord(env);
+  for (const file of files) delete notes[file];
+  writePrivate(recordFile(env), JSON.stringify({notes, imports}));
+};
+
+/** Removes a note, and the lines of its folder's index that link to it; how many lines went. */
+export const cutNote = ({file, folder}) => {
+  rmSync(file, {force: true});
+  const index = join(folder, INDEX);
+  const text = readText(index);
+  const lines = text.split(/\r?\n/);
+  const kept = lines.filter(line => !line.includes(`(${basename(file)})`));
+  if (kept.length < lines.length)
+    writeFileSync(index, kept.join(text.includes('\r\n') ? '\r\n' : '\n'));
+  return lines.length - kept.length;
 };
