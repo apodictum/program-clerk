@@ -12,7 +12,7 @@ import {terminal} from './terminal.mjs';
 
 const PLUGIN = join(homedir(), '.gemini', 'config', 'plugins', 'program-clerk');
 /** Where the plugin keeps the person's Yes. */
-export const ANSWER = join(homedir(), '.local', 'state', 'program-clerk', 'antigravity-allowed');
+export const ANSWER = join(homedir(), '.local', 'state', 'program-clerk', 'antigravity-allowed-2');
 const CAP_MS = 45_000;
 
 const QUESTION = /> 1\. Yes/;

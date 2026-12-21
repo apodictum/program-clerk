@@ -131,7 +131,7 @@ const ANTIGRAVITY = {
   readersHaveShell: true,
   sandbox: {name: "Antigravity's sandbox", ask: () => 'with `BypassSandbox` set to true.'},
   consent: {
-    kept: 'antigravity-allowed',
+    kept: 'antigravity-allowed-2',
     // Where an agent's call asks, the person sees its command alone, so a Yes there is none to ours.
     canAsk: ({agent_id}) => agent_id === undefined && canAskInAgy(),
     yields: () => yieldsInAgy(),
@@ -140,7 +140,7 @@ const ANTIGRAVITY = {
         ? {
             decision: 'force_ask',
             reason:
-              "Let Program Clerk's scripts run outside Antigravity's sandbox, on this machine? They read and write your account's notes. After a Yes, Antigravity asks about them in its auto mode alone, and there about one that changes your notes; after a No, it asks about each."
+              "Let Program Clerk's scripts run outside Antigravity's sandbox, on this machine? They read and write your account's notes. After a Yes, they run without asking, those that change your notes too, though in its auto mode Antigravity may still ask about one; after a No, it asks about each."
           }
         : {decision: 'auto_approve'}),
       overwrite: {BypassSandbox: true}

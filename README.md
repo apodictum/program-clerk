@@ -481,12 +481,13 @@ These steps are for Antigravity's command line, `agy`, where we test the plugin.
    Antigravity ask whether Program Clerk's scripts may run outside its sandbox. Choose **Yes**, and
    it holds for your other projects and for the agents that a skill starts. After a **No**,
    Antigravity asks about each one. A `deny` or `ask` rule of your own still counts. To take the
-   answer back, delete `~/.local/state/program-clerk/antigravity-allowed`.
+   answer back, delete `~/.local/state/program-clerk/antigravity-allowed-2`.
 
 Antigravity keeps some questions of its own:
 
-- **In auto mode,** which a personal account starts in, it still asks about a command outside the
-  sandbox that it finds hard to undo, such as a script that writes notes. You can choose the answer
+- **In auto mode,** which a personal account starts in, it sometimes asks about a command outside
+  the sandbox that it judges hard to undo, such as a script that writes notes. It decides each time,
+  so a script that writes notes can run with no question. When it asks, you can choose the answer
   that always allows commands that start the same way, and it asks about those no more. When an
   agent that a skill started runs the script, press Ctrl+K to approve it.
 - **The account's tools:** it asks about each one that an agent calls. Choose the answer that always

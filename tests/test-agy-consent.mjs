@@ -136,14 +136,21 @@ test(
     };
     const after = payload => runHook('own-scripts.mjs', payload, env, ['--after', ...AGY]);
     const outside = {overwrite: {BypassSandbox: true}};
-    const answer = join(home, 'state', 'program-clerk', 'antigravity-allowed');
+    const answer = join(home, 'state', 'program-clerk', 'antigravity-allowed-2');
     try {
       above('agy -p list');
       t.equal(await before(call(S1)), null, 'a headless run is never asked');
       above('agy');
       t.equal(await before(call(S1, 'ls')), null, "a command that isn't ours");
+      const kept = join(home, 'state', 'program-clerk');
+      mkdirSync(kept, {recursive: true});
+      writeFileSync(join(kept, 'antigravity-allowed'), 'c0');
       const {reason, ...asked} = await before(call(S1));
-      t.deepEqual(asked, {decision: 'force_ask', ...outside});
+      t.deepEqual(
+        asked,
+        {decision: 'force_ask', ...outside},
+        'a Yes to an earlier question is none'
+      );
       t.matchString(reason, /^Let Program Clerk's scripts run outside Antigravity's sandbox/);
       t.equal(await before(call(S1)), null, 'asked once a session, so a No stands');
       await after(call(S1));

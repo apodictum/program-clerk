@@ -210,9 +210,10 @@ in it included. Their hooks run outside.
   that there is no key. A script that writes in the cache or the state folder before its first
   request calls it first.
 - **In Antigravity, the plugin's hook asks once** and then runs its scripts outside, as the next
-  section says. In auto mode, which a personal account starts in, Antigravity still asks about one
-  it finds irreversible, such as a script that writes notes, and no answer of a hook's prevents
-  that: `permissionOverrides` adds a question. Only an allow rule of the person's does, by its docs.
+  section says. In auto mode, which a personal account starts in, Antigravity may still ask about
+  one it judges irreversible, such as a script that writes notes, though not each time, so no text
+  of the plugin's promises that question. No answer of a hook's prevents it: `permissionOverrides`
+  adds a question. Only an allow rule of the person's does, by its docs.
 - **In Codex, the person saves one rule, for the launcher `run.mjs` in the state folder,** which a
   session's start keeps (`lib/launchers.mjs`). It runs what `isLaunched` takes, in the checkout on
   record as the one the session opened in. Add a script there only when no argument of it names a
