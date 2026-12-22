@@ -641,6 +641,10 @@ In Claude Code, a digest too long for one message on the screen is cut: its long
 last lines. A line under the project's name says so and names the file that holds the whole digest,
 which stays on your machine for a day or so.
 
+In Claude Code's terminal, the digest's colors have meanings. Cyan is something you can open or
+type, such as a path, a link, or a command. Yellow waits for you, or is not settled yet. A CI result
+is green when it passed and red when it failed.
+
 Under the project's name, a line says who else is on it, when anyone is: whose agents work in its
 repository now, and who saved a note or a log in it in the past week. The digest's sections:
 

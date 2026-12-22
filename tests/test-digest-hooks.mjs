@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
+import {withoutControls} from '../plugins/program-clerk/scripts/lib/style.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const STATE = {
@@ -235,7 +236,7 @@ test('/pickup says how many proposed rules wait and where, and says nothing of a
       const out = JSON.parse(r.stdout);
       seen = {
         context: out.hookSpecificOutput.additionalContext,
-        screen: out.systemMessage,
+        screen: withoutControls(out.systemMessage),
         urls: server.requests.map(req => req.url)
       };
     }, routes);
@@ -349,7 +350,7 @@ test("/pickup ends with the account's deletion an admin asked for, and says noth
       const r = await runHook('digest.mjs', payload(repo), hookEnv(home, server.base));
       const out = JSON.parse(r.stdout);
       t.matchString(
-        out.systemMessage,
+        withoutControls(out.systemMessage),
         new RegExp(
           `This account is to be deleted\\S*\\n${deletion.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`
         ),
