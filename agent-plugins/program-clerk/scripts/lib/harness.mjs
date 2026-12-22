@@ -11,6 +11,7 @@ import {canAskInAgy, yieldsInAgy} from './agy-home.mjs';
 import {canAsk, copilotSessionOf, yieldsInCopilot} from './copilot-home.mjs';
 import {canAskInDevin} from './devin-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
+import {grokSessionOf} from './grok-home.mjs';
 import {answerInKiro, canAskInKiro, yieldsInKiro} from './kiro-home.mjs';
 import {opencodeSessionOf} from './opencode-home.mjs';
 import {patchedPaths} from './patch.mjs';
@@ -192,6 +193,8 @@ const GROK = {
   startWaitsForTool: true,
   rulesFolder: false,
   contextMax: 0,
+  sessionOfId: grokSessionOf,
+  lease: {renewEvery: 900, end: handedOver('is released at session end')},
   editTools: ['write', 'search_replace'],
   payload: raw => {
     const payload = CLAUDE_CODE.payload(raw);

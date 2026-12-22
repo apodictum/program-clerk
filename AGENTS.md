@@ -195,7 +195,7 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 - **An agent's call is its session's, whatever id it carries:** the gate would refuse the agent's
   edits otherwise. An adapter's payload gives the session as `session_id` and the agent as
   `agent_id`. Where the harness keeps the link in its own files, `sessionOfId` finds it, for a
-  script in the agent's shell too (`copilot-home.mjs`, `goose-home.mjs`).
+  script in the agent's shell too (`copilot-home.mjs`, `goose-home.mjs`, `grok-home.mjs`).
   `tests/test-agent-edits.mjs` has a row a harness: a port adds its own, from a real run.
 - **What outlives a hook is a process of its own, with no output kept:** the renewal on a harness
   with no background hook (`key-renew.mjs --detached`), and the listener `/pc pair` leaves
@@ -382,8 +382,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
     its, is at work: each reader's `isIdle` says true, false, or undefined where nothing does, which
     leaves the lease. A record in a form the reader doesn't know is undefined, never idle.
     OpenCode's glue answers by itself, in `beside`.
-  - Kiro's agents and Devin's work on in the background after the turn that started them, so their
-    `isIdle` reads the agents' records too.
+  - Kiro's agents, Devin's, and grok's work on in the background after the turn that started them,
+    so their `isIdle` reads the agents' records too.
   - Closing the terminal's window ends a session in Claude Code and grok, and fires no hook in Devin
     and Goose, nor does quitting the GitHub Copilot app, so there a closed session is handed over as
     an idle one.
@@ -391,8 +391,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
     agent too, and a hook added to Codex's file has each person approve the hooks again.
   - A port whose `/new` or `/clear` ends no session needs an `isIdle`, `handedOver` in its lease's
     `end`, and a row in `tests/test-idle.mjs`. Run `STAGE=sessions` of `codex.sh`, `copilot.sh`,
-    `agy.sh`, `devin.sh`, `goose.sh`, and `opencode.sh` on each new version: they fail when an
-    agent's files change form.
+    `agy.sh`, `devin.sh`, `goose.sh`, `grok.sh`, and `opencode.sh` on each new version: they fail
+    when an agent's files change form.
   - In Claude Code no session hands the checkout over: the first keeps it until it ends, and one
     that was killed until a session starts an hour after its last renewal. `sessions.sh` shows it in
     both lease modes.

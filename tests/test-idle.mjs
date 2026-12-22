@@ -1,12 +1,12 @@
 // An idle session hands its checkout over to another of the same agent on the machine, and one at work
 // keeps it, by what each agent's own files say. The rows are cut from real runs of 2026-12-15 and 17:
 // Codex 0.178.0, Copilot CLI 1.0.127, Antigravity CLI 1.5.30, Kiro CLI 3.11.0, Devin CLI 3000.17.20, and
-// Goose 1.63.0.
+// Goose 1.63.0, and grok's from 2026-12-22, on 2.0.25.
 
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
-import {holderOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {holderOf, sessionOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {isIdle} from '../plugins/program-clerk/scripts/lib/idle.mjs';
 import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
@@ -101,6 +101,28 @@ const GOOSE_SEEN = [
   ...['user', []],
   {userVisible: false, agentVisible: false, operations: {tool_approval: {seen: ['c1']}}}
 ];
+
+// A turn's mark is there while it runs. An agent's transcript is under its session's, and ends with a row
+// of its own type.
+const putGrok = (grok, id, state) => {
+  const host = join(grok, 'agent-host');
+  const folder = join(host, 'sessions', id);
+  rmSync(folder, {recursive: true, force: true});
+  mkdirSync(folder, {recursive: true});
+  const at = minute => `2026-12-22T20:0${minute}:00.779559799Z`;
+  const ended = state === 'work' ? 1 : 3;
+  if (state !== 'unsaid')
+    writeFileSync(join(folder, 'usage.json'), JSON.stringify({turns: [{endedAt: at(ended)}]}));
+  if (state === 'work') writeFileSync(join(folder, 'grok-started-run'), AGENT);
+  putRows(join(grok, 'sessions', '%2Frepo', 'prompt_history.jsonl'), [
+    {timestamp: at(2), session_id: id, prompt: 'go', is_bash: false}
+  ]);
+  const said = {role: 'assistant', message: {content: [{type: 'text', text: 'done'}]}};
+  putRows(join(host, 'projects', 'repo', 'agent-transcripts', id, 'subagents', `${AGENT}.jsonl`), [
+    said,
+    ...(state === 'agent' ? [] : [{type: 'turn_ended', status: 'success'}])
+  ]);
+};
 
 // `edit` is the gate's payload, and `says` writes what the agent keeps of session `id`, by what it does:
 // `idle`, `work`, `agent` while one of its agents works, `stopped` by the person, and `unsaid`, a record
@@ -281,6 +303,19 @@ const FORMS = {
         }[state]
       ]),
     forgets: home => rmSync(join(home, 'goose'), {recursive: true, force: true})
+  },
+  grok: {
+    env: home => ({GROK_HOME: join(home, 'grok')}),
+    startWaits: true,
+    start: (id, cwd) => ({session_id: id, cwd, hook_event_name: 'SessionStart'}),
+    edit: (id, cwd) => ({
+      session_id: id,
+      cwd,
+      tool_name: 'write',
+      tool_input: {file_path: join(cwd, 'a.md'), content: 'hi'}
+    }),
+    says: ({home, id}, state) => putGrok(join(home, 'grok'), id, state),
+    forgets: home => rmSync(join(home, 'grok'), {recursive: true, force: true})
   }
 };
 
@@ -310,8 +345,9 @@ for (const [name, form] of Object.entries(FORMS))
         says(a, 'idle');
         await starts(a);
         t.equal(server.holderOf(key), holderOf(a), 'the first session claims its checkout');
+        const started = await starts(b);
         t.matchString(
-          (await starts(b)).said,
+          form.startWaits ? (await run('after-tool', form.edit(b, repo))).said : started.said,
           new RegExp(`as ${holderOf(b)} .*, handed over by ${holderOf(a)}, an idle session`),
           'a second one takes it at its start'
         );
@@ -503,6 +539,37 @@ test("another agent's session keeps its checkout, idle or not", async t => {
     }
   } finally {
     await server.close();
+    removeAll(home);
+  }
+});
+
+test('in grok, a prompt with no end after it is at work, though its mark is gone', t => {
+  const home = scratch();
+  const env = FORMS.grok.env(home);
+  const says = state => FORMS.grok.says({home, id: A}, state);
+  try {
+    t.equal(isIdle('grok', A, env), undefined, 'no such session');
+    says('idle');
+    t.equal(isIdle('grok', A, env), true);
+    says('work');
+    rmSync(join(home, 'grok', 'agent-host', 'sessions', A, 'grok-started-run'));
+    t.equal(isIdle('grok', A, env), false, 'an update may have renamed the mark');
+    says('unsaid');
+    t.equal(isIdle('grok', A, env), undefined, 'nothing says when a turn ended');
+  } finally {
+    removeAll(home);
+  }
+});
+
+test("an agent of grok's, by its id alone, is its session's", t => {
+  const home = scratch();
+  const env = {...FORMS.grok.env(home), GROK_SESSION_ID: AGENT};
+  try {
+    t.equal(sessionOf(env), AGENT, 'an id no transcript holds stands for itself');
+    FORMS.grok.says({home, id: A}, 'agent');
+    t.equal(sessionOf(env), A);
+    t.equal(sessionOf({...env, GROK_SESSION_ID: A}), A);
+  } finally {
     removeAll(home);
   }
 });
