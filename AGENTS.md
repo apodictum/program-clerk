@@ -10,7 +10,8 @@ What each harness loads:
 
 - **Claude Code:** `plugins/program-clerk/`, whose manifest names `hooks/claude.json`; its MCP
   server is `.mcp.json`.
-- **Grok Build's `grok`:** the copy Claude Code installed, its hooks as they are.
+- **Grok Build's `grok`:** the copy Claude Code installed, by `.grok-plugin/plugin.json`, which
+  names `hooks/grok.json`.
 - **Antigravity:** the same folder, by `.antigravity-plugin/plugin.json`, with `hooks.json` and
   `mcp_config.json` at the plugin's root, which Claude Code ignores.
 - **Codex:** the same folder, from Claude Code's marketplace, by `.codex-plugin/plugin.json`, which
@@ -117,10 +118,13 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
     context, each text counted by itself. So `hooks/digest.mjs` cuts its two copies to the adapter's
     `contextMax` (`lib/fit.mjs`) and keeps the whole digest beside the prepared collections. Several
     hooks of one event show in the order they finish.
-- **grok** runs the same file. With `GROK_HOOK_EVENT` in the environment and no `--harness=`,
-  `harnessOf` takes its adapter. Only a tool result's `additionalContext` reaches its model, so a
-  start hook says its lines through `tellStart` (`lib/lease.mjs`), and `after-tool.mjs` hands them
-  over.
+- **grok** takes the same form, in `hooks/grok.json`: Claude Code's hooks with no `async` and no
+  `statusMessage`, each of which it reports as an error at every start, and without the ones on
+  `/pickup`, whose digest it cuts to a few hundred characters and keeps from its model. Change the
+  two files together; `tests/test-harness.mjs` holds them. With `GROK_HOOK_EVENT` in the environment
+  and no `--harness=`, `harnessOf` takes its adapter. Only a tool result's `additionalContext`
+  reaches its model, so a start hook says its lines through `tellStart` (`lib/lease.mjs`), and
+  `after-tool.mjs` hands them over.
 - **Antigravity:** one command line, run from the plugin's folder,
   `node ./scripts/hooks/<name>.mjs --harness=antigravity`, with no quotes, since `cmd.exe` skips a
   line with double quotes. `after-tool.mjs` runs on `PreInvocation`, whose answer reaches the model.

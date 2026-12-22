@@ -296,6 +296,7 @@ test("every harness whose start reaches its model runs both hooks, before the pr
   const files = [
     'plugins/program-clerk/hooks/claude.json',
     'plugins/program-clerk/hooks/codex.json',
+    'plugins/program-clerk/hooks/grok.json',
     'plugins/program-clerk/hooks.json',
     'devin/program-clerk/hooks.json',
     'agent-plugins/program-clerk/hooks.json',

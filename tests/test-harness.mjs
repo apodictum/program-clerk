@@ -144,6 +144,29 @@ test("Claude Code's hooks name only events its older versions know, which drop t
   );
 });
 
+// grok loads a field it doesn't support without it, and says "Hooks loaded with 4 errors" at each start. It
+// shows a prompt hook's first few hundred characters, and gives its model none.
+test("grok's hooks are Claude Code's, in the fields grok takes, but for three it has no use for", t => {
+  const read = path => JSON.parse(readFileSync(join(PLUGIN, path), 'utf8'));
+  t.equal(read('.grok-plugin/plugin.json').hooks, './hooks/grok.json');
+  const listed = file =>
+    Object.entries(read(file).hooks).flatMap(([event, groups]) =>
+      groups.flatMap(({matcher, hooks}) => hooks.map(hook => ({event, matcher, ...hook})))
+    );
+  const own = listed('hooks/grok.json');
+  const fields = new Set(['event', 'matcher', 'type', 'command', 'args', 'timeout']);
+  t.deepEqual(
+    own.flatMap(hook => Object.keys(hook).filter(key => !fields.has(key))),
+    []
+  );
+  const nameOf = ({event, matcher = '', args, timeout}) =>
+    [event, matcher, ...args, timeout].join('\t');
+  const left = listed('hooks/claude.json').filter(
+    hook => !/\/(?:model-seen|digest-prepare|digest)\.mjs$/.test(hook.args[0])
+  );
+  t.deepEqual(own.map(nameOf), left.map(nameOf));
+});
+
 test("Antigravity's payload: the conversation, the workspace, and an edit's target", t => {
   const agy = harnessOf(AGY);
   const call = (name, args, extra = {}) => ({
@@ -233,6 +256,8 @@ test('the manifests name one plugin and version, and both harnesses reach one MC
   t.deepEqual([agy.name, agy.version], [claude.name, claude.version]);
   const codex = read('.codex-plugin/plugin.json');
   t.deepEqual([codex.name, codex.version], [claude.name, claude.version], "Codex's");
+  const grok = read('.grok-plugin/plugin.json');
+  t.deepEqual([grok.name, grok.version], [claude.name, claude.version], "grok's");
   const goose = JSON.parse(readFileSync(join(PLUGIN, '../../.goose-plugin/plugin.json'), 'utf8'));
   t.deepEqual([goose.name, goose.version], [claude.name, claude.version], "Goose's, at the root");
   const devin = JSON.parse(

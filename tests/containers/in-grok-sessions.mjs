@@ -53,14 +53,16 @@ model.steps.get = step =>
   step === 'agentwork' && model.outputs.has(step) ? shell('true') : stepOf(step);
 let failed = 0;
 
+const check = (ok, what, seen = '') => {
+  if (!ok) ++failed;
+  console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
+};
+
 await sessionsScript({
   cwd,
   model,
   api,
-  check: (ok, what, seen = '') => {
-    if (!ok) ++failed;
-    console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
-  },
+  check,
   writes: (path, contents) => ({name: 'Write', input: {path, contents}}),
   sleeps: seconds => shell(`sleep ${seconds}`),
   leaves: seconds => shell(`sleep ${seconds}`, {block_until_ms: 0}),
@@ -74,6 +76,8 @@ await sessionsScript({
   open: async tui => {
     tui.start([GROK, '--no-auto-update', '--trust', '--always-approve'], {cwd, env});
     await sleep(12_000);
+    const [refused = ''] = /^.*hooks loaded with.*$/im.exec(tui.screen()) ?? [];
+    check(!refused, 'grok takes each hook as it is written', refused);
   },
   stopTurn: async tui => tui.press('C-c'),
   finish: async () => {
