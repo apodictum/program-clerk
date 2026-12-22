@@ -198,6 +198,12 @@ and nothing else of the sweep.
      regroup with `topics` naming each topic's sections plus the ones joining it, and `pieces`
      naming the appended pieces and those topic pieces, never the folder's other pieces.
 
+   A rules note is split and regrouped like any other: `projects/<project>/feedback.md`,
+   `_rules/team.md`, and `_rules/people/<id>.md`. Neither changes a word of a rule, so the server
+   takes both from an agent, and the person is not asked first. Say so in that note's brief, and
+   that a `personOnly` refusal is not worked around: the agent replies with it, and the report names
+   the note and what was refused.
+
    The brief for each agent: topics group whole sections read together, each under 20 KB, every
    section of the named pieces once; keep each existing topic's `name` and pass its `title` beside
    it, as `list_pieces` gives them, since a topic sent without a `title` takes its name as its
@@ -223,7 +229,8 @@ and nothing else of the sweep.
      note's project gives in its `feedback.md`. Keep every decision, commit, number, and open item,
      and cite where a longer account lives.
 
-   A lessons piece is the person's: the report names the piece and its size, and leaves it.
+   A lessons piece and a rules note are the person's to cut: the report names each and its size, and
+   leaves it.
 
 1. **`begin`.** Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" begin` with the person's
    options. It takes the account's sweep lease, runs the one-shots, and prints the first plan, with

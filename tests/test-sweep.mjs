@@ -113,6 +113,11 @@ test("step 0 keeps a topic's title and reads no piece back; the report's counts 
   t.matchString(brief, /`title`/, "a topic's title goes beside its name, or the slug replaces it");
   t.notOk(/heading with no body/.test(brief.replace(/\s+/g, ' ')), 'the closing lint finds them');
   t.matchString(brief, /`invalid_topics`/, 'a refused topic list is fixed, never worked around');
+  const step = /^0\. \*\*Split and regroup,([\s\S]*?)^1\. \*\*/m.exec(skill)?.[1] ?? '';
+  t.matchString(step, words('A rules note is split and regrouped like any other'), 'none is left');
+  for (const note of ['projects/<project>/feedback.md', '_rules/team.md', '_rules/people/<id>.md'])
+    t.ok(step.includes(`\`${note}\``), note);
+  t.matchString(step, /`personOnly`/, 'what the server keeps for a person reaches them');
   const report = /^5\. \*\*Report,\*\*([\s\S]*)/m.exec(skill)?.[1] ?? '';
   t.matchString(report, words('Every count in it comes from the done report'), 'none of its own');
   t.matchString(report, /`emptyHeadings`/, 'an empty heading reaches the person');
