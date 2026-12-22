@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
@@ -388,4 +389,34 @@ test("/pickup ends with the account's deletion an admin asked for, and says noth
       t.notOk(context.includes('The notices could not be read'), `${label}: and no problem`);
     }, routes);
   }
+});
+
+test("a digest over Claude Code's cap is cut in both copies, says so, and is kept whole in a file", async t => {
+  const handoffs = Array.from({length: 120}, (_, i) => ({
+    kind: 'run-check',
+    from: `h/${i}`,
+    created: '2026-11-16T00:00:00Z',
+    bodyFirstLine: `Record the batch of \`module-${i}\` into its file, with **every** verdict.`
+  }));
+  const state = {...STATE, project: {...STATE.project, handoffs: {open: handoffs, returned: []}}};
+  const payload = repo => ({prompt: '/pickup', session_id: 's1', cwd: repo});
+  const routes = {'POST /system/resume-project': {body: state}};
+  await withRepo(async ({home, server, repo}) => {
+    const env = hookEnv(home, server.base, {CLAUDE_CODE_ENTRYPOINT: 'cli'});
+    const out = JSON.parse((await runHook('digest.mjs', payload(repo), env)).stdout);
+    const {additionalContext: context} = out.hookSpecificOutput;
+    t.ok(context.length <= 10_000, `the context: ${context.length}`);
+    t.ok(out.systemMessage.length <= 10_000, `the screen: ${out.systemMessage.length}`);
+    t.matchString(context, /<\/pc-digest-[0-9a-f]{12}>$/, 'the tag is closed');
+    const [, count, path] =
+      /^Cut to fit: (\d+) lines\. The whole digest: (.+)$/m.exec(context) ?? [];
+    t.ok(count > 0 && out.systemMessage.includes(path), 'the person is told where the rest is');
+    const whole = readFileSync(path, 'utf8');
+    t.ok(handoffs.every(({from}) => whole.includes(` from ${from}, `)));
+    t.ok(context.includes('Drift:'), 'what follows the long list stays');
+  }, routes);
+  await withRepo(async ({home, server, repo}) => {
+    const {stdout} = await runHook('digest.mjs', payload(repo), hookEnv(home, server.base));
+    t.notOk(stdout.includes('Cut to fit'), 'a short one is whole');
+  });
 });

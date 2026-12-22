@@ -113,6 +113,10 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   `${CLAUDE_PLUGIN_ROOT}`, so it runs the same under Git Bash, PowerShell, or no shell. Name no
   event newer than the ones `hooks/claude.json` has: Claude Code 2.1.250 runs none of a file's
   hooks, the edit gate's included, when it doesn't know one of its events.
+  - It puts a file's path in place of any hook text over 10,000 characters, on the screen as in the
+    context, each text counted by itself. So `hooks/digest.mjs` cuts its two copies to the adapter's
+    `contextMax` (`lib/fit.mjs`) and keeps the whole digest beside the prepared collections. Several
+    hooks of one event show in the order they finish.
 - **grok** runs the same file. With `GROK_HOOK_EVENT` in the environment and no `--harness=`,
   `harnessOf` takes its adapter. Only a tool result's `additionalContext` reaches its model, so a
   start hook says its lines through `tellStart` (`lib/lease.mjs`), and `after-tool.mjs` hands them

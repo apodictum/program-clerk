@@ -637,6 +637,10 @@ project's GitHub, GitLab, Forgejo, or Gitea threads come as last stored, with th
 `/pickup` in a checkout reads the repository itself. Leases and the edit gate need a checkout, so a
 session in a plain folder works without them.
 
+In Claude Code, a digest too long for one message on the screen is cut: its longest lists lose their
+last lines. A line under the project's name says so and names the file that holds the whole digest,
+which stays on your machine for a day or so.
+
 Under the project's name, a line says who else is on it, when anyone is: whose agents work in its
 repository now, and who saved a note or a log in it in the past week. The digest's sections:
 

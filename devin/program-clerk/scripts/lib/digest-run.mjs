@@ -4,7 +4,7 @@
 import {execFile} from 'node:child_process';
 import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync} from 'node:fs';
 import {readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
-import {basename, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
 import {addressOf, projectNameOf, topOf} from './checkout.mjs';
@@ -55,7 +55,6 @@ import {
   recordProject
 } from './project.mjs';
 import {gather, planOf} from './retire.mjs';
-import {styledOf} from './style.mjs';
 import {sayUpkeep} from './upkeep.mjs';
 import {memoryUpkeep} from './memory.mjs';
 
@@ -79,6 +78,15 @@ const preparedPaths = (session, dir) => ({
   json: join(dir, `${fileSafe(session)}.json`),
   pid: join(dir, `${fileSafe(session)}.pid`)
 });
+
+/** Where a digest that was cut to fit is kept whole, for a day, as the folder's collections are. */
+export const wholePath = (session, env = process.env) =>
+  join(preparedDir(env), `${fileSafe(session)}.md`);
+
+export const keepWhole = (path, digest) => {
+  mkdirSync(dirname(path), {recursive: true, mode: 0o700});
+  writeFileSync(path, `${digest}\n`, {mode: 0o600});
+};
 
 // An exit status is git's "none"; a stall, a signal, or no git is no answer, and never reads as none.
 const gitConfig = (top, key) =>
@@ -908,5 +916,5 @@ export const digestRun = async ({
       // the next /pickup shows them again
     }
   }
-  return {digest, styled: styledOf(digest), project};
+  return {digest, project};
 };
