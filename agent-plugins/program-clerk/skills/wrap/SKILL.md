@@ -29,7 +29,7 @@ Before adding to a note, read what it already holds, and no more than that write
 - A split note: list its folder, `projects/<project>/<note>/`, with `list_folder`, and read the
   piece whose subject matches what you are saving.
 - Decisions: read none for a duplicate, since a decision this session made is new; `search` for an
-  earlier one it changes, and cite it.
+  earlier one it changes, with `mixArchive: true`, since it may be archived, and cite it.
 - Feedback: the session started with each rule's heading and first paragraph, and the bundle lists
   the headings when the note is long.
 

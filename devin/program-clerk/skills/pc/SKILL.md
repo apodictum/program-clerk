@@ -56,7 +56,8 @@ Show the account's status, in a few lines. Every call reads:
 Answer a question from the account's notes.
 
 1. **Search** with `search`: `mode: "semantic"` for a concept, the default lexical mode for an exact
-   phrase.
+   phrase. To learn why something is as it is, or whether it was decided, add `mixArchive: true`: a
+   decision that was carried out is archived, and without it ranks after every live note.
 2. **Read** the best hits with `read_file`, or `read_meta` when a note's title, type, status, or
    dates answer it. When one note isn't enough, widen with `neighborhood` (the notes linked to it),
    `backlinks` (the notes that link to it), or `similar` (its nearest notes by meaning). Each takes

@@ -10,8 +10,8 @@ problem it causes, and the way out wherever it reports, never refusing the perso
 
 A **current** note says what is true now; a **record** keeps history, one entry a note. The
 **working set** is what a session reads at its start and by default. The **archive**,
-`projects/<project>/archive/`, is out of it, and search still finds it, ranked after live notes.
-Nothing is deleted by retirement.
+`projects/<project>/archive/`, is out of it, and search still finds it, ranked after every live
+note, or among them with `mixArchive: true`. Nothing is deleted by retirement.
 
 A note's first entry makes it, with `write_file`: the title its section gives, `type: project`,
 `status: active`, and `agent: {summary}`, a sentence on what it holds.
@@ -54,7 +54,7 @@ Titled "<project> — Decisions", of `type: project`.
 - **Retires:** a decision whose work shipped moves to `archive/decisions/` 30 days after it was
   marked implemented, once the rule it set lives in a current view; a superseded or rejected one
   moves at once, with a link to the one that replaced it. Search still answers "why did we do that?"
-  from the archive.
+  from the archive, with `mixArchive: true`.
 
 ## Stack: the tech stack in use that the repository does not record (current)
 
