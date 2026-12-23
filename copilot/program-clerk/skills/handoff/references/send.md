@@ -16,45 +16,49 @@ git -C <repository> worktree add <a folder outside it> -b <topic>
 Commit there, and run the repository's checks there. The gate lets a linked worktree's edits
 through.
 
-## 2. File it
+## 2. File it with its patch
 
-Call `handoff_create` with:
-
-- `idempotencyKey`: one you can make again, such as `<project>-<topic>-<short sha>`. A failed create
-  is ambiguous, and the same key returns the first handoff (`status: "existing"`) instead of filing
-  two.
-- `project` and `to`: the target's `project` and `to`, as `who` printed them for its checkout.
-- `kind`: `apply-patch` for a change to apply, `review-branch` for a branch to read, `run-check` for
-  a check to run, or `answer-question`.
-- `ref`: `{type: "branch", value: <branch>}`, `{type: "worktree", value: <path>}`, or
-  `{type: "url", value: <a pull or merge request>}`; leave it out for a question. Attaching the
-  patch sets it to the server's own copy.
-- `from`: `{host, session, repo}`, your host, your session prefix, and your project's `repo` from
-  `who`. With `repo`, a returned handoff shows in your project's next `/pickup`.
-- `body`: what to do and why, the worktree's path and branch (the attachment replaces `ref`), the
-  checks you ran, and a `Ring back: <your session name>` line when you will ring (§ Ring the
-  holder). Name no command that applies the work or removes your worktree or branch: the owner
-  follows `references/receive.md`, and steps of your own can contradict it.
-- `touches`: `[{kind, key, operation}]`, every file or symbol the work changes, `kind` one of
-  `file`, `symbol`, `schema`, `config`, or `api`, and `operation` one of `add`, `extend`, `modify`,
-  `replace`, `remove`, or `rename`. The owner's inbox reports an overlap with another handoff only
-  from this list.
-
-## 3. Attach the patch, and record the checks
-
-For anything the owner applies, attach the branch's commits as one patch:
+Write the body with your file tool, alone in the folder that
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/folder.mjs"` prints. Then, from your own checkout:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" attach <id> --from <worktree> --base <the target's main branch>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" send <the target's checkout> --body-file <file> --from <worktree> --base <the target's main branch>
 ```
 
-The script checks that the server holds the same bytes. Past the server's 10 MB cap it refuses: name
-a branch in `ref` instead. When the server refuses the patch for what looks like a secret, the
-script prints what it found; tell the person, and send it again only on their word, through
-`handoff_put_artifact` with `allowSecret`. A binary change or a bundle goes through
+- `body`: what to do and why, the worktree's path and branch, the checks you ran, and a
+  `Ring back: <your session name>` line when you will ring (§ Ring the holder). Name no command that
+  applies the work or removes your worktree or branch: the owner follows `references/receive.md`,
+  and steps of your own can contradict it.
+- `--to`: a team's role, in place of the target's repository.
+- `--kind`: `apply-patch` unless you name another, such as `run-check` for a check to run.
+- `--file`: a file to attach, in place of the worktree's commits.
+
+The script fills in who you are, the target's project and role, and the files the commits change,
+and checks that the server holds the same bytes. It prints the handoff's `id`. When it fails, mend
+what it names and run the same command again: it finds the handoff it filed, and files no second
+one.
+
+Past the server's 10 MB cap it files nothing: push the branch, and file the handoff without a patch.
+When the server refuses the patch for what looks like a secret, the script prints what it found;
+tell the person, and send it again only on their word, through `handoff_put_artifact` with
+`allowSecret` and the `id` it printed. A binary change or a bundle goes through
 `handoff_put_artifact` with `ext: "bundle"` and base64 too.
 
-Then record each check you ran there, with its exit status:
+**Without a patch,** such as a question or a pull request to review, call `handoff_create` with:
+
+- `idempotencyKey`: one you can make again, such as `<project>-<topic>-<short sha>`, since a second
+  create with it returns the first handoff.
+- `project` and `to`: as `who` printed them for the target's checkout.
+- `kind`: `review-branch` for a branch or a pull request to read, `run-check`, or `answer-question`.
+- `ref`: `{type: "branch", value: <branch>}` or `{type: "url", value: <a pull or merge request>}`;
+  none for a question.
+- `from`: `{host, session, repo}`, your host, your session prefix, and your project's `repo` from
+  `who`, which shows a returned handoff in your project's next `/pickup`.
+- The `body`, as above.
+
+## 3. Record the checks
+
+Record each check you ran in the worktree, with its exit status:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" verify <id> --from <worktree> --base <the target's main branch> --check "<the command>" --exit <its status>
@@ -88,7 +92,8 @@ account, never a teammate's session, and a line to a machine that is off arrives
   the outcome reaches your project's next `/pickup` either way.
 - **Rework:** a `returned` handoff comes back with the owner's note. Fix it in the same worktree,
   then `handoff_resubmit` with the same id, and `touches` restated whole when it changed. Attach the
-  new patch with the script. Never file a second handoff for the same work.
+  new patch with the script's `attach <id>`, which takes `--from` and `--base` as `send` does. Never
+  file a second handoff for the same work.
 - **Discuss:** `handoff_note` adds a line to the record, until the handoff is `done` or `rejected`.
 - **Clean up:** keep the worktree and its branch until the owner has applied the work; they are the
   backup. An owner on your host removes them. One on another host can't, so remove them yourself

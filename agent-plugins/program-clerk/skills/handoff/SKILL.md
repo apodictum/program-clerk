@@ -29,8 +29,8 @@ the session that claimed it.
 A team can give its agents roles, such as a coder and a QA worker, and have one hand its work to the
 other's, `role:qa`. The steps of both references hold, with two differences:
 
-- **To send one,** `to` is the role as you were told it, and `project` is this checkout's own. No
-  lease decides it, and the branch you are on is the worktree to attach from.
+- **To send one,** give `send` this checkout, `--to` with the role as you were told it, and the
+  branch you are on as the worktree. No lease decides it.
 - **To take one,** call `handoff_list` with `project` and `status: "open"`, and pick those whose
   `to` is your role. Claim it, then fetch its patch with the script in
   [references/receive.md](references/receive.md) and apply that file. Never write a patch out from a

@@ -168,6 +168,102 @@ test('fetch: the patch written to a file, checked against the server sha256', as
   }
 });
 
+// The create answers a key it has met with the handoff it made first, as the server does.
+const handoffRoutes = store => ({
+  ...artifactRoutes(store),
+  'POST /handoffs': ({json}) => {
+    const known = (store.filed ??= new Map()).get(json.idempotencyKey);
+    if (!known) store.filed.set(json.idempotencyKey, json);
+    return {body: {status: known ? 'existing' : 'created', handoff: {id: 'h1', ...json}}};
+  }
+});
+
+// A linked worktree with a commit that adds, changes, renames, and removes a file.
+const withWork = home => {
+  const target = makeRepo(join(home, 'demo'));
+  for (const name of ['b', 'c', 'd'])
+    writeFileSync(join(target, `${name}.txt`), `${name}\n`.repeat(9));
+  git(target, 'add', '.');
+  git(target, 'commit', '-q', '-m', 'Began.');
+  const base = git(target, 'rev-parse', 'HEAD');
+  const work = join(home, 'work');
+  git(target, 'worktree', 'add', '-q', work, '-b', 'topic');
+  writeFileSync(join(work, 'a b.txt'), 'hi\n');
+  writeFileSync(join(work, 'b.txt'), 'changed\n');
+  git(work, 'mv', 'c.txt', 'e.txt');
+  git(work, 'rm', '-q', 'd.txt');
+  git(work, 'add', '.');
+  git(work, 'commit', '-q', '-m', 'Worked.');
+  const body = join(home, 'body.md');
+  const write = () => writeFileSync(body, 'Apply this.\n');
+  write();
+  return {target, base, work, body, write};
+};
+
+test('send: a handoff filed with its patch, whose fields come from the checkouts', async t => {
+  const store = {};
+  const s = await setup(handoffRoutes(store));
+  try {
+    const {target, base, work, body, write} = withWork(s.home);
+    const argv = ['send', target, '--from', work, '--base', base, '--body-file', body];
+    await s.handoff(argv);
+    const [[key, sent]] = store.filed;
+    t.deepEqual(
+      [sent.project, sent.to, sent.kind, sent.body],
+      ['demo', 'repo:github.com/example/demo', 'apply-patch', 'Apply this.\n']
+    );
+    t.deepEqual([sent.from.host, sent.from.session], [host, SESSION.slice(0, 8)]);
+    t.deepEqual(sent.touches.map(({kind, key, operation}) => [kind, key, operation]).toSorted(), [
+      ['file', 'a b.txt', 'add'],
+      ['file', 'b.txt', 'modify'],
+      ['file', 'd.txt', 'remove'],
+      ['file', 'e.txt', 'rename']
+    ]);
+    t.matchString(store.body, /^From [0-9a-f]{40} /);
+    const {status, id, sha256} = s.last();
+    t.deepEqual([status, id, sha256], ['created', 'h1', sha256Of(store.body)]);
+
+    t.notOk(existsSync(body), 'a body in the temp folder goes once it is sent');
+    write();
+    await s.handoff(argv);
+    t.equal(s.last().status, 'existing', 'the same command files no second one');
+    t.deepEqual([...store.filed.keys()], [key]);
+    write();
+    await s.handoff([...argv, '--to', 'role:qa', '--kind', 'run-check']);
+    const other = [...store.filed.values()].at(-1);
+    t.deepEqual([other.project, other.to, other.kind], ['demo', 'role:qa', 'run-check']);
+    t.equal(store.filed.size, 2, "another role's is its own");
+  } finally {
+    await s.done();
+  }
+});
+
+test('send: nothing is filed without a patch or a body, and a refused patch names its handoff', async t => {
+  const store = {};
+  const s = await setup(handoffRoutes(store));
+  try {
+    const {target, base, work, body} = withWork(s.home);
+    const argv = ['send', target, '--from', work, '--body-file', body];
+    await t.rejects(s.handoff([...argv, '--base', 'topic']), /the patch is empty/);
+    await t.rejects(s.handoff(['send', target, '--from', work, '--base', base]), /usage/);
+    const {CLAUDE_CODE_SESSION_ID: _, ...noSession} = s.env;
+    await t.rejects(run([...argv, '--base', base], {env: noSession}), /no id to sign/);
+    t.equal(store.filed, undefined);
+
+    s.server.routes['PUT /handoffs/h1/artifact'] = {
+      status: 400,
+      body: {code: 'secretDetected', error: 'looks like a secret', details: {found: [{line: 1}]}}
+    };
+    await t.rejects(
+      s.handoff([...argv, '--base', base]),
+      /h1 is filed without its patch.*secretDetected.*found/s
+    );
+    t.ok(existsSync(body), 'the body stays for the next try');
+  } finally {
+    await s.done();
+  }
+});
+
 // The server's own reading: a check that names its patch is compared with the one the handoff carries.
 const verifyRoute = store => ({
   'POST /handoffs/verify': ({json}) => {

@@ -441,7 +441,7 @@ write no file, and `/wrap`, `/sweep`, and `/pc reflect` need it to.
 
 Your answer in step 5 covers one file, which runs the plugin's own scripts in the git checkout where
 the session started. Codex still asks each time for a script that works in another folder, such as
-one that attaches a handoff's patch, and for every script in a session outside a git checkout.
+one that sends a handoff with its patch, and for every script in a session outside a git checkout.
 `codex exec` can't ask, so answer once in an interactive session before you use a skill there. To
 take the answer back, delete the line that names `run.mjs` from `~/.codex/rules/default.rules`. Keep
 `~/.local/state/program-clerk` out of Codex's `writable_roots`: an agent that can write there can
@@ -817,18 +817,18 @@ next steps as written, and reports what moved in the checkout since.
 A handoff asks the session that holds a repository's lease to take a change, a check, or a question.
 It is addressed to the repository, so it waits for your next session to hold the lease, one that
 starts tomorrow included. To send one, the agent does the work in a worktree on a branch of its own,
-files the handoff, attaches the patch with the plugin's `scripts/handoff.mjs`, and records the
-checks it ran. Then it sends a line to each session on the same machine that works in the target's
-project; with none, the next `/pickup` there lists the handoff. In Claude Code, Remote Control
-carries that line to your sessions on your other machines too: turn it on with `/remote-control` in
-each session, and the line starts a turn in an idle one. It needs a claude.ai sign-in, not an API
-key, and Claude Code 2.1.225 or later; on a Team or Enterprise plan, an Owner turns Remote Control
-on first. It reaches only your own account's sessions, never a teammate's, and a line to a machine
-that's off arrives when it reconnects. When the target project's rules say it takes pull requests,
-the agent opens one and files the handoff with its address instead of a patch. The holder applies
-the patch, runs the repository's checks, and resolves the handoff as done, or returns it for rework
-with a note. Ask the agent to check the handoffs, and it lists what waits in both directions: what
-arrived for the project, and what it sent that another session hasn't resolved.
+files the handoff with its patch by the plugin's `scripts/handoff.mjs`, and records the checks it
+ran. Then it sends a line to each session on the same machine that works in the target's project;
+with none, the next `/pickup` there lists the handoff. In Claude Code, Remote Control carries that
+line to your sessions on your other machines too: turn it on with `/remote-control` in each session,
+and the line starts a turn in an idle one. It needs a claude.ai sign-in, not an API key, and Claude
+Code 2.1.225 or later; on a Team or Enterprise plan, an Owner turns Remote Control on first. It
+reaches only your own account's sessions, never a teammate's, and a line to a machine that's off
+arrives when it reconnects. When the target project's rules say it takes pull requests, the agent
+opens one and files the handoff with its address instead of a patch. The holder applies the patch,
+runs the repository's checks, and resolves the handoff as done, or returns it for rework with a
+note. Ask the agent to check the handoffs, and it lists what waits in both directions: what arrived
+for the project, and what it sent that another session hasn't resolved.
 
 ## Tools you run when you want them
 

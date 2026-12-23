@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
-import {SESSION_ID, cacheDir, holderOf, pruneOlder, sessionOf} from './common.mjs';
+import {SESSION_ID, cacheDir, holderOf, pruneOlder, removeSpent, sessionOf} from './common.mjs';
 import {jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {STATUS, keysOf, remoteOf, submodulesOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
@@ -22,6 +22,8 @@ import {stopInSandbox} from './sandbox.mjs';
 
 // The server's cap on an artifact (413 artifactTooLarge past it).
 const MAX_BYTES = 10 * 1024 * 1024;
+// The server's cap on a handoff's list of what it touches.
+const MAX_TOUCHES = 200;
 const MODE_WAIT_MS = 10_000;
 const PATCHES_KEPT_MS = 7 * 864e5;
 
@@ -157,19 +159,23 @@ const patchOf = (from, base) => {
   return Buffer.from(git(['format-patch', `--base=${mergeBase}`, `${base}..HEAD`, '--stdout']));
 };
 
-const bytesOf = ({file, from = '.', base = 'main'}) => {
-  const bytes = file ? readFileSync(file) : patchOf(resolve(from), base);
-  if (bytes.length === 0) throw new Error('the patch is empty: no commits past the base');
-  return bytes;
-};
-
-const attach = async ({conn, id, opts, env}) => {
+const patchToSend = opts => {
   const bytes = bytesOf(opts);
   if (bytes.length > MAX_BYTES) {
     throw new RangeError(
       `the patch is ${bytes.length} bytes, past the server's ${MAX_BYTES}: name a branch in the handoff's ref instead`
     );
   }
+  return bytes;
+};
+
+const bytesOf = ({file, from = '.', base = 'main'}) => {
+  const bytes = file ? readFileSync(file) : patchOf(resolve(from), base);
+  if (bytes.length === 0) throw new Error('the patch is empty: no commits past the base');
+  return bytes;
+};
+
+const upload = async ({conn, id, bytes, env}) => {
   const actor = holderFrom(env);
   const query = `ext=patch${actor ? `&actor=${encodeURIComponent(actor)}` : ''}`;
   const answer = await request(conn, `/handoffs/${encodeURIComponent(id)}/artifact?${query}`, {
@@ -187,6 +193,66 @@ const attach = async ({conn, id, opts, env}) => {
     throw new Error(`the server holds sha256 ${artifact.sha256}, the patch sent was ${sent}`);
   }
   return {id, bytes: bytes.length, sha256: sent};
+};
+
+const attach = ({conn, id, opts, env}) => upload({conn, id, bytes: patchToSend(opts), env});
+
+const OPERATIONS = {A: 'add', C: 'add', D: 'remove', R: 'rename'};
+
+/** What the commits past `base` change, a file each, by which the owner sees two handoffs meet. */
+const touchesOf = ({file, from = '.', base = 'main'}) => {
+  if (file) return [];
+  const words = git('-C', resolve(from), 'diff', '--name-status', '-M', '-z', `${base}...HEAD`)
+    .split('\0')
+    .filter(Boolean);
+  const touches = [];
+  for (let i = 0, n = words.length; i < n; i += 2) {
+    const [letter] = words[i];
+    // A rename and a copy name the old path first.
+    if (letter === 'R' || letter === 'C') ++i;
+    touches.push({kind: 'file', key: words[i + 1], operation: OPERATIONS[letter] ?? 'modify'});
+  }
+  return touches.slice(0, MAX_TOUCHES);
+};
+
+/**
+ * Files a handoff to the checkout at `path` and attaches its patch. The key is made of what is sent, so the
+ * same command again finds the handoff it filed, and mends one whose upload failed.
+ */
+const send = async ({conn, path, opts, env}) => {
+  const holder = holderFrom(env);
+  if (holder === null) throw new Error('this session has no id to sign the handoff with');
+  const bytes = patchToSend(opts);
+  const body = readFileSync(opts.bodyFile, 'utf8');
+  const target = await who({conn, path, env});
+  const {kind = 'apply-patch', to = target.to} = opts;
+  const here = topOf(process.cwd());
+  const repo = here && remoteOf(here);
+  const cut = holder.lastIndexOf('/');
+  const answer = await request(conn, '/handoffs', {
+    method: 'POST',
+    body: {
+      idempotencyKey: `${target.project}-${sha256Of([to, kind, body, sha256Of(bytes)].join('\t'))}`,
+      ...{project: target.project, to, kind, body},
+      from: {
+        ...{host: holder.slice(0, cut), session: holder.slice(cut + 1)},
+        ...(repo ? {repo} : {})
+      },
+      touches: touchesOf(opts)
+    },
+    env
+  });
+  if (answer === null) throw new Error('no answer from Program Clerk: run the same command again');
+  if (answer.status !== 200) throw refusalOf(answer, 'the handoff was not filed');
+  const {status, handoff} = jsonOf(answer.text) ?? {};
+  const attached = await upload({conn, id: handoff.id, bytes, env}).catch(cause => {
+    throw new Error(
+      `${handoff.id} is filed without its patch: ${cause.message}\nOnce that is mended, run the same command again: it attaches the patch to this handoff.`,
+      {cause}
+    );
+  });
+  removeSpent(opts.bodyFile);
+  return {status, project: target.project, to, ...attached};
 };
 
 const fetchArtifact = async ({conn, id, file, env}) => {
@@ -232,6 +298,7 @@ const verify = async ({conn, id, opts, env}) => {
 
 const USAGE = `usage:
   handoff.mjs who [<path>]
+  handoff.mjs send <the target's checkout> --body-file FILE [--to ROLE] [--kind KIND] [--from WORKTREE] [--base BRANCH] [--file PATCH]
   handoff.mjs attach <id> [--from WORKTREE] [--base BRANCH] [--file PATCH]
   handoff.mjs fetch <id> [<file>]
   handoff.mjs verify <id> --check COMMAND --exit STATUS [--from WORKTREE] [--base BRANCH] [--file PATCH]
@@ -240,6 +307,11 @@ each prints JSON with --json`;
 
 const COMMANDS = {
   who: {words: 1, flags: ['json']},
+  send: {
+    words: 1,
+    values: ['body-file', 'to', 'kind', 'from', 'base', 'file'],
+    flags: ['json']
+  },
   attach: {words: 1, values: ['from', 'base', 'file'], flags: ['json']},
   fetch: {words: 2, flags: ['json']},
   verify: {words: 1, values: ['check', 'exit', 'from', 'base', 'file'], flags: ['json']},
@@ -255,12 +327,14 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
   const [arg, file] = opts._;
   if (command !== 'who' && !arg) throw new TypeError(USAGE);
   if (command === 'verify' && !(opts.check && /^\d+$/.test(opts.exit))) throw new TypeError(USAGE);
+  if (command === 'send' && !opts.bodyFile) throw new TypeError(USAGE);
   // Each command writes a file, or reads the server, before anything else could say so.
   stopInSandbox(env);
   const resultOf = async () => {
     if (command === 'remove') return removeWorktree(arg);
     const conn = keyedConnection(env);
     if (command === 'who') return who({conn, path: arg ?? '.', env});
+    if (command === 'send') return send({conn, path: arg, opts, env});
     if (command === 'attach') return attach({conn, id: arg, opts, env});
     if (command === 'verify') return verify({conn, id: arg, opts, env});
     return fetchArtifact({conn, id: arg, file, env});
