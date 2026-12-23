@@ -16,6 +16,7 @@ import {
   claimBody,
   claimLine,
   dropPendingFile,
+  heldOnScreen,
   keepClaim,
   listLeases,
   modeClause,
@@ -31,6 +32,8 @@ import {
   unreadLine,
   worktreeLine
 } from '../lib/lease.mjs';
+import {missingGit} from '../lib/needs.mjs';
+import {ON_SCREEN} from '../lib/on-screen.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -52,7 +55,7 @@ const main = async () => {
     top = topOf(payload.cwd, deadline);
     if (top) remote = remoteOf(top, deadline);
   } catch (error) {
-    tellStart(sessionId, `${unreadLine(error)}\n`);
+    tellStart(sessionId, `${unreadLine(error)}\n`, [missingGit(error) && ON_SCREEN.noGit]);
     return;
   }
   if (!top) return;
@@ -104,7 +107,8 @@ const main = async () => {
   // Only another holder's line links a page, the Agents page.
   const app = answer.status === 409 ? await appOf(conn, {deadline}) : null;
   const line = claimLine(answer, {resource, role, me, app, other});
-  if (line) tellStart(sessionId, `${line} ${modeClause(mode, resource)}\n`);
+  if (line)
+    tellStart(sessionId, `${line} ${modeClause(mode, resource)}\n`, [heldOnScreen(answer, other)]);
 };
 
 await main().catch(() => {});

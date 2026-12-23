@@ -79,6 +79,25 @@ export const pluginTree = ref => {
   return plugin;
 };
 
+/** A Git spec of `tree`, as a person gives one, with what the tree holds now on a branch of its own. */
+export const gitSpecOf = tree => {
+  const git = (...args) => run('git', ['-C', tree, ...args]);
+  if (!existsSync(join(tree, '.git'))) git('init', '-q');
+  git('add', '-A');
+  git(
+    '-c',
+    'user.name=tester',
+    '-c',
+    'user.email=tester@example.com',
+    'commit',
+    '-q',
+    '-m',
+    'the stage'
+  );
+  git('checkout', '-q', '-B', 'stage');
+  return `git+file://${tree}#stage`;
+};
+
 /** Points the MCP server the plugin in `tree` names at `url`, a stage's stand-in endpoint. */
 export const pointMcpAt = (tree, url) => {
   const config = join(tree, 'plugins/program-clerk/.mcp.json');

@@ -17,7 +17,8 @@ What each harness loads:
 - **Codex:** the same folder, from Claude Code's marketplace, by `.codex-plugin/plugin.json`, which
   names `hooks/codex.json`.
 - **OpenCode:** `plugins/program-clerk/opencode.mjs`, which the repository's `package.json` exports
-  as `"."` and `"./server"`, from a Git spec of the repository.
+  as `"."` and `"./server"`, from a Git spec of the repository. OpenCode 2's terminal runs
+  `opencode-tui.mjs` beside it, exported as `"./tui"`.
 - **Goose:** the whole repository, by `.goose-plugin/plugin.json` and `hooks/hooks.json` at the
   root.
 - **Kiro:** `agent-plugins/program-clerk/`, a package on the Agent Plugins 1.1 standard with its own
@@ -188,6 +189,14 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
     `execute`, so the glue denies those there too. In each, one rule denies all of the account's,
     and the named ones are allowed after it: a list of the others goes stale as the server's `core`
     changes. The person's own rules win over what the glue allows.
+  - A start's lines reach the model alone, so what its session lacks until the person acts also
+    shows in a toast (`lib/on-screen.mjs`): no key or a refused one, a suspended account, no Node.js
+    that runs the plugin, no git, or another holder of the checkout. A start hook gives that text as
+    the second part of its answer, `{context, screen}`. It is short, since a toast holds 60 columns
+    for a few seconds, and sends the person to the agent, whose line has the steps. Version 1's
+    server part shows it; version 2's sends it as an RPC event to the terminal part, which shows it
+    only where that session is open. `STAGE=screen` of `opencode.sh` sees it on each version's
+    screen.
   - OpenCode 2 runs plugins in one background service a user, which keeps the environment of the run
     that started it.
   - `PROGRAM_CLERK_OPENCODE_LOG` names a file for the glue's record of each registration, start, and

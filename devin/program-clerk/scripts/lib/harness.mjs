@@ -248,7 +248,9 @@ const OPENCODE = {
       editTargets: targets.filter(target => typeof target === 'string' && isAbsolute(target))
     };
   },
-  context: (_, text) => text,
+  // With something for the screen, JSON, whose parts the glue sends each its way.
+  context: (_, text, display) =>
+    display === undefined ? text : JSON.stringify({context: text, screen: display.plain}),
   deny: message => ({stdout: message, stderr: '', exitCode: 2})
 };
 

@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {readText} from '../../plugins/program-clerk/scripts/lib/common.mjs';
 import {fakeServer} from '../helpers.mjs';
-import {makeSandbox, pluginTree, pointMcpAt, run, saveKey} from './setup.mjs';
+import {gitSpecOf, makeSandbox, pluginTree, pointMcpAt, run, saveKey} from './setup.mjs';
 import {mcpStandIn} from './stand-in.mjs';
 import {plainOf, standInModel} from './stand-in-model.mjs';
 import {terminal} from './terminal.mjs';
@@ -39,9 +39,14 @@ export const helper = (name, prompt) => {
 
 /**
  * `own`: the person's own settings of agents, by their names. `real`: a model of a provider's,
- * `{model, key}`, in place of the stand-in.
+ * `{model, key}`, in place of the stand-in. `hasKey`: whether the machine has the plugin's key at first.
+ * `fromGit`: the plugin comes from a Git spec, as people install it, in place of its folder.
  */
-export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
+export const opencodeStage = async (
+  project,
+  routes,
+  {own = {}, real, hasKey = true, fromGit = false} = {}
+) => {
   console.log('\n== opencode', run(BIN, ['--version']));
   const tree = pluginTree(process.env.REF);
   const plugin = join(tree, 'plugins', 'program-clerk');
@@ -52,7 +57,8 @@ export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
     tools: FIRST ? [] : ['split', 'write_file']
   });
   pointMcpAt(tree, mcp.url);
-  saveKey('fake-key');
+  const spec = fromGit ? gitSpecOf(tree) : tree;
+  if (hasKey) saveKey('fake-key');
   const cwd = makeSandbox(project);
   const api = await fakeServer(routes);
   const model = await standInModel();
@@ -71,13 +77,13 @@ export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
         ? {
             model: named,
             small_model: named,
-            plugin: [tree],
+            plugin: [spec],
             agent: own,
             provider: {[provider]: {options, models}}
           }
         : {
             model: named,
-            plugins: [tree],
+            plugins: [spec],
             agents: own,
             // A key in place of the sign-in, which needs a person in a browser; none for a real model,
             // since each of these tools answers one meaningless sentence.

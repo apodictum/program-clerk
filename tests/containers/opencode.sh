@@ -9,6 +9,7 @@
 #   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.
 #   STAGE=reflect runs what /pc reflect does over sessions typed in each version's terminal interface,
 #   with a stand-in model: no key, at no cost. STAGE=sweep runs what a whole /sweep does, the same way,
+#   STAGE=screen what a person sees whose session lacks a key or the checkout, the plugin from a Git spec,
 #   and STAGE=sessions what becomes of the checkout's lease when a person types /new, or quits and opens
 #   OpenCode again. Version 1 gets a network in each, since it fetches a package of its own from npm
 #   before it loads a plugin.
@@ -25,7 +26,7 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" | head -n 1 | tr -d "\"'")
-if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|sweep|sessions)$ ) ]]; then
+if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|screen|sessions|sweep)$ ) ]]; then
   echo "no OPENROUTER_API_KEY in ~/.env" >&2
   exit 1
 fi
@@ -90,7 +91,7 @@ for major in "${versions[@]}"; do
     fi
     continue
   fi
-  if [[ ${STAGE:-} =~ ^(reflect|sweep|sessions)$ ]]; then
+  if [[ ${STAGE:-} =~ ^(reflect|screen|sessions|sweep)$ ]]; then
     network=(--network none)
     if [[ $major == 1 ]]; then network=(--add-host api.programclerk.dev:127.0.0.1); fi
     if docker run --rm --init --label program-clerk.test=1 --name "pc-test-opencode-$major-$$" \

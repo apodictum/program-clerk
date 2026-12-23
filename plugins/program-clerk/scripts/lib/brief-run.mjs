@@ -18,6 +18,7 @@ import {
 import {tellStart} from './lease.mjs';
 import {oldNodeLine} from './needs.mjs';
 import {newNotices} from './notices.mjs';
+import {ON_SCREEN} from './on-screen.mjs';
 import {findProject, keepPerson, keptProject, loadFor} from './project.mjs';
 import {renewsUntilOf, saidLine} from './renew.mjs';
 import {storedRecord} from './stored-names.mjs';
@@ -51,14 +52,16 @@ const queueCounts = async (conn, project, deadline) => {
 
 const tellBrief = async () => {
   const deadline = Date.now() + HOOK_BUDGET_MS;
+  const old = oldNodeLine();
+  const onScreen = [old && ON_SCREEN.oldNode];
   const payload = readPayload();
   // Antigravity and Goose start an agent's session too, whose task says what it needs.
   if (payload.agent_id) return;
   const conn = connectionOf();
   if (!conn) {
     const app = await appOf({base: baseOf(), key: ''}, {deadline});
-    const lines = [oldNodeLine(), noKeyLine(app, harnessOf())].filter(Boolean);
-    tellStart(payload.session_id, lines.join('\n') + '\n');
+    const lines = [old, noKeyLine(app, harnessOf())].filter(Boolean);
+    tellStart(payload.session_id, lines.join('\n') + '\n', [...onScreen, ON_SCREEN.noKey]);
     return;
   }
   let who = null;
@@ -106,6 +109,7 @@ const tellBrief = async () => {
     answer?.status === 401 ? refusedKeyLine(await app, conn.source) : suspendedLine(answer);
   if (stop !== null) {
     lines.push(stop);
+    onScreen.push(answer.status === 401 ? ON_SCREEN.refusedKey : ON_SCREEN.suspended);
   } else if (answer?.status === 200) {
     let brief = jsonOf(answer.text);
     if (brief && typeof brief === 'object') {
@@ -137,10 +141,9 @@ const tellBrief = async () => {
   if (said) lines.push(said);
   // A title can quote a stranger, and hook output reads as the user's words.
   if (lines.length && stop === null) lines.push(TRAILER);
-  const old = oldNodeLine();
   if (old) lines.unshift(old);
   if (!lines.length) return;
-  tellStart(payload.session_id, lines.join('\n') + '\n');
+  tellStart(payload.session_id, lines.join('\n') + '\n', onScreen);
 };
 
 export const run = () => tellBrief().catch(() => {});

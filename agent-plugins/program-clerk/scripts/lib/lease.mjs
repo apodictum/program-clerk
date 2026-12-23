@@ -27,6 +27,7 @@ import {
 } from './common.mjs';
 import {pendingEndDir} from './end-line.mjs';
 import {missingGit} from './needs.mjs';
+import {ON_SCREEN} from './on-screen.mjs';
 import {callerOf, harnessOf} from './harness.mjs';
 import {call, jsonOf} from './http.mjs';
 import {SETTINGS_PATH, readSettings} from './settings.mjs';
@@ -321,10 +322,12 @@ export const takeNotes = (sessionId, agentId, env = process.env) => {
   return text;
 };
 
-// Kept for the first tool's result where the harness doesn't read a start hook's output.
-export const tellStart = (sessionId, text, harness = harnessOf()) => {
+// Kept for the first tool's result where the harness doesn't read a start hook's output. `onScreen`: what the
+// person sees, where the harness can show it apart from the model's lines.
+export const tellStart = (sessionId, text, onScreen = [], harness = harnessOf()) => {
+  const plain = onScreen.filter(Boolean).join('\n\n');
   if (harness?.startWaitsForTool) addNote(sessionId, undefined, text.trimEnd());
-  else tell('SessionStart', text, undefined, harness);
+  else tell('SessionStart', text, plain ? {plain} : undefined, harness);
 };
 
 export const refusedStamp = (holder, resource, env = process.env) =>
@@ -552,4 +555,13 @@ export const claimLine = ({status, text}, {resource, role, me, app, other, now =
     return `[pc] lease: ${resource} is held by ${current.holder} (${how}, since ${current.claimedAt ?? '?'}, renewed ${current.renewedAt ?? '?'}): you are SUBORDINATE as ${me}. Read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking the lease is a person's act, on the account's Agents page${pageAt(app, '/ui/agents')}. A cwd lease left unrenewed for an hour passes to the next session that starts here.`;
   }
   return refusedLine(resource, status, text);
+};
+
+/** What a claim another holder refused shows the person, or '' for any other answer. */
+export const heldOnScreen = ({status, text}, other) => {
+  const {code, details} = (status === 409 && jsonOf(text)) || {};
+  const holder = code === 'claimTokenMismatch' ? undefined : details?.current?.holder;
+  if (!holder) return '';
+  if (details.current.holderKind === 'human') return ON_SCREEN.heldByPerson(holder);
+  return other?.idle === false ? ON_SCREEN.atWork : ON_SCREEN.heldBySession(holder);
 };

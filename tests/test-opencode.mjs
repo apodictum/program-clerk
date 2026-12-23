@@ -1,9 +1,12 @@
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
+import screenPart from '../plugins/program-clerk/opencode-tui.mjs';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {heldOnScreen} from '../plugins/program-clerk/scripts/lib/lease.mjs';
+import {ON_SCREEN, toastOf} from '../plugins/program-clerk/scripts/lib/on-screen.mjs';
 import {
   SESSIONS_KEPT,
   agentsIn,
@@ -20,7 +23,7 @@ import {
   SWEEP_TOOLS,
   wholeListAddress
 } from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const ROOT = unixOf(fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url)));
 const S1 = 'ses_aaaa1111beef';
@@ -66,6 +69,11 @@ test("OpenCode's adapter: the payload as the entry sends it, text answers, exit 
     'no agent_id for a root session'
   );
   t.equal(opencode.context('SessionStart', '[pc] a line\n'), '[pc] a line\n');
+  t.deepEqual(
+    JSON.parse(opencode.context('SessionStart', '[pc] a line\n', {plain: 'Act.'})),
+    {context: '[pc] a line\n', screen: 'Act.'},
+    'with something for the screen, each apart'
+  );
   t.equal(opencode.context('PostToolUse', 'news'), 'news');
   t.deepEqual(opencode.deny('blocked'), {stdout: 'blocked', stderr: '', exitCode: 2});
   t.deepEqual(opencode.editTools, ['edit', 'write', 'apply_patch']);
@@ -806,4 +814,157 @@ test('a session that starts while another is at work is told when its edits go t
     await server.close();
     removeAll(home);
   }
+});
+
+/** Collects what `createPlugin`'s OpenCode 1 part shows, as its client would. */
+const firstScreen = (fails = false) => {
+  const toasts = [];
+  const showToast = async ({body}) => {
+    if (fails) throw new Error('no terminal');
+    toasts.push(body);
+  };
+  return {toasts, client: {tui: {showToast}}};
+};
+const created = (id, directory) => ({
+  event: {type: 'session.created', properties: {info: {id, directory}}}
+});
+const NEEDS = {
+  brief: {
+    code: 0,
+    stdout: JSON.stringify({context: '[pc] no key: the steps\n', screen: 'Pair it.'})
+  },
+  'lease-claim': {code: 0, stdout: '[pc] lease: none\n'}
+};
+
+test('OpenCode 1: what a person must act on shows on their screen, once a session', async t => {
+  const {toasts, client} = firstScreen();
+  const hooks = await createPlugin({run: recorder(NEEDS).run}).server({directory: '/w', client});
+  await hooks.event(created(S1, '/w'));
+  const out = {system: []};
+  await hooks['experimental.chat.system.transform']({sessionID: S1}, out);
+  t.deepEqual(out.system, ['[pc] lease: none\n[pc] no key: the steps'], 'the model has the lines');
+  t.deepEqual(toasts, [toastOf('Pair it.')]);
+
+  const quiet = firstScreen();
+  const calm = await createPlugin({run: recorder().run}).server({
+    directory: '/w',
+    client: quiet.client
+  });
+  await calm['experimental.chat.system.transform']({sessionID: S1}, {system: []});
+  t.deepEqual(quiet.toasts, [], 'nothing where nothing waits for them');
+
+  const failed = {system: []};
+  const broken = await createPlugin({run: recorder(NEEDS).run}).server({
+    directory: '/w',
+    client: firstScreen(true).client
+  });
+  await broken['experimental.chat.system.transform']({sessionID: S1}, failed);
+  t.equal(failed.system.length, 1, 'a screen that fails keeps nothing from the model');
+
+  const none = firstScreen();
+  const run = async () => ({failed: 'spawn node ENOENT'});
+  const noNode = await createPlugin({run}).server({directory: '/w', client: none.client});
+  await noNode['experimental.chat.system.transform']({sessionID: S1}, {system: []});
+  t.deepEqual(none.toasts, [toastOf(ON_SCREEN.noNode)], 'no node at all');
+});
+
+test("OpenCode 2: the server's part sends it to the terminal that has the session open", async t => {
+  const f = fakeContext({sessions: {[S1]: {id: S1, location: {directory: '/loc'}}}});
+  const handlers = [];
+  f.ctx.rpc = {
+    register: async definition => ({
+      events: {
+        emit: async (name, data) => {
+          for (const [rpc, on, handle] of handlers)
+            if (rpc === definition.id && on === name) handle({data});
+        }
+      }
+    })
+  };
+  const terminalOf = route => {
+    const shown = [];
+    const rpc = ({id}) => ({events: {on: (name, handle) => handlers.push([id, name, handle])}});
+    screenPart.setup({
+      client: {rpc},
+      ui: {router: {current: () => route}, toast: {show: toast => shown.push(toast)}}
+    });
+    return shown;
+  };
+  const open = terminalOf({type: 'session', sessionID: S1});
+  const others = [terminalOf({type: 'session', sessionID: S2}), terminalOf({type: 'home'})];
+  await createPlugin({run: recorder(NEEDS).run}).setup(f.ctx);
+  for (const text of ['hi', 'again'])
+    await f.hooks['session.prompt']({sessionID: S1, prompt: {text}});
+  t.deepEqual(open, [toastOf('Pair it.')], 'once');
+  t.deepEqual(others, [[], []], "in no other session's terminal");
+  t.equal(f.entries[0].value, '[pc] lease: none\n[pc] no key: the steps');
+
+  const old = fakeContext({sessions: {[S1]: {id: S1, location: {directory: '/loc'}}}});
+  await createPlugin({run: recorder(NEEDS).run}).setup(old.ctx);
+  await old.hooks['session.prompt']({sessionID: S1, prompt: {text: 'hi'}});
+  t.equal(old.entries.length, 1, 'with no way to a screen, the model still has the lines');
+
+  const {exports: parts} = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
+  t.ok(existsSync(new URL(`../${parts['./tui']}`, import.meta.url)), 'the package names that part');
+});
+
+test('the start hooks say what the person must act on, and Claude Code gets its lines as they were', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  let current = {holder: 'elsewhere/0a1b2c3d', holderKind: 'agent'};
+  const server = await fakeServer({
+    ...settingsRoute,
+    'GET /system/resume-brief': {status: 401, body: {error: 'no', code: 'unauthorized'}},
+    'POST /leases/claim': () => ({
+      status: 409,
+      body: {error: 'held', code: 'leaseHeld', details: {current}}
+    })
+  });
+  const payload = {session_id: S1, cwd: repo};
+  const answer = async (name, env, more = {}) => {
+    const r = await runHook(`${name}.mjs`, {...payload, ...more}, env, ['--harness=opencode']);
+    return JSON.parse(r.stdout);
+  };
+  try {
+    const noKey = hookEnv(home, null, {PROGRAM_CLERK_URL: server.base});
+    const env = hookEnv(home, server.base);
+    let r = await answer('brief', noKey);
+    t.equal(r.screen, ON_SCREEN.noKey);
+    t.ok(
+      r.context.startsWith('[pc] ') && r.context.includes('key.mjs'),
+      'the line has the command'
+    );
+    r = await answer('brief', env);
+    t.equal(r.screen, ON_SCREEN.refusedKey);
+
+    r = await answer('lease-claim', env);
+    t.equal(r.screen, ON_SCREEN.heldBySession('elsewhere/0a1b2c3d'));
+    t.ok(r.context.startsWith('[pc] lease: '));
+    current = {holder: 'pat', holderKind: 'human'};
+    t.equal((await answer('lease-claim', env)).screen, ON_SCREEN.heldByPerson('pat'));
+    current = {holder: holderOf(S2), holderKind: 'agent'};
+    r = await answer('lease-claim', env, {beside: [{id: S2, idle: false}]});
+    t.equal(r.screen, ON_SCREEN.atWork);
+
+    const noGit = {...env};
+    for (const name of Object.keys(noGit)) if (/^path$/i.test(name)) delete noGit[name];
+    noGit.PATH = join(home, 'no-git');
+    t.equal((await answer('lease-claim', noGit)).screen, ON_SCREEN.noGit);
+
+    const claude = await runHook('brief.mjs', payload, noKey);
+    t.ok(claude.stdout.startsWith('[pc] '), 'no JSON where nothing reads it');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('a claim refused for a lost token, or for any reason but a holder, shows nothing', t => {
+  const current = {holder: holderOf(S1), holderKind: 'agent'};
+  const text = JSON.stringify({code: 'claimTokenMismatch', details: {current}});
+  t.equal(heldOnScreen({status: 409, text}), '');
+  t.equal(heldOnScreen({status: 409, text: '{}'}), '');
+  t.equal(heldOnScreen({status: 409, text: 'not JSON'}), '');
+  t.equal(heldOnScreen({status: 200, text: '{}'}), '');
+  t.equal(heldOnScreen({status: 500, text: ''}), '');
 });

@@ -26,6 +26,8 @@ stages=(
   'agy.sh sessions'
   'opencode.sh sessions 2'
   'codex.sh sessions'
+  'opencode.sh screen 1'
+  'opencode.sh screen 2'
   'grok.sh sessions'
   'grok.sh reflect'
   'agy.sh limits'

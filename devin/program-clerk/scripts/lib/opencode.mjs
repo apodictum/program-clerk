@@ -6,6 +6,7 @@ import {spawn} from 'node:child_process';
 import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
 import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {ON_SCREEN, SCREEN_RPC, toastOf} from './on-screen.mjs';
 import {patchedPaths} from './patch.mjs';
 import {SWEEP_TOOLS, wholeListAddress} from './skill-tools.mjs';
 
@@ -91,6 +92,17 @@ export const runNode = (
       done({code, stdout});
     });
   });
+
+// A start hook's lines for the model, and what it has for the person's screen, which comes as JSON.
+const startOf = ({stdout = ''}) => {
+  try {
+    const {context, screen} = JSON.parse(stdout);
+    if (typeof context === 'string') return {context, screen};
+  } catch {
+    // the lines alone
+  }
+  return {context: stdout};
+};
 
 // How a skill's text names the plugin's folder, which Claude Code alone writes out.
 const FOLDER = '${CLAUDE_PLUGIN_ROOT}';
@@ -339,7 +351,8 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     return result;
   };
 
-  const start = (id, cwd) => {
+  // `show` puts a text on the screen of the person whose session it is.
+  const start = (id, cwd, show = async () => {}) => {
     const known = sessions.get(id);
     if (known) return known.lines;
     const payload = {session_id: id, cwd};
@@ -350,8 +363,17 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
       )
       .then(results => {
         results.forEach(noteFailure);
-        const text = results
-          .map(result => result.stdout ?? '')
+        const answers = results.map(startOf);
+        const screen = [failure && ON_SCREEN.noNode, ...answers.map(answer => answer.screen)]
+          .filter(Boolean)
+          .join('\n\n');
+        if (screen)
+          show(id, screen).then(
+            () => trace('shown', {session: id, screen}),
+            error => trace('not shown', {session: id, error: String(error?.message ?? error)})
+          );
+        const text = answers
+          .map(answer => answer.context)
           .join('')
           .trim();
         return [failure, text].filter(Boolean).join('\n');
@@ -414,6 +436,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     isIdle = async id => ![...working.values()].includes(id);
     const home = typeof input?.directory === 'string' ? unixOf(input.directory) : '';
     trace('server', {home, url: env.PROGRAM_CLERK_URL ?? ''});
+    const show = async (_, message) => input.client.tui.showToast({body: toastOf(message)});
     const parents = new Map();
     const placeOf = id => {
       const root = parents.get(id) ?? id;
@@ -434,12 +457,17 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
         if (typeof info?.id !== 'string') return;
         if (event.type === 'session.created') {
           if (info.parentID) remember(parents, info.id, placeOf(info.parentID).root);
-          else start(info.id, typeof info.directory === 'string' ? unixOf(info.directory) : home);
+          else
+            start(
+              info.id,
+              typeof info.directory === 'string' ? unixOf(info.directory) : home,
+              show
+            );
         } else if (event.type === 'session.deleted' && !info.parentID) end(info.id);
       },
       'experimental.chat.system.transform': async (i, o) => {
         if (!i?.sessionID || parents.has(i.sessionID) || !Array.isArray(o?.system)) return;
-        const lines = await start(i.sessionID, placeOf(i.sessionID).cwd);
+        const lines = await start(i.sessionID, placeOf(i.sessionID).cwd, show);
         if (lines) o.system.push(lines);
       },
       'tool.execute.before': async (i, o) => {
@@ -510,11 +538,13 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
       const root = info?.parentID ? (await placeOf(info.parentID)).root : id;
       return remember(places, id, {root, cwd});
     };
+    let screen;
+    const show = async (sessionID, message) => screen.events.emit('show', {sessionID, message});
     // The start lines go to the root session's instructions once a plugin's load.
     const ensure = async id => {
       const place = await placeOf(id);
       if (place.root !== id) return place;
-      const lines = await start(id, place.cwd);
+      const lines = await start(id, place.cwd, show);
       if (lines && !published.has(id)) {
         published.add(id);
         if (published.size > SESSIONS_KEPT) published.delete(published.values().next().value);
@@ -544,6 +574,9 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
       }
     };
 
+    await register('screen', async () => {
+      screen = await ctx.rpc.register(SCREEN_RPC, {});
+    });
     await register('prompt', () =>
       ctx.session.hook('prompt', async event => {
         await ensure(event.sessionID).catch(() => {});

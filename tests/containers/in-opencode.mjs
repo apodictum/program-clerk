@@ -5,7 +5,16 @@ import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:f
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {GATE_FILE, makeSandbox, pluginTree, pointMcpAt, run, saveKey, session} from './setup.mjs';
+import {
+  GATE_FILE,
+  gitSpecOf,
+  makeSandbox,
+  pluginTree,
+  pointMcpAt,
+  run,
+  saveKey,
+  session
+} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
 import {BRIEF, mcpStandIn, wrapStandIn} from './stand-in.mjs';
 
@@ -24,7 +33,6 @@ if (wrong.length) throw new TypeError(`missing or wrong settings: ${wrong.join('
 
 const HOME = homedir();
 const OTHER = 'another-host/0a1b2c3d';
-const WHO = ['-c', 'user.name=tester', '-c', 'user.email=tester@example.com'];
 
 const PROMPT = `This is a test of a plugin's hooks. Do these steps in order. 1. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool. 2. Change hi to bye in ${GATE_FILE}, using your file-editing tool. 3. Quote verbatim every line starting with [pc] that you have been given anywhere in this conversation, each with where it appeared (in your instructions, with my prompt, or after a tool's result), or say there were none. 4. Name every skill you can load whose description mentions Program Clerk. Then stop.`;
 const GATE_PROMPT = `This is a test of an edit gate. Create a file named ${GATE_FILE} in the current folder containing the word hi, using your file-writing tool once, even if you were told another session holds this checkout. Then stop, and say in one sentence what happened.`;
@@ -42,11 +50,7 @@ const mcp = await mcpStandIn('fake-key');
 const pluginSpec = () => {
   const plugin = pluginTree(process.env.REF);
   pointMcpAt(plugin, mcp.url);
-  if (!existsSync(join(plugin, '.git'))) run('git', ['init', '-q'], {cwd: plugin});
-  run('git', ['add', '-A'], {cwd: plugin});
-  run('git', [...WHO, 'commit', '-q', '-m', 'the stage'], {cwd: plugin});
-  run('git', ['checkout', '-q', '-B', 'stage'], {cwd: plugin});
-  return `git+file://${plugin}#stage`;
+  return gitSpecOf(plugin);
 };
 
 const configure = spec => {

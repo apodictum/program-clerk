@@ -142,8 +142,9 @@ need Node.js 22 or later and git on your `PATH`, as in Claude Code.
    machine; when the browser runs on another machine, that page doesn't load: copy its address and
    paste it where OpenCode asks. OpenCode says "Connected to program-clerk".
 
-4. Start a session. Its `[pc]` lines go to the model, not to your screen: ask the agent what they
-   say.
+4. Start a session. What needs you, such as a missing key or another session at work in the
+   checkout, shows in a corner of your screen for a few seconds. The rest of its `[pc]` lines go to
+   the model alone: ask the agent what they say.
 
 What differs there:
 

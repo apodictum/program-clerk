@@ -10,7 +10,8 @@
   },
   "exports": {
     ".": "./plugins/program-clerk/opencode.mjs",
-    "./server": "./plugins/program-clerk/opencode.mjs"
+    "./server": "./plugins/program-clerk/opencode.mjs",
+    "./tui": "./plugins/program-clerk/opencode-tui.mjs"
   },
   "scripts": {
     "test": "tape6 --flags FO",
