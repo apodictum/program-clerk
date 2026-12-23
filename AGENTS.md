@@ -184,8 +184,10 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   - An agent may call the tools its file names alone (`agentsIn`), since OpenCode sends the rest
     with every request, and with `skill` the list of every skill on the machine. Version 1 sends the
     tools of every MCP server too, so `configure` denies an agent those, and the person's session
-    the ones that only the sweep's agents call. The person's own rules win over what the glue
-    allows.
+    the ones that only the sweep's agents call. Version 2 lets an agent call the account's through
+    `execute`, so the glue denies those there too. In each, one rule denies all of the account's,
+    and the named ones are allowed after it: a list of the others goes stale as the server's `core`
+    changes. The person's own rules win over what the glue allows.
   - OpenCode 2 runs plugins in one background service a user, which keeps the environment of the run
     that started it.
   - `PROGRAM_CLERK_OPENCODE_LOG` names a file for the glue's record of each registration, start, and

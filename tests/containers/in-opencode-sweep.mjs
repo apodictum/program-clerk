@@ -6,6 +6,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {agentsIn} from '../../plugins/program-clerk/scripts/lib/opencode.mjs';
 import {SWEEP_TOOLS} from '../../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {FIRST, helper, opencodeStage, reads, shell, writes} from './opencode-stage.mjs';
 import {PROJECT, expected, routes, showFiled, summaries, unsettled} from './skills-stand-in.mjs';
@@ -14,7 +15,7 @@ import {sweepScript} from './sweep-script.mjs';
 
 const CUT = /full output saved to:? ([^\s\]]+)/i;
 
-const {plugin, model, tui, scriptAt, check, open, go, finish} = await opencodeStage(
+const {plugin, mcp, model, tui, scriptAt, check, open, go, finish} = await opencodeStage(
   PROJECT,
   routes
 );
@@ -123,17 +124,16 @@ for (const [step, what] of [
   );
 }
 
-// Version 2 keeps a server's tools behind `execute`, and its address names none, so the stand-in has one.
-model.steps.set(
-  'split',
+// Version 2 keeps a server's tools behind `execute`.
+const account = tool =>
   FIRST
-    ? {type: 'function_call', name: 'program-clerk_split', arguments: '{}'}
+    ? {type: 'function_call', name: `program-clerk_${tool}`, arguments: '{}'}
     : {
         type: 'function_call',
         name: 'execute',
-        arguments: JSON.stringify({code: 'return await tools["program-clerk"].whoami({})'})
-      }
-);
+        arguments: JSON.stringify({code: `return await tools["program-clerk"].${tool}({})`})
+      };
+model.steps.set('split', account('split'));
 model.steps.set('tools', helper('sweep-tools', 'go split'));
 const split = await go('tools', {until: ['split', 'tools']});
 check(
@@ -142,18 +142,39 @@ check(
   'sweep-tools calls a tool of the account unasked',
   model.outputs.get('split') + split.seen
 );
+if (!FIRST)
+  for (const name of ['sweep', 'sweep-tools', 'reflect']) {
+    model.steps.set('note', account('write_file'));
+    model.steps.set('other', helper(name, 'go note'));
+    const before = mcp.calls.length;
+    const other = await go('other', {until: ['note', 'other']});
+    check(
+      model.outputs.has('note') && mcp.calls.length === before && other.questions === 0,
+      `${name} calls no tool of the account that its file leaves out`,
+      String(model.outputs.get('note')) + other.seen
+    );
+  }
 if (FIRST) {
-  const account = names => names.filter(name => name.startsWith('program-clerk_'));
-  check(account(own.names).length > 0, "the session has the account's tools");
+  const accountsOf = names => names.filter(name => name.startsWith('program-clerk_'));
+  check(accountsOf(own.names).length > 0, "the session has the account's tools");
   check(
     !SWEEP_TOOLS.some(tool => own.names.includes(`program-clerk_${tool}`)),
     "and none that only the sweep's agents call",
     own.names.join()
   );
-  check(account(agent.names).length === 0, "a pass's agent has none", agent.names.join());
+  check(accountsOf(agent.names).length === 0, "a pass's agent has none", agent.names.join());
 
   const held = toolsOf('sweep-tools', 'You do one job of a `/sweep`').names;
-  check(account(held).includes('program-clerk_split'), 'sweep-tools has its own', held.join());
+  const named = agentsIn(plugin).find(({id}) => id === 'program-clerk:sweep-tools').tools;
+  check(
+    accountsOf(held).sort().join() ===
+      named
+        .map(tool => `program-clerk_${tool}`)
+        .sort()
+        .join(),
+    'sweep-tools has the ones its file names alone',
+    held.join()
+  );
 
   // Cut short without the plugin's limit: OpenCode ends a command at the timeout its call names.
   model.steps.set(

@@ -46,7 +46,11 @@ export const opencodeStage = async (project, routes, {own = {}, real} = {}) => {
   const tree = pluginTree(process.env.REF);
   const plugin = join(tree, 'plugins', 'program-clerk');
   // Version 1 waits for a server it can't reach.
-  const mcp = await mcpStandIn('fake-key', {served: true});
+  // Version 2's address names no tool.
+  const mcp = await mcpStandIn('fake-key', {
+    served: true,
+    tools: FIRST ? [] : ['split', 'write_file']
+  });
   pointMcpAt(tree, mcp.url);
   saveKey('fake-key');
   const cwd = makeSandbox(project);

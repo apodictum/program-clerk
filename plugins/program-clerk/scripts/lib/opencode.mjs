@@ -7,7 +7,7 @@ import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
 import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {patchedPaths} from './patch.mjs';
-import {SKILL_TOOLS, SWEEP_TOOLS, wholeListAddress} from './skill-tools.mjs';
+import {SWEEP_TOOLS, wholeListAddress} from './skill-tools.mjs';
 
 /** A path in Unix form, its backslashes made slashes: the glue joins and compares paths so alone. */
 export const unixOf = path => path.replace(/\\/g, '/');
@@ -216,16 +216,20 @@ const accountTool = tool => toolName(MCP_NAME, tool);
 const rulesFor = (names, effect, theirs = {}) =>
   Object.fromEntries(names.filter(name => !(name in theirs)).map(name => [name, effect]));
 
+// What the person's rules say of the tool `name`, undefined where none matches.
+const ruleOn = (name, theirs) =>
+  Object.entries(theirs).findLast(([pattern]) => {
+    const literal = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`^${literal.replaceAll('*', '.*').replaceAll('?', '.')}$`).test(name);
+  })?.[1];
+
 // OpenCode 1 sends an agent every tool it may call with each request, so it may call those its file
-// names alone. The person's own rules stand after what this allows.
+// names alone. An agent's rules come after the person's, so what theirs say of a named tool is said again
+// after the denials.
 const permissionOf = ({tools, unnamed}, servers, theirs) => {
-  const others = servers.filter(server => server !== MCP_NAME).map(server => toolName(server, '*'));
-  const rest = tools.length
-    ? [...SKILL_TOOLS, ...SWEEP_TOOLS].filter(tool => !tools.includes(tool)).map(accountTool)
-    : [accountTool('*')];
-  const own = tools.filter(tool => SWEEP_TOOLS.includes(tool)).map(accountTool);
-  const denied = [...others, ...rest, ...unnamed];
-  return {...rulesFor(own, 'allow', theirs), ...theirs, ...rulesFor(denied, 'deny')};
+  const denied = [...[MCP_NAME, ...servers].map(server => toolName(server, '*')), ...unnamed];
+  const named = tools.map(accountTool).map(name => [name, ruleOn(name, theirs) ?? 'allow']);
+  return {...rulesFor(denied, 'deny'), ...Object.fromEntries(named)};
 };
 
 // Each only where the person's own configuration has none of that name. OpenCode 1 registers an
@@ -600,15 +604,20 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
     await register('agents', () =>
       ctx.agent.transform(
         editing('agents', editor => {
-          for (const {id, description, prompt, unnamed} of agents)
+          for (const {id, description, prompt, tools, unnamed} of agents)
             editor.update(id, agent => {
               Object.assign(agent, {mode: 'subagent', hidden: true});
               agent.description ??= description;
               agent.system ??= prompt;
               // After OpenCode's own rule that allows all, and before the person's, which stand.
               const at = agent.permissions.findIndex(({action}) => action === '*') + 1;
-              const denied = unnamed.map(action => ({action, resource: '*', effect: 'deny'}));
-              agent.permissions.splice(at, 0, ...denied);
+              const rule = effect => action => ({action, resource: '*', effect});
+              agent.permissions.splice(
+                at,
+                0,
+                ...[...unnamed, accountTool('*')].map(rule('deny')),
+                ...tools.map(accountTool).map(rule('allow'))
+              );
             });
         })
       )

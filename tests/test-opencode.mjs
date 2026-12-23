@@ -177,12 +177,18 @@ const verdict = (cfg, agent, tool) => {
 test('OpenCode 1: an agent is sent the tools its file names, and a session none of the sweep alone', async t => {
   const hooks = await createPlugin({run: recorder().run}).server({directory: '/w'});
   const account = tool => `program-clerk_${tool}`;
-  const tools = [...SKILL_TOOLS, ...SWEEP_TOOLS];
+  // What the server's `core` holds beside the skills' tools, and one it could gain.
+  const core = ['context_pack', 'query', 'read_span', 'update_piece', 'a_new_one'];
+  const tools = [...SKILL_TOOLS, ...core, ...SWEEP_TOOLS];
   const given = (cfg, agent) => tools.filter(tool => verdict(cfg, agent, account(tool)) !== 'deny');
 
   const cfg = {mcp: {'my.tracker': {type: 'local'}}};
   await hooks.config(cfg);
-  t.deepEqual(given(cfg, 'build'), SKILL_TOOLS, "a session's list is as long as without /sweep");
+  t.deepEqual(
+    given(cfg, 'build'),
+    [...SKILL_TOOLS, ...core],
+    "a session's list is as long as without /sweep"
+  );
   for (const agent of ['reflect', 'sweep'])
     t.deepEqual(given(cfg, `program-clerk:${agent}`), [], `${agent}: none of the account's`);
   t.deepEqual(
@@ -216,6 +222,22 @@ test('OpenCode 1: an agent is sent the tools its file names, and a session none 
       `${tool}: the person's own rule stands`
     );
   t.equal(verdict(asks, 'program-clerk:sweep', 'bash'), 'ask');
+  t.equal(verdict(asks, 'build', account('query')), 'ask');
+
+  const named = given(cfg, 'program-clerk:sweep-tools');
+  for (const permission of [
+    {'program-clerk_*': 'ask', '*': 'allow'},
+    {'program-clerk_*': 'deny', 'program-clerk_?*': 'allow'},
+    {'*': 'deny', 'program-clerk_*': {'*': 'allow'}, 'program-clerk_query': 'allow'}
+  ]) {
+    const wide = {permission};
+    await hooks.config(wide);
+    t.deepEqual(
+      given(wide, 'program-clerk:sweep-tools'),
+      named,
+      `the same ones under ${JSON.stringify(permission)}`
+    );
+  }
 
   // Its place after their `*` is what makes it count.
   const denies = {permission: {'*': 'allow', 'program-clerk_split': 'deny'}};
@@ -543,7 +565,12 @@ test("OpenCode 2: an agent gets the tools its file names, and the person's own r
   ]);
   // The last rule that matches decides.
   const effect = (id, tool) =>
-    agents.get(id).permissions.findLast(({action}) => action === '*' || action === tool).effect;
+    agents
+      .get(id)
+      .permissions.findLast(
+        ({action}) =>
+          action === tool || (action.endsWith('*') && tool.startsWith(action.slice(0, -1)))
+      ).effect;
   const sweep = 'program-clerk:sweep';
   for (const tool of ['shell', 'read', 'edit', 'execute'])
     t.notEqual(effect(sweep, tool), 'deny', `${tool} stays`);
@@ -551,6 +578,9 @@ test("OpenCode 2: an agent gets the tools its file names, and the person's own r
     t.equal(effect(sweep, tool), 'deny', `its file names no ${tool}`);
   t.equal(effect(sweep, 'webfetch'), 'ask', "the person's own rule stands");
   t.equal(effect('program-clerk:reflect', 'shell'), 'deny', "a reader's names no shell");
+  for (const id of agents.keys())
+    t.equal(effect(id, 'program-clerk_write_file'), 'deny', `${id}: its file names no write_file`);
+  t.equal(effect('program-clerk:sweep-tools', 'program-clerk_split'), 'allow', 'and names split');
   t.equal(agents.get(sweep).system, 'mine', "and the person's own prompt");
   t.deepEqual([agents.get(sweep).mode, agents.get(sweep).hidden], ['subagent', true]);
 });
