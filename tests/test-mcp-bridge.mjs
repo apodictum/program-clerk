@@ -6,7 +6,10 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {saveKey} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {bridge} from '../plugins/program-clerk/scripts/lib/mcp-bridge.mjs';
-import {toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
+import {
+  toolsetAddress,
+  wholeListAddress
+} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {VERSION_KEY, answerAsMcp} from './containers/stand-in.mjs';
 import {DEAD, hookEnv, removeAll, scratch} from './helpers.mjs';
 
@@ -461,7 +464,13 @@ test('the script on stdio: the address from its argument, and the harness in its
       t.matchString(asked.headers['user-agent'], /^program-clerk-plugin\/\S+ \(codex\)$/);
 
       // /sweep's agents take their tools from the bridge in these.
-      for (const harness of ['copilot', 'agent-plugins', 'devin', 'grok']) {
+      for (const [harness, addressOf] of [
+        ['copilot', toolsetAddress],
+        ['agent-plugins', toolsetAddress],
+        ['devin', toolsetAddress],
+        ['grok', toolsetAddress],
+        ['goose', wholeListAddress]
+      ]) {
         const shared = spawn(
           process.execPath,
           [SCRIPT, `--harness=${harness}`, '--toolset', api.url],
@@ -471,7 +480,7 @@ test('the script on stdio: the address from its argument, and the harness in its
         shared.stdin.end(`${JSON.stringify(INIT)}\n`);
         t.equal(await over, 0);
         const {url} = api.seen.at(-1);
-        t.equal(new URL(url, api.url).href, toolsetAddress(api.url, {sweeps: true}), harness);
+        t.equal(new URL(url, api.url).href, addressOf(api.url, {sweeps: true}), harness);
         t.ok(/[,=]split(?:,|$)/.test(url), `${harness}: the sweep's tools`);
       }
 

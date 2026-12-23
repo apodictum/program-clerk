@@ -5,22 +5,22 @@ import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {wholeListAddress} from '../../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {fakeServer} from '../helpers.mjs';
-import {makeSandbox, pluginTree, run, saveKey} from './setup.mjs';
+import {makeSandbox, pluginTree, pointBridgeAt, run, saveKey} from './setup.mjs';
 import {mcpStandIn} from './stand-in.mjs';
 import {plainOf, standInModel} from './stand-in-model.mjs';
 import {terminal} from './terminal.mjs';
 
 export const GOOSE = '/goose/goose';
+const INSTALLED = join(homedir(), '.agents', 'plugins', 'program-clerk');
 const WHO = ['-c', 'user.name=tester', '-c', 'user.email=tester@example.com'];
 const CAP_MS = 60_000;
 const START_MS = 12_000;
 // Goose's own question about a call, which its default mode never puts.
 export const ASKED = /do you allow|Allow Always|Allow Once/i;
 
-/** Goose installs a plugin from a Git URL, so the commit, or the working tree, becomes a repository. */
-export const pluginRepo = () => {
+// Goose installs a plugin from a Git URL, so the commit, or the working tree, becomes a repository.
+const pluginRepo = () => {
   const plugin = pluginTree(process.env.REF);
   if (!existsSync(join(plugin, '.git'))) {
     run('git', ['init', '-q'], {cwd: plugin});
@@ -28,6 +28,16 @@ export const pluginRepo = () => {
     run('git', [...WHO, 'commit', '-q', '-m', 'the working tree'], {cwd: plugin});
   }
   return plugin;
+};
+
+/** Installs the plugin, its bridge on the stand-in endpoint at `mcpUrl`, and gives Goose's words. */
+export const installInGoose = mcpUrl => {
+  const said = run(GOOSE, ['plugin', 'install', `file://${pluginRepo()}`], {
+    env: {...process.env, GOOSE_DISABLE_KEYRING: '1'},
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  pointBridgeAt(INSTALLED, mcpUrl, join('.goose-plugin', 'plugin.json'));
+  return said;
 };
 
 // ── the tools ───────────────────────────────────────────────────────────
@@ -43,51 +53,28 @@ export const helper = (instructions, {all = false} = {}) =>
 export const ends = summary => call('final_output', {summary});
 
 /**
- * `config`: lines of the person's own in Goose's config.yaml. `tools`: the account's MCP server is there,
- * at the README's address. `real`: a model of OpenRouter's, `{model, key}`, in place of the stand-in.
+ * `config`: lines of the person's own in Goose's config.yaml. `real`: a model of OpenRouter's,
+ * `{model, key}`, in place of the stand-in, and with none of the account's tools but `whoami`.
  */
-export const gooseStage = async (project, routes, {config = [], tools = false, real} = {}) => {
+export const gooseStage = async (project, routes, {config = [], real} = {}) => {
   console.log('\n== goose', run(GOOSE, ['--version']));
   const folder = join(homedir(), '.config', 'goose');
   mkdirSync(folder, {recursive: true});
   const model = await standInModel();
-  const mcp = await mcpStandIn('fake-key', {served: true});
-  const extension = {
-    ...{
-      enabled: true,
-      type: 'streamable_http',
-      name: 'program-clerk',
-      description: '',
-      timeout: 300
-    },
-    uri: wholeListAddress(mcp.url, {sweeps: true}),
-    // A key in place of the sign-in, which needs a person in a browser.
-    headers: {authorization: 'Bearer fake-key'}
-  };
-  const settings = [
-    'GOOSE_TELEMETRY_ENABLED: false',
-    ...(tools ? [`extensions: ${JSON.stringify({'program-clerk': extension})}`] : []),
-    ...config
-  ];
+  const mcp = await mcpStandIn('fake-key', {served: !real});
+  const settings = ['GOOSE_TELEMETRY_ENABLED: false', ...config];
   writeFileSync(join(folder, 'config.yaml'), `${settings.join('\n')}\n`);
   const secret = real
     ? `OPENROUTER_API_KEY: ${JSON.stringify(real.key)}`
     : 'OPENAI_API_KEY: made-up';
   writeFileSync(join(folder, 'secrets.yaml'), `${secret}\n`, {mode: 0o600});
-  const keyring = {GOOSE_DISABLE_KEYRING: '1'};
-  run(GOOSE, ['plugin', 'install', `file://${pluginRepo()}`], {
-    env: {...process.env, ...keyring},
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
-  const plugin = join(
-    homedir(),
-    ...['.agents', 'plugins', 'program-clerk', 'plugins', 'program-clerk']
-  );
+  installInGoose(mcp.url);
+  const plugin = join(INSTALLED, 'plugins', 'program-clerk');
   saveKey('fake-key');
   const cwd = makeSandbox(project);
   const api = await fakeServer(routes);
   const env = {
-    ...keyring,
+    GOOSE_DISABLE_KEYRING: '1',
     PROGRAM_CLERK_URL: api.base,
     TERM: 'xterm-256color',
     LANG: 'C.UTF-8',

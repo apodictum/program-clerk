@@ -5,10 +5,10 @@ import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync}
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../helpers.mjs';
-import {pluginRepo} from './goose-stage.mjs';
-import {GATE_FILE, makeSandbox, run, session} from './setup.mjs';
+import {installInGoose} from './goose-stage.mjs';
+import {GATE_FILE, makeSandbox, run, saveKey, session} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
-import {BRIEF, wrapStandIn} from './stand-in.mjs';
+import {BRIEF, mcpStandIn, wrapStandIn} from './stand-in.mjs';
 
 const MODEL = process.env.MODEL ?? '';
 const GOOSE = process.env.GOOSE_BIN ?? '';
@@ -80,12 +80,9 @@ mkdirSync(config, {recursive: true});
 writeFileSync(join(config, 'secrets.yaml'), `OPENROUTER_API_KEY: ${JSON.stringify(KEY)}\n`, {
   mode: 0o600
 });
-const plugin = pluginRepo();
-const installed = run(GOOSE, ['plugin', 'install', `file://${plugin}`], {
-  env: {...process.env, GOOSE_DISABLE_KEYRING: '1'},
-  stdio: ['ignore', 'pipe', 'pipe']
-});
-console.log(`== goose plugin install\n${masked(installed)}`);
+const mcp = await mcpStandIn('fake-key');
+console.log(`== goose plugin install\n${masked(installInGoose(mcp.url))}`);
+saveKey('fake-key');
 recordingPlugin();
 const cwd = makeSandbox('pc-test-sandbox');
 
@@ -96,7 +93,6 @@ const kept = SKILLS ? wrapStandIn('pc-test-sandbox') : null;
 const api = await fakeServer(kept ? kept.routes : {'GET /system/resume-brief': BRIEF});
 const ENV = {
   PROGRAM_CLERK_URL: api.base,
-  PROGRAM_CLERK_KEY: 'fake-key',
   GOOSE_DISABLE_KEYRING: '1',
   GOOSE_PROVIDER: 'openrouter',
   GOOSE_MODEL: MODEL
@@ -161,3 +157,5 @@ if (SKILLS)
   });
 else await gateRun();
 if (SKILLS) await api.close();
+console.log(mcp.report());
+mcp.close();

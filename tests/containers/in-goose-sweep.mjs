@@ -13,9 +13,7 @@ import {sweepScript} from './sweep-script.mjs';
 
 const CUT = /Full output saved to (\S+)\. /;
 
-const {model, tui, scriptAt, check, open, go, finish} = await gooseStage(PROJECT, routes, {
-  tools: true
-});
+const {model, tui, scriptAt, check, open, go, finish} = await gooseStage(PROJECT, routes);
 
 // What an agent has of a command: its output whole, after a read of the file where it was cut.
 const cuts = new Set();
@@ -87,7 +85,9 @@ const toolsOf = (who, request) => {
   console.log(`    ${namesOf(request).join(', ')}`);
   return namesOf(request);
 };
-const isAccounts = name => name.startsWith('program-clerk__');
+// Goose names a tool by its plugin, the plugin's server, and the tool.
+const ACCOUNT = 'program-clerk_program-clerk__';
+const isAccounts = name => name.startsWith(ACCOUNT);
 const own = toolsOf('the session', requestOf('ARGUMENTS: --dry-run', false));
 check(own.some(isAccounts), "the session has the account's tools");
 const passed = requestOf('its rules bind you');
@@ -100,7 +100,7 @@ check(
 );
 
 model.steps.set('split', [
-  {type: 'function_call', name: 'program-clerk__split', arguments: '{}'},
+  {type: 'function_call', name: `${ACCOUNT}split`, arguments: '{}'},
   ends('split')
 ]);
 model.steps.set(
@@ -118,7 +118,7 @@ check(
 );
 const held = toolsOf('sweep-tools', requestOf('go split'));
 check(
-  SWEEP_TOOLS.every(tool => held.includes(`program-clerk__${tool}`)),
+  SWEEP_TOOLS.every(tool => held.includes(`${ACCOUNT}${tool}`)),
   "it has every tool that only the sweep's agents call",
   held.join()
 );

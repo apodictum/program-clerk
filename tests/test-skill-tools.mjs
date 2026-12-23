@@ -217,14 +217,13 @@ test("the sweep's steps name only the tools the address gives where an agent swe
   t.deepEqual([...missing], []);
 });
 
-test("the address asks the server for core and the skills' tools, each by a line for Goose, with the sweep's", t => {
+test("the address asks the server for core and the skills' tools, each by a line where every one is loaded", t => {
   const fetched = toolsetAddress('https://api.programclerk.dev/mcp');
   t.equal(fetched, `https://api.programclerk.dev/mcp?toolsets=core&tools=${SKILL_TOOLS.join(',')}`);
   t.equal(wholeListAddress('https://api.programclerk.dev/mcp'), `${fetched}&texts=short`);
-  const address = wholeListAddress('https://api.programclerk.dev/mcp', {sweeps: true});
-  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  t.ok(
-    readme.split(/\r?\n/).includes(`   ${address}`),
-    "Goose's remote extension, on a line of its own"
+  t.equal(
+    wholeListAddress('https://api.programclerk.dev/mcp', {sweeps: true}),
+    `${fetched},${SWEEP_TOOLS.join(',')}&texts=short`,
+    "with the sweep's"
   );
 });

@@ -283,10 +283,13 @@ const GOOSE = {
   // `agentsUnmarked`: its payload doesn't say that a session is an agent's.
   sessionOfId: gooseSessionOf,
   agentsUnmarked: true,
-  toolsReadKeyFile: false,
-  toolsWithoutKey: '',
-  toolsSignIn:
-    "add the account's MCP server with `goose configure`, as the README's Goose section says, and the next session signs in, in a browser on this machine",
+  toolsReadKeyFile: true,
+  toolsWithoutKey: 'have no key',
+  toolsSignIn: '',
+  sweeps: true,
+  // `loadsEveryTool`: it sends the model every tool with each request, so the bridge asks for a line
+  // on each.
+  loadsEveryTool: true,
   pairsByPrompt: false,
   conversation: 'session',
   renewsKey: true,

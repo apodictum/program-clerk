@@ -151,8 +151,8 @@ of a plan's in one message: Goose runs five at once and starts the rest as those
 - For a `program-clerk:sweep-tools` one, leave `extensions` out, so that it has the account's tools.
   Open the task of a job of step 0 with: read `${CLAUDE_PLUGIN_ROOT}/agents/sweep-tools.md`, whose
   rules bind you, then the brief. When one says that it has no `split` or no `claim_suggestions`,
-  the address of the person's `program-clerk` extension is an older one: say so in the report, and
-  that the README's Goose section has the new one.
+  the plugin's MCP server didn't start: say so in the report, and that it takes Goose 1.39 or later
+  and this machine's key, as the README's Goose section says.
 
 Each agent's result comes to you as a message once all of them are done. Goose ends a command after
 five minutes, so give each of the driver's `timeout_secs: 1800`. When Goose says that it cut an

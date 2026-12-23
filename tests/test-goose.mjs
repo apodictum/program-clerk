@@ -56,8 +56,8 @@ test("Goose's adapter: working_dir as the folder, the edit's path, a banner, Cla
   t.deepEqual(goose.deny('blocked'), {stdout: '', stderr: 'blocked', exitCode: 2});
   t.deepEqual(
     [goose.toolsReadKeyFile, goose.renewsKey, goose.backgroundHooks, goose.lease.ttlSeconds],
-    [false, true, false, undefined],
-    'OAuth tools, a renewal of its own, the lease released at session end'
+    [true, true, false, undefined],
+    'tools on the key file, a renewal of its own, the lease released at session end'
   );
 });
 
@@ -74,6 +74,24 @@ test("Goose's hooks file and manifest at the root run the plugin's hooks and nam
   // Goose 1.61.1 refuses a component path that does not start with './'.
   t.ok(manifest.skills.startsWith('./'), 'a path Goose takes');
   t.ok(existsSync(join(ROOT, manifest.skills, 'pickup', 'SKILL.md')), 'the skills folder');
+  const {url} = JSON.parse(readFileSync(join(ROOT, 'plugins/program-clerk/.mcp.json'), 'utf8'))
+    .mcpServers['program-clerk'];
+  t.deepEqual(
+    manifest.mcpServers,
+    {
+      'program-clerk': {
+        command: 'node',
+        args: [
+          '${PLUGIN_ROOT}/plugins/program-clerk/scripts/mcp-bridge.mjs',
+          ...GOOSE,
+          '--toolset',
+          url
+        ]
+      }
+    },
+    "the account's tools, through the plugin's bridge"
+  );
+  t.ok(existsSync(join(ROOT, 'plugins/program-clerk/scripts/mcp-bridge.mjs')), 'the bridge');
   const {hooks} = JSON.parse(readFileSync(join(ROOT, 'hooks/hooks.json'), 'utf8'));
   t.deepEqual(Object.keys(hooks).sort(), [
     'PostToolUse',

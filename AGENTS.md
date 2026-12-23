@@ -19,8 +19,8 @@ What each harness loads:
 - **OpenCode:** `plugins/program-clerk/opencode.mjs`, which the repository's `package.json` exports
   as `"."` and `"./server"`, from a Git spec of the repository. OpenCode 2's terminal runs
   `opencode-tui.mjs` beside it, exported as `"./tui"`.
-- **Goose:** the whole repository, by `.goose-plugin/plugin.json` and `hooks/hooks.json` at the
-  root.
+- **Goose:** the whole repository, by `.goose-plugin/plugin.json`, which starts the plugin's MCP
+  bridge, and `hooks/hooks.json` at the root.
 - **Kiro:** `agent-plugins/program-clerk/`, a package on the Agent Plugins 1.1 standard with its own
   `plugin.json`, `hooks.json`, and `mcp.json`, and copies of the plugin's `scripts/`, `skills/`, and
   `agents/`, whose rules the sweep's agents read there.
@@ -431,17 +431,18 @@ holds the harness's side: the question, whether someone can answer it, and the a
   command and never runs either. `connectionOf` reads the file first and `PROGRAM_CLERK_KEY` after
   it. No command the agent runs carries the key or its path.
 - **The MCP tools read the same file at each call:** Claude Code's through
-  `scripts/mcp-headers.mjs`, and OpenCode 1's, grok's, Copilot's, Devin's, and the Agent Plugins
-  package's through `scripts/mcp-bridge.mjs`. grok's names the launcher `session-mark.mjs` keeps in
-  the state folder, a path that stays put across updates. Every place that starts the bridge passes
-  `--harness=`. The bridge never sends a message twice. A client that speaks MCP's 2026-07-28 names
-  the version in each request's body, and the server refuses one whose headers don't repeat it, so
-  the bridge sets them (`metadataOf`), and the stages' stand-in refuses the same.
+  `scripts/mcp-headers.mjs`, and OpenCode 1's, Goose's, grok's, Copilot's, Devin's, and the Agent
+  Plugins package's through `scripts/mcp-bridge.mjs`. grok's names the launcher `session-mark.mjs`
+  keeps in the state folder, a path that stays put across updates. Every place that starts the
+  bridge passes `--harness=`. The bridge never sends a message twice. A client that speaks MCP's
+  2026-07-28 names the version in each request's body, and the server refuses one whose headers
+  don't repeat it, so the bridge sets them (`metadataOf`), and the stages' stand-in refuses the
+  same.
 - **A client that loads every tool it is given asks for `core` and the skills' tools, each in a
-  line** (`wholeListAddress`, `lib/skill-tools.mjs`, and the address the README gives Goose); one
-  that searches its tools asks with `toolsetAddress`. A skill that names a new tool adds it to
-  `SKILL_TOOLS`, and one that only a sweep's agents call goes in `SWEEP_TOOLS`, which the bridge
-  asks for where an adapter says `sweeps`, and OpenCode 1's address and Goose's always.
+  line** (`wholeListAddress`, `lib/skill-tools.mjs`), which the bridge does where an adapter says
+  `loadsEveryTool`; one that searches its tools asks with `toolsetAddress`. A skill that names a new
+  tool adds it to `SKILL_TOOLS`, and one that only a sweep's agents call goes in `SWEEP_TOOLS`,
+  which the bridge asks for where an adapter says `sweeps`, and OpenCode 1's address always.
   `tests/test-skill-tools.mjs` holds both lists to the text.
 - **A key renews itself, and a renewal never sends two next secrets for one key,** which would
   recall it. `lib/renew.mjs` saves the next secret in `renewing/` before it sends it, and every

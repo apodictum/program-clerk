@@ -171,8 +171,8 @@ What differs there:
 
 ### In Goose
 
-Goose installs the plugin from this repository, and can keep it current. You need Goose 1.32 or
-later, for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
+Goose installs the plugin from this repository, and can keep it current. You need Goose 1.39 or
+later, which starts a plugin's MCP server, and Node.js 22 or later and git on your `PATH`.
 
 1. Add the plugin, in a terminal:
 
@@ -190,19 +190,16 @@ later, for its plugin hooks, and Node.js 22 or later and git on your `PATH`.
    node ~/.agents/plugins/program-clerk/plugins/program-clerk/scripts/key.mjs pair
    ```
 
-3. Add the account's MCP server once: run `goose configure`, choose **Add Extension**, then **Remote
-   Extension (Streamable HTTP)**, name it `program-clerk`, and give it this address, which asks for
-   the tools the plugin's skills use, each described in a line, since Goose sends every tool it is
-   given with each request:
+   The account's MCP tools reach it through the plugin's bridge, which reads the same key file, so
+   they need no sign-in of their own. A session that starts before the pairing says that it failed
+   to start the extension `program-clerk:program-clerk`: pair, then start a new session.
 
-   ```text
-   https://api.programclerk.dev/mcp?toolsets=core&tools=append,backlinks,data_read,handoff_claim,handoff_create,handoff_events,handoff_get,handoff_list,handoff_note,handoff_put_artifact,handoff_resolve,handoff_resubmit,handoff_verify,history,insert_item,lease_claim,lease_list,lease_release,lease_renew,links,lint,list_folder,list_pieces,move,move_item,neighborhood,patch_fm,propose,propose_rule,raw_inbox,read_file,read_meta,read_section,remove_item,replace,replace_section,resume_bundle,rule_proposals,search,similar,status,supersede,tag_create,withdraw_proposal,write_file,claim_suggestions,reopen_suggestion,resolve_suggestions_batch,split,suggestions_summary&texts=short
-   ```
+3. Start a session with `goose session`. Its `[pc]` lines show on your screen before the first
+   prompt.
 
-4. Start a session with `goose session`. Its `[pc]` lines show on your screen before the first
-   prompt. The first time, Goose signs in to your account: open the address it prints in a browser
-   on this machine, since Goose takes the answer at `127.0.0.1`, and sign in. When the page says the
-   authorization went through, press Enter in Goose, which then says the extension is ready.
+If you added the account's MCP server yourself for an earlier version of the plugin, turn that
+`program-clerk` extension off under **Toggle Extensions** in `goose configure`. Otherwise, Goose has
+each of the account's tools twice.
 
 What differs there:
 
@@ -214,9 +211,6 @@ What differs there:
   its terminal, and Node.js 22.13 or later, which can read the database Goose keeps its sessions in.
 - Your own session leads a sweep there, since an agent in Goose can't start others. It reads its
   whole conversation again at each step, so type `/program-clerk:sweep` in a new session.
-- A sweep's agents call the account's tools to split a long note or to check one of the server's
-  reports. If one reports that it has no such tool, the address in step 3 has changed since you
-  pasted it: in `~/.config/goose/config.yaml`, put the new one in the `uri` line of `program-clerk`.
 - When Goose names no folder as the session starts, the lease is claimed at the session's first tool
   call, and the start shows the account's lines alone.
 - Goose runs its agent's commands without asking you, unless you type `/mode approve` in a session,
