@@ -89,6 +89,7 @@ act stays until the person acts on it.
 
 ## Rules
 
-- Archive an item in the turn its work ships.
+- Archive an item in the turn its work ships, in one message with the edits it brings to other
+  notes, such as the plan's line on it. Then read each answer, and send again what failed.
 - To edit an item's text, use `replace` on the item's own path.
 - Read an item's section from `list`: in `queue.md`, every item shows as a heading with no section.

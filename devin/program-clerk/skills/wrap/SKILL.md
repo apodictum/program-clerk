@@ -84,7 +84,8 @@ beside this file; a rule of the person's own, in the project's `feedback.md` or 
 replaces any part of it.
 
 Write with `append`, `replace`, or `replace_section`, which change only what they name, and keep the
-note's summary true in the same write with its `agent` patch. Before the first write, read how once:
+note's summary true in the same write with its `agent` patch. Send writes that don't depend on each
+other in one message. Before the first write, read how once:
 `${CLAUDE_PLUGIN_ROOT}/skills/notes/references/summaries.md`. A note it says to give a summary gets
 one before the log.
 

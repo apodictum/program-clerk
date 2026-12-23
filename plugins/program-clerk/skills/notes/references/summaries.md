@@ -20,3 +20,12 @@ write's `agent` patch.
 - An answer with `oversized` names each note the write left past its size bound: bring it back under
   in this session by its `remedy`, moving text whole and rewording nothing. When the remedy needs a
   tool you don't have, tell the person that `/sweep` does it.
+
+## Several edits in a row
+
+Send edits that don't depend on each other in one message, as parallel calls, such as a decision and
+the plan's line on it: each message reads the whole session again. Then read every answer, and mend
+and send again an edit that was refused, since the others landed without it.
+
+An edit waits for another's answer when it needs that edit's text, etag, or place in the order, as
+two appends to one note do, or the last of several moves out of one.
