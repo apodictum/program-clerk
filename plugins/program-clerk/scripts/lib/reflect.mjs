@@ -43,7 +43,8 @@ const STATES_KEPT_MS = 180 * 864e5;
 const ONCE_KEPT_MS = 90 * 864e5;
 const ONCE_KEPT = 100;
 const PROPOSED_KEPT = 50;
-const FOUND_MAX = 10;
+// Ten, and five met once, as the readers are told.
+export const FOUND_MAX = 15;
 const FINDINGS = 'findings.json';
 
 export const CHOSEN_BY = {
@@ -304,6 +305,21 @@ export const usageLine = ({model, agents, cacheRead, input, output}) =>
 // ── file ────────────────────────────────────────────────────────────────
 
 const headOf = text => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
+// A rule's words to find it by: with no mark, no number, and no last stop, in one case.
+const plainOf = text =>
+  oneLine(text)
+    .replace(/[*_`]/g, '')
+    .replace(/^\s*(?:[-+#>]+\s+)?(?:\d+(?:\.\d+)*[.)]?\s+)?/, '')
+    .replace(/[.:;,]$/, '')
+    .toLowerCase();
+const BLOCK = /\n\s*\n|\n(?=\s*(?:[-+*]|\d+[.)])\s)/;
+// Whether a paragraph or a list item of `body` starts with `words`, which end where a word does.
+const opensWith = (body, words) =>
+  words !== '' &&
+  body.split(BLOCK).some(block => {
+    const text = plainOf(block);
+    return text.startsWith(words) && !/[\p{L}\p{N}]/u.test(text.charAt(words.length));
+  });
 const headingOf = title => `## ${oneLine(title).replace(/^#+\s*/, '')}`;
 
 const foundBy = ({folder, found: dir}) => {
@@ -408,8 +424,13 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
 
   for (const f of findings.filter(f => f.kind === 'broken')) {
     const note = notes.find(n => n.path === f.source);
-    const held = note?.rules.find(r => oneLine(r.heading) === headingOf(f.existing));
-    if (note && !held) continue;
+    const words = plainOf(f.existing);
+    // A rule can stand in a section with others, under no heading of its own.
+    const held = note?.rules.find(r => plainOf(r.heading) === words);
+    if (note && !held && !note.rules.some(r => opensWith(r.body, words))) {
+      said.push(`left out, since ${f.source} holds no such rule: "${oneLine(f.existing)}"`);
+      continue;
+    }
     if (held) repeated.push({whose: note.whose, heading: held.heading, sessions: f.sessions});
     said.push(
       `said again, in ${plural(f.sessions, 'session')}: "${oneLine(f.existing)}" (${f.source})`
@@ -425,7 +446,7 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
       if (check) said.push(`  what a check would look for, shown to you alone: ${check}`);
       continue;
     }
-    if (isNew && note?.whose === 'project')
+    if (isNew && held && note.whose === 'project')
       offers.push({
         path: note.path,
         heading: held.heading,
@@ -434,16 +455,21 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
         offered: `clearer words for the rule "${f.existing}"`,
         what: `clearer words proposed for "${f.existing}":`
       });
-    const file = !note || note.whose === 'team';
-    if ((file && rule) || check) forItem.push({...f, rule: file ? rule : ''});
+    const isForItem = !held || note.whose === 'team';
+    if ((isForItem && rule) || check) forItem.push({...f, rule: isForItem ? rule : ''});
   }
 
+  const standsAlready = ({path}, title) =>
+    said.push(`not proposed, since ${path} has a rule of that heading: "${oneLine(title)}"`);
   for (const f of findings.filter(isWish)) {
     const mine = noteFor('person');
     if (f.same && mine.path) {
       const {project, heading, body} = f.same;
-      if (mine.rules.some(r => r.heading === heading)) continue;
       const title = heading.replace(/^#+\s*/, '');
+      if (mine.rules.some(r => r.heading === heading)) {
+        standsAlready(mine, title);
+        continue;
+      }
       offers.push({
         ...{path: mine.path, heading, body, words: '', quotes: [f.quote], project},
         offered: `the rule "${title}" of ${project}, for every project: ${f.about}`,
@@ -463,7 +489,10 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
       said.push(`for every project, and this key has no rules note of a person's: ${f.rule}`);
       continue;
     }
-    if (note.rules.some(r => r.heading === heading)) continue;
+    if (note.rules.some(r => r.heading === heading)) {
+      standsAlready(note, f.title);
+      continue;
+    }
     const first = f.turns.find(id => id in run.turns);
     const why = oneLine(f.why) || 'The person kept having to say it.';
     const reach = note.whose === 'person' ? 'for every project' : 'for this project';
@@ -602,10 +631,10 @@ const file = async ({folder, same, env, cwd, now, out}) => {
       (Array.isArray(turns) ? turns : []).filter(id => id in run.turns).map(id => id.split('.')[0])
     ).size;
 
-  const real = all
+  const quoted = all
     .map((f, at) => ({...f, at, sessions: sessionsOf(f)}))
-    .filter(f => f.real && f.sessions > 0)
-    .slice(0, FOUND_MAX * readers.length);
+    .filter(f => f.real && f.sessions > 0);
+  const real = quoted.slice(0, FOUND_MAX * readers.length);
   if (!held) {
     const wishes =
       asked?.wishes ?? (await nearestRules({api, wishes: real.filter(isWish), name, out}));
@@ -618,7 +647,8 @@ const file = async ({folder, same, env, cwd, now, out}) => {
     for (const [at, rule] of said ?? []) all[at].same = rule;
   }
   const findings = real.map(f => ({...f, same: all[f.at].same}));
-  const dropped = all.length - findings.length;
+  const dropped = all.length - quoted.length;
+  const past = quoted.length - real.length;
   const who = personOf(conn, env).person;
   const {offers, said, repeated, once} = judged({findings, run, notes, files, reader, who, day});
   // One of the same rule waits already, as after a run cut short.
@@ -727,6 +757,7 @@ const file = async ({folder, same, env, cwd, now, out}) => {
   for (const line of refused) out(`not filed: ${line}`);
   if (dropped)
     out(`${plural(dropped, 'finding')} dropped: the quote or the turns are not in the pages`);
+  if (past) out(`${plural(past, 'finding')} left out: a run takes ${FOUND_MAX} a reader`);
   if (proposed.length + items === 0) out(held ? 'nothing filed' : 'nothing to propose');
   for (const row of readersUsage) out(usageLine(row));
   return refused.length ? 1 : 0;

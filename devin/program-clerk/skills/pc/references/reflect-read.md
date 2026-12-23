@@ -87,7 +87,7 @@ beside the `once` ones, the most costly to the person first.
   replaces the rule's first paragraph, and only when the rule's own words let the agent miss it;
   else `null`.
 - `source` and `existing` name a `broken` rule: the `# SOURCE` line's path, and the rule's heading,
-  or its first words where the file has no heading for it.
+  or its first words where it has no heading of its own.
 - `check` is for a `broken` rule whose words are clear already: one sentence on what a program could
   look for, such as a hook before a command runs; else `null`.
 - A `question` has `readings`, two or three, each a sentence, one of them "a one-off" when it may

@@ -11,7 +11,7 @@ import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {transcriptsDirOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {openRunsOf} from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
-import {READER_MAX, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
+import {FOUND_MAX, READER_MAX, run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {modelOf} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
 import {linesOf, wordsOf} from '../plugins/program-clerk/scripts/lib/sessions/claude-code.mjs';
 import {pickedIn, turnsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
@@ -704,6 +704,86 @@ test("file: what is the person's own is shown to them alone, whatever the reader
       `Do you ${secret}?`
     ])
       t.ok(text.includes(words), words);
+  } finally {
+    await s.close();
+  }
+});
+
+test('file: a repeated rule with no heading of its own is said and filed, and one no note holds is said', async t => {
+  const s = await setup();
+  try {
+    s.notes[NOTE] +=
+      '\n## 6. Prose\n\n**6.10 Name the city.** Always.\n\n**6.11 Research verifies a point; it stays out of the prose.** A reader wants the point.\n\n- 6.12 Cite \`one\` source.\n';
+    s.session('a', exchange('2026-12-10', 'no research in the text'));
+    s.session('b', exchange('2026-12-11', 'again, no research in the text'));
+    const plan = await s.start();
+    const given = {turns: ['S1.1', 'S2.1'], quote: 'no research in the text', about: 'x'};
+    const broken = {...given, kind: 'broken', source: NOTE, rule: null, check: null};
+    s.found(plan, [
+      {
+        ...broken,
+        existing: '6.11 Research verifies a point; it stays out of the prose.',
+        rule: 'Keep what the research found out of the text.'
+      },
+      {...broken, existing: 'Cite one source', check: 'two links in a paragraph'},
+      {...broken, existing: 'name the test account.', rule: null},
+      {...broken, existing: 'Name the', rule: 'Never.'},
+      {...broken, existing: 'Research ver', rule: 'Never.'},
+      {
+        ...given,
+        kind: 'new',
+        scope: 'this project',
+        title: 'Name the test account',
+        rule: 'Say which.'
+      }
+    ]);
+    const {code, lines} = await s.call(['file', plan.run]);
+    const text = lines.join('\n');
+    t.equal(code, 0, text);
+    for (const line of [
+      `said again, in 2 sessions: "6.11 Research verifies a point; it stays out of the prose." (${NOTE})`,
+      `said again, in 2 sessions: "Cite one source" (${NOTE})`,
+      `said again, in 2 sessions: "name the test account." (${NOTE})`,
+      `said again, in 2 sessions: "Name the" (${NOTE})`,
+      `left out, since ${NOTE} holds no such rule: "Research ver"`,
+      `not proposed, since ${NOTE} has a rule of that heading: "Name the test account"`
+    ])
+      t.ok(lines.includes(line), `${line}\n---\n${text}`);
+    t.deepEqual(s.proposals, [], 'no edit of a section that holds other rules');
+    const items = s.server.requests.filter(r => r.method === 'PUT' && r.path.includes('/queue/'));
+    const body = items.map(r => r.json.body).join('\n');
+    t.ok(body.includes('Clearer words: Keep what the research found out of the text.'), body);
+    t.ok(body.includes('What a check would look for: two links in a paragraph'));
+    t.notOk(body.includes('Research ver"'), 'what no note holds is not filed');
+    t.deepEqual(
+      JSON.parse(s.data.text).rules,
+      {'## Name the test account': {sessions: 2, last: '2026-12-12'}},
+      "a count is a heading's, so a rule with none of its own has none"
+    );
+  } finally {
+    await s.close();
+  }
+});
+
+test('file: findings past what a run takes are said to be so, not to lack a quote', async t => {
+  const s = await setup();
+  try {
+    s.session('a', exchange('2026-12-10', 'shorter steps'));
+    const plan = await s.start();
+    const once = i => ({
+      kind: 'once',
+      about: `Wish ${i}.`,
+      turns: ['S1.1'],
+      quote: 'shorter steps'
+    });
+    s.found(plan, [
+      ...Array.from({length: FOUND_MAX + 2}, (_, i) => once(i)),
+      {...once(99), quote: 'never said'}
+    ]);
+    const {lines} = await s.call(['file', plan.run]);
+    const text = lines.join('\n');
+    t.ok(lines.includes(`2 findings left out: a run takes ${FOUND_MAX} a reader`), text);
+    t.ok(lines.includes('1 finding dropped: the quote or the turns are not in the pages'), text);
   } finally {
     await s.close();
   }
