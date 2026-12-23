@@ -60,8 +60,9 @@ To set up Claude Code by hand:
    Either way, an open session keeps the version it started with. To update it, type
    `/reload-plugins` there, or start a new session.
 
-4. Start a new session. Its first lines start with `[pc]` and say whether the session holds the
-   checkout's lease.
+4. Start a new session. What needs you, such as a missing key or another session that holds the
+   checkout, shows on your screen as it opens. The agent gets the rest in lines that start with
+   `[pc]`: ask it what they say, such as whether the session holds the checkout's lease.
 
 In [Orca](https://github.com/stablyai/orca), a bot or a worker that runs on Claude Code has the
 plugin once Claude Code does, with nothing to turn on in Orca. A worker finds its project by the
@@ -448,8 +449,8 @@ take the answer back, delete the line that names `run.mjs` from `~/.codex/rules/
 `~/.local/state/program-clerk` out of Codex's `writable_roots`: an agent that can write there can
 change what your answer lets run.
 
-The session's `[pc]` lines go to the model, not to your screen: ask the agent what they say. What
-differs there:
+What needs you, such as a missing key, shows on your screen after your first message. The rest of
+the session's `[pc]` lines go to the model alone: ask the agent what they say. What differs there:
 
 - You type a skill with `$`, such as `$program-clerk:pickup`.
 - `/sweep` runs two of its agents at a time, since Codex runs four at once, your session and the

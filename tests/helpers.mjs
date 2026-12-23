@@ -122,6 +122,16 @@ export const contextOf = stdout => {
   }
 };
 
+/** A start hook's answer in Claude Code: the model's lines, and what the person's screen shows. */
+export const startOf = stdout => {
+  try {
+    const {systemMessage: screen = '', hookSpecificOutput} = JSON.parse(stdout);
+    return {context: hookSpecificOutput.additionalContext, screen};
+  } catch {
+    return {context: stdout, screen: ''};
+  }
+};
+
 // The server's rules: a claim by the holder with its token renews, a takeoverAfter lease yields
 // only after that long unrenewed, a side lease yields to rank, and no ttlSeconds takes the default.
 const expiryOf = (at, ttl) => new Date(at + (ttl ?? 3 * 3600 + 60) * 1000).toISOString();

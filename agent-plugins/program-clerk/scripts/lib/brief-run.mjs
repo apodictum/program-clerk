@@ -3,7 +3,7 @@
 
 import {HOOK_BUDGET_MS, SESSION_ID, baseOf, connectionOf, readPayload} from './common.mjs';
 import {harnessOf} from './harness.mjs';
-import {appOf, call, jsonOf, suspendedLine} from './http.mjs';
+import {appOf, call, jsonOf, suspendedLine, suspensionOf} from './http.mjs';
 import {identityOf, topOf} from './checkout.mjs';
 import {
   TRAILER,
@@ -61,7 +61,10 @@ const tellBrief = async () => {
   if (!conn) {
     const app = await appOf({base: baseOf(), key: ''}, {deadline});
     const lines = [old, noKeyLine(app, harnessOf())].filter(Boolean);
-    tellStart(payload.session_id, lines.join('\n') + '\n', [...onScreen, ON_SCREEN.noKey]);
+    tellStart(payload.session_id, lines.join('\n') + '\n', [
+      ...onScreen,
+      ON_SCREEN.noKey(harnessOf())
+    ]);
     return;
   }
   let who = null;
@@ -109,7 +112,7 @@ const tellBrief = async () => {
     answer?.status === 401 ? refusedKeyLine(await app, conn.source) : suspendedLine(answer);
   if (stop !== null) {
     lines.push(stop);
-    onScreen.push(answer.status === 401 ? ON_SCREEN.refusedKey : ON_SCREEN.suspended);
+    onScreen.push(answer.status === 401 ? ON_SCREEN.refusedKey : suspensionOf(answer));
   } else if (answer?.status === 200) {
     let brief = jsonOf(answer.text);
     if (brief && typeof brief === 'object') {

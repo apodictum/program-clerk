@@ -908,7 +908,7 @@ test("OpenCode 2: the server's part sends it to the terminal that has the sessio
   t.ok(existsSync(new URL(`../${parts['./tui']}`, import.meta.url)), 'the package names that part');
 });
 
-test('the start hooks say what the person must act on, and Claude Code gets its lines as they were', async t => {
+test('the start hooks say what the person must act on', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   let current = {holder: 'elsewhere/0a1b2c3d', holderKind: 'agent'};
@@ -929,7 +929,7 @@ test('the start hooks say what the person must act on, and Claude Code gets its 
     const noKey = hookEnv(home, null, {PROGRAM_CLERK_URL: server.base});
     const env = hookEnv(home, server.base);
     let r = await answer('brief', noKey);
-    t.equal(r.screen, ON_SCREEN.noKey);
+    t.equal(r.screen, ON_SCREEN.noKey(harnessOf(['--harness=opencode'])));
     t.ok(
       r.context.startsWith('[pc] ') && r.context.includes('key.mjs'),
       'the line has the command'
@@ -950,9 +950,6 @@ test('the start hooks say what the person must act on, and Claude Code gets its 
     for (const name of Object.keys(noGit)) if (/^path$/i.test(name)) delete noGit[name];
     noGit.PATH = join(home, 'no-git');
     t.equal((await answer('lease-claim', noGit)).screen, ON_SCREEN.noGit);
-
-    const claude = await runHook('brief.mjs', payload, noKey);
-    t.ok(claude.stdout.startsWith('[pc] '), 'no JSON where nothing reads it');
   } finally {
     await server.close();
     removeAll(home);

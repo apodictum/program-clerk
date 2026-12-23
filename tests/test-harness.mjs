@@ -9,7 +9,16 @@ import {
   sessionOf
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {callerOf, harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  fakeServer,
+  hookEnv,
+  host,
+  makeRepo,
+  removeAll,
+  runHook,
+  scratch,
+  startOf
+} from './helpers.mjs';
 
 const AGY = ['--harness=antigravity'];
 const CONVERSATION = '0c1d2e3f-4a5b-6c7d-8e9f-a0b1c2d3e4f5';
@@ -64,9 +73,18 @@ test("Claude Code's payload gains the edit's targets, and nothing else changes",
   t.deepEqual(claude.payload({}).editTargets, [], 'no tool input');
 });
 
-test("Claude Code's answers: plain text at a session's start, JSON after, exit 2 to refuse", t => {
+test("Claude Code's answers: plain text at a session's start, JSON after or with a text for the screen, exit 2 to refuse", t => {
   const claude = harnessOf([]);
   t.equal(claude.context('SessionStart', '[pc] a line\n'), '[pc] a line\n');
+  for (const harness of [claude, harnessOf(['--harness=codex'])])
+    t.deepEqual(
+      JSON.parse(harness.context('SessionStart', '[pc] a line\n', {plain: 'Act.'})),
+      {
+        systemMessage: 'Program Clerk: Act.',
+        hookSpecificOutput: {hookEventName: 'SessionStart', additionalContext: '[pc] a line\n'}
+      },
+      `${harness.name}: JSON with what the person must act on`
+    );
   t.deepEqual(JSON.parse(claude.context('PostToolUse', 'news')), {
     hookSpecificOutput: {hookEventName: 'PostToolUse', additionalContext: 'news'}
   });
@@ -506,7 +524,11 @@ test('a session with no key says so, naming the script that saves it, and which 
       hookEnv(home, null, {PROGRAM_CLERK_URL: server.base})
     );
     t.equal(r.code, 0);
-    t.matchString(r.stdout, /^\[pc\] Program Clerk has no key, /, 'Claude Code says so too');
+    t.matchString(
+      startOf(r.stdout).context,
+      /^\[pc\] Program Clerk has no key, /,
+      'Claude Code says so too'
+    );
     t.ok(r.stdout.includes('type `/pc pair`'), "Claude Code's prompt");
     t.ok(r.stdout.includes('runs without its tools, a lease'), 'its tools read the file too');
   } finally {

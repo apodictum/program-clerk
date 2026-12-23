@@ -13,6 +13,7 @@ import {canAskInDevin} from './devin-home.mjs';
 import {gooseSessionOf} from './goose-home.mjs';
 import {grokSessionOf} from './grok-home.mjs';
 import {answerInKiro, canAskInKiro, yieldsInKiro} from './kiro-home.mjs';
+import {named} from './on-screen.mjs';
 import {opencodeSessionOf} from './opencode-home.mjs';
 import {patchedPaths} from './patch.mjs';
 
@@ -34,6 +35,15 @@ const SHORT_LEASE = {
   renewEvery: 300,
   end: handedOver('lapses within 20 minutes of quiet')
 };
+
+// A start's lines, and beside them, as JSON, what the person must act on.
+const startContext = (text, display) =>
+  display === undefined
+    ? text
+    : JSON.stringify({
+        systemMessage: named(display.plain),
+        hookSpecificOutput: {hookEventName: 'SessionStart', additionalContext: text}
+      });
 
 // `toolsReadKeyFile`: the MCP tools read the person's key file; `toolsWithoutKey` says what they do
 // with none, and `toolsSignIn` how the person signs in tools that don't. `pairsByPrompt`: the
@@ -76,7 +86,7 @@ const CLAUDE_CODE = {
   // `title`, when given, names the session, as `/rename` does.
   context: (event, text, display) =>
     event === 'SessionStart'
-      ? text
+      ? startContext(text, display)
       : JSON.stringify({
           ...(display === undefined
             ? {}
@@ -524,6 +534,11 @@ const COPILOT = {
   })
 };
 
+const hookContext = (event, text) =>
+  CONTEXT_EVENTS.has(event) && text !== ''
+    ? JSON.stringify({hookSpecificOutput: {hookEventName: event, additionalContext: text}})
+    : '';
+
 const CODEX_ACCOUNT_TOOL = /^mcp__program_clerk__(\w+)$/;
 
 // An edit in Codex is `apply_patch`, its files named in the patch text alone. A start's plain
@@ -572,10 +587,8 @@ const CODEX = {
       editTargets: targetsIn(patchedPaths(patch), cwd)
     };
   },
-  context: (event, text) =>
-    CONTEXT_EVENTS.has(event) && text !== ''
-      ? JSON.stringify({hookSpecificOutput: {hookEventName: event, additionalContext: text}})
-      : '',
+  context: (event, text, display) =>
+    display === undefined ? hookContext(event, text) : startContext(text, display),
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 
@@ -686,7 +699,7 @@ const DEVIN = {
       return isDeepStrictEqual(answers[DEVIN_QUESTION.question]?.selected, ['Yes']);
     }
   },
-  context: CODEX.context,
+  context: hookContext,
   deny: message => ({stdout: '', stderr: message, exitCode: 2})
 };
 

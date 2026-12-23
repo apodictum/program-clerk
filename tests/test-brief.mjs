@@ -1,6 +1,16 @@
 import test from 'tape-six';
 import {join} from 'node:path';
-import {DEAD, fakeServer, git, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  DEAD,
+  fakeServer,
+  git,
+  hookEnv,
+  makeRepo,
+  removeAll,
+  runHook,
+  scratch,
+  startOf
+} from './helpers.mjs';
 import {
   TRAILER,
   briefLines,
@@ -612,11 +622,17 @@ test('the hook: a missing key and a refused key said, other failures silent, the
     hookEnv(home, null, {PROGRAM_CLERK_URL: named.base})
   );
   t.equal(r.code, 0);
-  t.matchString(r.stdout, /^\[pc\] Program Clerk has no key, /, 'no key is one line');
-  t.ok(r.stdout.includes('Tell the person: type `/pc pair` to pair this machine'), 'how to pair');
-  t.ok(r.stdout.includes('runs without its tools, a lease'), "Claude Code's tools read it too");
-  t.ok(r.stdout.includes('(https://app.pc.example/ui/keys)'), 'the Keys page on the app named');
-  t.equal(r.stdout.split(/\r?\n/).length, 2, 'one line, ended');
+  const {context, screen} = startOf(r.stdout);
+  t.matchString(context, /^\[pc\] Program Clerk has no key, /, 'no key is one line');
+  t.ok(context.includes('Tell the person: type `/pc pair` to pair this machine'), 'how to pair');
+  t.ok(context.includes('runs without its tools, a lease'), "Claude Code's tools read it too");
+  t.ok(context.includes('(https://app.pc.example/ui/keys)'), 'the Keys page on the app named');
+  t.equal(context.split(/\r?\n/).length, 2, 'one line, ended');
+  t.equal(
+    screen,
+    "Program Clerk: This machine isn't paired with your account yet. Type /pc pair to pair it.",
+    'and the person sees it'
+  );
   t.deepEqual(
     named.requests.map(q => `${q.method} ${q.path}`),
     ['GET /system/app'],
@@ -625,7 +641,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   await named.close();
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, null, {PROGRAM_CLERK_URL: DEAD}));
   t.matchString(
-    r.stdout,
+    startOf(r.stdout).context,
     /account's Keys page, then start/,
     'no app answer: the page with no link'
   );
@@ -639,7 +655,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   });
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
   t.equal(
-    r.stdout,
+    startOf(r.stdout).context,
     `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(server.base, 'variable')}\n`,
     'a refused key is one line, its Keys page on the app the server names'
   );
@@ -647,7 +663,7 @@ test('the hook: a missing key and a refused key said, other failures silent, the
   server = await fakeServer({'GET /system/resume-brief': {status: 401, body: {}}});
   r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
   t.equal(
-    r.stdout,
+    startOf(r.stdout).context,
     `[pc] Program Clerk refused the key (401): expired or recalled; ${renewalOf(null, 'variable')}\n`,
     'a server that names no app: the page with no link'
   );
@@ -662,8 +678,9 @@ test('the hook: a missing key and a refused key said, other failures silent, the
     'GET /system/notices': {status: 503, body: {error: paused, code: 'tenantSuspended'}}
   });
   r = await runHook('brief.mjs', {cwd: repo, session_id: 'abc123'}, hookEnv(home, server.base));
+  t.equal(startOf(r.stdout).screen, `Program Clerk: ${paused}`, "the server's own words");
   t.equal(
-    r.stdout,
+    startOf(r.stdout).context,
     `[pc] ${paused} Until the account is back, the plugin and its tools do nothing.\n`,
     "a suspension is one line, the server's text first, and no trailer"
   );

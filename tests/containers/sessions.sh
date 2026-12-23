@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Whose a checkout is between Claude Code's sessions: after a /clear, beside an idle one and one at work, in
 # a worktree and in another clone, and after one is ended, closed, or killed, with a lease per checkout and
-# per repository. In its terminal interface, on a stand-in API and a stand-in model: no sign-in, at no cost.
+# per repository. Also what the screen shows a person with no key, or beside another holder. In its terminal
+# interface, on a stand-in API and a stand-in model: no sign-in, at no cost.
 #
 #   tests/containers/sessions.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
 

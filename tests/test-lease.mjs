@@ -21,7 +21,8 @@ import {
   removeAll,
   runHook,
   scratch,
-  slashed
+  slashed,
+  startOf
 } from './helpers.mjs';
 import {
   connectionOf,
@@ -29,6 +30,7 @@ import {
   personKeyFileOf
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {readMode} from '../plugins/program-clerk/scripts/lib/lease.mjs';
+import {ON_SCREEN} from '../plugins/program-clerk/scripts/lib/on-screen.mjs';
 
 const S1 = 'aaaa1111beef';
 const S2 = 'bbbb2222beef';
@@ -126,8 +128,9 @@ test('a session start whose git fails holds no lease, and the next tool call cla
   const claims = () => server.requests.filter(q => q.path === '/leases/claim').length;
   let r = await runHook('lease-claim.mjs', start(repo, S1), noGit);
   t.equal(r.code, 0);
-  t.matchString(r.stdout, /^\[pc\] git is not on this machine's PATH/);
-  t.matchString(r.stdout, /holds no lease/);
+  t.matchString(startOf(r.stdout).context, /^\[pc\] git is not on this machine's PATH/);
+  t.matchString(startOf(r.stdout).context, /holds no lease/);
+  t.matchString(startOf(r.stdout).screen, /^Program Clerk: Git isn't on this machine's PATH/);
   t.equal(claims(), 0, 'no claim under a key git did not give');
   r = await runHook('after-tool.mjs', after(repo, S1), env);
   t.equal(r.code, 0);
@@ -287,9 +290,14 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
     new RegExp(`held by ${ME1} \\(cwd, since`),
     'session 2 is told who holds it'
   );
+  t.equal(
+    startOf(r.stdout).screen,
+    `Program Clerk: ${ON_SCREEN.heldBySession(ME1)}`,
+    'and so is the person'
+  );
   t.matchString(r.stdout, /SUBORDINATE/);
   t.matchString(
-    r.stdout,
+    startOf(r.stdout).context,
     new RegExp(`handoff to "${escaped(ROLE)}"`),
     'its handoffs go to the repository'
   );
@@ -618,7 +626,7 @@ test('the mode: kept for the session, the last read when unreadable, a bad value
   answer(settingsRoute('per-branch'));
   r = await runHook('lease-claim.mjs', start(repo, 'dddd4444beef'), env);
   t.matchString(
-    r.stdout,
+    startOf(r.stdout).context,
     /leases: "per-branch" in _admin\/settings\.md is neither checkout nor repository; the last value read/,
     'a value it does not know is said'
   );

@@ -112,6 +112,15 @@ What each harness loads:
 Every handler has an explicit `timeout`, except the Agent Plugins package's, whose format has none.
 `lib/harness.mjs` says what each payload and answer looks like.
 
+- **What a session lacks until the person acts shows on their screen too,** where a start hook can
+  reach it: no key or a refused one, a suspended account, a Node.js too old for the plugin, no git,
+  or another holder of the checkout. The hook gives `tellStart` a text from `lib/on-screen.mjs`
+  beside its lines, short and with the next step, and the adapter's `context` takes it as
+  `display.plain`. Claude Code and Codex show it as `systemMessage`, and OpenCode in a toast; Goose
+  shows the person every line. No other agent has a way: Copilot and Devin take `additionalContext`
+  alone, grok ignores a start hook's output, the Agent Plugins format is closed, and Antigravity's
+  `errorMessage` marks the turn as failed. `sessions.sh`, and `STAGE=sessions` of `codex.sh`, see it
+  on the screen.
 - **Claude Code:** exec form, `"command": "node"` with the script in `args` under
   `${CLAUDE_PLUGIN_ROOT}`, so it runs the same under Git Bash, PowerShell, or no shell. Name no
   event newer than the ones `hooks/claude.json` has: Claude Code 2.1.250 runs none of a file's
@@ -189,14 +198,11 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
     `execute`, so the glue denies those there too. In each, one rule denies all of the account's,
     and the named ones are allowed after it: a list of the others goes stale as the server's `core`
     changes. The person's own rules win over what the glue allows.
-  - A start's lines reach the model alone, so what its session lacks until the person acts also
-    shows in a toast (`lib/on-screen.mjs`): no key or a refused one, a suspended account, no Node.js
-    that runs the plugin, no git, or another holder of the checkout. A start hook gives that text as
-    the second part of its answer, `{context, screen}`. It is short, since a toast holds 60 columns
-    for a few seconds, and sends the person to the agent, whose line has the steps. Version 1's
-    server part shows it; version 2's sends it as an RPC event to the terminal part, which shows it
-    only where that session is open. `STAGE=screen` of `opencode.sh` sees it on each version's
-    screen.
+  - A start hook's text for the screen (`display.plain`) comes to the glue as `{context, screen}`,
+    to which the glue adds a missing Node.js, and shows in a toast, which holds 60 columns for a few
+    seconds. Version 1's server part shows it; version 2's sends it as an RPC event to the terminal
+    part, which shows it only where that session is open. `STAGE=screen` of `opencode.sh` sees it on
+    each version's screen.
   - OpenCode 2 runs plugins in one background service a user, which keeps the environment of the run
     that started it.
   - `PROGRAM_CLERK_OPENCODE_LOG` names a file for the glue's record of each registration, start, and

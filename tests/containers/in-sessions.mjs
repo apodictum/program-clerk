@@ -77,9 +77,9 @@ const scenario = async mode => {
     ...{TERM: 'xterm-256color', LANG: 'C.UTF-8'}
   };
   const holders = () => [...api.leases.values()].map(({holder}) => holder);
-  const open = async (name, folder = cwd) => {
+  const open = async (name, folder = cwd, theirs = env) => {
     const tui = terminal(`${mode}-${name}`);
-    tui.start(['claude', ...FLAGS], {cwd: folder, env});
+    tui.start(['claude', ...FLAGS], {cwd: folder, env: theirs});
     const isReady = await until(() => READY.test(tui.screen()), 30_000);
     if (!isReady) check(false, `${name} opens`, tui.screen());
     await sleep(3000);
@@ -106,7 +106,19 @@ const scenario = async mode => {
     check(holders().join() === before, 'and the lease stays', holders().join());
   };
 
+  const shows = (tui, text, what) => {
+    const seen = tui.screen();
+    const isShown = seen.replace(/\s+/g, ' ').includes(text);
+    check(isShown, what, seen);
+    if (isShown) console.log(seen.replace(/^/gm, '    '));
+  };
+  const {PROGRAM_CLERK_KEY: _, ...keyless} = env;
+  const bare = await open('bare', cwd, keyless);
+  shows(bare, 'Type /pc pair to pair it.', 'with no key, the screen says how to pair the machine');
+  bare.stop();
+
   const one = await open('one');
+  check(!/Program Clerk: /.test(one.screen()), 'with nothing to do, it says nothing', one.screen());
   await goesThrough(one, 'the first session edits');
   const [first] = holders();
   await one.enter('/clear');
@@ -118,6 +130,11 @@ const scenario = async mode => {
   );
 
   const two = await open('two');
+  shows(
+    two,
+    'holds this checkout, so edits here are refused.',
+    'the second session says who holds it'
+  );
   await isRefused(two, 'a second session is refused beside an idle one');
   model.steps.set('slow', work('slow'));
   await one.enter('go slow');

@@ -1,5 +1,5 @@
 import {execFileSync, spawn} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {machineIdOf} from '../../plugins/program-clerk/scripts/lib/renew.mjs';
@@ -124,11 +124,14 @@ export const installPlugin = (ref, {mcpUrl = ''} = {}) => {
 };
 
 // With no check against a server, which on the stand-in would wait out the outage window.
+const KEY_FILE = join(homedir(), '.local', 'state', 'program-clerk', 'key');
+
 export const saveKey = key => {
-  const file = join(homedir(), '.local', 'state', 'program-clerk', 'key');
-  mkdirSync(dirname(file), {recursive: true, mode: 0o700});
-  writeFileSync(file, `${key}\n`, {mode: 0o600});
+  mkdirSync(dirname(KEY_FILE), {recursive: true, mode: 0o700});
+  writeFileSync(KEY_FILE, `${key}\n`, {mode: 0o600});
 };
+
+export const removeKey = () => rmSync(KEY_FILE);
 
 /** A repository named `name` with one commit and a GitHub remote no one owns; its path. */
 export const makeSandbox = name => {
