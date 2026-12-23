@@ -33,11 +33,13 @@ const homeOf = () => {
     root,
     top,
     env,
-    open: (id, time, {directory = top, files = {}} = {}) => {
+    // A session none of whose turns has finished has no `updatedAtMs`.
+    open: (id, time, {directory = top, files = {}, answered = true} = {}) => {
       const folder = join(root, 'agent-host', 'sessions', id);
       const about = {
         ...{schemaVersion: 1, sessionId: id, origin: 'host-native', title: 'a title'},
-        ...{updatedAtMs: Date.parse(at(time)), workspacePaths: [directory]}
+        ...{createdAtMs: Date.parse(at('09:00:00')), workspacePaths: [directory]},
+        ...(answered && {updatedAtMs: Date.parse(at(time))})
       };
       put(join(folder, 'meta.json'), JSON.stringify(about));
       for (const [name, text] of Object.entries(files)) put(join(folder, name), text);
@@ -149,6 +151,36 @@ test('grok: a session read to its end is not read again, and no folder of its ow
     mkdirSync(join(root, 'agent-host', 'sessions', idOf(2)));
     t.equal(grok.sessionsFor([top], env).length, 1, 'a folder with no record of a session');
     t.deepEqual(grok.sessionsFor([top], {...env, GROK_HOME: join(root, 'none')}), []);
+  } finally {
+    done();
+  }
+});
+
+test('grok: a session whose first message got no answer, and one with no message', t => {
+  const home = homeOf();
+  const {open, sent, done} = home;
+  try {
+    open(idOf(1), '', {answered: false});
+    sent(idOf(1), '09:01:00', 'compare first');
+    open(idOf(2), '', {answered: false});
+    open(idOf(3), '09:03:00');
+    sent(idOf(3), '09:02:00', 'ask me after');
+    t.deepEqual(wordsOf(home), [
+      [idOf(1), ['', 'compare first']],
+      [idOf(3), ['', 'ask me after']]
+    ]);
+    const {id, changed} = found(home).sessions.find(session => session.id === idOf(1));
+    t.equal(changed, '2026-12-22T09:01:00.779Z');
+    const read = {[id]: changed};
+    t.equal(found(home, {read}).sessions.length, 1, 'read once');
+    open(id, '09:05:00');
+    sent(id, '09:04:00', 'and name the port');
+    const [again] = found(home, {read}).sessions.filter(session => session.id === id);
+    t.deepEqual(
+      again.turns.map(({words}) => words),
+      ['and name the port'],
+      'taken up again'
+    );
   } finally {
     done();
   }

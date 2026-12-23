@@ -20,12 +20,6 @@ import {allEnded, rowsOf} from './rows.mjs';
 
 // ── a person's words ────────────────────────────────────────────────────
 
-const sessionsFor = (tops, env) =>
-  sessionIdsOf(env).flatMap(id => {
-    const about = jsonOf(readText(join(sessionFolderOf(id, env), 'meta.json')));
-    return isInside(about?.workspacePaths?.[0], tops) ? [{id, changed: about.updatedAtMs}] : [];
-  });
-
 // A `!` command is none of the person's words.
 const promptsOf = (id, env) =>
   promptFilesOf(env)
@@ -33,6 +27,21 @@ const promptsOf = (id, env) =>
     .filter(row => row.session_id === id && !row.is_bash)
     .toSorted((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
     .map(({timestamp, prompt}) => ({at: timestamp, said: prompt}));
+
+// NaN for a session with none.
+const lastPromptAt = (id, env) => Date.parse(promptsOf(id, env).at(-1)?.at);
+
+// grok gives a session its `updatedAtMs` once a turn of it has finished.
+const changedOf = (id, {updatedAtMs, createdAtMs}, env) =>
+  updatedAtMs ?? (lastPromptAt(id, env) || createdAtMs);
+
+const sessionsFor = (tops, env) =>
+  sessionIdsOf(env).flatMap(id => {
+    const about = jsonOf(readText(join(sessionFolderOf(id, env), 'meta.json')));
+    return isInside(about?.workspacePaths?.[0], tops)
+      ? [{id, changed: changedOf(id, about, env)}]
+      : [];
+  });
 
 const textOf = ({message}) =>
   (message?.content ?? [])
@@ -69,8 +78,6 @@ const agentEnded = file => {
   const rows = rowsOf(file, /\S/);
   return rows.length === 0 ? undefined : rows.at(-1).type === ENDED;
 };
-
-const lastPromptAt = (id, env) => Date.parse(promptsOf(id, env).at(-1)?.at);
 
 // The mark of a running turn is a file, so its absence says nothing by itself after an update: the last
 // prompt must have an end after it too.
