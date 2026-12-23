@@ -85,8 +85,13 @@ once, and a note that replaces one supersedes it.
 ## Marks
 
 `/wrap` writes the `used` and `implemented` marks from its log's header. `/sweep` plans every
-project's retirement from them as its last step, and `/sweep retire` runs that alone. No decision
-moves until search can rank the archive with live notes: the pass lists those due.
+project's retirement from them as its last step, and `/sweep retire` runs that alone.
+
+A decision made before a project's retirement started has no mark. Once, a sweep run from the
+project's own checkout archives each such decision older than 30 days, unless the project's plans,
+`feedback.md`, or the checkout's `AGENTS.md` or `CLAUDE.md` cites it by its number, or a live note
+links to it. A decision marked `implemented` waits past its 30 days for an agent's review, which the
+plugin does not run yet.
 
 ## Symptoms
 

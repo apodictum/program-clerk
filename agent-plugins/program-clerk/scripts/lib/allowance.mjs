@@ -15,6 +15,21 @@ export const allowanceOf = status => {
   return {...allowance, low};
 };
 
+/** How many calls that write a bulk pass can make and leave each live reserve whole. */
+export const roomOf = allowance =>
+  allowance === null
+    ? Infinity
+    : Math.min(
+        ...KINDS.map(kind => {
+          const bucket = allowance[kind];
+          if (bucket == null) return Infinity;
+          return Math.max(
+            0,
+            Math.floor(bucket.available - allowance.liveReserve * bucket.capacity)
+          );
+        })
+      );
+
 const count = n => n.toLocaleString('en-US');
 
 export const lowLine = allowance => {

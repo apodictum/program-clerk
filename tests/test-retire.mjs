@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {
@@ -19,7 +19,7 @@ import {
   run,
   stackOf
 } from '../plugins/program-clerk/scripts/lib/retire.mjs';
-import {fakeServer, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const TODAY = '2026-12-05';
 const dayOf = (from, n) => new Date(Date.parse(from) + n * 86400000).toISOString().slice(0, 10);
@@ -340,27 +340,40 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
       path: 'projects/p/decisions/d9-z.md',
       to: 'projects/p/archive/decisions/d9-z.md'
     });
-    const held = await apply({api, plan, holder: 'h/s', now: new Date(`${TODAY}T12:00:00Z`)});
+    const now = new Date(`${TODAY}T12:00:00Z`);
+    const held = await apply({api, plan, holder: 'h/s', now});
     t.deepEqual([held.moved, held.held], [[], 2], 'without decisions, the moves are held');
-    const report = await apply({
-      api,
-      plan: {...plan, first: false},
-      holder: 'h/s',
-      now: new Date(`${TODAY}T12:00:00Z`),
-      decisions: true
-    });
+    const later = {...plan, first: false};
+    const report = await apply({api, plan: later, holder: 'h/s', now, decisions: true});
     t.deepEqual(
       report.moved.map(m => m.from),
       ['projects/p/decisions/d1-a.md']
     );
     t.equal(report.failed.length, 1, 'a failed move is reported, and the rest go on');
-    const posted = server.requests.filter(
-      r => r.method === 'POST' && r.path.endsWith('/marks/2026-12.jsonl')
-    );
+    const posted = () =>
+      server.requests
+        .filter(r => r.method === 'POST' && r.path.endsWith('/marks/2026-12.jsonl'))
+        .map(r => linesOf([r.body]).map(m => m.kind));
     t.deepEqual(
-      posted.map(r => linesOf([r.body]).map(m => m.kind)),
-      [['start'], ['backfill']],
-      'the first pass writes its start; the moves, when they run, their backfill'
+      posted(),
+      [['start']],
+      'moves that failed are left to the next pass, so no backfill'
+    );
+    const few = await apply({api, plan: later, holder: 'h/s', now, decisions: true, room: 1});
+    t.deepEqual(
+      [few.moved.length, few.failed.length, few.held],
+      [1, 0, 1],
+      'no more than the room'
+    );
+    t.deepEqual(posted(), [['start']], 'nor with some held');
+    later.decisions.archive.pop();
+    const whole = await apply({api, plan: later, holder: 'h/s', now, decisions: true});
+    t.deepEqual([whole.moved.length, whole.marks], [1, 1]);
+    t.deepEqual(posted(), [['start'], ['backfill']], 'the backfill once every one has moved');
+    t.ok(
+      server.requests.findLastIndex(r => r.path === '/notes/move') <
+        server.requests.findLastIndex(r => r.path.endsWith('/marks/2026-12.jsonl')),
+      'after the last move'
     );
   } finally {
     await server.close();
@@ -480,31 +493,126 @@ test("every project's pass runs under the sweep's lease, skipping a project with
   }
 });
 
+test("the whole retirement moves the older decisions of its checkout's own project alone", async t => {
+  const old = `${dayOf(TODAY, -60)}T00:00:00Z`;
+  const decisionsOf = p =>
+    ['d1-old', 'd2-in-agents', 'd3-in-claude', 'd4-linked'].map((name, i) => ({
+      recordId: `${p}${i + 1}`,
+      filePath: `projects/${p}/decisions/${name}.md`,
+      created: old
+    }));
+  const moves = [];
+  const none = {body: {items: []}};
+  const server = await fakeServer({
+    'GET /system/status': {body: {ok: true}},
+    'GET /projects/find': {body: {identity: 'github.com/example/repo', name: 'own', known: true}},
+    'GET /notes/projects/': {body: {files: ['other/', 'own/']}},
+    'GET /sections': ({url}) => {
+      const p = /^projects\/(\w+)\/decisions\/$/.exec(url.searchParams.get('filePrefix'))?.[1];
+      const items = p ? decisionsOf(p) : [];
+      return {body: {items, total: items.length}};
+    },
+    'GET /data': {body: {count: 0, items: []}},
+    'GET /sections/own1/backlinks': none,
+    'GET /sections/own4/backlinks': {
+      body: {items: [{fromRecord: {filePath: 'projects/own/queue/x.md'}}]}
+    },
+    'POST /data/projects/own/data/notes/marks/2026-12.jsonl': {body: {}},
+    'POST /data/projects/other/data/notes/marks/2026-12.jsonl': {body: {}},
+    'POST /notes/move': ({json}) => {
+      moves.push(json);
+      return {body: {}};
+    },
+    'POST /leases/release': ({json}) => {
+      server.leases.delete(json.resource);
+      return {body: {status: 'released'}};
+    }
+  });
+  const dir = scratch();
+  const repo = makeRepo(join(dir, 'repo'));
+  writeFileSync(join(repo, 'AGENTS.md'), 'By D2.\n');
+  writeFileSync(join(repo, 'CLAUDE.md'), '@AGENTS.md\n\nBy D3.\n');
+  const env = {
+    PROGRAM_CLERK_URL: server.base,
+    PROGRAM_CLERK_KEY: 'test-key',
+    XDG_STATE_HOME: join(dir, 'state'),
+    XDG_CACHE_HOME: join(dir, 'cache')
+  };
+  const pass = async cwd => {
+    const lines = [];
+    await run(['all'], {
+      env,
+      cwd,
+      out: line => lines.push(line),
+      now: () => new Date(`${TODAY}T12:00:00`)
+    });
+    return lines;
+  };
+  try {
+    const outside = await pass(dir);
+    t.deepEqual(moves, [], 'outside a checkout, none');
+    t.matchString(
+      outside.at(-1),
+      /moved 0; up to 8 older decisions in other projects wait, .*: other 4, own 4$/
+    );
+    const lines = await pass(repo);
+    t.deepEqual(
+      moves,
+      [
+        {
+          from: 'projects/own/decisions/d1-old.md',
+          to: 'projects/own/archive/decisions/d1-old.md'
+        }
+      ],
+      'the one that neither instruction file cites and no live note links to'
+    );
+    t.matchString(
+      lines.at(-1),
+      /moved 1; up to 4 older decisions in other projects wait, .*: other 4$/
+    );
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
+
 test('the whole retirement names the projects with something to say, then a total', t => {
   const row = (project, more = {}) => ({
-    ...{project, first: false, activeDays: 40, lessons: 3, stale: 0, due: 0, decisions: 2, held: 1},
+    ...{project, first: false, activeDays: 40, lessons: 3, stale: 0, due: 0, decisions: 2},
+    ...{moved: 0, failed: [], left: 0, elsewhere: 1},
     ...{use: {wraps: 4, marking: 2}, stack: 0, stackLog: false, marks: 0},
     ...more
   });
   const lines = retirementLines([
     row('quiet'),
     row('stale', {stale: 1, marks: 1}),
-    row('due', {due: 1}),
+    row('due', {due: 1, elsewhere: 7}),
     row('first', {first: true, marks: 1}),
     row('log', {stack: 6, stackLog: true}),
     row('unmarked', {use: {wraps: 5, marking: 2}}),
+    row('own', {
+      ...{decisions: 9, moved: 4, left: 2, elsewhere: 0},
+      failed: [{from: 'projects/own/decisions/d1.md', error: '409 on POST /notes/move'}]
+    }),
     {project: 'broken', error: '500 on GET /notes/projects/broken/'}
   ]);
   t.deepEqual(
     lines.map(line => line.split(':')[0]),
-    ['stale', 'due', 'first', 'log', 'unmarked', 'broken', 'projects']
+    ['stale', 'due', 'first', 'log', 'unmarked', 'own', 'broken', 'projects']
   );
+  t.ok(
+    lines[5].includes(
+      "decisions 9, 4 moved to projects/own/archive/decisions/, 2 left for the next pass by the account's live reserve, 1 not moved, the first for 409 on POST /notes/move;"
+    ),
+    lines[5]
+  );
+  t.ok(lines[0].includes('; decisions 2; wraps'), 'a project of another checkout: its count alone');
   t.equal(
     lines.at(-1),
-    'projects: 6 passed, 1 not read; of those passed, 5 named above and 1 with nothing to say; lessons 18; decisions 12, moves held 6, as every pass holds them until search can rank the archive with live notes'
+    "projects: 7 passed, 1 not read; of those passed, 6 named above and 1 with nothing to say; lessons 21; decisions 21, moved 4; up to 12 older decisions in other projects wait, each for a sweep run from its own project's checkout: due 7, quiet 1, stale 1, first 1, log 1, 1 more"
   );
   t.deepEqual(retirementLines([]), [
-    'projects: 0 passed, 0 not read; of those passed, 0 named above and 0 with nothing to say; lessons 0; decisions 0, moves held 0, as every pass holds them until search can rank the archive with live notes'
+    'projects: 0 passed, 0 not read; of those passed, 0 named above and 0 with nothing to say; lessons 0; decisions 0, moved 0'
   ]);
 });
 

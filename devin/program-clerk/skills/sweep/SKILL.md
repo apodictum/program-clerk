@@ -271,12 +271,13 @@ and nothing else of the sweep.
    `skipped` for the person to triage.
 
 4. **Retirement,** once the driver is done, or alone for `/sweep retire`, and never for `--dry-run`
-   or when `--exclude` names `retire`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`.
-   It takes the account's sweep lease the driver gave back, plans each project with lessons or
-   decisions by the data model (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`),
-   writes its marks, and prints a line for each project with something to say, then a total of all.
-   It moves no decision. When another sweep holds the lease, or the allowance is that low, report
-   the line it prints.
+   or when `--exclude` names `retire`: `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/retire.mjs" all`,
+   from the checkout the person's session is in. It takes the account's sweep lease the driver gave
+   back, plans each project with lessons or decisions by the data model
+   (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`), writes its marks, and prints a
+   line for each project with something to say, then a total of all. It archives older decisions of
+   that checkout's project alone, once. When another sweep holds the lease, or the allowance is that
+   low, report the line it prints.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its
@@ -325,6 +326,8 @@ and nothing else of the sweep.
      stale or due (a due lesson waits for an agent's review, which the plugin does not run yet);
      fewer than half of its wraps marking a lesson used, since a lesson no wrap marks ages as if
      unused; and a stack that reads as a log, with its way out: "Tell the project's agent: rewrite
-     the stack as a current view, by the data model." The moves the total holds are no symptom:
-     every pass holds them.
+     the stack as a current view, by the data model." Decisions moved are archived whole, in the
+     folder the line names; one not moved is tried again by the next sweep. The older decisions that
+     wait in other projects are no symptom: name the projects the total names, and say that each
+     moves in a sweep the person runs from that project's checkout.
    - Last, this line as written: "Nothing in this report is a task until you pick it."

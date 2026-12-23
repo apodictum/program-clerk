@@ -862,9 +862,11 @@ at most. `/sweep <pass>` runs one pass: `enrich`, `tags`, `edges`, `duplicates`,
 `/sweep --dry-run` says what would run and writes nothing. Last, a sweep runs the retirement pass,
 `scripts/sweep/retire.mjs all`, which `/sweep retire` runs alone and `--exclude=retire` leaves out:
 a script, with no agent, starts each project's lessons' clocks and marks the ones long unused as
-stale, by the data model in `skills/wrap/references/data-model.md`. The summary names every change
-by note, and what was left for you: an item a pass found ambiguous stays pending, and the summary
-lists it.
+stale, by the data model in `skills/wrap/references/data-model.md`. Once, for the project whose
+checkout you run it in, it also archives the decisions made before that, older than 30 days, that no
+plan, `feedback.md`, `AGENTS.md`, `CLAUDE.md`, or other live note still names. Your agent finds them
+by a search that asks for the archive too. The summary names every change by note, and what was left
+for you: an item a pass found ambiguous stays pending, and the summary lists it.
 
 Each sweep, one of a single pass too, first settles what is past its retention age. It deletes
 expired session logs, and archives any other expired note, such as an answer or a report that nobody

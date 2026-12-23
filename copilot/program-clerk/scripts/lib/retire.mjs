@@ -2,13 +2,14 @@
 // to an agent.
 
 import {readFileSync, writeFileSync} from 'node:fs';
-import {allowanceOf, lowLine} from './allowance.mjs';
+import {join} from 'node:path';
+import {allowanceOf, lowLine, roomOf} from './allowance.mjs';
 import {asksHelp, commandOf} from './args.mjs';
-import {FRAME_FILES, holderOf, sessionOf} from './common.mjs';
+import {FRAME_FILES, holderOf, readText, sessionOf} from './common.mjs';
 import {topOf} from './checkout.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
-import {namedProject} from './project.mjs';
+import {isUndecided, namedProject, projectAt} from './project.mjs';
 import {logOf} from './wrap.mjs';
 
 export const STALE_DAYS = 180;
@@ -211,8 +212,10 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
   };
 };
 
+const archiveFolder = project => `projects/${project}/archive/decisions/`;
+
 export const archivePath = (project, path) =>
-  `projects/${project}/archive/decisions/${path.slice(path.lastIndexOf('/') + 1)}`;
+  archiveFolder(project) + path.slice(path.lastIndexOf('/') + 1);
 
 // A month-file folder's months, every one the folder holds, in order: a quiet stretch with no file
 // hides none, however old, so a project's start and each lesson's last mark are always read.
@@ -316,15 +319,25 @@ const liveLinks = async (api, id) => {
     .filter(path => typeof path === 'string' && !`/${path}`.includes('/archive/'));
 };
 
-// Without `decisions` the one-time moves are held, until search can rank the archive with live
-// notes. A failed move is reported and the rest go on.
-export const apply = async ({api, plan, holder, now = new Date(), decisions = false}) => {
+// Without `decisions` the one-time moves are held, and past `room` of them too. A failed move is
+// reported and the rest go on.
+export const apply = async ({
+  api,
+  plan,
+  holder,
+  now = new Date(),
+  decisions = false,
+  room = Infinity
+}) => {
   const at = now.toISOString().slice(0, 19) + 'Z';
   const day = plan.today;
-  const backfill = decisions && !plan.backfilled;
+  const write = async marks => {
+    const path = `/data/projects/${plan.project}/data/notes/marks/${at.slice(0, 7)}.jsonl`;
+    await api('POST', path, marks.map(mark => JSON.stringify(mark) + '\n').join(''));
+    report.marks += marks.length;
+  };
   const marks = [
     ...(plan.first ? [{kind: 'start', day, at, holder}] : []),
-    ...(backfill ? [{kind: 'backfill', day, at, holder}] : []),
     ...plan.lessons.stale.map(({note, heading}) => ({
       kind: 'stale',
       note,
@@ -334,18 +347,14 @@ export const apply = async ({api, plan, holder, now = new Date(), decisions = fa
       holder
     }))
   ];
-  const moves = decisions ? plan.decisions.archive : [];
+  const moves = decisions ? plan.decisions.archive.slice(0, room) : [];
   const report = {
     marks: 0,
     moved: [],
     failed: [],
     held: plan.decisions.archive.length - moves.length
   };
-  if (marks.length) {
-    const path = `/data/projects/${plan.project}/data/notes/marks/${at.slice(0, 7)}.jsonl`;
-    await api('POST', path, marks.map(mark => JSON.stringify(mark) + '\n').join(''));
-    report.marks = marks.length;
-  }
+  if (marks.length) await write(marks);
   for (const {path, to} of moves) {
     try {
       await api('POST', `/notes/move`, {from: path, to});
@@ -353,6 +362,10 @@ export const apply = async ({api, plan, holder, now = new Date(), decisions = fa
     } catch (error) {
       report.failed.push({from: path, to, error: error.message});
     }
+  }
+  // Last, and with none left, since a project with this mark plans no such move again.
+  if (decisions && !plan.backfilled && report.moved.length === plan.decisions.archive.length) {
+    await write([{kind: 'backfill', day, at, holder}]);
   }
   return report;
 };
@@ -422,8 +435,29 @@ const localDay = date =>
     .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, '0'))
     .join('-');
 
-// Under the account's sweep lease, with the decisions' moves held.
-export const retireAll = async ({api, text, holder, today, now = () => new Date()}) => {
+// What an agent loads of a checkout at its start, and so a current view that can cite a decision.
+const INSTRUCTIONS = ['AGENTS.md', 'CLAUDE.md'];
+
+// The project of the checkout a pass runs in, with its instructions' text, or null.
+const ownAt = async (conn, cwd, ask, env) => {
+  const top = topOf(cwd);
+  const project = top ? await projectAt(conn, top, ask, env).catch(() => null) : null;
+  if (project === null || isUndecided(project)) return null;
+  const agents = INSTRUCTIONS.map(name => readText(join(top, name))).join('\n');
+  return {project: project.name, agents};
+};
+
+// Under the account's sweep lease. Decisions move in `own` alone: another project's instructions, which
+// can cite one, are in a checkout this pass doesn't see.
+export const retireAll = async ({
+  api,
+  text,
+  holder,
+  today,
+  now = () => new Date(),
+  own = null,
+  room = Infinity
+}) => {
   let token;
   try {
     ({claimToken: token} = await api('POST', '/leases/claim', {
@@ -442,11 +476,13 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
     const names = files.filter(file => file.endsWith('/')).map(file => file.slice(0, -1));
     const read = project => async () => {
       try {
-        const found = await gather({api, text, project, today, links: false});
+        const isOwn = project === own?.project;
+        const agents = isOwn ? own.agents : '';
+        const found = await gather({api, text, project, today, agents, links: isOwn});
         if (!found.lessons.length && !found.decisions.length && !found.stack.notes.length)
           return null;
         const plan = planOf(found);
-        const report = await apply({api, plan, holder, now: now()});
+        const report = await apply({api, plan, holder, now: now(), decisions: isOwn, room});
         return {
           project,
           first: plan.first,
@@ -455,7 +491,10 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
           stale: plan.lessons.stale.length,
           due: plan.lessons.due.length,
           decisions: plan.decisions.total,
-          held: report.held,
+          moved: report.moved.length,
+          failed: report.failed,
+          left: isOwn ? report.held : 0,
+          elsewhere: isOwn ? 0 : report.held,
           use: plan.use,
           stack: plan.stack.dated,
           stackLog: plan.stack.log,
@@ -474,19 +513,33 @@ export const retireAll = async ({api, text, holder, today, now = () => new Date(
   }
 };
 
-// The moves held are no project's own: every pass holds them, so the total alone counts them.
+// The decisions that wait for a sweep elsewhere are in the total alone.
 const saysSomething = row =>
   'error' in row ||
   row.first ||
   row.stale > 0 ||
   row.due > 0 ||
+  row.moved > 0 ||
+  row.left > 0 ||
+  row.failed.length > 0 ||
   row.stackLog ||
   row.use.marking * 2 < row.use.wraps;
+
+// How many projects whose decisions wait the total names, those with the most first.
+const NAMED = 5;
+
+const decisionsLine = ({project, decisions, moved, left, failed}) =>
+  [
+    `decisions ${decisions}`,
+    ...(moved > 0 ? [`${moved} moved to ${archiveFolder(project)}`] : []),
+    ...(left > 0 ? [`${left} left for the next pass by the account's live reserve`] : []),
+    ...(failed.length > 0 ? [`${failed.length} not moved, the first for ${failed[0].error}`] : [])
+  ].join(', ');
 
 const rowLine = row =>
   'error' in row
     ? `${row.project}: not read: ${row.error}`
-    : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.activeDays} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; decisions ${row.decisions}, moves held ${row.held}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}${row.stackLog ? `; the stack reads as a log, ${row.stack} dated entries` : ''}`;
+    : `${row.project}: ${row.first ? 'first pass' : 'a later pass'}, ${row.activeDays} active days; lessons ${row.lessons}, stale ${row.stale}, due ${row.due}; ${decisionsLine(row)}; wraps ${row.use.wraps}, marking a lesson used ${row.use.marking}; marks written ${row.marks}${row.stackLog ? `; the stack reads as a log, ${row.stack} dated entries` : ''}`;
 
 /** A line for each project with something to say, then a total of all. */
 export const retirementLines = rows => {
@@ -494,9 +547,21 @@ export const retirementLines = rows => {
   const named = rows.filter(saysSomething);
   const loud = named.filter(row => !('error' in row)).length;
   const sum = key => passed.reduce((n, row) => n + row[key], 0);
+  const elsewhere = passed
+    .filter(row => row.elsewhere > 0)
+    .sort((a, b) => b.elsewhere - a.elsewhere);
+  const more = elsewhere.length - NAMED;
+  const names = [
+    ...elsewhere.slice(0, NAMED).map(row => `${row.project} ${row.elsewhere}`),
+    ...(more > 0 ? [`${more} more`] : [])
+  ].join(', ');
+  const waiting =
+    elsewhere.length > 0
+      ? `; up to ${sum('elsewhere')} older decisions in other projects wait, each for a sweep run from its own project's checkout: ${names}`
+      : '';
   return [
     ...named.map(rowLine),
-    `projects: ${passed.length} passed, ${rows.length - passed.length} not read; of those passed, ${loud} named above and ${passed.length - loud} with nothing to say; lessons ${sum('lessons')}; decisions ${sum('decisions')}, moves held ${sum('held')}, as every pass holds them until search can rank the archive with live notes`
+    `projects: ${passed.length} passed, ${rows.length - passed.length} not read; of those passed, ${loud} named above and ${passed.length - loud} with nothing to say; lessons ${sum('lessons')}; decisions ${sum('decisions')}, moved ${sum('moved')}${waiting}`
   ];
 };
 
@@ -536,8 +601,8 @@ export const run = async (
     return answer.text;
   };
   const holder = holderOf(sessionOf(env) || 'manual');
+  const ask = (path, o = {}) => request(conn, path, {...o, env});
   if (command === 'plan' || command === 'archive-stack') {
-    const ask = (path, o = {}) => request(conn, path, {...o, env});
     await namedProject(conn, target, {top: topOf(cwd), ask, env});
   }
   if (command === 'archive-stack') {
@@ -559,10 +624,12 @@ export const run = async (
       out(`allowance: ${lowLine(allowance)}; the retirement waits for it to refill`);
       return;
     }
-    const rows = await retireAll({api, text, holder, today: localDay(now()), now});
+    const own = await ownAt(conn, cwd, ask, env);
+    const room = roomOf(allowance);
+    const rows = await retireAll({api, text, holder, today: localDay(now()), now, own, room});
     if (opts.out) writeFileSync(opts.out, JSON.stringify(rows, null, 2) + '\n');
     for (const line of retirementLines(rows)) out(line);
-    if (rows.some(row => 'error' in row)) process.exitCode = 1;
+    if (rows.some(row => 'error' in row || row.failed.length > 0)) process.exitCode = 1;
     return;
   }
   if (command === 'plan') {
@@ -579,7 +646,9 @@ export const run = async (
     return;
   }
   const plan = JSON.parse(readFileSync(target, 'utf8'));
-  const report = await apply({api, plan, holder, now: now(), decisions: opts.decisions === true});
+  const decisions = opts.decisions === true;
+  const room = decisions ? roomOf(allowanceOf(await api('GET', '/system/status'))) : 0;
+  const report = await apply({api, plan, holder, now: now(), decisions, room});
   out(`marks: ${report.marks}`);
   out(`moved: ${report.moved.length} of ${plan.decisions.archive.length}, held ${report.held}`);
   for (const failure of report.failed) out(`not moved: ${failure.from}: ${failure.error}`);
