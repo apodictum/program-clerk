@@ -80,15 +80,16 @@ const agentEnded = file => {
 };
 
 // The mark of a running turn is a file, so its absence says nothing by itself after an update: the last
-// prompt must have an end after it too.
+// prompt must have an end after it too. grok writes its tally at each end, of a turn that failed as well, for
+// which it can leave no usage.
 const turnEnded = (id, env) => {
   const folder = sessionFolderOf(id, env);
   if (!existsSync(folder)) return undefined;
   if (existsSync(join(folder, 'grok-started-run'))) return false;
   const sent = lastPromptAt(id, env);
   if (Number.isNaN(sent)) return true;
-  const ended = Date.parse(jsonOf(readText(join(folder, 'usage.json')))?.turns?.at(-1)?.endedAt);
-  return Number.isNaN(ended) ? undefined : ended >= sent;
+  const tally = join(folder, 'grok-session-tally');
+  return existsSync(tally) ? statSync(tally).mtimeMs >= sent : undefined;
 };
 
 /** Whether a session's turn has ended, and its agents' theirs, which work on in the background after it. */

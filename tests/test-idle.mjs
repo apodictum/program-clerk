@@ -3,7 +3,7 @@
 // Codex 0.178.0, Copilot CLI 1.0.127, Antigravity CLI 1.5.30, Kiro CLI 3.11.0, Devin CLI 3000.17.20, and
 // Goose 1.63.0, and grok's from 2026-12-22, on 2.0.25.
 
-import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {holderOf, sessionOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
@@ -102,6 +102,12 @@ const GOOSE_SEEN = [
   {userVisible: false, agentVisible: false, operations: {tool_approval: {seen: ['c1']}}}
 ];
 
+const endGrok = (folder, at) => {
+  const file = join(folder, 'grok-session-tally');
+  writeFileSync(file, JSON.stringify({toolCalls: 0, compactions: 0}));
+  utimesSync(file, new Date(at), new Date(at));
+};
+
 // A turn's mark is there while it runs. An agent's transcript is under its session's, and ends with a row
 // of its own type.
 const putGrok = (grok, id, state) => {
@@ -111,8 +117,9 @@ const putGrok = (grok, id, state) => {
   mkdirSync(folder, {recursive: true});
   const at = minute => `2026-12-22T20:0${minute}:00.779559799Z`;
   const ended = state === 'work' ? 1 : 3;
-  if (state !== 'unsaid')
-    writeFileSync(join(folder, 'usage.json'), JSON.stringify({turns: [{endedAt: at(ended)}]}));
+  // grok writes it as each turn starts, too.
+  writeFileSync(join(folder, 'grok-last-active-at'), at(3));
+  if (state !== 'unsaid') endGrok(folder, at(ended));
   if (state === 'work') writeFileSync(join(folder, 'grok-started-run'), AGENT);
   putRows(join(grok, 'sessions', '%2Frepo', 'prompt_history.jsonl'), [
     {timestamp: at(2), session_id: id, prompt: 'go', is_bash: false}
@@ -383,6 +390,21 @@ for (const [name, form] of Object.entries(FORMS))
       }
     }
   );
+
+// A message that got no answer, as past the account's limit, counts no tokens: grok writes no usage for it.
+test('grok: a session whose last message failed is idle', t => {
+  const home = scratch();
+  const env = FORMS.grok.env(home);
+  const usage = join(home, 'grok', 'agent-host', 'sessions', A, 'usage.json');
+  try {
+    FORMS.grok.says({home, id: A}, 'idle');
+    t.equal(isIdle('grok', A, env), true, 'its first');
+    writeFileSync(usage, JSON.stringify({turns: [{endedAt: '2026-12-22T20:01:00Z'}]}));
+    t.equal(isIdle('grok', A, env), true, 'a later one');
+  } finally {
+    removeAll(home);
+  }
+});
 
 test('codex: a session keeps its checkout when the log of an agent it started says nothing', t => {
   const home = scratch();
