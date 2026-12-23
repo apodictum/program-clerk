@@ -15,8 +15,8 @@ export const GROK = join(homedir(), '.local', 'bin', 'grok');
 const INSTALL =
   'curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 30 --retry 3 https://x.ai/cli/unified/install.sh | bash';
 const CAP_MS = 60_000;
-// grok's own question about a call.
-const ASKED = /Yes, proceed/;
+// grok's own questions, about a command and about a tool of the account's: each opens on its yes.
+const ASKED = /Yes, proceed|\(●\) Yes/;
 
 // ── the tools ───────────────────────────────────────────────────────────
 
@@ -87,10 +87,10 @@ export const grokStage = async (project, routes, {models = [], config = []} = {}
       check(!refused, 'grok takes each hook as it is written', refused);
     },
     /** Runs a step in the terminal, and says how often grok asked the person, who said yes each time. */
-    go: async (tui, step, {typed = `go ${step}`} = {}) => {
+    go: async (tui, step, {typed = `go ${step}`, cap = CAP_MS} = {}) => {
       model.outputs.delete(step);
       await tui.enter(typed);
-      const last = Date.now() + CAP_MS;
+      const last = Date.now() + cap;
       let asked = 0;
       while (!model.outputs.has(step) && Date.now() < last) {
         await sleep(400);

@@ -4,8 +4,9 @@
 # Grok sign-in in the Docker volume pc-test-grok-home, and deletes its sessions.
 #
 #   tests/containers/grok.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   STAGE=sessions shows whose the checkout is between sessions, and STAGE=reflect what /pc reflect reads of
-#   them, each in grok's terminal interface with a stand-in model: no sign-in, at no cost.
+#   STAGE=sessions shows whose the checkout is between sessions, STAGE=reflect what /pc reflect reads of
+#   them, and STAGE=sweep a whole /sweep, each in grok's terminal interface with a stand-in model: no
+#   sign-in, at no cost.
 
 set -euo pipefail
 
@@ -13,7 +14,7 @@ volume=pc-test-grok-home
 image=pc-test-grok
 signin=(-v "$volume:/home/tester/.grok")
 inside=in-grok.mjs
-if [[ ${STAGE:-} =~ ^(sessions|reflect)$ ]]; then
+if [[ ${STAGE:-} =~ ^(sessions|reflect|sweep)$ ]]; then
   # a new home, and the image grok's own builds on
   image=pc-test-claude
   signin=()

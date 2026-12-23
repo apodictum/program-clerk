@@ -4,9 +4,10 @@ import {mkdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {modelFor} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
+import {sessionOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
-import {sessions as grok} from '../plugins/program-clerk/scripts/lib/sessions/grok.mjs';
+import {isIdle, sessions as grok} from '../plugins/program-clerk/scripts/lib/sessions/grok.mjs';
 import {SETTINGS_PATH} from '../plugins/program-clerk/scripts/lib/settings.mjs';
 import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {makeRepo, removeAll, scratch} from './helpers.mjs';
@@ -65,6 +66,15 @@ const homeOf = () => {
             return JSON.stringify({role, message: {content}}) + '\n';
           })
           .join('')
+      ),
+    // grok files an agent under what started it, the session or another agent.
+    agent: (parent, id, rows) =>
+      put(
+        join(
+          ...[root, 'agent-host', 'projects', 'home-tester-shop', 'agent-transcripts'],
+          ...[parent, 'subagents', `${id}.jsonl`]
+        ),
+        rows.map(row => JSON.stringify(row) + '\n').join('')
       ),
     done: () => removeAll(home)
   };
@@ -181,6 +191,30 @@ test('grok: a session whose first message got no answer, and one with no message
       ['and name the port'],
       'taken up again'
     );
+  } finally {
+    done();
+  }
+});
+
+test("grok: an agent's agents are the session's, whose turn lasts until they end", t => {
+  const home = homeOf();
+  const {env, open, transcript, agent, done} = home;
+  const [session, lead, nested] = [1, 2, 3].map(idOf);
+  const ended = {type: 'turn_ended', status: 'success'};
+  const said = {role: 'assistant', message: {content: [{type: 'text', text: 'at work'}]}};
+  const shellOf = id => sessionOf({...env, GROK_SESSION_ID: id});
+  try {
+    open(session, '09:01:00');
+    transcript(session, []);
+    agent(session, lead, [said]);
+    t.equal(shellOf(lead), session, 'the lead, before it starts any');
+    agent(lead, nested, [said]);
+    t.deepEqual([session, lead, nested].map(shellOf), [session, session, session]);
+    t.equal(shellOf(idOf(4)), idOf(4), 'one on no record');
+    agent(session, lead, [said, ended]);
+    t.equal(isIdle(session, env), false, "an agent's agent is at work");
+    agent(lead, nested, [said, ended]);
+    t.equal(isIdle(session, env), true);
   } finally {
     done();
   }

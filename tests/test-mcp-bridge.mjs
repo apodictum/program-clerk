@@ -397,7 +397,7 @@ test('the script on stdio: the address from its argument, and the harness in its
 
       t.equal(api.seen[0].url, '/mcp', 'the address as given');
 
-      const toolset = spawn(process.execPath, [SCRIPT, '--harness=grok', '--toolset', api.url], {
+      const toolset = spawn(process.execPath, [SCRIPT, '--harness=codex', '--toolset', api.url], {
         env,
         stdio: ['pipe', 'ignore', 'ignore']
       });
@@ -410,10 +410,10 @@ test('the script on stdio: the address from its argument, and the harness in its
         toolsetAddress(api.url),
         "--toolset asks for core and the skills' tools"
       );
-      t.matchString(asked.headers['user-agent'], /^program-clerk-plugin\/\S+ \(grok\)$/);
+      t.matchString(asked.headers['user-agent'], /^program-clerk-plugin\/\S+ \(codex\)$/);
 
       // /sweep's agents take their tools from the bridge in these.
-      for (const harness of ['copilot', 'agent-plugins', 'devin']) {
+      for (const harness of ['copilot', 'agent-plugins', 'devin', 'grok']) {
         const shared = spawn(
           process.execPath,
           [SCRIPT, `--harness=${harness}`, '--toolset', api.url],

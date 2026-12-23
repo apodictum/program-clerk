@@ -35,6 +35,7 @@ stages=(
   'codex.sh routes'
   'opencode.sh sweep 2'
   'goose.sh sweep'
+  'grok.sh sweep'
   'old-node.sh'
   'agy.sh sweep'
   'smoke.sh'

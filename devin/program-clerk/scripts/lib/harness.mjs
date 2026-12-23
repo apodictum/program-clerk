@@ -196,6 +196,11 @@ const GROK = {
   contextMax: 0,
   sessionOfId: grokSessionOf,
   lease: {renewEvery: 900, end: handedOver('is released at session end')},
+  // /sweep runs there, its agents on the tools the bridge gives, beside one of the account's that writes a note.
+  sweeps: true,
+  fileTool: 'Write',
+  // It shows more, under a line that calls the output cut.
+  pageBytes: 24_000,
   editTools: ['write', 'search_replace'],
   payload: raw => {
     const account = GROK_ACCOUNT_TOOL.exec(raw.tool_name)?.[1];

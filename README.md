@@ -98,6 +98,10 @@ there:
   `program-clerk` server still shows in `grok` and can't sign in; the tools are
   `program-clerk-bridge`'s.
 
+- An agent of its own leads a sweep there and starts the others. With `max_depth = 1` under
+  `[subagents]` in `~/.grok/config.toml`, no agent can start others, so your own session leads it:
+  type `/program-clerk:sweep` in a new one.
+
 ### In OpenCode
 
 OpenCode installs the plugin from this repository, and updates it from its `main` branch: at each
@@ -830,7 +834,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 
 These commands spend tokens on agents of their own, and only you start them. They run in Claude
 Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, in the Goose CLI,
-and in the Kiro CLI. In Grok Build, `/pc reflect` and `/pc rules` run, and `/sweep` doesn't yet.
+in Grok Build, and in the Kiro CLI.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -875,12 +879,15 @@ in its place with its text and its links, and the summary names it. To bring one
 it names each log, each note that the server has listed so far, and each unused tag that a sweep
 would settle, and changes nothing.
 
-In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
-`/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval each
-time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, where you type
-`/sweep`, and in Devin and Goose, start it in a new session, which leads the sweep itself. In Kiro,
-type `/sweep`, and stay near too: Kiro asks about each of the account's tools, unless you
-[allow them](#choices-that-are-yours), and about any command that an agent adds of its own.
+In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, Devin, Goose, and Grok
+Build, `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval
+each time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, where you
+type `/sweep`, and in Devin and Goose, start it in a new session, which leads the sweep itself. In
+Kiro, type `/sweep`, and stay near too: Kiro asks about each of the account's tools, unless you
+[allow them](#choices-that-are-yours), and about any command that an agent adds of its own. In Grok
+Build, stay near as well: it can ask you about a script, and it asks about each of the account's
+tools that an agent calls, where **Always allow** covers that tool from then on. The report can't
+say what the sweep used there, since `grok` counts no agent's tokens.
 
 ## /ingest and /pc
 
@@ -1175,6 +1182,9 @@ The first of these that is set counts:
      [subagents.models]
      "program-clerk:reflect" = "grok-4.6"
      ```
+
+     The sweep's agents are `program-clerk:sweep` and `program-clerk:sweep-tools`, each with a line
+     of its own.
 
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they

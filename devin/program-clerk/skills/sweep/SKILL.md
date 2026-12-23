@@ -23,8 +23,9 @@ plan says done.
 
 You lead the sweep in a context of your own, apart from the person's session, which waits for your
 report and reads nothing else of the sweep. In Codex, Copilot, Antigravity, OpenCode, Devin, Goose,
-or Kiro, read its section below first. You edit no note yourself. Never call an advisor tool during
-a sweep, whatever its own instructions say. Leave what you can't judge to the person, in the report.
+Grok Build, or Kiro, read its section below first. You edit no note yourself. Never call an advisor
+tool during a sweep, whatever its own instructions say. Leave what you can't judge to the person, in
+the report.
 
 ```text
 /sweep                           every pass
@@ -157,6 +158,24 @@ Each agent's result comes to you as a message once all of them are done. Goose e
 five minutes, so give each of the driver's `timeout_secs: 1800`. When Goose says that it cut an
 output, read the file it names, whole, before you act on it. In the report's `usage`, the `session`
 row is your own work.
+
+## In Grok Build
+
+**When the person typed this to you,** start one agent to lead the sweep, with `Task` and
+`subagent_type: "generalPurpose"`, never `program-clerk:sweep-lead`, which names a model Grok Build
+doesn't have. Its `prompt`: read this file, at its full path, and lead the sweep by it, starting the
+agents it names, with the person's options as typed. Then give the person its report as it is. Do
+nothing else of the sweep. Only when that agent answers that it has no `Task`, since the person's
+settings let no agent start others, lead the sweep yourself, as the next paragraph says.
+
+**When you are that agent,** lead it by the rest of this file. Start each agent it names with
+`Task`, that name as the `subagent_type`, with every path written out in full. It comes with its
+rules, so point it at no file in `agents/`, and open none there yourself. The account's tools are
+those of the `program-clerk-bridge` server, called with `CallMcpTool`: say so in each brief of
+step 0. Run each script in a command of its own, with nothing before or after it, and with
+`block_until_ms: 1800000`. One that moved to the background anyway is still at work: wait for it
+with `Await`, and never run it a second time. When Grok Build says that it cut an output, read the
+file it names, whole, before you act on it.
 
 ## In Kiro
 

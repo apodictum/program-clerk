@@ -1,4 +1,4 @@
-// Grok Build's own folder. An agent's transcript is under the folder of the session it works for.
+// Grok Build's own folder. An agent's transcript is under the folder of what started it.
 
 import {existsSync, readdirSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -31,32 +31,38 @@ export const transcriptOf = (id, env) =>
     .map(folder => join(folder, id, `${id}.jsonl`))
     .find(file => existsSync(file)) ?? '';
 
-/** The transcripts of the agents that work for a session. */
+/** The transcripts of the agents that work for a session, and of the agents those started. */
 export const agentFilesOf = (id, env) =>
   transcriptFoldersOf(env).flatMap(folder => {
     const agents = join(folder, id, 'subagents');
     return namesIn(agents)
       .filter(name => name.endsWith('.jsonl'))
-      .map(name => join(agents, name));
+      .flatMap(name => [join(agents, name), ...agentFilesOf(name.slice(0, -'.jsonl'.length), env)]);
   });
 
 const roots = new Map();
 
-/** The session an id belongs to: an agent's shell names the agent. One no transcript holds stands for itself. */
-export const grokSessionOf = (id, env = process.env) => {
-  if (!id) return id;
-  const key = grokHomeOf(env) + '\t' + id;
-  if (roots.has(key)) return roots.get(key);
+// What started an agent: the session, or another agent, which then has a folder of its own as a session has.
+const starterOf = (id, env) => {
   for (const folder of transcriptFoldersOf(env)) {
-    if (existsSync(join(folder, id))) return id;
-    const root = namesIn(folder).find(name =>
+    const starter = namesIn(folder).find(name =>
       existsSync(join(folder, name, 'subagents', `${id}.jsonl`))
     );
-    if (root === undefined) continue;
-    roots.set(key, root);
-    return root;
+    if (starter !== undefined) return starter;
   }
-  return id;
+  return '';
+};
+
+/** The session an id belongs to: an agent's shell names the agent. One no transcript holds stands for itself. */
+export const grokSessionOf = (id, env = process.env) => {
+  const key = grokHomeOf(env) + '\t' + id;
+  if (!id || roots.has(key)) return roots.get(key) ?? id;
+  let session = id;
+  for (let starter = starterOf(id, env); starter; starter = starterOf(starter, env)) {
+    session = starter;
+  }
+  if (session !== id) roots.set(key, session);
+  return session;
 };
 
 /** What was sent from each folder: rows with `session_id` and `timestamp`, `is_bash` for a `!` command. */

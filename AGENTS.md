@@ -200,7 +200,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 - **An agent's call is its session's, whatever id it carries:** the gate would refuse the agent's
   edits otherwise. An adapter's payload gives the session as `session_id` and the agent as
   `agent_id`. Where the harness keeps the link in its own files, `sessionOfId` finds it, for a
-  script in the agent's shell too (`copilot-home.mjs`, `goose-home.mjs`, `grok-home.mjs`).
+  script in the agent's shell too (`copilot-home.mjs`, `goose-home.mjs`, `grok-home.mjs`). An agent
+  there can have started that one, so a lookup goes up to the session itself.
   `tests/test-agent-edits.mjs` has a row a harness: a port adds its own, from a real run.
 - **What outlives a hook is a process of its own, with no output kept:** the renewal on a harness
   with no background hook (`key-renew.mjs --detached`), and the listener `/pc pair` leaves
@@ -484,7 +485,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   `com.github.copilot/agents/`, and, all but the lead, Devin from its package's `agents/` and
   OpenCode from its glue (`AGENTS`, `lib/opencode.mjs`): the person's session leads a sweep in those
   two and in Goose, since an agent can't start others. So Devin's copy of `/sweep`'s skill leaves
-  out the `agent` that Devin would run it in (`devinSkill`).
+  out the `agent` that Devin would run it in (`devinSkill`). grok takes them as Claude Code
+  installed them, but for the lead, whose `sonnet` it doesn't have: there a general agent leads, and
+  starts the rest.
 - A script under `scripts/` or `scripts/sweep/` is a thin entry that imports its logic from
   `scripts/lib/` and calls it, with no `import.meta.main` guard, which Node 22 lacks before 22.18.
 - `scripts/lib/`, by what is easy to miss:

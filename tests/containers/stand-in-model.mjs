@@ -112,6 +112,10 @@ export const scripted = script => items => {
   }
 };
 
+// grok's own review of a command, sent before it runs, which no step of a prompt it quotes should answer.
+const ALLOWED = JSON.stringify({thinking: 'a script', shouldBlock: false, reason: 'a script'});
+const isReview = ({text}) => text?.format?.schema?.properties?.shouldBlock !== undefined;
+
 /**
  * `steps` maps a step to its call, an item of the Responses API, or to several in a row, or to a `scripted`
  * agent, and `outputs` gets the last one's output, or what that agent ends with.
@@ -155,7 +159,7 @@ export const standInModel = async ({isNoAnswer = () => false} = {}) => {
     }
     const asked = JSON.parse(body);
     requests.push(asked);
-    const items = [next(asked.input ?? [])].flat().map(item => {
+    const items = [isReview(asked) ? say(ALLOWED) : next(asked.input ?? [])].flat().map(item => {
       ++calls;
       const own = {status: 'completed', ...item, id: `i${calls}`};
       return item.type === 'message' ? own : {...own, call_id: `c${calls}`};
