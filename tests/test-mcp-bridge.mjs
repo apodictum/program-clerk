@@ -7,7 +7,7 @@ import test from 'tape-six';
 import {saveKey} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {bridge} from '../plugins/program-clerk/scripts/lib/mcp-bridge.mjs';
 import {toolsetAddress} from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
-import {answerAsMcp} from './containers/stand-in.mjs';
+import {VERSION_KEY, answerAsMcp} from './containers/stand-in.mjs';
 import {DEAD, hookEnv, removeAll, scratch} from './helpers.mjs';
 
 const SCRIPT = fileURLToPath(
@@ -207,6 +207,54 @@ const ANSWERS = {
   3: [503, {error: 'the account is busy', code: 'dataBusy', applied: 'none'}]
 };
 const REFUSED = [401, {error: 'missing or invalid bearer token', code: 'unauthorized'}];
+
+test('a request that names its version in its body goes with the headers that repeat the body', async t => {
+  const home = scratch();
+  const api = await endpoint();
+  const pipe = open(api.url, hookEnv(home, DEAD));
+  const asked = (id, method, params = {}) => ({
+    jsonrpc: '2.0',
+    id,
+    method,
+    params: {...params, _meta: {[VERSION_KEY]: '2026-07-28'}}
+  });
+  const headersFor = id => {
+    const {headers} = api.sent(id);
+    return ['mcp-protocol-version', 'mcp-method', 'mcp-name'].map(name => headers[name]);
+  };
+  try {
+    pipe.send(asked(1, 'server/discover'));
+    pipe.send(asked(2, 'tools/call', {name: 'status', arguments: {}}));
+    pipe.send(asked(3, 'resources/read', {uri: 'note://é'}));
+    pipe.send(asked(4, 'prompts/get', {name: '=?base64?plain?='}));
+    pipe.send(asked(5, 'tools/call', {name: ' padded', arguments: {}}));
+    await pipe.until(5);
+    t.deepEqual(
+      pipe.lines.filter(line => line.error),
+      [],
+      'the endpoint refuses none'
+    );
+    t.deepEqual(headersFor(1), ['2026-07-28', 'server/discover', undefined], 'with no handshake');
+    t.deepEqual(headersFor(2), ['2026-07-28', 'tools/call', 'status']);
+    t.equal(headersFor(3)[2], '=?base64?bm90ZTovL8Op?=', 'coded');
+    t.equal(
+      headersFor(4)[2],
+      '=?base64?PT9iYXNlNjQ/cGxhaW4/PQ==?=',
+      'what reads as coded is coded'
+    );
+    t.equal(headersFor(5)[2], '=?base64?IHBhZGRlZA==?=', 'and what a header would trim');
+
+    pipe.send(INIT);
+    await pipe.until(6);
+    pipe.send({...LIST, id: 6});
+    await pipe.until(7);
+    t.deepEqual(headersFor(6), ['2025-06-18', undefined, undefined], 'by the handshake, as before');
+  } finally {
+    await pipe.close();
+    await api.close();
+    removeAll(home);
+  }
+});
 
 test("a JSON answer, the endpoint's own error, its envelope, a refused key, and none", async t => {
   await withHome(async env => {

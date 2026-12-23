@@ -18,6 +18,29 @@ const PARSE_ERROR = -32700;
 const CANCELLED = Symbol.for('program-clerk.bridge.cancelled');
 const SILENT = Symbol.for('program-clerk.bridge.silent');
 
+// From the protocol's 2026-07-28 on, a request names its version in its body, and headers repeat it
+// with the method and what the method is called on.
+const VERSION_KEY = 'io.modelcontextprotocol/protocolVersion';
+const NAMED_BY = {'tools/call': 'name', 'prompts/get': 'name', 'resources/read': 'uri'};
+
+// The protocol's Base64 form, for a text that a header would refuse, trim, or read as that form.
+const headerOf = text =>
+  /^[\t\x20-\x7e]+$/.test(text) && text.trim() === text && !/^=\?base64\?.*\?=$/.test(text)
+    ? text
+    : `=?base64?${Buffer.from(text).toString('base64')}?=`;
+
+// `agreed` is the version an `initialize` settled, '' for none.
+const metadataOf = (message, agreed) => {
+  const version = message?.params?._meta?.[VERSION_KEY];
+  if (typeof version !== 'string') return agreed ? {'mcp-protocol-version': agreed} : {};
+  const name = message.params[NAMED_BY[message.method]];
+  return {
+    'mcp-protocol-version': version,
+    'mcp-method': message.method,
+    ...(typeof name === 'string' ? {'mcp-name': headerOf(name)} : {})
+  };
+};
+
 const PAIR = `Tell the person: run \`node "${KEY_SCRIPT}" pair\` in a terminal of their own, which pairs this machine with a key from the account's Keys page; the tools take it at their next call.`;
 
 const requestsIn = message =>
@@ -130,7 +153,8 @@ export const bridge = async ({
   // A request's id → the controller of the POST that carries it.
   const inFlight = new Map();
   const running = new Set();
-  // The protocol version the endpoint's answer to `initialize` named, sent with every later request.
+  // The protocol version the endpoint's answer to `initialize` named, sent with each later request that
+  // names none itself.
   let version = '';
 
   const post = async (message, text) => {
@@ -174,7 +198,7 @@ export const bridge = async ({
           accept: 'application/json, text/event-stream',
           'user-agent': USER_AGENT,
           ...(key ? {authorization: `Bearer ${key}`} : {}),
-          ...(version ? {'mcp-protocol-version': version} : {})
+          ...metadataOf(message, version)
         },
         body: text
       });

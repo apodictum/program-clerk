@@ -434,7 +434,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   `scripts/mcp-headers.mjs`, and OpenCode 1's, grok's, Copilot's, Devin's, and the Agent Plugins
   package's through `scripts/mcp-bridge.mjs`. grok's names the launcher `session-mark.mjs` keeps in
   the state folder, a path that stays put across updates. Every place that starts the bridge passes
-  `--harness=`. The bridge never sends a message twice.
+  `--harness=`. The bridge never sends a message twice. A client that speaks MCP's 2026-07-28 names
+  the version in each request's body, and the server refuses one whose headers don't repeat it, so
+  the bridge sets them (`metadataOf`), and the stages' stand-in refuses the same.
 - **A client that loads every tool it is given asks for `core` and the skills' tools, each in a
   line** (`wholeListAddress`, `lib/skill-tools.mjs`, and the address the README gives Goose); one
   that searches its tools asks with `toolsetAddress`. A skill that names a new tool adds it to
