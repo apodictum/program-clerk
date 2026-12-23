@@ -1,0 +1,190 @@
+// grok's sessions, read for `/pc reflect`. The files and their rows are cut from those that grok 2.0.25 wrote.
+
+import {mkdirSync, realpathSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import test from 'tape-six';
+import {modelFor} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
+import {callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
+import {sessions as grok} from '../plugins/program-clerk/scripts/lib/sessions/grok.mjs';
+import {SETTINGS_PATH} from '../plugins/program-clerk/scripts/lib/settings.mjs';
+import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {makeRepo, removeAll, scratch} from './helpers.mjs';
+
+const idOf = n => `927f0df0-382a-45c9-9f21-4ce30faa80a${n}`;
+const CURRENT = idOf(9);
+const at = time => `2026-12-22T${time}.779559799Z`;
+
+const homeOf = () => {
+  const home = scratch();
+  const top = realpathSync.native(makeRepo(join(home, 'shop')));
+  const root = join(home, 'grok');
+  const prompts = new Map();
+  const env = {
+    ...process.env,
+    ...{CLAUDE_CODE_SESSION_ID: '', GROK_HOME: root, GROK_SESSION_ID: CURRENT}
+  };
+  const put = (file, text) => {
+    mkdirSync(join(file, '..'), {recursive: true});
+    writeFileSync(file, text);
+  };
+  return {
+    home,
+    root,
+    top,
+    env,
+    open: (id, time, {directory = top, files = {}} = {}) => {
+      const folder = join(root, 'agent-host', 'sessions', id);
+      const about = {
+        ...{schemaVersion: 1, sessionId: id, origin: 'host-native', title: 'a title'},
+        ...{updatedAtMs: Date.parse(at(time)), workspacePaths: [directory]}
+      };
+      put(join(folder, 'meta.json'), JSON.stringify(about));
+      for (const [name, text] of Object.entries(files)) put(join(folder, name), text);
+    },
+    sent: (session_id, time, prompt, {is_bash = false, folder = '%2Fshop'} = {}) => {
+      const rows = [
+        ...(prompts.get(folder) ?? []),
+        {timestamp: at(time), session_id, prompt, is_bash}
+      ];
+      prompts.set(folder, rows);
+      put(
+        join(root, 'sessions', folder, 'prompt_history.jsonl'),
+        rows.map(row => JSON.stringify(row) + '\n').join('')
+      );
+    },
+    // Each row's role, and its text or its parts.
+    transcript: (id, rows, project = 'home-tester-shop') =>
+      put(
+        join(root, 'agent-host', 'projects', project, 'agent-transcripts', id, `${id}.jsonl`),
+        rows
+          .map(([role, text]) => {
+            const content = typeof text === 'string' ? [{type: 'text', text}] : text;
+            return JSON.stringify({role, message: {content}}) + '\n';
+          })
+          .join('')
+      ),
+    done: () => removeAll(home)
+  };
+};
+const asked = text => ['user', `<user_query>\n${text}\n</user_query>`];
+
+const found = ({top, env}, more = {}) =>
+  unreadSessions({
+    ...{reader: grok, tops: [top], read: {}, current: CURRENT, env},
+    now: Date.parse('2026-12-23T12:00:00Z'),
+    ...more
+  });
+const wordsOf = home =>
+  found(home)
+    .sessions.map(({id, turns}) => [id, ...turns.map(({before, words}) => [before, words])])
+    .toSorted();
+
+test("grok: a person's words, and none of grok's own, a program's, or an agent's", t => {
+  const home = homeOf();
+  const {top, env, open, sent, transcript, done} = home;
+  try {
+    t.equal(readerOf(callerOf([], env), env), grok);
+    open(idOf(1), '09:09:00');
+    sent(idOf(1), '09:01:00', 'compare first');
+    sent(idOf(1), '09:02:00', 'echo from-bang', {is_bash: true});
+    sent(idOf(1), '09:03:00', 'typed while it works\nin two lines');
+    transcript(idOf(1), [
+      asked('compare first'),
+      ['assistant', 'Which port?'],
+      ['assistant', [{type: 'tool_use', id: 't1', name: 'Shell', input: {command: 'ls'}}]],
+      ['user', 'Run the following command: echo from-bang'],
+      ['user', '<system_reminder>\nThe helper is done: go on.\n</system_reminder>'],
+      ['assistant', 'The helper is done.'],
+      asked('typed while it works\nin two lines'),
+      ['assistant', 'ok']
+    ]);
+    // Its transcript is gone, or was emptied.
+    open(idOf(2), '09:20:00');
+    sent(idOf(2), '09:19:00', 'ask me with it in hand');
+    transcript(idOf(2), []);
+
+    open(idOf(3), '09:30:00', {files: {'grok-headless': ''}});
+    sent(idOf(3), '09:30:00', 'by a program');
+    // An agent's, which nobody typed in.
+    open(idOf(4), '09:31:00');
+    open(idOf(5), '09:41:00', {directory: `${top}-two`});
+    sent(idOf(5), '09:41:00', 'elsewhere', {folder: '%2Fshop-two'});
+    open(idOf(6), '09:42:00', {directory: join(top, 'lib')});
+    sent(idOf(6), '09:42:00', 'in a folder', {folder: '%2Fshop%2Flib'});
+    open(CURRENT, '09:50:00');
+    sent(CURRENT, '09:50:00', '1 and 3');
+
+    t.deepEqual(wordsOf(home), [
+      [
+        idOf(1),
+        ['', 'compare first'],
+        ['The helper is done.', 'typed while it works in two lines']
+      ],
+      [idOf(2), ['', 'ask me with it in hand']],
+      [idOf(6), ['', 'in a folder']]
+    ]);
+    const isPersons = n => {
+      const session = grok.sessionsFor([top], env).find(({id}) => id === idOf(n));
+      return session !== undefined && grok.isPersons(session, [top], env);
+    };
+    t.deepEqual([1, 2, 3, 4, 5].map(isPersons), [true, true, false, false, false]);
+    const last = since => lastTypedSince(since, {reader: grok, tops: [top], current: CURRENT, env});
+    t.equal(last('2026-12-22T09:49:00Z'), '1 and 3', 'before grok wrote any transcript');
+    t.equal(last('2026-12-22T09:51:00Z'), '');
+  } finally {
+    done();
+  }
+});
+
+test('grok: a session read to its end is not read again, and no folder of its own is no session', t => {
+  const home = homeOf();
+  const {root, top, env, open, sent, done} = home;
+  try {
+    open(idOf(1), '09:01:00');
+    sent(idOf(1), '09:01:00', 'compare first');
+    const [{id, changed}] = found(home).sessions;
+    t.equal(changed, '2026-12-22T09:01:00.779Z');
+    t.deepEqual(found(home, {read: {[id]: changed}}).sessions, []);
+    mkdirSync(join(root, 'agent-host', 'sessions', idOf(2)));
+    t.equal(grok.sessionsFor([top], env).length, 1, 'a folder with no record of a session');
+    t.deepEqual(grok.sessionsFor([top], {...env, GROK_HOME: join(root, 'none')}), []);
+  } finally {
+    done();
+  }
+});
+
+test("grok: the readers' model, the session's, and the person's rules", async t => {
+  const home = homeOf();
+  const {root, top, env, open, done} = home;
+  try {
+    t.equal(grok.lastModelOf(env), null);
+    open(CURRENT, '10:00:00', {files: {'grok-session-model': 'grok-4.7'}});
+    t.equal(grok.lastModelOf(env).model, 'grok-4.7');
+    t.equal(grok.usageSince('', env), null, 'an agent has no count there');
+    const frontmatter = {models: {grok: {reflect: 'grok-4.6'}}};
+    const ask = async () => ({
+      status: 200,
+      text: JSON.stringify({items: [{path: SETTINGS_PATH, frontmatter}]})
+    });
+    const harness = callerOf([], env);
+    const chosen = named => modelFor(ask, {harness, job: 'reflect', named, env, inherits: true});
+    t.deepEqual(await chosen(undefined), {model: 'grok-4.6', from: 'account'});
+    t.deepEqual(await chosen('grok-4.5'), {model: 'grok-4.5', from: 'command'});
+    t.deepEqual(await chosen('current'), {model: '', from: 'command'}, "the session's by itself");
+    const config = join(root, 'config.toml');
+    writeFileSync(
+      config,
+      '[subagents.models]\r\nexplore = "grok-4.6"\r\n[models]\r\n"program-clerk:reflect" = "x"\r\n'
+    );
+    t.equal((await chosen(undefined)).from, 'account', 'one set for another agent, or elsewhere');
+    writeFileSync(config, '[subagents.models]\r\n"program-clerk:reflect" = "grok-4.5"\r\n');
+    t.deepEqual(await chosen(undefined), {model: '', from: 'person'});
+    t.deepEqual(
+      grok.ruleFiles(top, env).map(([name]) => name),
+      ['~/.grok/AGENTS.md', '~/.claude/CLAUDE.md', 'AGENTS.md', 'CLAUDE.md']
+    );
+  } finally {
+    done();
+  }
+});

@@ -78,12 +78,13 @@ What each harness loads:
   record of it, so a `file` that stops for a missing reader ends nothing.
   - A refusal names no command, since a refused agent runs the one it names, and `drop` takes a
     message that the person typed since the run began.
-  - The gate refuses the account's tools in Codex, Antigravity, and Kiro. A port whose readers have
-    them gives `account_tool` in its payload, and matches those tools in its hooks file. Copilot's
-    hooks file stays without one, since a hook that fails there refuses the call.
-  - The plugin's scripts refuse by `request` (`lib/http.mjs`), in those three and in Goose: a port
-    whose readers have a shell says `readersHaveShell`. A script writes through `request` alone, and
-    one that reads by a POST adds its route to `READ_ROUTES`.
+  - The gate refuses the account's tools in Codex, Antigravity, Kiro, and grok. A port whose readers
+    have them gives `account_tool` in its payload, and matches those tools in its hooks file.
+    Copilot's hooks file stays without one, since a hook that fails there refuses the call.
+  - The plugin's scripts refuse by `request` (`lib/http.mjs`), in Codex, Antigravity, Kiro, and
+    Goose: a port whose readers have a shell says `readersHaveShell`. grok's have none, by the
+    agent's own list of tools. A script writes through `request` alone, and one that reads by a POST
+    adds its route to `READ_ROUTES`.
   - `READ_TOOLS` (`lib/skill-tools.mjs`) copies what the server marks `readOnlyHint`; a tool it
     doesn't name is refused. Add each new one that only reads.
 - **A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout.** The exceptions are
@@ -508,11 +509,13 @@ holds the harness's side: the question, whether someone can answer it, and the a
     history alone does (`goose-home.mjs`): `STAGE=reflect` of `goose.sh` fails when either changes.
     In Kiro's, the history of its terminal's prompt says what was typed. A message typed while Kiro
     works is in none, and its row differs from Kiro's own notes and an agent's messages in carrying
-    no note of what it is: `STAGE=reflect` of `kiro.sh` fails when either changes. `reflect.mjs` is
-    `/pc reflect`; no test or fixture holds a real person's transcript. Where a paste has no mark,
-    its `file` lists and files nothing until the person's latest message in the session's own record
-    is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so
-    it can neither give one for the person nor misstate theirs.
+    no note of what it is: `STAGE=reflect` of `kiro.sh` fails when either changes. In grok's, the
+    history of its terminal's prompt holds a headless run's prompts too, whose session has a file
+    that says so (`grok-home.mjs`): `STAGE=reflect` of `grok.sh` fails when either changes.
+    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript. Where a
+    paste has no mark, its `file` lists and files nothing until the person's latest message in the
+    session's own record is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call
+    carries no pick, so it can neither give one for the person nor misstate theirs.
   - `memory.mjs` reads what an agent keeps of its own across sessions, a reader an agent. A Claude
     Code folder's project comes from the `cwd` that a transcript beside it records, never from its
     name. A Goose note is an entry of a category's file, named by the file and a hash of its text,

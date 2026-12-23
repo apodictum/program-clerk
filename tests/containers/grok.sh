@@ -4,8 +4,8 @@
 # Grok sign-in in the Docker volume pc-test-grok-home, and deletes its sessions.
 #
 #   tests/containers/grok.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   STAGE=sessions shows whose the checkout is between sessions, in grok's terminal interface with a
-#   stand-in model: no sign-in, at no cost.
+#   STAGE=sessions shows whose the checkout is between sessions, and STAGE=reflect what /pc reflect reads of
+#   them, each in grok's terminal interface with a stand-in model: no sign-in, at no cost.
 
 set -euo pipefail
 
@@ -13,11 +13,11 @@ volume=pc-test-grok-home
 image=pc-test-grok
 signin=(-v "$volume:/home/tester/.grok")
 inside=in-grok.mjs
-if [[ ${STAGE:-} == sessions ]]; then
+if [[ ${STAGE:-} =~ ^(sessions|reflect)$ ]]; then
   # a new home, and the image grok's own builds on
   image=pc-test-claude
   signin=()
-  inside=in-grok-sessions.mjs
+  inside=in-grok-$STAGE.mjs
 elif ! docker volume inspect "$volume" > /dev/null 2>&1; then
   echo "no sign-in volume $volume: install grok in the image once and sign in:" >&2
   echo "  docker run -it --rm -v $volume:/home/tester/.grok pc-test-grok bash -c 'curl -fsSL https://x.ai/cli/unified/install.sh | bash && ~/.local/bin/grok login'" >&2
@@ -29,5 +29,5 @@ ref=$(ref_of "$repo" "${1:-}")
 docker run --rm --init --label program-clerk.test=1 --name "pc-test-grok-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \
   "${signin[@]}" \
-  -v "$repo:/src:ro" -e REF="$ref" \
+  -v "$repo:/src:ro" -e REF="$ref" -e STAGE="${STAGE:-}" \
   "$image" node "/src/tests/containers/$inside"

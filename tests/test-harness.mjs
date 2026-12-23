@@ -159,8 +159,11 @@ test("grok's hooks are Claude Code's, in the fields grok takes, but for three it
     own.flatMap(hook => Object.keys(hook).filter(key => !fields.has(key))),
     []
   );
+  // the account's tools too, which `/pc reflect`'s readers have there
+  const account = '|(mcp__)?program-clerk.*__.*';
   const nameOf = ({event, matcher = '', args, timeout}) =>
-    [event, matcher, ...args, timeout].join('\t');
+    [event, matcher.replace(account, ''), ...args, timeout].join('\t');
+  t.ok(own.some(({matcher}) => matcher?.endsWith(account)));
   const left = listed('hooks/claude.json').filter(
     hook => !/\/(?:model-seen|digest-prepare|digest)\.mjs$/.test(hook.args[0])
   );

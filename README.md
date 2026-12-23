@@ -830,7 +830,7 @@ arrived for the project, and what it sent that another session hasn't resolved.
 
 These commands spend tokens on agents of their own, and only you start them. They run in Claude
 Code, in Codex, in Copilot CLI, in Antigravity CLI, in OpenCode, in the Devin CLI, in the Goose CLI,
-and in the Kiro CLI.
+and in the Kiro CLI. In Grok Build, `/pc reflect` and `/pc rules` run, and `/sweep` doesn't yet.
 
 - **`/pc reflect`** finds what you keep telling your agents in a project, and proposes each as a
   rule. Your team sees each proposal, and how often a rule had to be said again. Its cost grows with
@@ -930,7 +930,7 @@ answer with: `all`, `none`, or numbers, such as `1, 3`. Any other answer cuts no
 agents, your file keeps its text, and the agent reads a moved rule twice, since they get a short
 form of each rule, which gets shorter as your note grows. A file that opens with settings, such as
 Kiro's for some files alone, is proposed only by the headings you name, since a rule of yours
-applies everywhere. In Grok Build, the plugin doesn't know your file yet.
+applies everywhere.
 
 Claude Code also keeps notes of its own for each project, outside the repository, in
 `~/.claude/projects/`, and so do Goose's Memory extension, Codex's memories, and Kiro's Memory,
@@ -1000,7 +1000,7 @@ agents you use before you choose one.
 ## What you keep telling your agents
 
 Type `/pc reflect` in a project's checkout, in Claude Code, OpenCode, or Kiro. In Codex, type
-`$program-clerk:pc reflect`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
+`$program-clerk:pc reflect`, and in Copilot CLI, Antigravity CLI, Devin, Goose, and Grok Build,
 `/program-clerk:pc reflect`. It reads your own messages from that project's sessions of the last 30
 days in the same agent, finds what you had to say more than once, and proposes each as a rule. You
 accept or reject it on the account's proposed rules page, and the next session starts with it, in
@@ -1029,9 +1029,9 @@ back.
 - **While it reads in Codex, Antigravity, Goose, and Kiro,** the agents that read your messages have
   a shell, and your team reads what is written to your account. So from the start of a run until it
   has what they found, the plugin's scripts refuse to write, in that whole session: `/wrap` and the
-  queue wait. In Codex, Antigravity, and Kiro, the account's tools that write refuse too. If you
-  don't want to finish a run, tell the agent: it ends the run and removes the pages. A run left open
-  holds for a day at most.
+  queue wait. In Codex, Antigravity, and Kiro, the account's tools that write refuse too. In Grok
+  Build the readers have no shell, so the tools alone refuse. If you don't want to finish a run,
+  tell the agent: it ends the run and removes the pages. A run left open holds for a day at most.
 - **You pick first in the other agents.** A rule drawn from an email you pasted could carry its
   words, so there the agent shows you each proposal and question with the sentence behind it, and
   files only the ones you keep. Answer `all`, `none`, or the numbers, such as `1, 3`, and nothing
@@ -1047,6 +1047,8 @@ back.
   a `/new` or a `/clear`, so from then on a run takes a message for yours when it is among the last
   100 entries of the CLI's prompt history. What a `goose run --resume` adds to a session you opened
   reads as yours. It doesn't read the sessions of Goose Desktop, and doesn't run there.
+- **In Grok Build,** it reads what you typed in the terminal, by `grok`'s own history of your
+  prompts. It can't say what its readers used: `grok` counts no agent's tokens.
 
 With more than one agent, run it in each: a run reads the sessions of the agent you type it in, and
 sends them to that agent's model alone.
@@ -1066,7 +1068,7 @@ says.
 
 A rule you gave in two projects stays in both, also after you move it to your own rules. To find
 such rules, type `/pc rules` in any project, in Claude Code, OpenCode, or Kiro. In Codex, type
-`$program-clerk:pc rules`, and in Copilot CLI, Antigravity CLI, Devin, and Goose,
+`$program-clerk:pc rules`, and in Copilot CLI, Antigravity CLI, Devin, Goose, and Grok Build,
 `/program-clerk:pc rules`. It runs only when you type it.
 
 One line says how many rules it reads, and about how many tokens they take, without the whole text
@@ -1123,6 +1125,8 @@ The first of these that is set counts:
      you pick with `/model`.
    - Goose takes any model of the provider your session runs on, as in
      `/program-clerk:pc reflect --model=gpt-6-luna`.
+   - Grok Build takes any model that its `/model` lists for you, as in
+     `/program-clerk:pc reflect --model=grok-4.6`.
 2. **Your own setting,** for every agent your agent starts for you.
    - In Claude Code, with any provider's model you connected, in `~/.claude/settings.json`:
 
@@ -1164,6 +1168,13 @@ The first of these that is set counts:
      ```
 
      Set in your environment instead, it also counts before a model you name for one run.
+
+   - In Grok Build, in `~/.grok/config.toml`:
+
+     ```toml
+     [subagents.models]
+     "program-clerk:reflect" = "grok-4.6"
+     ```
 
 3. **The account's default,** for members who set none. An admin adds it to the note
    `_admin/settings.md`, or accepts the change your agent proposes. Models go under the agent they

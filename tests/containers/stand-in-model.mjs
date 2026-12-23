@@ -123,7 +123,7 @@ export const standInModel = async ({isNoAnswer = () => false} = {}) => {
   const requests = [];
   let calls = 0;
   const stepOf = item =>
-    [...textOf(item).matchAll(/go (\w+)|"text":"(\w+)"/g)]
+    [...textOf(item).matchAll(/go (\w+)|"text":"(?:<user_query>\\n)?(\w+)(?:\\n<\/user_query>)?"/g)]
       .map(([, step, alone]) => step ?? alone)
       .findLast(step => steps.has(step));
   const next = input => {

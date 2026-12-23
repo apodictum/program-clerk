@@ -49,6 +49,9 @@ they accept or reject. Typing the command is their yes to the run, so ask nothin
    - In Goose, with `delegate`, the prompt as its `instructions`, and `extensions: ["developer"]`,
      which are the tools it needs. Make every call in one message. Each one's result comes to you as
      a message once it is done.
+   - In Grok Build, with `Task` and `subagent_type: "program-clerk:reflect"`, every call in one
+     message. Its `model` takes one of the models `Task` lists. Have the prompt say to write the
+     file with `Write`, since the account's `write_file` writes a note.
    - In Kiro, with `invoke_sub_agent` and `name: "general-task-execution"`. Have the prompt say to
      write the file with `fs_write`, since the account's `write_file` writes a note. Make every call
      in one message, and end your turn there: each one's result comes to you as a message, and until
@@ -100,8 +103,8 @@ Change no rule or file because of a finding.
 When the person asks which model to use, or to set one for everyone, the README's section "Which
 model the agents run on" has the options, for `/sweep` too, whose key is `sweep`. The account's
 default is in the note `_admin/settings.md`, under this harness's name, `claude-code`, `codex`,
-`copilot`, `antigravity`, `opencode`, or `goose`, and counts for the members who set no model of
-their own in the harness:
+`copilot`, `antigravity`, `opencode`, `goose`, or `grok`, and counts for the members who set no
+model of their own in the harness:
 
 ```yaml
 models:

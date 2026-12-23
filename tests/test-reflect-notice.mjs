@@ -125,7 +125,7 @@ test('in Codex it is named as a person types it there, and in an agent it does n
   t.equal(await notice(), null);
   session(3);
   t.matchString((await notice()).text, /`\$program-clerk:pc reflect`/);
-  t.equal(await notice({harness: {name: 'grok'}}), null);
+  t.equal(await notice({harness: {name: 'none'}}), null);
   removeAll(home);
 });
 

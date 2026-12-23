@@ -6,7 +6,9 @@ import {join} from 'node:path';
 
 export const grokHomeOf = env => env.GROK_HOME || join(homedir(), '.grok');
 
-export const sessionFolderOf = (id, env) => join(grokHomeOf(env), 'agent-host', 'sessions', id);
+const sessionsOf = env => join(grokHomeOf(env), 'agent-host', 'sessions');
+
+export const sessionFolderOf = (id, env) => join(sessionsOf(env), id);
 
 const namesIn = folder => {
   try {
@@ -20,6 +22,14 @@ const transcriptFoldersOf = env => {
   const projects = join(grokHomeOf(env), 'agent-host', 'projects');
   return namesIn(projects).map(name => join(projects, name, 'agent-transcripts'));
 };
+
+export const sessionIdsOf = env => namesIn(sessionsOf(env));
+
+/** A session's transcript, '' where it has none. */
+export const transcriptOf = (id, env) =>
+  transcriptFoldersOf(env)
+    .map(folder => join(folder, id, `${id}.jsonl`))
+    .find(file => existsSync(file)) ?? '';
 
 /** The transcripts of the agents that work for a session. */
 export const agentFilesOf = (id, env) =>

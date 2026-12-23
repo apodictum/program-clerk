@@ -27,6 +27,7 @@ stages=(
   'opencode.sh sessions 2'
   'codex.sh sessions'
   'grok.sh sessions'
+  'grok.sh reflect'
   'agy.sh limits'
   'opencode.sh sweep 1'
   'agy.sh reflect'

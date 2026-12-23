@@ -25,6 +25,7 @@ import {sessions as codex} from './codex.mjs';
 import {sessions as copilot} from './copilot.mjs';
 import {sessions as devin} from './devin.mjs';
 import {sessions as goose} from './goose.mjs';
+import {sessions as grok} from './grok.mjs';
 import {sessions as kiro} from './kiro.mjs';
 import {sessions as opencode} from './opencode.mjs';
 
@@ -36,6 +37,7 @@ const BY_HARNESS = new Map([
   ['opencode', opencode],
   ['devin', devin],
   ['goose', goose],
+  ['grok', grok],
   ['agent-plugins', kiro]
 ]);
 

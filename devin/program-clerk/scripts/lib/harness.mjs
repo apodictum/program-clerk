@@ -179,6 +179,7 @@ const ANTIGRAVITY = {
 // through the bridge, and its `/pc pair` can't show the pairing's address. Whether it runs a hook
 // in the background is unread. An agent's call names the agent as its session, and its transcript's
 // path the session.
+const GROK_ACCOUNT_TOOL = /^(?:mcp__)?program-clerk(?:-bridge)?__(\w+)$/;
 const AGENT_TRANSCRIPT = /\/([^/]+)\/subagents\//;
 
 const GROK = {
@@ -197,7 +198,8 @@ const GROK = {
   lease: {renewEvery: 900, end: handedOver('is released at session end')},
   editTools: ['write', 'search_replace'],
   payload: raw => {
-    const payload = CLAUDE_CODE.payload(raw);
+    const account = GROK_ACCOUNT_TOOL.exec(raw.tool_name)?.[1];
+    const payload = {...CLAUDE_CODE.payload(raw), ...(account ? {account_tool: account} : {})};
     const session =
       raw.subagentType && AGENT_TRANSCRIPT.exec(unixOf(textOf(raw.transcript_path)))?.[1];
     return session ? {...payload, session_id: session, agent_id: raw.session_id} : payload;

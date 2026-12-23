@@ -399,10 +399,8 @@ test('kiro: each of its files, none cut, and one for some files alone only by it
   await w.done();
 });
 
-test('an agent with no file of the person, or whose file is not known, is told so', async t => {
-  for (const given of [inCodex.given, () => ({GROK_SESSION_ID: SESSION})]) {
-    const w = await world({given});
-    await t.rejects(w.cli('import'), /no file of rules of your own/);
-    await w.done();
-  }
+test('an agent with no file of the person is told so', async t => {
+  const w = await world({given: inCodex.given});
+  await t.rejects(w.cli('import'), /no file of rules of your own/);
+  await w.done();
 });

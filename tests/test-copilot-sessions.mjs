@@ -423,9 +423,9 @@ test('/pc reflect in Copilot: its sessions and rules, its pages in the temp fold
   }
 });
 
-test('an agent whose sessions the plugin does not read names the ones it does', async t => {
+test('in an app whose sessions the plugin does not read, it names the ones it does', async t => {
   const lines = [];
-  const env = {...process.env, CLAUDE_CODE_SESSION_ID: '', GROK_SESSION_ID: 'x'};
+  const env = {...process.env, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: 'x'};
   await run(['start'], {env, cwd: tmpdir(), out: line => lines.push(line)});
   t.equal(
     JSON.parse(lines[0]).said,

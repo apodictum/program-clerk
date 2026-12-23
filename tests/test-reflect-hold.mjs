@@ -1,7 +1,7 @@
 // Writing to the account, refused while `/pc reflect`'s readers hold the person's words: by its tools, in
 // each harness whose readers have them, and by the plugin's scripts, where the readers have a shell. The
 // payloads are cut from real runs of 2026-12-16: Codex 0.178.0, Antigravity CLI 1.5.30, and Kiro CLI
-// 3.11.0.
+// 3.11.0; and of 2026-12-22, grok 2.0.25.
 
 import {existsSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -78,6 +78,23 @@ const FORMS = {
     session: `sess_${SESSION}`,
     refusal: ({stdout}) => (stdout ? JSON.parse(stdout).reason : '')
   }
+};
+
+const grokCall = (name, {session = SESSION, agent} = {}) => ({
+  session_id: agent ?? session,
+  ...(agent ? {subagentType: 'program-clerk:reflect'} : {}),
+  transcript_path: `/home/x/.grok/agent-host/projects/p/agent-transcripts/${session}/${
+    agent ? `subagents/${agent}/${agent}` : session
+  }.jsonl`,
+  cwd: CWD,
+  hook_event_name: 'PreToolUse',
+  tool_name: name,
+  tool_input: {tool_name: name, tool_input: ARGS}
+});
+FORMS.grok = {
+  call: (tool, who) => grokCall(`program-clerk-bridge__${tool}`, who),
+  others: grokCall('files__write_file'),
+  refusal: ({code, stderr}) => (code === 2 ? stderr : '')
 };
 
 const putRun = (env, name, run) => {
@@ -188,7 +205,12 @@ test('a script writes while a run is open where the readers have no shell, and i
   try {
     putRun(env, 'a', {session: SESSION});
     t.throws(inShell({CODEX_SESSION_ID: SESSION}), 'as it would in Codex');
-    for (const name of ['CLAUDE_CODE_SESSION_ID', 'COPILOT_AGENT_SESSION_ID', 'DEVIN_SESSION_ID'])
+    for (const name of [
+      'CLAUDE_CODE_SESSION_ID',
+      'COPILOT_AGENT_SESSION_ID',
+      'DEVIN_SESSION_ID',
+      'GROK_SESSION_ID'
+    ])
       t.doesNotThrow(inShell({[name]: SESSION}), name);
     t.doesNotThrow(inShell({CODEX_SESSION_ID: AGENT}), 'another session');
   } finally {

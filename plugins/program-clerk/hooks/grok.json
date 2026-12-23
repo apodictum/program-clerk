@@ -62,7 +62,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|(mcp__)?program-clerk.*__.*",
         "hooks": [
           {
             "type": "command",
