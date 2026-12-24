@@ -1,7 +1,14 @@
 import {readFileSync} from 'node:fs';
 import test from 'tape-six';
-import {NODE_MIN, missingGit, oldNodeLine} from '../plugins/program-clerk/scripts/lib/needs.mjs';
+import {HARNESSES, harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {
+  NODE_MIN,
+  missingGit,
+  oldNodeAnswer,
+  oldNodeLine
+} from '../plugins/program-clerk/scripts/lib/needs.mjs';
 import {unreadLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
+import {ON_SCREEN} from '../plugins/program-clerk/scripts/lib/on-screen.mjs';
 
 const textOf = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -11,6 +18,23 @@ test('a Node.js older than the plugin needs is named, with what to install', t =
   t.matchString(line, new RegExp(`Node\\.js ${NODE_MIN} or later from https://nodejs\\.org`));
   t.equal(oldNodeLine(`${NODE_MIN}.0.0`), '');
   t.equal(oldNodeLine(), '', 'the one that runs the tests will do');
+});
+
+test("where no adapter loads, each agent still gets its own form, with the person's text where it shows one", t => {
+  const line = oldNodeLine('12.22.9');
+  let shown = 0;
+  for (const name of HARNESSES) {
+    const argv = [`--harness=${name}`];
+    const harness = harnessOf(argv, {});
+    // grok gives its model no answer of a start, and what waits for a tool's result doesn't load either.
+    if (harness.startWaitsForTool) continue;
+    const answer = oldNodeAnswer(argv, '12.22.9');
+    t.equal(answer, harness.context('SessionStart', line, {plain: ON_SCREEN.oldNode}), name);
+    if (answer.includes(ON_SCREEN.oldNode)) ++shown;
+  }
+  t.equal(shown, 4, 'Claude Code, Codex, and both versions of OpenCode');
+  t.equal(oldNodeAnswer([], '12.22.9'), oldNodeAnswer(['--harness=claude-code'], '12.22.9'));
+  t.equal(oldNodeAnswer([], `${NODE_MIN}.0.0`), '', 'nothing on one that will do');
 });
 
 test("the version is the README's and the oldest CI runs", t => {

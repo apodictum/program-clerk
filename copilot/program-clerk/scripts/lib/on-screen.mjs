@@ -1,14 +1,14 @@
 // What a start has for the person, in the few words a toast holds: what this session lacks until they act, and
 // the next step. The whole line is in the agent's context. A suspended account's is the server's own text.
 
-import {NODE_MIN} from './needs.mjs';
+import {NODE_MIN, OLD_NODE_ON_SCREEN} from './needs.mjs';
 
 export const ON_SCREEN = {
   noKey: ({pairsByPrompt}) =>
     `This machine isn't paired with your account yet. ${pairsByPrompt ? 'Type /pc pair to pair it.' : 'Ask the agent how to pair it.'}`,
   refusedKey:
     "Your account refused this machine's key: it expired or was recalled. Ask the agent how to get a new one.",
-  oldNode: `Node.js here is too old. Install version ${NODE_MIN} or later, then start a new session.`,
+  oldNode: OLD_NODE_ON_SCREEN,
   noNode: `Node.js did not run. Install version ${NODE_MIN} or later, then start OpenCode again.`,
   noGit: "Git isn't on this machine's PATH. Install it, then start a new session.",
   atWork:

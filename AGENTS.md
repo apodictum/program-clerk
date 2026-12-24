@@ -120,7 +120,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   shows the person every line. No other agent has a way: Copilot and Devin take `additionalContext`
   alone, grok ignores a start hook's output, the Agent Plugins format is closed, and Antigravity's
   `errorMessage` marks the turn as failed. `sessions.sh`, and `STAGE=sessions` of `codex.sh`, see it
-  on the screen.
+  on the screen. Where the Node.js is too old for the adapters to load, `hooks/brief.mjs` answers by
+  `oldNodeAnswer` (`lib/needs.mjs`), to which a port adds its form.
 - **Claude Code:** exec form, `"command": "node"` with the script in `args` under
   `${CLAUDE_PLUGIN_ROOT}`, so it runs the same under Git Bash, PowerShell, or no shell. Name no
   event newer than the ones `hooks/claude.json` has: Claude Code 2.1.250 runs none of a file's
