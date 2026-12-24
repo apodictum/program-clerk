@@ -819,26 +819,45 @@ test('the hook counts a queue of any size, reading its active items alone', asyn
   const repo = makeRepo(join(home, 'p'));
   const sections = {active: 1, inbox: 2, backlog: 1200, blocked: 3};
   const asked = [];
+  const itemOf = (name, frontmatter) => ({path: `projects/p/queue/${name}.md`, frontmatter});
+  const open = 'projects/q/queue/open.md';
+  const held = [
+    itemOf('b', {title: 'B.', section: 'backlog', blocked_by: [open]}),
+    itemOf('c', {title: 'C.', section: 'backlog', blocked_by: ['projects/q/queue/closed.md']}),
+    itemOf('d', {title: 'D.', section: 'backlog', blocked_by: ['By hand.']})
+  ];
   const server = await fakeServer({
     'GET /system/resume-brief': {body: plain({project: {name: 'p', queue: {active: []}}})},
     'POST /notes/query': ({json}) => {
       asked.push(json);
-      const total = sections[json.match?.blocked_by ? 'blocked' : json.match?.section];
-      const item = {path: 'projects/p/queue/a.md', frontmatter: {title: 'A.', section: 'active'}};
-      return {body: {items: json.match?.section === 'active' ? [item] : [], total}};
-    }
+      const kind = json.match?.blocked_by ? 'blocked' : json.match?.section;
+      const items = {active: [itemOf('a', {title: 'A.', section: 'active'})], blocked: held};
+      return {body: {items: items[kind] ?? [], total: sections[kind]}};
+    },
+    'POST /resolve': ({json}) => ({
+      body: {items: json.wikilinks.map(link => ({filePath: link === open ? open : null}))}
+    })
   });
   server.projects.set('github.com/example/p', 'p');
   const r = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
   t.matchString(
     r.stdout,
-    /ACTIVE: A\.; 2 in the inbox to triage; 1197\/1200 backlog ready; 3 blocked/
+    /ACTIVE: A\.; 2 in the inbox to triage; 1198\/1200 backlog ready; 2 blocked/,
+    'one whose blocker is closed is ready'
   );
   t.ok(
     asked.every(q => q.folder === 'projects/p/queue' && q.match.section !== undefined),
     'never the whole folder'
   );
-  t.ok(asked.filter(q => q.match.section !== 'active').every(q => q.limit === 1));
+  t.ok(
+    asked.filter(q => q.match.section !== 'active' && !q.match.blocked_by).every(q => q.limit === 1)
+  );
+
+  const {'POST /resolve': resolves} = server.routes;
+  server.routes['POST /resolve'] = {status: 500, body: {}};
+  const unread = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));
+  t.matchString(unread.stdout, /its queue could not be read/, 'nor a guess at what is blocked');
+  server.routes['POST /resolve'] = resolves;
 
   server.routes['POST /notes/query'] = {status: 500, body: {}};
   const failed = await runHook('brief.mjs', {cwd: repo}, hookEnv(home, server.base));

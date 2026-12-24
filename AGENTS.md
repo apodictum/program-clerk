@@ -394,6 +394,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
   outside the lease (`outsideLease`).
 - **A queue item's lease is `item:<project>/<item file>`** (`itemResource`): `queue.mjs take` claims
   it, `after-tool.mjs` renews it, and `release`, `archive`, and `lease-release.mjs` let it go.
+- **A queue item's blocker is the path of an open item,** so it lifts when that item's note moves to
+  the archive. Read `blocked_by` through `withOpenBlockers` (`queue.mjs`), never as it stands.
 - **A session's lease lives as long as its adapter's `lease` says.** A harness with no session-end
   event sends `ttlSeconds` with its claims and renewals, since a renewal without it resets the lease
   to the server's default.

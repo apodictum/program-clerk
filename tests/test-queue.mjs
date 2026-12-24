@@ -14,7 +14,8 @@ import {
   queueOf,
   readTrackers,
   slugOf,
-  trackerLine
+  trackerLine,
+  withOpenBlockers
 } from '../plugins/program-clerk/scripts/lib/queue.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
@@ -461,7 +462,7 @@ test('a section is named in any letter case, and a name that is none is refused'
   await t.rejects(listAll(api, {section}), RangeError);
   await t.rejects(fileItem(api, 'p', {title: 'x', body: 'b', section}), RangeError);
   await t.rejects(moveItem(api, 'p', 'A.', {section}), /backlog, watching; got: backlgo/);
-  await t.rejects(moveItem(api, 'p', 'A.', {}), /names its section, its priority, or both/);
+  await t.rejects(moveItem(api, 'p', 'A.', {}), /names its section, its priority, or its blocker/);
   t.deepEqual(calls, [], 'refused before any call');
 });
 
@@ -747,6 +748,124 @@ test('an item filed from another project names it, and keeps the name', async t 
     lines.length = 0;
     await queue(blog, ['all']);
     t.ok(lines.includes('blog\tbacklog\t0\tFrom shop.\tfrom shop'), lines.join('\n'));
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
+
+test('a blocker named by its path holds while that item is open, whoever closes it', async t => {
+  const [open, closed, gone] = ['q/queue/open', 'p/queue/closed', 'q/queue/gone'].map(
+    name => `projects/${name}.md`
+  );
+  const asked = [];
+  const api = async (path, {method, body}) => {
+    asked.push(`${method} ${path} ${body.wikilinks.length}`);
+    const now = {[open]: open, [closed]: 'projects/p/queue-archive/closed.md'};
+    const items = body.wikilinks.map(link => ({filePath: now[link] ?? null}));
+    return {status: 200, text: JSON.stringify({items})};
+  };
+  const items = [[], [closed, open], [closed], [gone], ['Written by hand.']].map(blocked_by => ({
+    title: 'T.',
+    blocked_by
+  }));
+  t.deepEqual(
+    (await withOpenBlockers(api, items)).map(i => i.blocked_by),
+    [[], [open], [], [], ['Written by hand.']],
+    'one that is no path holds until someone takes it off'
+  );
+  t.deepEqual(asked, ['POST /resolve 3'], 'one read, each path in it once');
+  asked.length = 0;
+  const free = [{title: 'T.', blocked_by: []}];
+  t.equal(await withOpenBlockers(api, free), free);
+  t.deepEqual(asked, [], 'and none where nothing is blocked');
+  t.deepEqual(
+    itemsFrom([note('a', {title: 'A.', section: 'backlog', blocked_by: 'One.'})])[0].blocked_by,
+    ['One.'],
+    'a list, however it was written'
+  );
+});
+
+test("the script names a blocker by its item's path, and lists an item with what blocks it", async t => {
+  const dir = scratch();
+  const [roof, shed, well] = ['shop/queue/roof', 'shop/queue/shed', 'farm/queue/well'].map(
+    name => `projects/${name}.md`
+  );
+  const items = [
+    {path: roof, recordId: 'roof', frontmatter: {title: 'Mend the roof.', section: 'backlog'}},
+    {path: shed, recordId: 'shed', frontmatter: {title: 'Paint the shed.', section: 'watching'}},
+    {path: well, recordId: 'well', frontmatter: {title: 'Dig a well.', section: 'backlog'}}
+  ];
+  const server = await fakeServer({
+    'GET /notes/projects/': {body: {files: ['shop/', 'farm/']}},
+    'POST /notes/query': ({json}) => ({
+      body: {items: items.filter(i => i.path.startsWith(`${json.folder}/`)).slice(json.offset)}
+    }),
+    'POST /resolve': ({json}) => ({
+      body: {
+        items: json.wikilinks.map(link => ({
+          filePath: items.find(i => i.path === link)?.path ?? link.replace('.md', '/_about.md')
+        }))
+      }
+    }),
+    // As the server patches: `set` takes a scalar alone, and `add` a member a list doesn't have yet.
+    'PATCH /sections/shed/fm': ({json}) => {
+      const {frontmatter} = items[1];
+      if (json.ops.some(({op, value}) => op === 'set' && typeof value === 'object'))
+        return {status: 400, body: {code: 'badRequest'}};
+      for (const {op, path, value} of json.ops) {
+        const key = path.slice(1);
+        if (op === 'set') frontmatter[key] = value;
+        else frontmatter[key] = [...new Set([...(frontmatter[key] ?? []), value])];
+      }
+      return {body: {}};
+    },
+    'PUT /notes/projects/shop/queue/hang-a-gutter.md': ({json}) => {
+      items.push({path: 'projects/shop/queue/hang-a-gutter.md', recordId: 'gutter', ...json});
+      return {body: {}};
+    }
+  });
+  const env = hookEnv(dir, server.base);
+  const lines = [];
+  const queue = argv => run(argv, {env, cwd: dir, out: line => lines.push(line)});
+  try {
+    await queue(['move', 'shop', 'shed', '--section', 'backlog', '--blocked-by', 'Mend the roof.']);
+    t.deepEqual(items[1].frontmatter.blocked_by, [roof], 'by its title, in the same project');
+    t.equal(items[1].frontmatter.section, 'backlog', 'moved in the same write');
+    await queue(['move', 'shop', 'shed', '--blocked-by', well]);
+    t.deepEqual(
+      items[1].frontmatter.blocked_by,
+      [roof, well],
+      "by its path, in another project's, beside the one it had"
+    );
+    const gutter = ['file', 'shop', '--title', 'Hang a gutter.', '--body', 'Why.'];
+    await queue([...gutter, '--blocked-by', 'roof']);
+    t.deepEqual(items.at(-1).frontmatter.blocked_by, [roof], "by its file's name");
+    const written = server.requests.filter(r => r.method === 'PATCH' || r.method === 'PUT').length;
+    for (const ref of ['Mend the rof.', 'projects/farm/queue/wel.md']) {
+      await t.rejects(
+        queue([...gutter, '--blocked-by', ref]),
+        /^0 open items of (?:shop|farm) match/
+      );
+      await t.rejects(queue(['move', 'shop', 'shed', '--blocked-by', ref]), /^0 open items of/);
+    }
+    t.equal(
+      server.requests.filter(r => r.method === 'PATCH' || r.method === 'PUT').length,
+      written,
+      'a blocker no open item answers to is refused before any write'
+    );
+    lines.length = 0;
+    await queue(['list', 'shop']);
+    t.deepEqual(lines, [
+      'backlog\t0\tMend the roof.',
+      `backlog\t0\tPaint the shed.\tblocked by ${roof}, ${well}`,
+      `backlog\t0\tHang a gutter.\tblocked by ${roof}`,
+      '3 items'
+    ]);
+    items.splice(0, 1);
+    lines.length = 0;
+    await queue(['list', 'shop']);
+    t.equal(lines[1], 'backlog\t0\tHang a gutter.', 'free once its blocker is closed');
   } finally {
     await server.close();
     removeAll(dir);

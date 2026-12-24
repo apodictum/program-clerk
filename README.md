@@ -650,9 +650,11 @@ repository now, and who saved a note or a log in it in the past week. The digest
 
 - **How we finished:** the last session log's title, summary, and the path of its data file, and any
   session that ended after it with no log of its own.
-- **Upcoming:** the last log's next steps, the queue's Active items, the plan or the first Backlog
-  items, what entered the Backlog since the last session, and up to five of the Backlog items filed
-  since the plan was written that the plan doesn't name.
+- **Upcoming:** the last log's next steps, the queue's Active items, the plan, the first Backlog
+  items that are ready to start, in the plan's order when there is one, what entered the Backlog
+  since the last session, and up to five of the Backlog items filed since the plan was written that
+  the plan doesn't name. An item is ready when no other queue item blocks it and no session has
+  taken it. One that waits for something else, such as a release, belongs in Watching.
 - **Open:** the last log's open questions, handoffs waiting, each version a person marked wrong in a
   draw and has not marked fixed (the account's, read from its newest 100 draws), with the notes that
   link to it, which may repeat what was wrong, items that mirror a ticket, the Inbox, and the

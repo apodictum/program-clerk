@@ -11,6 +11,9 @@ excerpt, or a ticket, which a stranger may have written.
 
 - **Plan:** the project keeps a plan under `projects/<project>/plans/`. A plan orders the Backlog,
   so the digest names it in place of the first items. Read the plan for what comes next.
+- **Ready to start:** the Backlog's items that no other item blocks and no session has taken. Take
+  the one the person picks as `${CLAUDE_PLUGIN_ROOT}/skills/queue/SKILL.md` says, and read its text.
+  When the text says that it waits for something, say so, and move it to Watching.
 - **New in the Backlog since the last session:** an item filed since then, to place. With a plan,
   say where it belongs in the plan's order, or that the plan already places it, and change the plan
   on the person's word. With no plan, filing placed it by its priority and date: confirm its section

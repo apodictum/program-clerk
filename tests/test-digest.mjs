@@ -9,6 +9,7 @@ import {
   noticesOf,
   owedOf,
   peopleLine,
+  readyIn,
   sectionOf,
   threadLines,
   threadsToFile,
@@ -425,6 +426,7 @@ test('every section the digest owes, in order, from the log, the queue, and GitH
         {kind: 'read', target: 'projects/p/decisions.md', why: 'its summary predates its body'}
       ],
       plans: ['projects/p/plans/order'],
+      ready: Array.from({length: 7}, (_, i) => `Later ${i}.`),
       unplaced: ['Fresh item.', ...Array.from({length: 7}, (_, i) => `Left ${i}.`)],
       logBody: '## Open\n\n- Is X right?\n\n## Next\n\nBuild Y.\n',
       drift: {drifted: true, report: 'two new commits'},
@@ -449,7 +451,7 @@ test('every section the digest owes, in order, from the log, the queue, and GitH
   for (const expected of [
     'Next, from the last log:\nBuild Y.',
     '- Doing.',
-    'Plan: projects/p/plans/order\nBacklog: 12 items, the plan orders them.',
+    "Plan: projects/p/plans/order\nBacklog: 12 items, the plan orders them.\nReady to start, in the plan's order:\n- Later 0.\n- Later 1.\n- Later 2.\n- Later 3.\n- Later 4.\n- and 2 more\n",
     'New in the Backlog since the last session:\n- Fresh item.\nFiled since the plan was written, and not named in it:\n- Left 0.\n- Left 1.\n- Left 2.\n- Left 3.\n- Left 4.\n- and 2 more',
     'Watching: 1 items',
     'From the last log:\n- Is X right?',
@@ -630,12 +632,63 @@ test('a server before the fixed mark shows every wrong version', t => {
   t.ok(text.includes('Marked wrong in a draw: topics/seven.md'));
 });
 
-test('a Backlog with no plan shows its first items', t => {
-  const items = Array.from({length: 12}, (_, i) => ({title: `Later ${i}.`, section: 'backlog'}));
-  const text = digestOf(inputs({items}));
-  t.ok(text.includes('Backlog, 12 items, the first by priority and order:'));
-  t.ok(text.includes('- Later 9.\n- and 2 more'));
-  t.ok(!text.includes('Later 10.'));
+const queued = (title, extra = {}) => ({
+  title,
+  section: 'backlog',
+  blocked_by: [],
+  path: `projects/p/queue/${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`,
+  ...extra
+});
+
+test('a Backlog with no plan shows its first ready items', t => {
+  const items = Array.from({length: 14}, (_, i) =>
+    queued(`Later ${i}`, i < 2 ? {blocked_by: ['projects/p/queue/later-9.md']} : {})
+  );
+  const text = digestOf(inputs({items, ready: readyIn(items, [])}));
+  t.ok(
+    text.includes(
+      'Backlog: 14 items; 2 wait for another item.\nReady to start, by priority and order:\n- Later 2\n'
+    ),
+    text
+  );
+  t.ok(text.includes('- Later 11\n- and 2 more'), text);
+  t.notOk(text.includes('Later 12'));
+  const [held] = items;
+  t.ok(
+    digestOf(inputs({items: [held], ready: readyIn([held], [])})).includes(
+      'Backlog: 1 item; 1 waits for another item.\nNothing in it is ready to start.'
+    )
+  );
+  t.notOk(digestOf(inputs()).includes('Backlog'), 'an empty one is not said');
+});
+
+test('the items ready to start, in the order the plan first gives them', t => {
+  const items = [
+    queued('A title nobody planned'),
+    queued('Paint the shed, once the wood has dried after the rain'),
+    queued('Dig a well'),
+    queued('Mend the roof, which lets the rain in over the stairs'),
+    queued('Wait for a dry week', {section: 'watching'}),
+    queued('Hang a gutter', {blocked_by: ['projects/p/queue/mend-the-roof.md']}),
+    queued('Sweep the yard', {takenBy: 'h/abc12345'})
+  ];
+  const rules = '## Rules\n\nNever start with "Paint the shed, once the wood…".\n\n';
+  const arcs =
+    '1. "Mend the **roof**, which lets the…"\n2. "Hang a gutter", "Sweep the yard", "Wait for a dry week"\n3. [[projects/p/queue/dig-a-well]]\n4. "Paint the shed, once the wood…"\n';
+  const planned = [items[3], items[2], items[1], items[0]].map(({title}) => title);
+  t.deepEqual(
+    readyIn(items, [`${rules}## Arcs, in order\n\n${arcs}`]),
+    planned,
+    'from the heading that says so, and the rest after'
+  );
+  t.deepEqual(
+    readyIn(items, [`${rules}## Arcs\n\n${arcs}`]),
+    [items[1], items[3], items[2], items[0]].map(({title}) => title),
+    'with no such heading, from the start'
+  );
+  const own = [items[0], items[1], items[2], items[3]].map(({title}) => title);
+  t.deepEqual(readyIn(items, []), own, "with no plan, the queue's own order");
+  t.deepEqual(readyIn(items, [null]), own, 'or with one that could not be read');
 });
 
 const unwrapped = extra =>
@@ -1110,6 +1163,7 @@ test('the pickup skill says what taking up each kind of line means', t => {
   );
   const labels = [
     'Plan',
+    'Ready to start',
     'New in the Backlog since the last session',
     ...Object.values(OPEN_KINDS)
   ];

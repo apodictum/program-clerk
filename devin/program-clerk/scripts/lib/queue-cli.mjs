@@ -18,6 +18,7 @@ import {
 import {namedProject, projectAt} from './project.mjs';
 import {
   archiveItem,
+  blockerOf,
   fileItem,
   findItem,
   listAll,
@@ -101,7 +102,7 @@ export const USAGE = `usage:
   queue.mjs list <project> [--section NAME]
   queue.mjs all [--section NAME] [--priority N] [--limit N]
   queue.mjs file <project> --title TITLE [--section NAME] [--priority N] [--source TICKET] [--blocked-by ITEM] [--new] (--body TEXT | --body-file FILE)
-  queue.mjs move <project> <title or file name> [--section NAME] [--priority N]
+  queue.mjs move <project> <title or file name> [--section NAME] [--priority N] [--blocked-by ITEM]
   queue.mjs archive <project> <title or file name> --reason REASON [--trail TEXT]
   queue.mjs take | release <project> <title or file name>
   queue.mjs trackers <project>
@@ -116,7 +117,7 @@ const COMMANDS = {
     values: ['title', 'section', 'priority', 'source', 'blocked-by', 'body', 'body-file'],
     flags: ['new', 'json']
   },
-  move: {...ITEM, values: ['section', 'priority']},
+  move: {...ITEM, values: ['section', 'priority', 'blocked-by']},
   archive: {...ITEM, values: ['reason', 'trail']},
   take: ITEM,
   release: ITEM,
@@ -148,6 +149,8 @@ export const run = async (
       fresh: files && opts.new === true,
       env
     }));
+  // Found before anything is written, so a blocker that no open item answers to stops the command.
+  const namedBlocker = async () => opts.blockedBy && blockerOf(api, project, opts.blockedBy);
   switch (command) {
     case 'all': {
       const items = await listAll(api, {
@@ -172,17 +175,19 @@ export const run = async (
       if (opts.json) return show(items);
       for (const i of items) {
         const by = i.takenBy ? `\ttaken by ${i.takenBy}` : '';
-        out(`${i.section ?? '(no section)'}\t${i.priority}\t${i.title}${fromOf(i)}${by}`);
+        const waits = i.blocked_by.length ? `\tblocked by ${i.blocked_by.join(', ')}` : '';
+        out(`${i.section ?? '(no section)'}\t${i.priority}\t${i.title}${fromOf(i)}${waits}${by}`);
       }
       return out(`${items.length} items`);
     }
     case 'file': {
+      const blocker = await namedBlocker();
       const filed = await fileItem(api, project, {
         title: opts.title,
         section: opts.section,
         priority,
         source: opts.source,
-        blockedBy: opts.blockedBy && [opts.blockedBy],
+        blockedBy: blocker && [blocker],
         filedFrom: await filerOf(conn, top, project, api, env),
         body: opts.bodyFile ? readFileSync(opts.bodyFile, 'utf8') : opts.body
       });
@@ -191,7 +196,13 @@ export const run = async (
       return show(filed);
     }
     case 'move':
-      return show(await moveItem(api, project, ref, {section: opts.section, priority}));
+      return show(
+        await moveItem(api, project, ref, {
+          section: opts.section,
+          priority,
+          blocker: await namedBlocker()
+        })
+      );
     case 'archive': {
       const {path} = await findItem(api, project, ref);
       const archived = await archiveItem(api, project, ref, {

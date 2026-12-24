@@ -304,7 +304,7 @@ const shaped = n => ({
   section: n.frontmatter.section ?? null,
   priority: n.frontmatter.priority ?? 0,
   source: n.frontmatter.source ?? null,
-  blocked_by: n.frontmatter.blocked_by ?? [],
+  blocked_by: [n.frontmatter.blocked_by ?? []].flat(),
   filed: n.frontmatter.filed ?? n.frontmatter.created ?? null,
   filed_from: n.frontmatter.filed_from ?? null,
   path: n.path
@@ -317,6 +317,23 @@ const inOrder = items =>
   );
 
 export const itemsFrom = notes => inOrder(notes.map(shaped));
+
+const ITEM_PATH = /^projects\/([^/]+)\/queue\/([^/]+\.md)$/;
+
+/**
+ * The items, each with the blockers that still hold. One named by its path holds while that item is open,
+ * since closing an item moves its note; any other text holds until someone takes it off.
+ */
+export const withOpenBlockers = async (api, items) => {
+  const named = [...new Set(items.flatMap(i => i.blocked_by).filter(ref => ITEM_PATH.test(ref)))];
+  if (named.length === 0) return items;
+  const {items: found} = expectJson(
+    await api('/resolve', {method: 'POST', body: {wikilinks: named}}),
+    'the blocking items'
+  );
+  const closed = new Set(named.filter((path, i) => found[i].filePath !== path));
+  return items.map(i => ({...i, blocked_by: i.blocked_by.filter(ref => !closed.has(ref))}));
+};
 
 // Items mirroring a ticket, the Inbox, and the Backlog filed since `since`, each with its kind.
 export const owedFrom = (notes, since) => {
@@ -449,7 +466,8 @@ export const trackerLine = view => {
 export const listItems = async (api, project, {section} = {}) => {
   const named = sectionOf(section);
   const match = named && {section: named};
-  return itemsFrom((await queryAll(api, folderOf(project), match)).filter(isItem));
+  const notes = (await queryAll(api, folderOf(project), match)).filter(isItem);
+  return withOpenBlockers(api, itemsFrom(notes));
 };
 
 export const listAll = async (api, {section, priority, limit} = {}) => {
@@ -474,7 +492,7 @@ export const listAll = async (api, {section, priority, limit} = {}) => {
       i => (!named || i.section === named) && (priority === undefined || i.priority === priority)
     )
   );
-  return limit === undefined ? picked : picked.slice(0, limit);
+  return withOpenBlockers(api, limit === undefined ? picked : picked.slice(0, limit));
 };
 
 const findNote = async (api, project, ref) => {
@@ -492,27 +510,43 @@ export const findItem = async (api, project, ref) => {
   return {path: note.path, title: titleOf(note)};
 };
 
-const patchScalars = async (api, recordId, fields) => {
-  const ops = Object.entries(fields).map(([key, value]) =>
-    value === null ? {op: 'remove', path: `/${key}`} : {op: 'set', path: `/${key}`, value}
-  );
+/** The path of the open item that `ref` names: a title or a file's name here, or a path in any project. */
+export const blockerOf = async (api, project, ref) => {
+  const [, owner = project, name = ref] = ITEM_PATH.exec(ref) ?? [];
+  return (await findItem(api, owner, name)).path;
+};
+
+// `added`: a new member for each list it names, since the server sets a scalar alone.
+const patchFields = async (api, recordId, fields, added = {}) => {
+  const ops = [
+    ...Object.entries(fields).map(([key, value]) =>
+      value === null ? {op: 'remove', path: `/${key}`} : {op: 'set', path: `/${key}`, value}
+    ),
+    ...Object.entries(added).map(([key, value]) => ({op: 'add', path: `/${key}`, value}))
+  ];
   expectJson(
     await api(`/sections/${recordId}/fm`, {method: 'PATCH', body: {ops}}),
     `patch ${recordId}`
   );
 };
 
-export const moveItem = async (api, project, ref, {section, priority}) => {
+// `blocker` joins what blocks the item already.
+export const moveItem = async (api, project, ref, {section, priority, blocker}) => {
   const named = sectionOf(section);
-  if (!named && priority === undefined)
+  if (!named && priority === undefined && !blocker)
     throw new RangeError(
-      `a move names its section, its priority, or both; a section is one of ${SECTIONS.join(', ')}`
+      `a move names its section, its priority, or its blocker; a section is one of ${SECTIONS.join(', ')}`
     );
   const note = await findNote(api, project, ref);
-  await patchScalars(api, note.recordId, {
-    ...(named ? {section: named} : {}),
-    ...(priority === undefined ? {} : {priority: priority === 0 ? null : priority})
-  });
+  await patchFields(
+    api,
+    note.recordId,
+    {
+      ...(named ? {section: named} : {}),
+      ...(priority === undefined ? {} : {priority: priority === 0 ? null : priority})
+    },
+    blocker ? {blocked_by: blocker} : {}
+  );
   return {path: note.path, section: named ?? note.frontmatter.section};
 };
 
@@ -547,7 +581,7 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
     }),
     `trail on ${note.path}`
   );
-  await patchScalars(api, note.recordId, {
+  await patchFields(api, note.recordId, {
     status: 'archived',
     closed_at: date,
     close_reason: reason,

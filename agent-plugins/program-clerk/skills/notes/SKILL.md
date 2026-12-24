@@ -94,6 +94,8 @@ cluster boundary, on a new direction, or when the person asks. The new plan repl
 with `supersede`, at the same path. It carries only what is open: its rules for continuing, the
 rulings in force with what would reopen each, the arcs not yet done in their clusters, the open
 questions, and a state line for each live arc. Arc and question numbers continue from the old plan.
+Head the arcs with a line that says `in order`, such as `## Arcs, in order`, and name each queue
+item by its title: `/pickup` lists the ready items in the order that part names them.
 
 ## Reading before you repeat a summary
 

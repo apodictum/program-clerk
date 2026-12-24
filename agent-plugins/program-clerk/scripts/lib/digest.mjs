@@ -6,6 +6,7 @@ import {forgeOf} from './forges/index.mjs';
 import {BULLET, withoutControls} from './style.mjs';
 
 const BACKLOG_SHOWN = 10;
+const PLANNED_SHOWN = 5;
 const UNPLACED_SHOWN = 5;
 export const HIDDEN_SHOWN = 3;
 const HIDDEN_CHARS = 1000;
@@ -163,6 +164,17 @@ const plainOf = text =>
 const createdOf = text =>
   /^---\r?\n[\s\S]*?^created: *['"]?(\d{4}-\d\d-\d\d)/m.exec(text ?? '')?.[1] ?? '';
 
+// Where the texts first name an item, by its title's first words or its path; Infinity for nowhere.
+const placesIn = texts => {
+  const words = texts.map(plainOf).join(' ');
+  return ({title, path}) =>
+    Math.min(
+      ...[plainOf(title).slice(0, NAMED_BY), plainOf(path.slice(0, -'.md'.length))]
+        .map(name => words.indexOf(name))
+        .filter(at => at >= 0)
+    );
+};
+
 /**
  * The titles of the Backlog items that no plan names, of those filed since the oldest plan was written, the
  * newest first: whoever wrote it read the ones before. `plans` are the notes' texts, null for one unread.
@@ -170,39 +182,64 @@ const createdOf = text =>
 export const unplacedIn = (items, plans) => {
   const [since] = plans.map(createdOf).toSorted();
   if (!since) return [];
-  const words = plans.map(plainOf).join(' ');
-  const isNamed = ({title, path}) =>
-    words.includes(plainOf(title).slice(0, NAMED_BY)) ||
-    plans.some(text => text.includes(path.slice(0, -'.md'.length)));
+  const placeOf = placesIn(plans);
   return items
-    .filter(item => item.section === 'backlog' && item.filed >= since && !isNamed(item))
+    .filter(item => item.section === 'backlog' && item.filed >= since && placeOf(item) === Infinity)
     .toSorted((a, b) => b.filed.localeCompare(a.filed))
     .map(({title}) => title);
 };
 
-const upcomingLines = ({items, owed, plans, unplaced, next, hidden}) => {
+// The part of a plan that lists its work, past the rules and rulings that name items too: from the first
+// heading that says it is in order. All of a plan with none.
+const orderIn = plan => {
+  const at = plan.search(/^#+ .*\bin order\b/im);
+  return at < 0 ? plan : plan.slice(at);
+};
+
+/**
+ * The titles of the Backlog items that no other item blocks and no session has taken, in the order the plans
+ * first name them, and then in the queue's own. `plans` are the notes' texts, null for one unread.
+ */
+export const readyIn = (items, plans) => {
+  const placeOf = placesIn(plans.filter(Boolean).map(orderIn));
+  return items
+    .filter(i => i.section === 'backlog' && i.blocked_by.length === 0 && !i.takenBy)
+    .map(item => ({title: item.title, place: placeOf(item)}))
+    .toSorted((a, b) => (a.place === b.place ? 0 : a.place - b.place))
+    .map(({title}) => title);
+};
+
+const backlogLines = ({backlog, plans, ready}) => {
+  if (plans.length === 0 && backlog.length === 0) return [];
+  const isPlanned = plans.length > 0;
+  const held = backlog.filter(item => item.blocked_by?.length > 0).length;
+  const lines = isPlanned ? [`Plan: ${plans.join(', ')}`] : [];
+  // A plan orders the work, so the queue's own order would mislead.
+  const order = isPlanned ? ', the plan orders them' : '';
+  const waits = held > 0 ? `; ${held} ${held === 1 ? 'waits' : 'wait'} for another item` : '';
+  lines.push(`Backlog: ${counted(backlog.length, 'item')}${order}${waits}.`);
+  if (ready.length > 0) {
+    lines.push(
+      `Ready to start, ${isPlanned ? "in the plan's order" : 'by priority and order'}:`,
+      ...bullets(capped(ready, isPlanned ? PLANNED_SHOWN : BACKLOG_SHOWN, n => `and ${n} more`))
+    );
+  } else if (backlog.length > 0) lines.push('Nothing in it is ready to start.');
+  return lines;
+};
+
+const upcomingLines = ({items, owed, plans, ready, unplaced, next, hidden}) => {
   const lines = [];
   if (next !== null) lines.push('Next, from the last log:', next);
   lines.push(...hiddenLines(hidden.logs, 'next', 'Next, from', itemsIn(next)));
   const of = section => items.filter(item => item.section === section).map(item => item.title);
   const active = of('active');
-  const backlog = of('backlog');
   const watching = of('watching');
   if (active.length > 0) lines.push('Active:', ...bullets(active));
   const taken = items.filter(item => item.takenBy).map(i => `${i.title}, by ${i.takenBy}`);
   if (taken.length > 0) lines.push('Taken now:', ...bullets(taken));
-  if (plans.length > 0) {
-    // A plan orders the work, so the queue's own order would mislead.
-    lines.push(
-      `Plan: ${plans.join(', ')}`,
-      `Backlog: ${backlog.length} items, the plan orders them.`
-    );
-  } else if (backlog.length > 0) {
-    lines.push(
-      `Backlog, ${backlog.length} items, the first by priority and order:`,
-      ...bullets(capped(backlog, BACKLOG_SHOWN, n => `and ${n} more`))
-    );
-  }
+  lines.push(
+    ...backlogLines({backlog: items.filter(item => item.section === 'backlog'), plans, ready})
+  );
   const fresh = owed.filter(entry => entry.kind === 'place');
   if (fresh.length > 0) {
     lines.push(
@@ -561,6 +598,7 @@ const digestText = ({
   items,
   owed,
   plans,
+  ready = [],
   unplaced = [],
   logBody,
   hidden = {logs: [], more: 0},
@@ -609,7 +647,10 @@ const digestText = ({
     `# ${project}`,
     ...here,
     ...titled('How we finished', finished),
-    ...titled('Upcoming', upcomingLines({items: items ?? [], owed, plans, unplaced, next, hidden})),
+    ...titled(
+      'Upcoming',
+      upcomingLines({items: items ?? [], owed, plans, ready, unplaced, next, hidden})
+    ),
     ...titled('Open', [
       ...problems,
       ...openLines({project: p, owed, logBody, hidden, drift, pastBound})

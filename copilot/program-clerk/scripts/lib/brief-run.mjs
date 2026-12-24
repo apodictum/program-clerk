@@ -20,12 +20,15 @@ import {oldNodeLine} from './needs.mjs';
 import {newNotices} from './notices.mjs';
 import {ON_SCREEN} from './on-screen.mjs';
 import {findProject, keepPerson, keptProject, loadFor} from './project.mjs';
+import {itemsFrom, withOpenBlockers} from './queue.mjs';
 import {renewsUntilOf, saidLine} from './renew.mjs';
 import {storedRecord} from './stored-names.mjs';
 
 const ACTIVE_SHOWN = 100;
+const BLOCKED_READ = 100;
 
-// The server counts, so a queue of any size costs a start four small reads; null when one failed.
+// The server counts, so a queue of any size costs a start four small reads, and one more where an item
+// names a blocker; null when one failed.
 const queueCounts = async (conn, project, deadline) => {
   const folder = `projects/${project}/queue`;
   const ask = async (match, limit) => {
@@ -38,15 +41,18 @@ const queueCounts = async (conn, project, deadline) => {
     ask({section: 'inbox'}, 1),
     ask({section: 'backlog'}, 1),
     // A list holds the empty list, so this takes each item that names what it waits on.
-    ask({section: 'backlog', blocked_by: []}, 1)
+    ask({section: 'backlog', blocked_by: []}, BLOCKED_READ)
   ]);
   if (answers.some(answer => !Number.isInteger(answer?.total))) return null;
   const [active, inbox, backlog, blocked] = answers;
+  const read = (path, options) => call(conn, path, {...options, read: true, deadline});
+  const held = await withOpenBlockers(read, itemsFrom(blocked.items)).catch(() => null);
+  if (held === null) return null;
   return {
     active: active.items,
     inbox: inbox.total,
     backlog: backlog.total,
-    blocked: blocked.total
+    blocked: blocked.total - held.filter(item => item.blocked_by.length === 0).length
   };
 };
 

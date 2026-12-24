@@ -77,7 +77,8 @@ Then put each thing worth keeping where the next session reads it:
   note.
 - What the wrap notices and does not do itself goes on the queue with the `queue` skill: in the
   Backlog when its next step is known, or in the Inbox when it needs the person's decision or more
-  reading to judge. The next `/pickup` shows either.
+  reading to judge. The next `/pickup` shows either. Work that waits for something else, such as a
+  release, goes in Watching.
 
 What each note holds, and how its entries retire, is the data model in `references/data-model.md`,
 beside this file; a rule of the person's own, in the project's `feedback.md` or their instructions,

@@ -47,7 +47,7 @@ test('a label the digest writes is bold, and what follows it is not', t => {
   for (const line of [
     'Next, from the last log:',
     'From "shop: a log", written while that session ran:',
-    'Backlog, 12 items, the first by priority and order:',
+    'Ready to start, by priority and order:',
     'New in the Backlog since the last session:'
   ])
     t.equal(styledOf(line), bold(line));

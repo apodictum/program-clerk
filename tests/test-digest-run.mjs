@@ -1027,6 +1027,75 @@ test('/pickup shows what a log left open when the newest one was written by a se
   }
 });
 
+test("/pickup lists what is ready to start, in the plan's order, with what waits left out", async t => {
+  const home = scratch();
+  const cwd = makeRepo(join(home, 'here'));
+  const item = (name, blocked_by) => ({
+    path: `projects/shop/queue/${name}.md`,
+    title: name,
+    frontmatter: {title: `Do the ${name}`, section: 'backlog', filed: '2026-11-01', blocked_by}
+  });
+  const open = 'projects/farm/queue/well.md';
+  const held = [item('gutter', [open]), item('shed', ['projects/farm/queue/closed.md'])];
+  const server = await fakeServer({
+    ...projectRoutes,
+    'POST /system/resume-project': {
+      body: {
+        project: {
+          found: true,
+          name: 'shop',
+          logs: [],
+          sessions: {recent: [], unlogged: []},
+          handoffs: {open: [], returned: []},
+          notices: [],
+          changes: null,
+          files: {}
+        }
+      }
+    },
+    'POST /notes/query': ({json}) => ({
+      body: {
+        items: json.folder === 'projects/shop/queue' ? [...held, item('roof'), item('yard')] : []
+      }
+    }),
+    'POST /resolve': ({json}) => ({
+      body: {items: json.wikilinks.map(link => ({filePath: link === open ? open : null}))}
+    }),
+    'GET /leases': {
+      body: {items: [{resource: 'item:shop/yard.md', holder: 'h/abc12345'}]}
+    },
+    'GET /notes/projects/shop/plans/': {body: {files: ['order.md', 'archive/']}},
+    'GET /notes/projects/shop/plans/order.md': {
+      body: '---\ncreated: 2026-12-01\n---\n## Arcs, in order\n\nDo the gutter, do the roof, do the shed.\n'
+    }
+  });
+  server.projects.set('github.com/example/here', 'shop');
+  const gh = async () => ({code: null, out: '', err: 'x', missing: true});
+  const pickup = async () =>
+    (await digestRun({cwd, env: hookEnv(home, server.base), gh, outageMs: 0})).digest;
+  try {
+    const digest = await pickup();
+    t.ok(
+      digest.includes(
+        "Backlog: 4 items, the plan orders them; 1 waits for another item.\nReady to start, in the plan's order:\n- Do the roof\n- Do the shed\n"
+      ),
+      digest
+    );
+    server.routes['POST /resolve'] = {status: 500, body: {}};
+    const unread = await pickup();
+    t.ok(
+      unread.includes(
+        "; 2 wait for another item.\nReady to start, in the plan's order:\n- Do the roof\n"
+      ),
+      unread
+    );
+    t.matchString(unread, /Which items the Backlog's wait for could not be read/, 'and it says so');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
 test('/pickup shows what another collection recorded once on a machine, and its own run never again', async t => {
   const home = scratch();
   const cwd = makeRepo(join(home, 'here'));

@@ -31,6 +31,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" list <project> [--section backlog
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" all [--section active] [--priority 0] [--limit 20] [--json]
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" file <project> --title <title> [--section backlog] [--source <ticket>] --body-file <file>
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" move <project> "<title or file name>" --section active
+node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" move <project> "<title or file name>" --blocked-by "<item>"
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" archive <project> "<title or file name>" --reason shipped --trail "<what closed it>"
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" take <project> "<title or file name>"
 node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" release <project> "<title or file name>"
@@ -63,6 +64,16 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
   it.
 - `trackers` shows where the project's work is tracked, from `trackers:` in
   `projects/<project>/queue/_about.md`, and any problem in that list.
+
+## Backlog or Watching
+
+`/pickup` lists the Backlog items that are ready to start, so the section says whether one is:
+
+- **Backlog:** work that can start now, or once another queue item closes. Name that item with
+  `--blocked-by`, on `file` or `move`: its title or file name, or its path when it is another
+  project's. `move` adds it to any the item has. The item is ready by itself once each is archived.
+- **Watching:** work that waits for anything else, such as a release, a date, a customer, or the
+  person's word. Its text says what it waits for. When that comes, `move` it to the Backlog.
 
 ## A ticket in another tracker
 

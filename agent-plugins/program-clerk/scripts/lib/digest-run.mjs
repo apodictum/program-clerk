@@ -30,6 +30,7 @@ import {
   newestOf,
   noticesOf,
   owedOf,
+  readyIn,
   threadsToFile,
   unplacedIn,
   upkeepLines
@@ -45,7 +46,15 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, keyedConnection, request} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
 import {markReflectTold, reflectNotice} from './reflect-notice.mjs';
-import {expectJson, fileItem, itemsFrom, owedFrom, queueOf, wasArchived} from './queue.mjs';
+import {
+  expectJson,
+  fileItem,
+  itemsFrom,
+  owedFrom,
+  queueOf,
+  wasArchived,
+  withOpenBlockers
+} from './queue.mjs';
 import {
   isUndecided,
   missingProject,
@@ -847,6 +856,12 @@ export const digestRun = async ({
     'The plan'
   );
   const taken = await takenPromise;
+  const listed = queue === null ? null : itemsFrom(queue.notes);
+  const items =
+    listed &&
+    (await orElse(withOpenBlockers(api, listed), listed, "Which items the Backlog's wait for")).map(
+      i => ({...i, takenBy: taken.get(itemResource(project, i.path))})
+    );
   const rules = await rulesPromise;
   // Of this checkout's own sessions, so not for a project named here.
   const tool =
@@ -876,16 +891,11 @@ export const digestRun = async ({
   const digest = digestOf({
     project,
     bundle,
-    items:
-      queue === null
-        ? null
-        : itemsFrom(queue.notes).map(i => ({
-            ...i,
-            takenBy: taken.get(itemResource(project, i.path))
-          })),
+    items,
     owed: owedOf(bundle, owedItems, draws),
     plans,
-    unplaced: queue === null ? [] : unplacedIn(itemsFrom(queue.notes), planTexts),
+    ready: items === null ? [] : readyIn(items, planTexts),
+    unplaced: items === null ? [] : unplacedIn(items, planTexts),
     logBody,
     hidden,
     lastMessage: p && holdsAnything(p) ? lastMessageOfUnlogged(p, cwd, env) : null,
