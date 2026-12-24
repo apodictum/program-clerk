@@ -1065,6 +1065,39 @@ test('a Backlog item filed since the plan was written stays in view until the pl
   t.deepEqual(unplacedIn(items, [text, null]), [], 'nor where one could not be read');
 });
 
+test('two items whose titles start alike are told apart by the words after', t => {
+  const [exits, spans, nulls, fresh] = [
+    'No question asks whether two input classes reach the same exit',
+    'No question asks whether an edit of a span keeps the text outside it',
+    'No question asks whether a strict null test covers undefined',
+    'No question asks whether a loop ends'
+  ].map(title => queued(title, {filed: '2026-12-14'}));
+  const items = [exits, spans, nulls, fresh];
+  const plan = names =>
+    `---\ncreated: 2026-12-13\n---\n## Arcs, in order\n\n${names.map(name => `- "${name}"\n`).join('')}`;
+  const whole = plan([
+    nulls.title,
+    'No question asks whether an edit of a span…',
+    'No question asks whether two input…'
+  ]);
+  t.deepEqual(
+    readyIn(items, [whole]),
+    [nulls, spans, exits, fresh].map(({title}) => title),
+    'each at its own place, and one the plan leaves out last'
+  );
+  t.deepEqual(unplacedIn(items, [whole]), [fresh.title], 'which nobody placed');
+  t.deepEqual(
+    unplacedIn(items, [plan(['No question asks whether…'])]),
+    [],
+    'a name cut before they differ names them all'
+  );
+  t.deepEqual(
+    unplacedIn([{...nulls, section: 'watching'}, fresh], [plan([nulls.title])]),
+    [fresh.title],
+    "an item's name in the plan counts for no other, whatever its section"
+  );
+});
+
 const planWith = (extra = {}) => ({
   first: false,
   lessons: {total: 3, stale: [], due: []},

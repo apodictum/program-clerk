@@ -164,15 +164,31 @@ const plainOf = text =>
 const createdOf = text =>
   /^---\r?\n[\s\S]*?^created: *['"]?(\d{4}-\d\d-\d\d)/m.exec(text ?? '')?.[1] ?? '';
 
-// Where the texts first name an item, by its title's first words or its path; Infinity for nowhere.
-const placesIn = texts => {
+// Where the texts first name each of `items`, by its title's first words or its path; Infinity for nowhere.
+// Of titles that start alike, a name is the one's that shares the most words with it.
+const placesIn = (texts, items) => {
   const words = texts.map(plainOf).join(' ');
-  return ({title, path}) =>
-    Math.min(
-      ...[plainOf(title).slice(0, NAMED_BY), plainOf(path.slice(0, -'.md'.length))]
-        .map(name => words.indexOf(name))
-        .filter(at => at >= 0)
-    );
+  const alike = Map.groupBy(
+    items.map(({title}) => plainOf(title)),
+    title => title.slice(0, NAMED_BY)
+  );
+  const sharedAt = (title, at) => {
+    let n = 0;
+    while (n < title.length && title[n] === words[at + n]) ++n;
+    return n === title.length ? n : title.lastIndexOf(' ', n);
+  };
+  const titleAt = title => {
+    const start = title.slice(0, NAMED_BY);
+    for (let at = words.indexOf(start); at >= 0; at = words.indexOf(start, at + 1)) {
+      const shared = sharedAt(title, at);
+      if (alike.get(start).every(other => sharedAt(other, at) <= shared)) return at;
+    }
+    return Infinity;
+  };
+  return ({title, path}) => {
+    const at = words.indexOf(plainOf(path.slice(0, -'.md'.length)));
+    return Math.min(titleAt(plainOf(title)), at < 0 ? Infinity : at);
+  };
 };
 
 /**
@@ -182,7 +198,7 @@ const placesIn = texts => {
 export const unplacedIn = (items, plans) => {
   const [since] = plans.map(createdOf).toSorted();
   if (!since) return [];
-  const placeOf = placesIn(plans);
+  const placeOf = placesIn(plans, items);
   return items
     .filter(item => item.section === 'backlog' && item.filed >= since && placeOf(item) === Infinity)
     .toSorted((a, b) => b.filed.localeCompare(a.filed))
@@ -201,7 +217,7 @@ const orderIn = plan => {
  * first name them, and then in the queue's own. `plans` are the notes' texts, null for one unread.
  */
 export const readyIn = (items, plans) => {
-  const placeOf = placesIn(plans.filter(Boolean).map(orderIn));
+  const placeOf = placesIn(plans.filter(Boolean).map(orderIn), items);
   return items
     .filter(i => i.section === 'backlog' && i.blocked_by.length === 0 && !i.takenBy)
     .map(item => ({title: item.title, place: placeOf(item)}))
