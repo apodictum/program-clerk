@@ -1518,6 +1518,14 @@ For help with the plugin or your account, write to
 
 ## Release notes
 
+- 0.10.0 _The account's tools work again in the current Devin. In Goose, they now come with the
+  plugin, with no sign-in of their own: it needs Goose 1.39, and you turn off a `program-clerk`
+  extension that you added by hand. Grok Build runs `/sweep`, `/pc reflect`, and `/pc rules`, and in
+  Copilot `/sweep` reads long notes whole. `/pc import` also takes in the notes that Claude Code,
+  Codex, Goose, and Kiro keep of their own. `/pickup` lists what is ready to start. A new session in
+  Claude Code, Codex, or OpenCode shows on your screen what needs you. The first `/sweep` in a
+  project's checkout archives its old decisions. Antigravity asks once more whether the plugin's
+  scripts may run._
 - 0.9.0 _New `/pc rules` finds the rules that repeat or disagree across your projects. `/pc import`
   reads the rules file of the agent you run it in. `/pc reflect` shows a rule of your own that you
   had to repeat to you alone, no longer to your team. A session that starts while the server is down
