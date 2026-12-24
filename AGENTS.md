@@ -365,7 +365,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - **A bulk pass leaves the account's live reserve to live work.** Before a script starts a run of
   many reads or writes, it reads `GET /system/status`'s `allowance` (`lib/allowance.mjs`), and stops
   when a bucket's `available` is at or under `liveReserve` of its `capacity`. A skill that runs such
-  a pass through the tools says the same with `status`.
+  a pass through the tools says the same with `status`. It reads a list through `pool`
+  (`lib/pool.mjs`), never with a `Promise.all` over it: past a burst, the server refuses calls of
+  the whole account.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`); any
   other answer leaves the page named with no link, never an address guessed from the API's.
 - **Every folder the plugin keeps on the machine has a bound.** A folder that gains a file a

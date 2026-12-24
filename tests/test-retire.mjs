@@ -278,6 +278,48 @@ test('the plan counts the wraps since the start and those that marked a lesson u
   t.deepEqual(plan.use, {wraps: 2, marking: 1});
 });
 
+test('gather asks for a few things at a time, however many notes the project has', async t => {
+  const old = `${dayOf(TODAY, -60)}T00:00:00Z`;
+  const many = (folder, nameOf) =>
+    Array.from({length: 90}, (_, i) => ({
+      recordId: `r${i}`,
+      filePath: `projects/p/${folder}/${nameOf(i)}.md`,
+      created: old
+    }));
+  const rows = {
+    learnings: many('learnings', i => `subject-${i}`),
+    decisions: many('decisions', i => `d${i + 1}-x`),
+    stack: many('stack', i => `part-${i}`),
+    plans: many('plans', i => `plan-${i}`)
+  };
+  const months = Array.from({length: 90}, (_, i) => ({
+    path: `projects/p/data/sessions/${1950 + i}-01.jsonl`
+  }));
+  let open = 0;
+  let most = 0;
+  const answering = async answer => {
+    most = Math.max(most, ++open);
+    await new Promise(resolve => setTimeout(resolve, 1));
+    --open;
+    return answer;
+  };
+  const api = (_, path) => {
+    const {pathname, searchParams} = new URL(path, 'http://h');
+    if (pathname === '/data') {
+      const items = months.filter(m => m.path.startsWith(searchParams.get('prefix')));
+      return answering({items});
+    }
+    if (pathname !== '/sections') return answering({items: []});
+    const [, , folder] = searchParams.get('filePrefix').split('/');
+    const from = Number(searchParams.get('offset'));
+    return answering({items: rows[folder].slice(from, from + 100), total: rows[folder].length});
+  };
+  const found = await gather({api, text: () => answering('## One\n'), project: 'p', today: TODAY});
+  t.equal(found.lessons.length, 90);
+  t.equal(found.decisions.filter(({inbound}) => inbound).length, 90, "each decision's links read");
+  t.ok(most > 1 && most <= 12, `at most ${most} at once`);
+});
+
 test('gather reads the notes, the months, and the links; apply writes the marks and moves', async t => {
   const old = `${dayOf(TODAY, -60)}T00:00:00Z`;
   const server = await fakeServer({

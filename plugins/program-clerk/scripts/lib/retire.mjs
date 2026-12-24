@@ -231,7 +231,7 @@ const monthTexts = async (api, text, folder) => {
     .map(item => item.path)
     .filter(path => path.slice(folder.length + 1).indexOf('/') < 0 && MONTH_FILE.test(path))
     .sort();
-  return Promise.all(paths.map(path => text(`/data/${path}`)));
+  return pool(paths.map(path => () => text(`/data/${path}`)));
 };
 
 // The notes directly in a folder, never its `_about.md` or a subfolder's.
@@ -255,13 +255,14 @@ const piecesIn = async (api, folder) => {
 
 // `api` throws `<status> on <method> <path>` past 299. `text` answers '' for a note not there, and
 // reads the month files, since a month of one line would read as JSON. `links` asks the backlinks
-// only a run that moves decisions needs.
+// only a run that moves decisions needs. A project can hold a thousand notes, and past a burst the server
+// refuses the calls of every session on the account, so each list is read a few at a time.
 export const gather = async ({api, text, project, today, agents = '', links = true}) => {
   const base = `projects/${project}`;
   const pieces = await piecesIn(api, `${base}/learnings`);
   const notes = pieces.length ? pieces.map(row => row.filePath) : [`${base}/learnings.md`];
   const lessons = (
-    await Promise.all(notes.map(async note => lessonsOf(note, await text(`/notes/${note}`))))
+    await pool(notes.map(note => async () => lessonsOf(note, await text(`/notes/${note}`))))
   ).flat();
   const rows = (await piecesIn(api, `${base}/decisions`)).filter(
     row => !FRAME_FILES.has(row.filePath.slice(row.filePath.lastIndexOf('/') + 1))
@@ -270,7 +271,7 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
   const stackNotes = stackPieces.length
     ? stackPieces.map(row => row.filePath)
     : [`${base}/stack.md`];
-  const stackTexts = await Promise.all(stackNotes.map(note => text(`/notes/${note}`)));
+  const stackTexts = await pool(stackNotes.map(note => () => text(`/notes/${note}`)));
   const stack = {
     notes: stackNotes.filter((_, i) => stackTexts[i]),
     text: stackTexts.join('\n')
@@ -294,15 +295,16 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
   const marks = linesOf(markTexts);
   const sessions = linesOf(sessionTexts);
   const plans = await piecesIn(api, `${base}/plans`);
-  const views = await Promise.all([
-    text(`/notes/${base}/feedback.md`),
-    ...plans.map(row => text(`/notes/${row.filePath}`))
-  ]);
+  const views = await pool(
+    [`${base}/feedback.md`, ...plans.map(row => row.filePath)].map(
+      note => () => text(`/notes/${note}`)
+    )
+  );
   const cited = citedOf([...views, agents]);
   const backfilled = marks.some(mark => mark.kind === 'backfill');
   const cutoff = daysBefore(today, DECISION_DAYS);
-  const decisions = await Promise.all(
-    rows.map(async row => {
+  const decisions = await pool(
+    rows.map(row => async () => {
       const number = decisionNumber(row.filePath);
       const asked =
         links &&
