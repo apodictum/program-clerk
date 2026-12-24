@@ -186,6 +186,8 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
   const archive = [];
   const kept = [];
   const decided = [];
+  // Whoever writes the next decision numbers it after the highest in the folder, so that one stays.
+  const last = Math.max(...decisions.map(({path}) => Number(decisionNumber(path)?.slice(1) ?? 0)));
   for (const {path, created, inbound} of decisions) {
     const shipped = implemented.get(path);
     if (shipped !== undefined) {
@@ -194,7 +196,10 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
     }
     if (backfilled || !(String(created).slice(0, 10) <= cutoff)) continue;
     const number = decisionNumber(path);
-    const by = number !== null && cited.has(number) ? 'cited' : inbound?.length ? 'linked' : null;
+    let by = null;
+    if (number !== null && cited.has(number)) by = 'cited';
+    else if (inbound?.length) by = 'linked';
+    else if (number === `D${last}`) by = 'last';
     if (by === null) archive.push({path, to: archivePath(project, path)});
     else kept.push({path, by});
   }

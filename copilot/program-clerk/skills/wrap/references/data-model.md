@@ -90,8 +90,8 @@ project's retirement from them as its last step, and `/sweep retire` runs that a
 A decision made before a project's retirement started has no mark. Once, a sweep run from the
 project's own checkout archives each such decision older than 30 days, unless the project's plans,
 `feedback.md`, or the checkout's `AGENTS.md` or `CLAUDE.md` cites it by its number, or a live note
-links to it. A decision marked `implemented` waits past its 30 days for an agent's review, which the
-plugin does not run yet.
+links to it. The one with the highest number stays, for the next one to follow. A decision marked
+`implemented` waits past its 30 days for an agent's review, which the plugin does not run yet.
 
 ## Symptoms
 

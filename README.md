@@ -867,7 +867,8 @@ at most. `/sweep <pass>` runs one pass: `enrich`, `tags`, `edges`, `duplicates`,
 a script, with no agent, starts each project's lessons' clocks and marks the ones long unused as
 stale, by the data model in `skills/wrap/references/data-model.md`. Once, for the project whose
 checkout you run it in, it also archives the decisions made before that, older than 30 days, that no
-plan, `feedback.md`, `AGENTS.md`, `CLAUDE.md`, or other live note still names. Your agent finds them
+plan, `feedback.md`, `AGENTS.md`, `CLAUDE.md`, or other live note still names. Where decisions have
+numbers, the one with the highest stays, for the next to follow. Your agent finds the archived ones
 by a search that asks for the archive too. The summary names every change by note, and what was left
 for you: an item a pass found ambiguous stays pending, and the summary lists it.
 

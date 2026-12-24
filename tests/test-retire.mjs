@@ -199,6 +199,31 @@ test('the first pass archives existing decisions past 30 days that no current vi
   ]);
 });
 
+test('the decision with the highest number stays, since the next one takes the number after it', t => {
+  const old = `${dayOf(TODAY, -(DECISION_DAYS + 9))}T00:00:00Z`;
+  const archived = names =>
+    planOf({
+      project: 'p',
+      today: TODAY,
+      lessons: [],
+      decisions: names.map(name => ({
+        path: `projects/p/decisions/${name}.md`,
+        created: old,
+        inbound: []
+      })),
+      marks: [],
+      sessions: [],
+      cited: new Set()
+    }).decisions;
+  const {archive, kept} = archived(['d9-nine', 'd10-ten', 'd2-two', 'a-note-with-no-number']);
+  t.deepEqual(
+    archive.map(({path}) => path),
+    ['d9-nine', 'd2-two', 'a-note-with-no-number'].map(name => `projects/p/decisions/${name}.md`)
+  );
+  t.deepEqual(kept, [{path: 'projects/p/decisions/d10-ten.md', by: 'last'}], 'by number, not name');
+  t.equal(archived(['one', 'two']).archive.length, 2, 'where none has a number, all go');
+});
+
 test('after the first pass, a decision comes due 30 days after it was marked implemented', t => {
   const dir = 'projects/p/decisions';
   const old = `${dayOf(TODAY, -400)}T00:00:00Z`;
@@ -553,7 +578,7 @@ test("the whole retirement moves the older decisions of its checkout's own proje
     t.deepEqual(moves, [], 'outside a checkout, none');
     t.matchString(
       outside.at(-1),
-      /moved 0; up to 8 older decisions in other projects wait, .*: other 4, own 4$/
+      /moved 0; up to 6 older decisions in other projects wait, .*: other 3, own 3$/
     );
     const lines = await pass(repo);
     t.deepEqual(
@@ -568,7 +593,7 @@ test("the whole retirement moves the older decisions of its checkout's own proje
     );
     t.matchString(
       lines.at(-1),
-      /moved 1; up to 4 older decisions in other projects wait, .*: other 4$/
+      /moved 1; up to 3 older decisions in other projects wait, .*: other 3$/
     );
   } finally {
     await server.close();
