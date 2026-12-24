@@ -128,9 +128,10 @@ past 120,000 characters comes as an outline instead, in every mode.
 ### Delta items (`read: "delta"`, `stale` only)
 
 When the server has an enrichment baseline for a note and its body changed by at most the threshold
-since, the item carries `delta` in place of `body`: `addedChunks` (the text of every chunk not there
-at the last enrichment, each prefixed with its heading path), the count and bytes of removed chunks,
-and `changedFraction`. Judge a delta item as a revision of `currentAgent`:
+since, and the note is longer than a page or lost less than a tenth of its text, the item carries
+`delta` in place of `body`: `addedChunks` (the text of every chunk not there at the last enrichment,
+each prefixed with its heading path), the count and bytes of removed chunks, and `changedFraction`.
+Judge a delta item as a revision of `currentAgent`:
 
 - Keep the summary when the added chunks are more entries of the kind it already describes, the
   usual case for a rolling note. Revise it only when the added text opens a subject or a section it

@@ -149,6 +149,11 @@ const CLAIM_TTL = {base: 600, perItem: 120, min: 1800, max: 14400};
 const NOTE = 'note:';
 // Past `OUTLINE_PAST` a body is read by its headings, so a shard's notes fit one agent's context.
 const OUTLINE_PAST = 5 * PAGE_CHARS;
+// A delta gives the text that went as a size alone, so past this share of the note its reader can't tell
+// what the summary names in vain.
+const LOST = 0.1;
+const isReadWhole = ({bodyBytes, removedBytes}) =>
+  bodyBytes <= PAGE_CHARS && removedBytes >= LOST * bodyBytes;
 
 // The number of each page `show` printed, a line each, appended, so `show`s run side by side lose
 // none.
@@ -467,7 +472,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         if (opts.stale && fm.frontmatter.agent?.summary) {
           try {
             const {data} = await api('GET', `/sections/${candidate.recordId}/enrichment-delta`);
-            if (data.baseline && data.changedFraction <= opts.fullThreshold) delta = data;
+            if (data.baseline && data.changedFraction <= opts.fullThreshold && !isReadWhole(data)) {
+              delta = data;
+            }
           } catch {
             // no delta: the whole body is read
           }

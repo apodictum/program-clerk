@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {ApiError, USAGE, run} from '../plugins/program-clerk/scripts/lib/enrich.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
-import {renderItem} from '../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
+import {PAGE_CHARS, renderItem} from '../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
@@ -515,6 +515,31 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
       ]
     });
     t.equal(log.changedPieces.length, 1, 'neither _about.md nor a nested piece');
+  } finally {
+    await done();
+  }
+});
+
+test('prepare --stale: a note of a page or less that lost a tenth of its text is read whole', async t => {
+  const {w, enrich, file, done} = await setUp();
+  w.stale = ['r1', 'r2'].map(recordId => ({id: recordId, payload: {recordId, filePath: recordId}}));
+  for (const id of ['r1', 'r2']) w.fm.set(id, {agent: {summary: 'It holds.'}});
+  const read = async (bodyBytes, removedBytes) => {
+    const delta = {
+      ...{baseline: 'b', bodyBytes, removedBytes, addedBytes: 10, changedFraction: 0.2},
+      ...{chunks: {total: 5, added: 1, removed: 1}, addedChunks: [{index: 4, text: 'New.'}]}
+    };
+    w.deltas.set('r1', delta);
+    const out = file('ws.json', '');
+    await enrich(['prepare', '--stale', '--holder=h1', `--out=${out}`]);
+    return json(out).items.find(item => item.recordId === 'r1').read;
+  };
+  try {
+    t.equal(await read(2000, 199), 'delta', 'a little removed');
+    t.equal(await read(2000, 200), 'full', 'a tenth: the summary may name what went');
+    t.equal(await read(PAGE_CHARS, PAGE_CHARS / 10), 'full');
+    t.equal(await read(PAGE_CHARS + 1, PAGE_CHARS), 'delta', 'past a page, the change alone');
+    t.equal(await read(2000, 0), 'delta', 'nothing removed');
   } finally {
     await done();
   }
