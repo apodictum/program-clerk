@@ -520,6 +520,22 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
   }
 });
 
+test('prepare --stale: a folder with no piece written since its summary has lost some, and is read whole', async t => {
+  const {w, enrich, file, done} = await setUp();
+  Object.assign(w.folder, {summary: true, stale: true});
+  w.fm.set('ra', {agent: {summary: 'The log.', derived_at: '2027-01-01T10:00:00Z'}});
+  const out = file('ws.json', '');
+  try {
+    await enrich(['prepare', '--stale', '--holder=h1', `--out=${out}`]);
+    const [log] = json(out).items;
+    t.equal(log.filePath, 'projects/p/log/_about.md');
+    t.equal(log.read, 'full');
+    t.ok(typeof log.body === 'string' && !('changedPieces' in log), 'its text, and no empty delta');
+  } finally {
+    await done();
+  }
+});
+
 test('prepare --stale: a note of a page or less that lost a tenth of its text is read whole', async t => {
   const {w, enrich, file, done} = await setUp();
   w.stale = ['r1', 'r2'].map(recordId => ({id: recordId, payload: {recordId, filePath: recordId}}));

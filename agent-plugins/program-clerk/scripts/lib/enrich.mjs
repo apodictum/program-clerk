@@ -336,7 +336,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       : {read: 'full', body};
 
   // The composed note's body, or, for a stale summary, the pieces written since it when they are at
-  // most the threshold of the note.
+  // most the threshold of the note. With none written since, pieces have left, which only the body shows.
   const folderItem = async (folder, record, frontmatter, candidate) => {
     const {body} = splitDoc((await api('GET', `/notes/${folder.folder}`)).data);
     const agent = frontmatter.agent ?? null;
@@ -347,7 +347,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         (sum, piece) => sum + Buffer.byteLength(piece.body ?? '', 'utf8'),
         0
       );
-      if (bytes > opts.fullThreshold * Buffer.byteLength(body, 'utf8')) pieces = null;
+      if (pieces.length === 0 || bytes > opts.fullThreshold * Buffer.byteLength(body, 'utf8'))
+        pieces = null;
     }
     return {
       recordId: candidate.recordId,

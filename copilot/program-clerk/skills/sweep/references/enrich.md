@@ -186,7 +186,9 @@ summary to the `backfill` worklist (`--type=meta` narrows to folders), and a sta
 Its item is the `_about.md` record with `folder` (the composed note's path), `pieces`, and
 `folderHash`. It reads one of two ways:
 
-- The composed note whole: `read: "full"`, with `body`.
+- The composed note whole: `read: "full"`, with `body`. A stale one also comes whole when no piece
+  was written since its summary: some have left, so say what the folder holds now, and drop the
+  rest.
 - When stale with a summary, the pieces written since that summary, when they come to at most the
   threshold of the note: `read: "folder-delta"`, with `changedPieces`, each with its path, title,
   and body.
