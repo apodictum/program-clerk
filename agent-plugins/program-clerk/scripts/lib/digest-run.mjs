@@ -36,6 +36,7 @@ import {
   upkeepLines
 } from './digest.mjs';
 import {driftReport} from './drift.mjs';
+import {fitted} from './fit.mjs';
 import * as github from './github.mjs';
 import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
@@ -66,6 +67,7 @@ import {
 import {gather, planOf} from './retire.mjs';
 import {sayUpkeep} from './upkeep.mjs';
 import {memoryUpkeep} from './memory.mjs';
+import {isShownWhole} from './worksheet-view.mjs';
 
 // Well past what a day's collection takes; past it the stored baseline answers.
 const COLLECT_CAP_MS = 30_000;
@@ -92,10 +94,41 @@ const preparedPaths = (session, dir) => ({
 export const wholePath = (session, env = process.env) =>
   join(preparedDir(env), `${fileSafe(session)}.md`);
 
-export const keepWhole = (path, digest) => {
+const keepWhole = (path, digest) => {
   mkdirSync(dirname(path), {recursive: true, mode: 0o700});
   writeFileSync(path, `${digest}\n`, {mode: 0o600});
 };
+
+/**
+ * `{digest, cut}`: the digest `whole`, cut until `fits(text, cut)` takes it, with a line under its title
+ * that says so and names the file that keeps it whole. One that no file can keep is not cut.
+ */
+export const cutToFit = (whole, {session, fits, env = process.env}) => {
+  const path = wholePath(session, env);
+  const noted = (text, cut) =>
+    cut > 0
+      ? text.replace(
+          /\r?\n|$/,
+          () => `\nCut to fit: ${cut} ${cut === 1 ? 'line' : 'lines'}. The whole digest: ${path}\n`
+        )
+      : text;
+  const {text, cut} = fitted(whole, {fits: (part, dropped) => fits(noted(part, dropped), dropped)});
+  if (cut === 0) return {digest: whole, cut};
+  try {
+    keepWhole(path, whole);
+  } catch {
+    return {digest: whole, cut: 0};
+  }
+  return {digest: noted(text, cut), cut};
+};
+
+/** The digest as `digest.mjs` prints it, for an agent that is shown only so much of an output. */
+export const digestToPrint = (whole, env = process.env) =>
+  cutToFit(whole, {
+    session: sessionOf(env) || 'printed',
+    fits: text => isShownWhole(text, env),
+    env
+  }).digest;
 
 // An exit status is git's "none"; a stall, a signal, or no git is no answer, and never reads as none.
 const gitConfig = (top, key) =>

@@ -473,7 +473,9 @@ const copilotCommand = input => {
 // text, relative to the folder, and its other edit tools take a `path`. A refusal is
 // `permissionDecision: "deny"` with exit 0. A `preToolUse` hook that crashes refuses the call, so
 // the gate matches the edit tools alone. An agent's call names the agent as its `sessionId`, and what
-// started it, the session or another agent, as `parentAgentId` (`sessionOfId`).
+// started it, the session or another agent, as `parentAgentId` (`sessionOfId`). It shows an agent 20,480
+// bytes of a command's output, its own line among them, and of a longer one a few lines and a file's path
+// (`pageBytes`).
 const COPILOT = {
   name: 'copilot',
   sessionOfId: copilotSessionOf,
@@ -487,6 +489,7 @@ const COPILOT = {
   startWaitsForTool: false,
   startReachesModel: true,
   editTools: ['apply_patch', 'create', 'edit', 'str_replace_editor'],
+  pageBytes: 19_000,
   readsInTemp: true,
   // `consent`: the plugin's hook puts one question for its own scripts in place of the harness's
   // (`consent.mjs`). `kept` names the file of a Yes, `canAsk` says whether someone can answer, `yields`
@@ -547,7 +550,8 @@ const CODEX_ACCOUNT_TOOL = /^mcp__program_clerk__(\w+)$/;
 // An edit in Codex is `apply_patch`, its files named in the patch text alone. A start's plain
 // answer that opens with `[` fails, so every answer is JSON. Exit 2 refuses, and a handler that
 // fails lets the call through. A hook's context is cut at about 2,500 tokens unless the handler's
-// `additionalContextLimit` says otherwise.
+// `additionalContextLimit` says otherwise. It shows an agent 40,000 bytes of a command's output, and cuts
+// the rest from the middle.
 const CODEX = {
   name: 'codex',
   toolsReadKeyFile: false,
@@ -560,6 +564,7 @@ const CODEX = {
   startWaitsForTool: false,
   startReachesModel: true,
   contextMax: 100_000,
+  pageBytes: 24_000,
   readsRules: true,
   readersHaveShell: true,
   editTools: ['apply_patch'],

@@ -637,9 +637,10 @@ project's GitHub, GitLab, Forgejo, or Gitea threads come as last stored, with th
 `/pickup` in a checkout reads the repository itself. Leases and the edit gate need a checkout, so a
 session in a plain folder works without them.
 
-In Claude Code, a digest too long for one message on the screen is cut: its longest lists lose their
-last lines. A line under the project's name says so and names the file that holds the whole digest,
-which stays on your machine for a day or so.
+A digest too long for one message on Claude Code's screen, or for what another agent shows its model
+of a command's output, is cut: its longest lists lose their last lines. A line under the project's
+name says so and names the file that holds the whole digest, which stays on your machine for a day
+or so.
 
 In Claude Code's terminal, the digest's colors have meanings. Cyan is something you can open or
 type, such as a path, a link, or a command. Yellow waits for you, or is not settled yet. A CI result
@@ -1402,9 +1403,9 @@ The plugin reads some of your agent's own files on your machine:
 - **The newest export of Kiro's Memory,** `kiro-memories.jsonl` or a numbered one in `~/Downloads`,
   read the same way. Kiro keeps the memory itself in a database the plugin doesn't open.
 
-Program Clerk gets none of their text but what `/pc reflect` files, and the notes of Claude Code's
-that you pick in `/pc import`. In Claude Code, that is every proposal and question it makes, some
-with a sentence of yours. In the other agents, it is the ones you pick.
+Program Clerk gets none of their text but the notes that you pick in `/pc import`, and what
+`/pc reflect` files. In Claude Code, that is every proposal and question it makes, some with a
+sentence of yours. In the other agents, it is the ones you pick.
 
 ## Keys
 

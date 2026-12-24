@@ -38,7 +38,9 @@ directory. The `[pc]` lines a session starts with are not the digest, though one
 node "${CLAUDE_PLUGIN_ROOT}/scripts/digest.mjs"
 ```
 
-When your harness says that it cut the output, read the file it names, whole, before you reply.
+A digest longer than your harness shows is cut here too, and says "Cut to fit" under its title: do
+with it as above. When the harness itself says that it cut the output, read the file it names,
+whole, before you reply.
 
 To pick up another project than the checkout's, in any folder, with git or without, add its name as
 the argument. When the account has no project of that name, the script says so with the names close

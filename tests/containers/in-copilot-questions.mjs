@@ -17,6 +17,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {COPILOT, COPILOT_HOME, MODEL, agent, copilotStage, patch, shell} from './copilot-stage.mjs';
 import {session} from './setup.mjs';
 import {scripted} from './stand-in-model.mjs';
+import {pageLimitOf} from '../../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
 import {BRIEF} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
@@ -116,6 +117,16 @@ check(
 console.log('\n== before any answer');
 let r = await headless(['--allow-all']);
 check(ran(r.out), 'a headless run with everything allowed runs a script', r.out);
+// A page as the scripts cut it, and the few lines they print around one.
+const page = pageLimitOf({COPILOT_AGENT_SESSION_ID: 'x'})[0] + 600;
+model.steps.set('list', shell(`node -e 'process.stdout.write("a".repeat(${page}) + "END")'`));
+r = await headless(['--allow-all']);
+check(
+  r.out.includes('aEND'),
+  "an agent is shown a script's longest page whole",
+  r.out.slice(0, 600)
+);
+model.steps.set('list', shell(queue));
 // Allows as much with no row of allow-all mode in the log.
 const EACH = ['--allow-all-tools', '--allow-all-paths'];
 r = await headless(EACH);

@@ -205,6 +205,20 @@ test('in Antigravity every page comes whole, in any script, and in order', t => 
   t.ok(pages < 25, 'and the pages are full');
 });
 
+// Copilot CLI 1.0.129 gives an agent an output of 20,480 bytes at most, its own line among them, and the first
+// 500 characters of a longer one with a file's path.
+test('in Copilot every page comes whole, in any script, and in order', t => {
+  const isCut = output =>
+    Buffer.byteLength(`${output}<shellId: 0 completed with exit code 0>`) > 20_480;
+  const pages = everyPage(t, {COPILOT_AGENT_SESSION_ID: 'a'}, isCut);
+  t.ok(pages < 15, 'and the pages are full');
+});
+
+// Codex 0.180.0 gives an agent 40,000 bytes of an output, and cuts the rest from the middle.
+test('in Codex every page comes whole, in any script, and in order', t => {
+  everyPage(t, {CODEX_SESSION_ID: 'a'}, output => Buffer.byteLength(output) > 40_000);
+});
+
 // The Devin CLI 3000.17.20 shows 20,000 characters of an output, its own words among them, which the runs
 // had in fewer than a thousand.
 test('in Devin too, whose limit is in characters', t => {

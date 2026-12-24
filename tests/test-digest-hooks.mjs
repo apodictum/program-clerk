@@ -1,5 +1,8 @@
+import {execFile} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
 import test from 'tape-six';
 import {withoutControls} from '../plugins/program-clerk/scripts/lib/style.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
@@ -392,14 +395,18 @@ test("/pickup ends with the account's deletion an admin asked for, and says noth
   }
 });
 
-test("a digest over Claude Code's cap is cut in both copies, says so, and is kept whole in a file", async t => {
-  const handoffs = Array.from({length: 120}, (_, i) => ({
+const handoffsOf = length =>
+  Array.from({length}, (_, i) => ({
     kind: 'run-check',
     from: `h/${i}`,
     created: '2026-11-16T00:00:00Z',
     bodyFirstLine: `Record the batch of \`module-${i}\` into its file, with **every** verdict.`
   }));
-  const state = {...STATE, project: {...STATE.project, handoffs: {open: handoffs, returned: []}}};
+const waiting = open => ({...STATE, project: {...STATE.project, handoffs: {open, returned: []}}});
+
+test("a digest over Claude Code's cap is cut in both copies, says so, and is kept whole in a file", async t => {
+  const handoffs = handoffsOf(120);
+  const state = waiting(handoffs);
   const payload = repo => ({prompt: '/pickup', session_id: 's1', cwd: repo});
   const routes = {'POST /system/resume-project': {body: state}};
   await withRepo(async ({home, server, repo}) => {
@@ -419,5 +426,44 @@ test("a digest over Claude Code's cap is cut in both copies, says so, and is kep
   await withRepo(async ({home, server, repo}) => {
     const {stdout} = await runHook('digest.mjs', payload(repo), hookEnv(home, server.base));
     t.notOk(stdout.includes('Cut to fit'), 'a short one is whole');
+  });
+});
+
+const SCRIPT = fileURLToPath(
+  new URL('../plugins/program-clerk/scripts/digest.mjs', import.meta.url)
+);
+
+test('a digest longer than the agent is shown of an output is cut by the script, and kept whole', async t => {
+  const handoffs = handoffsOf(500);
+  const print = async ({home, server, repo}, session) => {
+    const env = {...hookEnv(home, server.base), ...session};
+    return (await promisify(execFile)(process.execPath, [SCRIPT], {cwd: repo, env})).stdout;
+  };
+  await withRepo(
+    async place => {
+      for (const [variable, shows] of [
+        ['COPILOT_AGENT_SESSION_ID', 20_440],
+        ['CODEX_SESSION_ID', 40_000],
+        ['ANTIGRAVITY_ROOT_CONVERSATION_ID', 10_000],
+        ['KIRO_SESSION_ID', 30_000],
+        ['CLAUDE_CODE_SESSION_ID', 30_000]
+      ]) {
+        const out = await print(place, {[variable]: 'abc-123'});
+        t.ok(Buffer.byteLength(out) <= shows, `${variable}: ${Buffer.byteLength(out)} bytes`);
+        const [title, said] = out.split(/\r?\n/);
+        t.equal(title, '# p');
+        const [, path] = /^Cut to fit: \d+ lines\. The whole digest: (.+)$/.exec(said) ?? [];
+        const whole = readFileSync(path, 'utf8');
+        t.ok(
+          handoffs.every(({from}) => whole.includes(` from ${from}, `)),
+          'the file has it all'
+        );
+      }
+    },
+    {'POST /system/resume-project': {body: waiting(handoffs)}}
+  );
+  await withRepo(async place => {
+    const out = await print(place, {CODEX_SESSION_ID: 'abc-123'});
+    t.ok(out.startsWith('# p\n\n## How we finished') && !out.includes('Cut to fit'), out);
   });
 });

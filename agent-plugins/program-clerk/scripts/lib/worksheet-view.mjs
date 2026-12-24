@@ -107,6 +107,12 @@ const lengthOf = (text, breakBytes) =>
     ? Buffer.byteLength(text) + (breakBytes - 1) * (text.match(/\n/g)?.length ?? 0)
     : text.length;
 
+/** Whether the agent that runs this is shown all of a printed `text`. */
+export const isShownWhole = (text, env) => {
+  const [size, breakBytes] = pageLimitOf(env);
+  return lengthOf(text, breakBytes) <= size;
+};
+
 // Where `size` is full, never inside a surrogate pair.
 const fullAt = (text, from, size, breakBytes) => {
   if (!breakBytes) {

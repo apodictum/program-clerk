@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {CODEX, TRUST} from './codex-home.mjs';
 import {RUN, runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
+import {pageLimitOf} from '../../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
 import {accountTool, added, agent, codexStage, resultIn, shell} from './codex-stage.mjs';
 import {makeSandbox, run, session} from './setup.mjs';
 import {BRIEF, mcpStandIn} from './stand-in.mjs';
@@ -132,6 +133,14 @@ const again = await go('again', shell(`node ${LAUNCHER} ${list}`));
 check(again.exit === 0 && !again.asked, 'a script runs with no question', again.out);
 const who = await go('who', shell(`node ${LAUNCHER} handoff who`));
 check(who.exit === 0 && !who.asked, 'another one too', who.out);
+// A page as the scripts cut it, and the few lines they print around one.
+const size = pageLimitOf({CODEX_SESSION_ID: 'x'})[0] + 600;
+const page = await go('page', shell(`node -e 'process.stdout.write("a".repeat(${size}) + "END")'`));
+check(
+  page.out.length === size + 3 && page.out.endsWith('aEND'),
+  "an agent is shown a script's longest page whole",
+  page.out.slice(-300)
+);
 model.steps.set('helper', shell(`node ${LAUNCHER} ${list}`));
 const inAgent = await go('spawn', agent('go helper'), {until: 'helper'});
 check(inAgent.exit === 0 && !inAgent.asked, 'and in an agent the session starts', inAgent.out);
