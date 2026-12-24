@@ -29,7 +29,11 @@ Before adding to a note, read what it already holds, and no more than that write
 - A split note: list its folder, `projects/<project>/<note>/`, with `list_folder`, and read the
   piece whose subject matches what you are saving.
 - Decisions: read none for a duplicate, since a decision this session made is new; `search` for an
-  earlier one it changes, with `mixArchive: true`, since it may be archived, and cite it.
+  earlier one it changes, with `mixArchive: true`, since it may be archived. When that one is a note
+  of its own, end the new decision with `Revises [[<its path, without .md>]].`, or `Supersedes` when
+  nothing of it still holds, with no backticks and no word between the verb and the link: a search
+  that finds the earlier decision then names the new one. When both are in one note, name the
+  earlier one by its heading.
 - Feedback: the session started with each rule's heading and first paragraph, and the bundle lists
   the headings when the note is long.
 
