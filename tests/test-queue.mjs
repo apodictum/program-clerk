@@ -4,6 +4,8 @@ import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'n
 import test from 'tape-six';
 import {
   archiveItem,
+  SOURCE_HELP,
+  SOURCE_RE,
   fileItem,
   findItem,
   itemsFrom,
@@ -17,6 +19,8 @@ import {
   trackerLine,
   withOpenBlockers
 } from '../plugins/program-clerk/scripts/lib/queue.mjs';
+import {threadsToFile} from '../plugins/program-clerk/scripts/lib/digest.mjs';
+import {FORGE_KINDS} from '../plugins/program-clerk/scripts/lib/forges/index.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
@@ -271,6 +275,61 @@ test('filing: a new item gets the next sequence and a slug, the same source repl
   });
   t.deepEqual(replaced, {path: 'projects/p/queue/old.md', replaced: true});
   t.match(again.writes[0].body.frontmatter, {sequence_key: 2, filed: '2026-10-01'});
+});
+
+test('each new thread that /pickup finds on a forge is filed, once', async t => {
+  const github = {
+    repo: 'o/r',
+    events: [
+      {kind: 'discussion.new', number: 8},
+      {kind: 'advisory.new', id: 'GHSA-abcd-1234-efgh'}
+    ]
+  };
+  const gitlab = {repo: 'group/sub/shop', events: [{kind: 'pr.new', number: 7, sigil: '!'}]};
+  const own = {github, gitlab};
+  for (const kind of FORGE_KINDS) {
+    const {repo, events} = own[kind] ?? {repo: 'o/r', events: []};
+    const found = [
+      {kind: 'issue.new', number: 6},
+      ...(kind === 'gitlab' ? [] : [{kind: 'pr.new', number: 7}]),
+      ...events
+    ];
+    const threads = threadsToFile(
+      found.map(e => ({repo, title: 'New.', ...e})),
+      [],
+      'inbox',
+      kind
+    );
+    t.equal(threads.length, found.length, `${kind}: every thread`);
+    for (const thread of threads) {
+      const {api, writes} = fakeApi([note('held', {title: 'Held.', source: thread.source})]);
+      const {replaced} = await fileItem(api, 'p', thread).catch(error => ({
+        replaced: error.message
+      }));
+      t.equal(replaced, true, `${thread.source}: again, it replaces its item`);
+      t.equal(writes[0]?.body.frontmatter.source, thread.source);
+    }
+  }
+});
+
+test('a source names one ticket, in a form its tracker has', t => {
+  const forms = [...SOURCE_HELP.matchAll(/'([^']+)'/g)].map(([, form]) => form);
+  const named = new Set(forms.map(form => form.split(' ')[0]));
+  t.deepEqual([...named].sort(), [...FORGE_KINDS, 'jira', 'linear'].sort());
+  for (const form of forms) t.ok(SOURCE_RE.test(form.replace('GHSA-xxxx', 'GHSA-1a2b')), form);
+  for (const source of [
+    'gitlab shop#6',
+    'gitlab group/shop',
+    'gitlab group/shop#0',
+    'gitlab group//shop#6',
+    'github o/r!7',
+    'github group/sub/shop#6',
+    'forgejo o/r!7',
+    'gitea o/r discussion#7',
+    'bitbucket o/r#6',
+    'gitlab group/shop#6 and more'
+  ])
+    t.notOk(SOURCE_RE.test(source), source);
 });
 
 test('filing again keeps what the item held, unless the caller names another', async t => {

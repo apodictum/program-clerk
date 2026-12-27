@@ -49,8 +49,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs" trackers <project> [--json]
 - A command stops on a project the account doesn't have, and names the close ones: mend the name.
   Add `--new` to `file` only when the person means to start a project by that name.
 - `--source` names a ticket the item mirrors, and nothing else: `github owner/repo#15`,
-  `github owner/repo discussion#15`, `github owner/repo GHSA-xxxx-xxxx-xxxx`, `linear ENG-123`, or
-  `jira VS-7`.
+  `github owner/repo discussion#15`, `github owner/repo GHSA-xxxx-xxxx-xxxx`,
+  `gitlab group/repo#15`, `gitlab group/repo!15` for a merge request, `forgejo owner/repo#15`,
+  `gitea owner/repo#15`, `linear ENG-123`, or `jira VS-7`.
 - `archive` takes a reason, `shipped`, `rejected`, `parked`, or `deferred`, and a trail naming what
   closed the item, such as a commit or a decision.
 - `take` reserves an item for this session before you start work on it, on a lease named after the

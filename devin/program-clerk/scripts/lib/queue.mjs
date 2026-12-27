@@ -8,9 +8,9 @@ export const SECTIONS = ['inbox', 'active', 'backlog', 'watching'];
 export const CLOSE_REASONS = ['shipped', 'rejected', 'parked', 'deferred'];
 // A source names a ticket a brief checks, and filing replaces the open item that holds it.
 export const SOURCE_RE =
-  /^(?:github [\w.-]+\/[\w.-]+(?:#[1-9]\d*| discussion#[1-9]\d*| GHSA-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4})|(?:linear|jira) [A-Z][A-Z0-9]{1,9}-[1-9]\d*)$/;
+  /^(?:(?:github|forgejo|gitea) [\w.-]+\/[\w.-]+#[1-9]\d*|github [\w.-]+\/[\w.-]+ (?:discussion#[1-9]\d*|GHSA-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4}-[a-zA-Z0-9]{4})|gitlab [\w.-]+(?:\/[\w.-]+)+[#!][1-9]\d*|(?:linear|jira) [A-Z][A-Z0-9]{1,9}-[1-9]\d*)$/;
 export const SOURCE_HELP =
-  "a source names a ticket: 'github owner/repo#15', 'github owner/repo discussion#15', 'github owner/repo GHSA-xxxx-xxxx-xxxx', 'linear ENG-123', or 'jira VS-7'; where an item came from goes in its body";
+  "a source names a ticket: 'github owner/repo#15', 'github owner/repo discussion#15', 'github owner/repo GHSA-xxxx-xxxx-xxxx', 'gitlab group/repo#15', 'gitlab group/repo!15' for a merge request, 'forgejo owner/repo#15', 'gitea owner/repo#15', 'linear ENG-123', or 'jira VS-7'; where an item came from goes in its body";
 const PAGE = 500;
 const SLUG_MAX = 80;
 
