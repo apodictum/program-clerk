@@ -174,7 +174,8 @@ const handoffRoutes = store => ({
   'POST /handoffs': ({json}) => {
     const known = (store.filed ??= new Map()).get(json.idempotencyKey);
     if (!known) store.filed.set(json.idempotencyKey, json);
-    return {body: {status: known ? 'existing' : 'created', handoff: {id: 'h1', ...json}}};
+    const handoff = {id: 'h1', status: 'open', result: null, ...(known ?? json)};
+    return {body: {status: known ? 'existing' : 'created', handoff}};
   }
 });
 
@@ -226,13 +227,54 @@ test('send: a handoff filed with its patch, whose fields come from the checkouts
     t.notOk(existsSync(body), 'a body in the temp folder goes once it is sent');
     write();
     await s.handoff(argv);
-    t.equal(s.last().status, 'existing', 'the same command files no second one');
+    t.equal(s.last().status, 'open', 'the same command files no second one');
+    t.notOk('next' in s.last());
     t.deepEqual([...store.filed.keys()], [key]);
     write();
     await s.handoff([...argv, '--to', 'role:qa', '--kind', 'run-check']);
     const other = [...store.filed.values()].at(-1);
     t.deepEqual([other.project, other.to, other.kind], ['demo', 'role:qa', 'run-check']);
     t.equal(store.filed.size, 2, "another role's is its own");
+  } finally {
+    await s.done();
+  }
+});
+
+test('send: a handoff its owner has answered says so, and what is left to do', async t => {
+  const store = {};
+  const s = await setup(handoffRoutes(store));
+  const uploads = () => s.server.requests.filter(({method}) => method === 'PUT').length;
+  try {
+    const {target, base, work, body, write} = withWork(s.home);
+    const argv = ['send', target, '--from', work, '--base', base, '--body-file', body];
+    await s.handoff(argv);
+    const [[key, sent]] = store.filed;
+    const taken = s.server.routes['PUT /handoffs/h1/artifact'];
+
+    s.server.routes['PUT /handoffs/h1/artifact'] = {status: 409, body: {code: 'handoffResolved'}};
+    for (const [status, result, next] of [
+      ['done', {summary: 'applied'}, /nothing left to send/],
+      ['rejected', {reason: 'not wanted'}, /refused this work/]
+    ]) {
+      store.filed.set(key, {...sent, status, result});
+      write();
+      await s.handoff(argv);
+      t.match(s.last(), {status, id: 'h1', result});
+      t.matchString(s.last().next, next);
+      t.equal(uploads(), 1, `nothing is uploaded to one that is ${status}`);
+      t.notOk(existsSync(body), 'the body is spent');
+    }
+    write();
+    const lines = [];
+    await run(argv, {env: s.env, out: line => lines.push(line)});
+    t.ok(lines.includes('result: {"reason":"not wanted"}'), 'the outcome shows as text too');
+
+    s.server.routes['PUT /handoffs/h1/artifact'] = taken;
+    store.filed.set(key, {...sent, status: 'returned'});
+    write();
+    await s.handoff(argv);
+    t.match(s.last(), {status: 'returned', id: 'h1', sha256: sha256Of(store.body)});
+    t.matchString(s.last().next, /handoff_get.*rework/);
   } finally {
     await s.done();
   }

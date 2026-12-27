@@ -215,6 +215,14 @@ const touchesOf = ({file, from = '.', base = 'main'}) => {
   return touches.slice(0, MAX_TOUCHES);
 };
 
+// What is left to do about a handoff that its owner has answered.
+const NEXT = {
+  done: 'its owner took this work: there is nothing left to send',
+  rejected: "its owner refused this work, as `result` says: don't send it again unchanged",
+  returned:
+    'its owner sent it back: read why in its notes with handoff_get, and rework it under this id, as the handoff skill says'
+};
+
 /**
  * Files a handoff to the checkout at `path` and attaches its patch. The key is made of what is sent, so the
  * same command again finds the handoff it filed, and mends one whose upload failed.
@@ -244,7 +252,14 @@ const send = async ({conn, path, opts, env}) => {
   });
   if (answer === null) throw new Error('no answer from Program Clerk: run the same command again');
   if (answer.status !== 200) throw refusalOf(answer, 'the handoff was not filed');
-  const {status, handoff} = jsonOf(answer.text) ?? {};
+  const {status: outcome, handoff} = jsonOf(answer.text) ?? {};
+  const status = outcome === 'created' ? outcome : handoff.status;
+  const filed = {status, project: target.project, to};
+  const next = NEXT[status];
+  if (status === 'done' || status === 'rejected') {
+    removeSpent(opts.bodyFile);
+    return {...filed, id: handoff.id, result: handoff.result, next};
+  }
   const attached = await upload({conn, id: handoff.id, bytes, env}).catch(cause => {
     throw new Error(
       `${handoff.id} is filed without its patch: ${cause.message}\nOnce that is mended, run the same command again: it attaches the patch to this handoff.`,
@@ -252,7 +267,7 @@ const send = async ({conn, path, opts, env}) => {
     );
   });
   removeSpent(opts.bodyFile);
-  return {status, project: target.project, to, ...attached};
+  return {...filed, ...attached, ...(next ? {next} : {})};
 };
 
 const fetchArtifact = async ({conn, id, file, env}) => {
@@ -344,5 +359,6 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
     out(JSON.stringify(result));
     return;
   }
-  for (const [name, value] of Object.entries(result)) out(`${name}: ${value ?? '(none)'}`);
+  const shown = value => (value instanceof Object ? JSON.stringify(value) : (value ?? '(none)'));
+  for (const [name, value] of Object.entries(result)) out(`${name}: ${shown(value)}`);
 };

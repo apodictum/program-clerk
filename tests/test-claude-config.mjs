@@ -1,13 +1,14 @@
 // What claude-config's scripts take from the plugin, pinned so a change that breaks them fails
-// before a release: the exports they import, and the two command lines its `pc-reorg` runs, which
-// no export shows.
+// before a release: the exports they import, and the command lines its `pc-reorg` and its
+// `apodictum` run, which no export shows.
 
 import {spawn} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const SCRIPTS = new URL('../plugins/program-clerk/scripts/', import.meta.url);
 
@@ -167,3 +168,53 @@ test("sweep/enrich.mjs takes pc-reorg's two command lines", {timeout: 20_000}, a
     removeAll(dir);
   }
 });
+
+test(
+  "handoff.mjs send takes apodictum's command line, and answers with the handoff's own status",
+  {timeout: 20_000},
+  async t => {
+    const dir = scratch();
+    let answer = {status: 'created', handoff: {id: 'h1', status: 'open', result: null}};
+    const server = await fakeServer({
+      'POST /notes/query': {body: {items: []}},
+      'POST /handoffs': () => ({body: answer}),
+      'PUT /handoffs/h1/artifact': ({body}) => ({
+        body: {artifact: {sha256: createHash('sha256').update(body).digest('hex')}}
+      })
+    });
+    const env = hookEnv(dir, server.base, {CLAUDE_CODE_SESSION_ID: 'a1b2c3d4e5f6a7b8'});
+    const target = makeRepo(join(dir, 'apodict'));
+    const body = join(dir, 'handoff.md');
+    const batch = join(dir, 'batch.json');
+    writeFileSync(batch, '[]\n');
+    const send = () => {
+      writeFileSync(body, 'Check these.\n');
+      const args = ['send', target, '--kind', 'run-check', '--body-file', body, '--json'];
+      return runScript('handoff.mjs', [...args, '--file', batch], env, t.signal);
+    };
+    try {
+      const created = await send();
+      t.equal(created.code, 0, created.stderr.trim());
+      t.match(JSON.parse(created.stdout), {id: 'h1', status: 'created'});
+      t.notOk('next' in JSON.parse(created.stdout), 'nothing is left to say of a new one');
+
+      for (const status of ['done', 'rejected', 'returned']) {
+        answer = {status: 'existing', handoff: {id: 'h1', status, result: null}};
+        const again = await send();
+        t.equal(again.code, 0, again.stderr.trim());
+        const {next, ...said} = JSON.parse(again.stdout);
+        t.match(said, {id: 'h1', status});
+        t.equal(typeof next, 'string', `${status}: what is left to do`);
+      }
+
+      server.routes['PUT /handoffs/h1/artifact'] = {status: 413, body: {code: 'artifactTooLarge'}};
+      answer = {status: 'created', handoff: {id: 'h1', status: 'open', result: null}};
+      const refused = await send();
+      t.equal(refused.code, 1);
+      t.matchString(refused.stderr, /artifactTooLarge/);
+    } finally {
+      await server.close();
+      removeAll(dir);
+    }
+  }
+);
