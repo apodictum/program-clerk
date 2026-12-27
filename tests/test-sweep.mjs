@@ -7,7 +7,7 @@ import test from 'tape-six';
 import {ALL_KINDS, optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {startOf} from '../plugins/program-clerk/scripts/lib/sweep-prompts.mjs';
-import {fakeServer, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeServer, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
 
@@ -93,7 +93,7 @@ const setUp = async () => {
   };
   const sweep = async argv => {
     const lines = [];
-    await run(argv, {env, out: text => lines.push(text)});
+    await run(argv, {env, cwd: dir, out: text => lines.push(text)});
     return JSON.parse(lines.join('\n'));
   };
   const done = async () => {
@@ -942,13 +942,14 @@ test('a note an enrichment agent skipped goes to no later pass, and the done rep
 });
 
 test("the done report holds each harness pass's own report, so a reply that drops it loses no decision", async t => {
-  const {env, world, sweep, done} = await setUp();
+  const {dir, env, world, sweep, done} = await setUp();
   const leaves = (agent, report) => {
     const file = reportPathFor(agent.holder, env);
     mkdirSync(dirname(file), {recursive: true});
     writeFileSync(file, JSON.stringify({resolvedAt: new Date().toISOString(), ...report}));
   };
   try {
+    makeRepo(dir, 'git@github.com:example/demo.git');
     world.by = {newTag: 1};
     let plan = await sweep(['begin']);
     const [tagger] = plan.dispatch[0].agents;
@@ -971,7 +972,7 @@ test("the done report holds each harness pass's own report, so a reply that drop
     t.match(plan, {status: 'dispatch', dispatch: [{kind: 'report'}]});
     t.matchString(
       plan.dispatch[0].agents[0].prompt,
-      /the queue of project program-clerk,/,
+      /the queue of project demo,/,
       "the checkout's own, where the follow-up goes"
     );
 
