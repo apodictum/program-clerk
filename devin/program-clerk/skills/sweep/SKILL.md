@@ -275,9 +275,9 @@ and nothing else of the sweep.
    from the checkout the person's session is in. It takes the account's sweep lease the driver gave
    back, plans each project with lessons or decisions by the data model
    (`${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md`), writes its marks, and prints a
-   line for each project with something to say, then a total of all. It archives older decisions of
-   that checkout's project alone, once. When another sweep holds the lease, or the allowance is that
-   low, report the line it prints.
+   line for each project with something to say, then a total of all. In that checkout's project
+   alone, it archives the older decisions, once, and each decision that a later one supersedes. When
+   another sweep holds the lease, or the allowance is that low, report the line it prints.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its

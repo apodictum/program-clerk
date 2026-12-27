@@ -224,6 +224,124 @@ test('the decision with the highest number stays, since the next one takes the n
   t.equal(archived(['one', 'two']).archive.length, 2, 'where none has a number, all go');
 });
 
+// Decisions of 40 days, or of `ages`' days, by their names; `changes` as [type, later, earlier].
+const planWith = async ({names, changes, ages = {}, cited = '', marks = []}) => {
+  const pathOf = name => `projects/p/decisions/${name}.md`;
+  const items = names.map(name => ({
+    recordId: name,
+    filePath: pathOf(name),
+    created: `${dayOf(TODAY, -(ages[name] ?? DECISION_DAYS + 10))}T00:00:00Z`
+  }));
+  const month = 'projects/p/data/notes/marks/2026-11.jsonl';
+  const api = async (_, path) => {
+    const {pathname, searchParams} = new URL(path, 'http://h');
+    if (pathname === '/sections') {
+      const isOurs = searchParams.get('filePrefix') === 'projects/p/decisions/';
+      return isOurs ? {items, total: items.length} : {items: [], total: 0};
+    }
+    if (pathname === '/data') {
+      return {items: month.startsWith(searchParams.get('prefix')) ? [{path: month}] : []};
+    }
+    const edges = changes.map(([type, from, to]) => ({
+      type,
+      from: {filePath: pathOf(from)},
+      to: {filePath: pathOf(to)}
+    }));
+    if (pathname === '/edges') {
+      const at = Number(searchParams.get('offset'));
+      return {items: edges.slice(at, at + 1), total: edges.length};
+    }
+    const id = pathname.split('/')[2];
+    const links = edges.filter(({to}) => to.filePath === pathOf(id));
+    return {items: links.map(({from}) => ({fromRecord: from}))};
+  };
+  const text = async path =>
+    path === `/data/${month}` ? marks.map(mark => JSON.stringify(mark) + '\n').join('') : '';
+  const {decisions} = planOf(await gather({api, text, project: 'p', today: TODAY, agents: cited}));
+  const nameOf = ({path}) => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+  return {
+    gone: decisions.archive.map(nameOf),
+    kept: decisions.kept.map(kept => [nameOf(kept), kept.by]),
+    due: decisions.due.map(nameOf)
+  };
+};
+
+test('a decision that revises a live one stays with it, along a chain', async t => {
+  const names = ['d1-first', 'd2-second', 'd3-third', 'd4-alone', 'd5-last'];
+  const pair = await planWith({names, changes: [['revises', 'd2-second', 'd1-first']]});
+  t.deepEqual(pair.gone, ['d3-third', 'd4-alone'], 'neither of the pair');
+  const chain = await planWith({
+    names,
+    changes: [
+      ['revises', 'd3-third', 'd2-second'],
+      ['revises', 'd2-second', 'd1-first']
+    ]
+  });
+  t.deepEqual(chain.gone, ['d4-alone']);
+  t.deepEqual(chain.kept, [
+    ['d1-first', 'linked'],
+    ['d2-second', 'changes'],
+    ['d3-third', 'changes'],
+    ['d5-last', 'last']
+  ]);
+  const gone = await planWith({names, changes: [['revises', 'd2-second', 'd0-archived']]});
+  t.ok(
+    gone.gone.includes('d2-second'),
+    'one that changes a decision no longer live goes by its age'
+  );
+});
+
+test('a superseded decision goes to the archive, and the one that replaced it stays', async t => {
+  const names = ['d1-first', 'd2-second', 'd3-third', 'd4-last'];
+  const supersedes = [['supersedes', 'd2-second', 'd1-first']];
+  const pair = await planWith({names, changes: supersedes});
+  t.deepEqual(pair.gone, ['d1-first', 'd3-third'], 'the earlier alone of the pair');
+  const chain = await planWith({
+    names,
+    changes: [...supersedes, ['supersedes', 'd3-third', 'd2-second']]
+  });
+  t.deepEqual(chain.gone, ['d1-first', 'd2-second'], 'of a chain, all but the ruling in force');
+  const cited = await planWith({names, changes: supersedes, cited: 'By D1.'});
+  t.deepEqual(
+    cited.gone,
+    ['d3-third'],
+    'one that a current view cites stays, and so does the later'
+  );
+  const backwards = await planWith({names, changes: [['supersedes', 'd1-first', 'd2-second']]});
+  t.deepEqual(backwards.gone, ['d3-third'], 'an earlier decision supersedes no later one');
+  const byDesign = await planWith({names, changes: [['supersedes', '../design/x', 'd2-second']]});
+  t.deepEqual(byDesign.gone, ['d1-first', 'd3-third'], 'nor does a note that is no decision');
+  const unnumbered = {names: ['old', 'new', 'd4-last'], changes: [['supersedes', 'new', 'old']]};
+  t.deepEqual(
+    (await planWith({...unnumbered, ages: {old: DECISION_DAYS + 20}})).gone,
+    ['old'],
+    'with no numbers, the day it was made says which is later'
+  );
+  t.deepEqual((await planWith(unnumbered)).gone, [], 'and on one day, neither goes');
+});
+
+test('past the one-time move, a superseded decision goes at once, and none is due that changes a live one', async t => {
+  const names = ['d1-first', 'd2-second', 'd3-third', 'd4-last'];
+  const day = dayOf(TODAY, -DECISION_DAYS);
+  const shipped = name => ({kind: 'implemented', note: `projects/p/decisions/${name}.md`, day});
+  const marks = [{kind: 'backfill', day}, shipped('d2-second'), shipped('d3-third')];
+  const ages = {'d1-first': 1};
+  const later = await planWith({
+    names,
+    ages,
+    marks,
+    changes: [['supersedes', 'd2-second', 'd1-first']]
+  });
+  t.deepEqual(later, {gone: ['d1-first'], kept: [], due: ['d3-third']});
+  const revised = await planWith({
+    names,
+    ages,
+    marks,
+    changes: [['revises', 'd2-second', 'd1-first']]
+  });
+  t.deepEqual(revised, {gone: [], kept: [], due: ['d3-third']});
+});
+
 test('after the first pass, a decision comes due 30 days after it was marked implemented', t => {
   const dir = 'projects/p/decisions';
   const old = `${dayOf(TODAY, -400)}T00:00:00Z`;
@@ -353,6 +471,7 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
     'GET /data/projects/p/data/sessions/2026-12.jsonl': {
       body: '{"kind":"end","ended":"2026-12-01T00:00:00Z"}\n'
     },
+    'GET /edges': {body: {items: [], total: 0}},
     'GET /sections/r1/backlinks': {
       body: {items: [{fromRecord: {filePath: 'projects/p/archive/x.md'}}]}
     },
@@ -563,12 +682,13 @@ test("every project's pass runs under the sweep's lease, skipping a project with
 test("the whole retirement moves the older decisions of its checkout's own project alone", async t => {
   const old = `${dayOf(TODAY, -60)}T00:00:00Z`;
   const decisionsOf = p =>
-    ['d1-old', 'd2-in-agents', 'd3-in-claude', 'd4-linked'].map((name, i) => ({
+    ['d1-old', 'd2-in-agents', 'd3-in-claude', 'd4-linked', 'd0-replaced'].map((name, i) => ({
       recordId: `${p}${i + 1}`,
       filePath: `projects/${p}/decisions/${name}.md`,
       created: old
     }));
   const moves = [];
+  const asked = [];
   const none = {body: {items: []}};
   const server = await fakeServer({
     'GET /system/status': {body: {ok: true}},
@@ -580,6 +700,15 @@ test("the whole retirement moves the older decisions of its checkout's own proje
       return {body: {items, total: items.length}};
     },
     'GET /data': {body: {count: 0, items: []}},
+    'GET /edges': ({url}) => {
+      asked.push(url.search);
+      const items = ['own', 'other'].map(p => ({
+        type: 'supersedes',
+        from: {filePath: `projects/${p}/decisions/d3-in-claude.md`},
+        to: {filePath: `projects/${p}/decisions/d0-replaced.md`}
+      }));
+      return {body: {items, total: items.length}};
+    },
     'GET /sections/own1/backlinks': none,
     'GET /sections/own4/backlinks': {
       body: {items: [{fromRecord: {filePath: 'projects/own/queue/x.md'}}]}
@@ -617,10 +746,10 @@ test("the whole retirement moves the older decisions of its checkout's own proje
   };
   try {
     const outside = await pass(dir);
-    t.deepEqual(moves, [], 'outside a checkout, none');
+    t.deepEqual([moves, asked], [[], []], 'outside a checkout, none, and no link read');
     t.matchString(
       outside.at(-1),
-      /moved 0; up to 6 older decisions in other projects wait, .*: other 3, own 3$/
+      /moved 0; up to 8 older decisions in other projects wait, .*: other 4, own 4$/
     );
     const lines = await pass(repo);
     t.deepEqual(
@@ -629,13 +758,18 @@ test("the whole retirement moves the older decisions of its checkout's own proje
         {
           from: 'projects/own/decisions/d1-old.md',
           to: 'projects/own/archive/decisions/d1-old.md'
+        },
+        {
+          from: 'projects/own/decisions/d0-replaced.md',
+          to: 'projects/own/archive/decisions/d0-replaced.md'
         }
       ],
-      'the one that neither instruction file cites and no live note links to'
+      'the one that neither instruction file cites and no live note links to, and the superseded one'
     );
+    t.deepEqual(asked, ['?type=supersedes,revises&limit=100&offset=0'], 'the links read once');
     t.matchString(
       lines.at(-1),
-      /moved 1; up to 3 older decisions in other projects wait, .*: other 3$/
+      /moved 2; up to 4 older decisions in other projects wait, .*: other 4$/
     );
   } finally {
     await server.close();

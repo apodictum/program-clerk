@@ -134,9 +134,10 @@ const latest = (marks, kind) => {
 
 const daysBefore = (day, n) => new Date(Date.parse(day) - n * DAY_MS).toISOString().slice(0, 10);
 
-// A decision's `inbound` is null when not read. `use` counts the wraps since the start and those
-// that marked a lesson used, since a lesson no wrap marks looks unused however much it is relied
-// on.
+// A decision's `inbound` is null when not read; `changesLive` says that it revises or supersedes one
+// not archived yet, and `superseded` that a later one replaced it. `use` counts the wraps since the
+// start and those that marked a lesson used, since a lesson no wrap marks looks unused however much
+// it is relied on.
 export const planOf = ({project, today, lessons, decisions, marks, sessions, cited, stack}) => {
   const start = marks.find(mark => mark.kind === 'start')?.day ?? null;
   const begin = start ?? today;
@@ -188,18 +189,25 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
   const decided = [];
   // Whoever writes the next decision numbers it after the highest in the folder, so that one stays.
   const last = Math.max(...decisions.map(({path}) => Number(decisionNumber(path)?.slice(1) ?? 0)));
-  for (const {path, created, inbound} of decisions) {
+  for (const {path, created, inbound, changesLive = false, superseded = false} of decisions) {
+    const number = decisionNumber(path);
+    const isCited = number !== null && cited.has(number);
+    const isLast = number === `D${last}`;
+    if (superseded && !isCited && !isLast) {
+      archive.push({path, to: archivePath(project, path)});
+      continue;
+    }
     const shipped = implemented.get(path);
     if (shipped !== undefined) {
-      if (shipped <= cutoff) decided.push({path, implemented: shipped});
+      if (shipped <= cutoff && !changesLive) decided.push({path, implemented: shipped});
       continue;
     }
     if (backfilled || !(String(created).slice(0, 10) <= cutoff)) continue;
-    const number = decisionNumber(path);
     let by = null;
-    if (number !== null && cited.has(number)) by = 'cited';
+    if (isCited) by = 'cited';
     else if (inbound?.length) by = 'linked';
-    else if (number === `D${last}`) by = 'last';
+    else if (isLast) by = 'last';
+    else if (changesLive) by = 'changes';
     if (by === null) archive.push({path, to: archivePath(project, path)});
     else kept.push({path, by});
   }
@@ -234,6 +242,35 @@ const monthTexts = async (api, text, folder) => {
   return pool(paths.map(path => () => text(`/data/${path}`)));
 };
 
+// By number, or, where one has none, by the day it was made.
+const isLater = (a, b) => {
+  const [m, n] = [a, b].map(row => decisionNumber(row.filePath));
+  return m !== null && n !== null
+    ? Number(m.slice(1)) > Number(n.slice(1))
+    : String(a.created).slice(0, 10) > String(b.created).slice(0, 10);
+};
+
+// Of the decisions in `live`, a map by path, those a later one supersedes, and every note that revises
+// or supersedes one. The server can type a link backwards ("[[x]] replaces …"), so a `supersedes` from
+// any other note archives nothing.
+const changesTo = async (api, live) => {
+  const changing = new Set();
+  const superseded = new Set();
+  for (let offset = 0; ;) {
+    const page = await api('GET', `/edges?type=supersedes,revises&limit=100&offset=${offset}`);
+    if (!page?.items?.length) return {changing, superseded};
+    for (const {type, from, to} of page.items) {
+      const earlier = live.get(to.filePath);
+      if (earlier === undefined) continue;
+      changing.add(from.filePath);
+      const later = type === 'supersedes' ? live.get(from.filePath) : undefined;
+      if (later !== undefined && isLater(later, earlier)) superseded.add(to.filePath);
+    }
+    offset += page.items.length;
+    if (offset >= page.total) return {changing, superseded};
+  }
+};
+
 // The notes directly in a folder, never its `_about.md` or a subfolder's.
 const piecesIn = async (api, folder) => {
   const prefix = `${folder}/`;
@@ -254,9 +291,10 @@ const piecesIn = async (api, folder) => {
 };
 
 // `api` throws `<status> on <method> <path>` past 299. `text` answers '' for a note not there, and
-// reads the month files, since a month of one line would read as JSON. `links` asks the backlinks
-// only a run that moves decisions needs. A project can hold a thousand notes, and past a burst the server
-// refuses the calls of every session on the account, so each list is read a few at a time.
+// reads the month files, since a month of one line would read as JSON. `links` reads which notes
+// link to a decision, as only a run that moves decisions needs. A project can hold a thousand notes,
+// and past a burst the server refuses the calls of every session on the account, so each list is read
+// a few at a time.
 export const gather = async ({api, text, project, today, agents = '', links = true}) => {
   const base = `projects/${project}`;
   const pieces = await piecesIn(api, `${base}/learnings`);
@@ -303,16 +341,23 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
   const cited = citedOf([...views, agents]);
   const backfilled = marks.some(mark => mark.kind === 'backfill');
   const cutoff = daysBefore(today, DECISION_DAYS);
+  const {changing, superseded} =
+    links && rows.length
+      ? await changesTo(api, new Map(rows.map(row => [row.filePath, row])))
+      : {changing: new Set(), superseded: new Set()};
   const decisions = await pool(
     rows.map(row => async () => {
-      const number = decisionNumber(row.filePath);
+      const path = row.filePath;
+      const changed = {changesLive: changing.has(path), superseded: superseded.has(path)};
       const asked =
         links &&
         !backfilled &&
         String(row.created).slice(0, 10) <= cutoff &&
-        !cited.has(number ?? '');
+        !cited.has(decisionNumber(path) ?? '') &&
+        !changed.changesLive &&
+        !changed.superseded;
       const inbound = asked ? await liveLinks(api, row.recordId) : null;
-      return {path: row.filePath, created: row.created, inbound};
+      return {path, created: row.created, inbound, ...changed};
     })
   );
   return {project, today, lessons, decisions, marks, sessions, cited, stack};
