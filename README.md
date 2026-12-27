@@ -847,8 +847,9 @@ in Grok Build, and in the Kiro CLI.
   suggestions that pile up as notes change. Your team sees every change, in the notes. Its cost
   grows with the notes that anyone changed since the last sweep. See [/sweep](#sweep).
 
-Each ends with what the run used, by model. For what we measured, and how to choose a cheaper model,
-see [Which model the agents run on](#which-model-the-agents-run-on).
+Each ends with what the run used, by model, except in Grok Build and Kiro: `grok` counts no agent's
+tokens, and Kiro shows the credits itself after each turn. For what we measured, and how to choose a
+cheaper model, see [Which model the agents run on](#which-model-the-agents-run-on).
 
 ## /sweep
 
@@ -1026,11 +1027,11 @@ back.
   it already, that rule is proposed for your own rules, in the words it has there, so you don't get
   a second copy. The other project keeps its own until you pick it in `/pc rules`.
 - **After,** it lists each proposal with its address, whether the rules you accepted earlier held,
-  and the tokens its readers used. A wish it can't read goes to the project's Inbox as a question to
-  you. The project's and the team's rules that you had to repeat go there as one item, with clearer
-  words or with what a check, such as a hook, would look for. A repeated rule of your own, from your
-  rules note or from your agent's own file, such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`,
-  is shown to you alone.
+  and, except in Grok Build and Kiro, the tokens its readers used. A wish it can't read goes to the
+  project's Inbox as a question to you. The project's and the team's rules that you had to repeat go
+  there as one item, with clearer words or with what a check, such as a hook, would look for. A
+  repeated rule of your own, from your rules note or from your agent's own file, such as
+  `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`, is shown to you alone.
 - **What stays on your machine:** the pages it cuts from the sessions your agent keeps, which it
   removes after the run, and what it met only once. The commands you run with `!` are left out, and
   in Claude Code the text you paste. The other agents don't mark a paste, so there the agents that
@@ -1251,8 +1252,8 @@ from the cache. `/sweep` read 0.5 million for 3 summaries and 5 suggestions, and
 and 5, over half of them from the cache. In the Kiro CLI, `/pc reflect` used 0.3 to 0.9 of the
 plan's credits for the same 8 messages on Qwen3 Coder Next, and 1.3 to 1.9 on MiniMax M2.5. `/sweep`
 used 1.3 to 1.4 for 3 summaries and 5 suggestions on Qwen3 Coder Next. We compared no other models.
-Each run's report says what it used, by model, but in Kiro, which shows the credits itself after
-each turn.
+Each run's report says what it used, by model, except in Grok Build, whose `grok` counts no agent's
+tokens, and in Kiro, which shows the credits itself after each turn.
 
 ## Leases
 
