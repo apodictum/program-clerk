@@ -574,6 +574,15 @@ test('the GitHub line from the stored baseline', t => {
     githubLine({...block, ci: {conclusion: null, status: 'queued'}}, NOW),
     /; CI queued;/
   );
+  const unrun = {conclusion: null, status: 'incomplete', unrun: ['a', 'b', 'c']};
+  t.matchString(
+    githubLine({...block, ci: unrun}, NOW),
+    /; CI incomplete \(no machine ran a, b, c\);/
+  );
+  t.matchString(
+    githubLine({...block, ci: {...unrun, unrun: ['a', 'b', 'c', 'd', 'e']}}, NOW),
+    /; CI incomplete \(no machine ran a, b, c, and 2 more\);/
+  );
   t.equal(githubLine(null, NOW), null);
 });
 

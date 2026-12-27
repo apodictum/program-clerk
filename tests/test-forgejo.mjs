@@ -251,6 +251,40 @@ test('a repository read: a first look reads no comments, a second asks who a new
   }
 });
 
+test("a commit's cancelled jobs read as cancelled, and a failed one as a failure", async t => {
+  const home = scratch();
+  try {
+    const env = {XDG_STATE_HOME: home};
+    saveForgeToken(instanceOf(URL_), TOKEN, env);
+    const ciWith = async (state, statuses) => {
+      const extra = {'repos/org/app/commits/main/status': {state, statuses}};
+      const {http} = httpStub(routesOf({extra}));
+      const where = {path: 'org/app', host: 'git.example.com', project: 'app', login: 'org'};
+      return (await collectForgejo({...where, http, env, now: NOW})).snapshot.ci;
+    };
+    const status = (context, state, description) => ({context, status: state, description});
+    const passed = status('linux', 'success', 'Successful in 3s');
+    const failed = status('windows', 'failure', 'Failing after 3s');
+    for (const said of ['Has been cancelled', 'Canceled after 0s']) {
+      const mac = status('mac', 'failure', said);
+      const ci = await ciWith('failure', [passed, mac]);
+      t.deepEqual([ci.name, ci.conclusion], ['mac', 'cancelled'], said);
+      const skipped = status('deploy', 'skipped', 'Has been skipped');
+      const beside = await ciWith('failure', [skipped, mac]);
+      t.deepEqual([beside.name, beside.conclusion], ['mac', 'cancelled'], 'beside a skipped one');
+      const both = await ciWith('failure', [mac, failed]);
+      t.deepEqual([both.name, both.conclusion], ['windows', 'failure']);
+    }
+    t.equal((await ciWith('success', [passed])).conclusion, 'success');
+    t.equal(
+      (await ciWith('pending', [status('mac', 'pending', 'Waiting to run')])).conclusion,
+      null
+    );
+  } finally {
+    removeAll(home);
+  }
+});
+
 test('a private repository is read only when tracked, and no token is an error entry', async t => {
   const home = scratch();
   try {

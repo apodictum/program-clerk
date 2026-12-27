@@ -292,13 +292,20 @@ export const keepClosed = (items, baseline, now) => {
     if (!items[n] && old.state !== 'open' && old.updatedAt >= keepAfter) items[n] = old;
 };
 
-// A commit's workflows read as one: each workflow's newest run counts, and one that did not succeed
-// wins, so a passing style check never hides failing tests.
-const runOfCommit = runs => {
+const newestOfEach = runs => {
   const latest = new Map();
   for (const r of runs) if (!latest.has(r.workflow_id)) latest.set(r.workflow_id, r);
-  const each = [...latest.values()];
-  return each.find(r => r.conclusion !== 'success') ?? each[0];
+  return [...latest.values()];
+};
+
+const GREEN = new Set(['success', 'skipped', 'neutral']);
+
+// GitHub cancels a job that no machine takes, and ends its run as a failure.
+const unrunOf = jobs => {
+  const red = jobs.filter(job => !GREEN.has(job.conclusion));
+  return red.every(job => job.conclusion === 'cancelled' && !job.runner_id)
+    ? red.map(job => job.name)
+    : [];
 };
 
 const ciOf = (run, pullRequest) => ({
@@ -310,9 +317,20 @@ const ciOf = (run, pullRequest) => ({
   ...(pullRequest ? {pullRequest} : {})
 });
 
+/** `ci` with no result where its only red jobs are `unrun`, the names of the ones no machine ran. */
+export const withUnrun = (ci, unrun) =>
+  unrun.length === 0
+    ? ci
+    : {
+        ...ci,
+        status: 'incomplete',
+        conclusion: null,
+        unrun: unrun.map(name => clip(name.replace(/\s+/g, ' '), 60))
+      };
+
 const concluded = ci => ci?.conclusion ?? ci?.lastConclusion ?? null;
 
-// A run in progress carries the last conclusion, which its end is compared with.
+// A run with no conclusion carries the last one, which the next is compared with.
 export const keepConclusion = (ci, baseline) => {
   const last = concluded(baseline?.ci);
   return ci && !ci.conclusion && last !== null ? {...ci, lastConclusion: last} : ci;
@@ -627,12 +645,37 @@ const readRepo = async ({
       throw err;
     }
   };
+  // Only a whole list of jobs shows that none of them failed.
+  const unrunJobs = run =>
+    guard(
+      'ci:jobs',
+      async () => {
+        const {jobs, total_count} = await api(`${R}/actions/runs/${run.id}/jobs?per_page=100`);
+        return jobs.length < total_count ? [] : unrunOf(jobs);
+      },
+      []
+    );
+  // A commit's workflows read as one: each one's newest run counts, and one that did not succeed
+  // wins, so a passing style check never hides failing tests, nor does one that no machine ran.
+  const ciOfCommit = async (runs, pullRequest) => {
+    const each = newestOfEach(runs);
+    let unrun = null;
+    for (const run of each) {
+      if (run.conclusion === 'success') continue;
+      const ci = ciOf(run, pullRequest);
+      if (run.conclusion !== 'failure') return ci;
+      const read = withUnrun(ci, await unrunJobs(run));
+      if (read === ci) return ci;
+      unrun ??= read;
+    }
+    return unrun ?? ciOf(each[0], pullRequest);
+  };
   const ci = await guard(
     'ci',
     async () => {
       const tip = await tipOf();
       const own = tip === null ? [] : await branchRuns(`&head_sha=${tip}`);
-      if (own.length > 0) return ciOf(runOfCommit(own));
+      if (own.length > 0) return ciOfCommit(own);
       const runs = await branchRuns();
       const head = runs[0] ?? null;
       const merged = (
@@ -642,11 +685,10 @@ const readRepo = async ({
         .sort((a, b) => b.merged_at.localeCompare(a.merged_at));
       for (const p of merged) {
         const prRuns = await runsBy(`event=pull_request&head_sha=${p.head.sha}`);
-        if (prRuns.length > 0)
-          return ciOf(runOfCommit(prRuns), {number: p.number, mergedAt: p.merged_at});
+        if (prRuns.length > 0) return ciOfCommit(prRuns, {number: p.number, mergedAt: p.merged_at});
       }
       if (head) {
-        const last = ciOf(runOfCommit(runs.filter(r => r.head_sha === head.head_sha)));
+        const last = await ciOfCommit(runs.filter(r => r.head_sha === head.head_sha));
         return baseline?.ci?.updatedAt > last.updatedAt ? baseline.ci : last;
       }
       // Dependabot's and code scanning's workflows are `dynamic/`; a file of ours with no run is a miss.

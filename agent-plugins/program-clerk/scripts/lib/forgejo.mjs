@@ -98,15 +98,23 @@ const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 // A commit's statuses read as one: GitHub's words for a finished state, so `ci.conclusion` reads alike.
 const CONCLUSION = {success: 'success', failure: 'failure', error: 'failure', warning: 'success'};
 
+// Both report a cancelled job as a failure, one that no runner took included, and only its text, in
+// Forgejo's words or in Gitea's, says that it was cancelled.
+const CANCELLED = /^(?:has been cancelled|canceled after )/i;
+const isCancelled = s => s.status === 'failure' && CANCELLED.test(s.description ?? '');
+
 const ciOf = combined => {
   if (!combined?.state || !combined.statuses?.length) return null;
-  const failing = combined.statuses.find(s => s.status !== 'success') ?? combined.statuses[0];
+  const {statuses} = combined;
+  const red = statuses.filter(s => CONCLUSION[s.status] === 'failure');
+  const failed = red.find(s => !isCancelled(s));
+  const shown = failed ?? red[0] ?? statuses.find(s => s.status !== 'success') ?? statuses[0];
   return {
-    name: failing.context ?? 'status',
+    name: shown.context ?? 'status',
     status: combined.state,
-    conclusion: CONCLUSION[combined.state] ?? null,
-    updatedAt: failing.updated_at ?? null,
-    htmlUrl: failing.target_url || null
+    conclusion: red.length > 0 && !failed ? 'cancelled' : (CONCLUSION[combined.state] ?? null),
+    updatedAt: shown.updated_at ?? null,
+    htmlUrl: shown.target_url || null
   };
 };
 

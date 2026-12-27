@@ -7,6 +7,14 @@ const NOW = Date.parse('2026-12-05T12:00:00Z');
 const BEFORE = '2026-12-01T00:00:00.000Z';
 const PATH = 'group/sub/shop';
 const P = 'projects/42';
+const FAILED_JOBS = `${P}/pipelines/9/jobs?scope=failed`;
+const failedJob = (name, failure_reason, started_at = null) => ({
+  name,
+  failure_reason,
+  started_at,
+  status: 'failed',
+  allow_failure: false
+});
 const WEB = `https://gitlab.com/${PATH}`;
 
 // The query parameters a read adds as it pages or windows; a stub route is the rest.
@@ -81,8 +89,14 @@ const routesOf = ({issues = [], mrs = [], visibility = 'public', extra = {}} = {
     }
   ],
   [`${P}/pipelines?ref=main`]: [
-    {status: 'failed', updated_at: '2026-12-04T00:00:00Z', web_url: `${WEB}/-/pipelines/9`}
+    {
+      id: 9,
+      status: 'failed',
+      updated_at: '2026-12-04T00:00:00Z',
+      web_url: `${WEB}/-/pipelines/9`
+    }
   ],
+  [FAILED_JOBS]: [failedJob('test', 'script_failure', '2026-12-04T00:00:00Z')],
   ...extra
 });
 
@@ -228,6 +242,41 @@ test('a self-managed instance is named on every call and in the entry', async t 
     problem: 'signed-out',
     message: `${HOST} has not been authenticated`
   });
+});
+
+test('a pipeline whose failed jobs no runner took has no result, and names them', async t => {
+  const ciWith = async jobs => {
+    const entry = await collect(glabStub(routesOf({extra: {[FAILED_JOBS]: jobs}})).glab);
+    t.deepEqual(entry.errors, []);
+    return entry.snapshot.ci;
+  };
+  const allowed = {
+    ...failedJob('lint', 'script_failure', '2026-12-04T00:00:00Z'),
+    allow_failure: true
+  };
+  for (const reason of [
+    'stuck_or_timeout_failure',
+    'stuck_pending_with_matching_runners',
+    'stuck_pending_no_matching_runners',
+    'no_matching_runner'
+  ]) {
+    const ci = await ciWith([failedJob('mac', reason), allowed]);
+    t.deepEqual([ci.status, ci.conclusion, ci.unrun], ['incomplete', null, ['mac']], reason);
+  }
+  const stuck = failedJob('mac', 'stuck_or_timeout_failure');
+  for (const [why, jobs] of [
+    ['a job that ran too', [stuck, failedJob('test', 'script_failure', '2026-12-04T00:00:00Z')]],
+    [
+      'a job that stopped answering on its runner',
+      [failedJob('mac', 'stuck_or_timeout_failure', '2026-12-04T00:00:00Z')]
+    ],
+    ['no compute minutes left', [failedJob('mac', 'ci_quota_exceeded')]],
+    ['no failed job of its own', [allowed]],
+    ['jobs past the page', Array.from({length: 100}, () => stuck)]
+  ]) {
+    const ci = await ciWith(jobs);
+    t.deepEqual([ci.conclusion, ci.unrun], ['failure', undefined], why);
+  }
 });
 
 test('no pipeline is no CI, and a failed read is a CI error, never a pipeline', async t => {

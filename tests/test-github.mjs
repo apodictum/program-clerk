@@ -653,6 +653,7 @@ const movedRoutes = () => ({
         created_at: '2026-11-15T12:00:00Z'
       },
       {
+        id: 2,
         event: 'push',
         name: 'CI',
         status: 'completed',
@@ -662,6 +663,10 @@ const movedRoutes = () => ({
         html_url: `${WEB}/actions/runs/2`
       }
     ]
+  },
+  [`${R}/actions/runs/2/jobs`]: {
+    total_count: 1,
+    jobs: [{name: 'Tests', conclusion: 'failure', runner_id: 7}]
   }
 });
 
@@ -1321,6 +1326,7 @@ test("another repository's baseline counts as none", async t => {
 });
 
 const ciRun = (event, conclusion, created_at, extra = {}) => ({
+  id: created_at,
   event,
   name: 'CI',
   status: 'completed',
@@ -1330,6 +1336,9 @@ const ciRun = (event, conclusion, created_at, extra = {}) => ({
   html_url: `${WEB}/actions/runs/${created_at}`,
   ...extra
 });
+const jobsOf = id => `${R}/actions/runs/${id}/jobs`;
+const job = (name, conclusion, runner_id = 7) => ({name, conclusion, runner_id});
+const jobList = (jobs, total_count = jobs.length) => ({total_count, jobs});
 const closedPr = (number, merged_at, sha) => ({number, merged_at, head: {sha}});
 
 test("CI: the runs of the branch's newest commit answer, whatever the list of runs says", async t => {
@@ -1343,13 +1352,81 @@ test("CI: the runs of the branch's newest commit answer, whatever the list of ru
   routes[`${R}/actions/runs?branch=main`] = {
     workflow_runs: [ciRun('push', 'success', '2026-06-23T00:00:00Z')]
   };
+  routes[jobsOf('2026-11-16T00:00:00Z')] = jobList([job('Tests', 'failure')]);
   const {gh, calls} = ghStub(routes);
   const entry = await collect(gh);
   t.deepEqual(entry.errors, []);
   t.equal(entry.snapshot.ci.conclusion, 'failure');
   const asked = calls.map(args => args.at(-1)).filter(route => /actions|pulls\?/.test(route));
-  t.equal(asked.length, 1, 'and nothing else is asked');
+  t.equal(asked.length, 2, "and nothing else is asked but the red run's jobs");
   t.matchString(asked[0], /per_page=100/, 'with room for the runs that are not CI');
+});
+
+test('CI: a run whose red jobs no machine ran has no result, and carries the last', async t => {
+  const collectWith = (runs, jobs, baseline) => {
+    const routes = quietRoutes();
+    routes[TIP_RUNS] = {workflow_runs: runs};
+    for (const [id, list] of Object.entries(jobs)) routes[jobsOf(id)] = list;
+    return collect(ghStub(routes).gh, {baseline});
+  };
+  const at = n => `2026-11-1${n}T00:00:00Z`;
+  const passed = await collectWith([ciRun('push', 'success', at(1))], {});
+  const red = ciRun('push', 'failure', at(2));
+  const unrun = [
+    job('Linux', 'success'),
+    job('Mac 1', 'cancelled', 0),
+    job('Mac 2', 'cancelled', 0)
+  ];
+
+  const none = await collectWith([red], {[at(2)]: jobList(unrun)}, passed.snapshot);
+  t.deepEqual(none.snapshot.ci, {
+    name: 'CI',
+    status: 'incomplete',
+    conclusion: null,
+    updatedAt: at(2),
+    htmlUrl: `${WEB}/actions/runs/${at(2)}`,
+    unrun: ['Mac 1', 'Mac 2'],
+    lastConclusion: 'success'
+  });
+  t.deepEqual([none.events, none.errors], [[], []], 'no movement');
+  const later = await collectWith(
+    [ciRun('push', 'failure', at(3))],
+    {[at(3)]: jobList([job('Linux', 'failure')])},
+    none.snapshot
+  );
+  t.deepEqual(
+    later.events.map(e => [e.kind, e.from, e.to]),
+    [['ci.conclusion', 'success', 'failure']],
+    'the next failure is told against the last result'
+  );
+  const needing = jobList([...unrun, job('Deploy', 'skipped', 0)]);
+  t.equal((await collectWith([red], {[at(2)]: needing})).snapshot.ci.status, 'incomplete');
+
+  for (const [why, list] of [
+    ['a job that ran and failed', jobList([...unrun, job('Windows', 'failure')])],
+    ['a job stopped on its machine', jobList([...unrun, job('Windows', 'cancelled')])],
+    ['a job refused a machine for another reason', jobList([job('Linux', 'failure', 0)])],
+    ['jobs past the page', jobList(unrun, 101)],
+    ['no red job', jobList([job('Linux', 'success')])]
+  ]) {
+    const {ci} = (await collectWith([red], {[at(2)]: list})).snapshot;
+    t.deepEqual([ci.conclusion, ci.unrun], ['failure', undefined], why);
+  }
+  const unread = await collectWith([red], {});
+  t.equal(unread.snapshot.ci.conclusion, 'failure');
+  t.deepEqual(
+    unread.errors.map(e => [e.where, e.status]),
+    [['ci:jobs', 404]]
+  );
+
+  const own = {[at(2)]: jobList(unrun), [at(3)]: jobList([job('Lint', 'failure')])};
+  const lint = ciRun('push', 'failure', at(3), {name: 'Lint', workflow_id: 2});
+  const both = [{...red, created_at: at(4), workflow_id: 1}, lint];
+  const {ci} = (await collectWith(both, own)).snapshot;
+  t.deepEqual([ci.name, ci.conclusion], ['Lint', 'failure'], 'another workflow failed');
+  const style = ciRun('push', 'success', at(5), {name: 'Style', workflow_id: 3});
+  const mixed = await collectWith([style, {...red, workflow_id: 1}], own);
+  t.equal(mixed.snapshot.ci.status, 'incomplete', "another's pass hides nothing");
 });
 
 test('CI: for a commit with no run, the list is read by time, never over a newer stored run', async t => {

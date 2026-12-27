@@ -13,7 +13,8 @@ import {
   LEAN_SCAN_CAP,
   latestComment,
   readerOf,
-  runGh
+  runGh,
+  withUnrun
 } from './github.mjs';
 
 export const GITLAB_HOST = 'gitlab.com';
@@ -42,6 +43,24 @@ const CONCLUSION = {
   skipped: 'skipped',
   manual: 'action_required'
 };
+
+// Why GitLab fails a job that no runner took. The first, from an older instance, is also a running
+// job's that stopped answering, which has its start.
+const NO_RUNNER = new Set([
+  'stuck_or_timeout_failure',
+  'stuck_pending_with_matching_runners',
+  'stuck_pending_no_matching_runners',
+  'no_matching_runner'
+]);
+
+const unrunOf = failed => {
+  const red = failed.filter(job => !job.allow_failure);
+  return red.every(job => !job.started_at && NO_RUNNER.has(job.failure_reason))
+    ? red.map(job => job.name)
+    : [];
+};
+
+const JOBS_PAGE = 100;
 
 const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
@@ -211,6 +230,18 @@ const readProject = async ({
       htmlUrl: r._links?.self ?? null
     };
 
+  // A page that is full may not hold every failed job.
+  const unrunJobs = pipeline =>
+    guard(
+      'ci:jobs',
+      async () => {
+        const failed = await api(
+          `${P}/pipelines/${pipeline.id}/jobs?scope=failed&per_page=${JOBS_PAGE}`
+        );
+        return failed.length < JOBS_PAGE ? unrunOf(failed) : [];
+      },
+      []
+    );
   // The list, never `pipelines/latest`, which an older instance lacks: it is empty with no pipeline.
   const ci = await guard(
     'ci',
@@ -219,13 +250,14 @@ const readProject = async ({
         `${P}/pipelines?ref=${encodeURIComponent(meta.defaultBranch)}&per_page=1`
       );
       if (!p) return null;
-      return {
+      const read = {
         name: 'pipeline',
         status: p.status,
         conclusion: CONCLUSION[p.status] ?? null,
         updatedAt: p.updated_at,
         htmlUrl: p.web_url
       };
+      return p.status === 'failed' ? withUnrun(read, await unrunJobs(p)) : read;
     },
     null
   );

@@ -713,6 +713,11 @@ the newest run of the branch or of a pull request merged since stands in. A repo
 active workflow file has no CI, and the line leaves CI out. When a workflow file has no run the
 reader finds, or the read fails, the line says `CI unknown` and why.
 
+When GitHub or GitLab has no machine free for a job, it ends the run as failed, though no test
+failed. When such jobs are the only ones that didn't pass, the line says `CI incomplete` and names
+them, and the next result is compared with the one before that run. Forgejo and Gitea don't say why
+a job was cancelled, so there the line says `CI cancelled`.
+
 A private repository is read only when an admin of the account opts it in, since its threads reach
 every member. The digest says when the checkout's repository is private and no admin has opted it
 in. An admin lists the repository by its address in the frontmatter of

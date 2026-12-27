@@ -256,9 +256,16 @@ export const briefLines = (
     logLine(brief.latestLog)
   ].filter(Boolean);
 
+const UNRUN_SHOWN = 3;
+
+const unrunText = names => {
+  const more = names.length - UNRUN_SHOWN;
+  return ` (no machine ran ${names.slice(0, UNRUN_SHOWN).join(', ')}${more > 0 ? `, and ${more} more` : ''})`;
+};
+
 /** A collected CI run's state, and the pull request whose run it was, which may be weeks old. */
 export const ciText = ci =>
-  `${ci.conclusion ?? ci.status}${ci.pullRequest ? `, PR #${ci.pullRequest.number} merged ${String(ci.pullRequest.mergedAt).slice(0, 10)}` : ''}`;
+  `${ci.conclusion ?? ci.status}${ci.unrun ? unrunText(ci.unrun) : ''}${ci.pullRequest ? `, PR #${ci.pullRequest.number} merged ${String(ci.pullRequest.mergedAt).slice(0, 10)}` : ''}`;
 
 // A host that is no forge's own may run any of them, so each one's baseline is named.
 export const baselinesOf = who => {
