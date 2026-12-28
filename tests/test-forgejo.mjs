@@ -369,14 +369,15 @@ test('the token script saves, checks, lists, and removes a token, and never prin
         env,
         out,
         stdin: Readable.from(['two words\n']),
-        ask: () => {}
+        ask: () => {},
+        http
       }),
       /a token is one word/
     );
     saveForgeToken({host: 'git.example.com', url: URL_}, `${TOKEN}\nthe laptop's token`, env);
     t.equal(forgeTokenOf('git.example.com', env), null, 'a file with more than a token holds none');
     lines.length = 0;
-    await run(['token', 'show', 'git.example.com'], {env, out});
+    await run(['token', 'show', 'git.example.com'], {env, out, http});
     t.deepEqual(
       lines,
       ['no token saved for git.example.com'],

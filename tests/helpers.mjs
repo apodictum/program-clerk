@@ -6,6 +6,13 @@ import {fileURLToPath} from 'node:url';
 
 export {DEAD, fakeServer, waitFor} from './fake-server.mjs';
 
+// No test starts the tester's own CLI of a forge or reads their git configuration: every process a test
+// starts inherits these. Windows runs no shell script by its name, so its tests give a stub.
+process.env.GIT_CONFIG_GLOBAL = fileURLToPath(new URL('stand-ins/gitconfig', import.meta.url));
+if (process.platform !== 'win32')
+  process.env.PATH =
+    fileURLToPath(new URL('stand-ins/bin', import.meta.url)) + delimiter + process.env.PATH;
+
 export const HOOKS = new URL('../plugins/program-clerk/scripts/hooks/', import.meta.url);
 
 export const host = hostname().split('.')[0];

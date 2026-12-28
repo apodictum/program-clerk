@@ -1,0 +1,3 @@
+# What git reads in the tests in place of the tester's own configuration.
+[core]
+	excludesFile =

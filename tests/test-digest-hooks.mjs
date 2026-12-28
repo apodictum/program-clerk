@@ -1,5 +1,5 @@
 import {execFile} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -138,8 +138,10 @@ test('/pickup shows the digest and puts it in the context behind a random tag', 
 
 test("/pickup names the session after its project, and never over the person's own name", async t => {
   await withRepo(async ({home, server}) => {
-    const repo = makeRepo(join(home, 'checkout'));
-    server.projects.set('github.com/example/checkout', 'p');
+    // With no origin, it reads no forge.
+    const repo = makeRepo(join(home, 'checkout'), null);
+    mkdirSync(join(repo, '.program-clerk'));
+    writeFileSync(join(repo, '.program-clerk', 'project'), 'p\n');
     const env = hookEnv(home, server.base);
     const titleOf = async (payload, more = {}) => {
       const r = await runHook(

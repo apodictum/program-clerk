@@ -85,33 +85,52 @@ test('gitlab.com is known from the address with its groups, a self-managed host 
 });
 
 test("a self-hosted host is placed by the trackers, then by the person's CLI logins", async t => {
-  const asked = [];
-  const cli = (gh, glab) => ({
-    gh: async args => (asked.push(`gh ${args.join(' ')}`), {code: gh}),
-    glab: async args => (asked.push(`glab ${args.join(' ')}`), {code: glab})
-  });
-  const none = {trackers: []};
-  t.equal((await placeRemote('git@github.com:o/r.git', none, cli(0, 0))).forge.kind, 'github');
-  t.equal((await placeRemote('git@acme.ghe.com:o/r.git', none, cli(0, 0))).forge.kind, 'github');
-  t.equal((await placeRemote('git@gitlab.com:g/p.git', none, cli(0, 0))).forge.kind, 'gitlab');
-  t.deepEqual(asked, [], 'a host known from its address needs no question');
+  const home = scratch();
+  try {
+    const asked = [];
+    const cli = (gh, glab) => ({
+      gh: async args => (asked.push(`gh ${args.join(' ')}`), {code: gh}),
+      glab: async args => (asked.push(`glab ${args.join(' ')}`), {code: glab}),
+      gt: async args => (asked.push(`gt ${args.join(' ')}`), {code: 1, out: '', err: ''}),
+      env: {XDG_STATE_HOME: home}
+    });
+    const none = {trackers: []};
+    t.equal((await placeRemote('git@github.com:o/r.git', none, cli(0, 0))).forge.kind, 'github');
+    t.equal((await placeRemote('git@acme.ghe.com:o/r.git', none, cli(0, 0))).forge.kind, 'github');
+    t.equal((await placeRemote('git@gitlab.com:g/p.git', none, cli(0, 0))).forge.kind, 'gitlab');
+    t.deepEqual(asked, [], 'a host known from its address needs no question');
 
-  const declared = {trackers: [{kind: 'gitlab', ref: 'group/shop', host: SELF}]};
-  const placed = await placeRemote(`git@${SELF}:group/shop.git`, declared, cli(0, 1));
-  t.deepEqual([placed.forge.kind, placed.path, placed.server], ['gitlab', 'group/shop', true]);
-  t.deepEqual(asked, [], 'a declared host needs no question either');
+    const declared = {trackers: [{kind: 'gitlab', ref: 'group/shop', host: SELF}]};
+    const placed = await placeRemote(`git@${SELF}:group/shop.git`, declared, cli(0, 1));
+    t.deepEqual([placed.forge.kind, placed.path, placed.server], ['gitlab', 'group/shop', true]);
+    t.deepEqual(asked, [], 'a declared host needs no question either');
 
-  t.equal((await placeRemote(`git@${SERVER}:team/app.git`, none, cli(0, 1))).forge.kind, 'github');
-  t.deepEqual(asked, [`gh auth status --hostname ${SERVER}`], "the person's gh login names it");
-  asked.length = 0;
-  t.equal((await placeRemote(`git@${SELF}:group/shop.git`, none, cli(1, 0))).forge.kind, 'gitlab');
-  t.deepEqual(
-    asked,
-    [`gh auth status --hostname ${SELF}`, `glab auth status --hostname ${SELF}`],
-    "then glab's"
-  );
-  t.equal(await placeRemote(`git@${SELF}:group/shop.git`, none, cli(1, 1)), null, 'no login');
-  t.equal(await placeRemote('', none, cli(0, 0)), null, 'no remote');
+    t.equal(
+      (await placeRemote(`git@${SERVER}:team/app.git`, none, cli(0, 1))).forge.kind,
+      'github'
+    );
+    t.deepEqual(asked, [`gh auth status --hostname ${SERVER}`], "the person's gh login names it");
+    asked.length = 0;
+    t.equal(
+      (await placeRemote(`git@${SELF}:group/shop.git`, none, cli(1, 0))).forge.kind,
+      'gitlab'
+    );
+    t.deepEqual(
+      asked,
+      [`gh auth status --hostname ${SELF}`, `glab auth status --hostname ${SELF}`],
+      "then glab's"
+    );
+    asked.length = 0;
+    t.equal(await placeRemote(`git@${SELF}:group/shop.git`, none, cli(1, 1)), null, 'no login');
+    t.deepEqual(
+      asked.map(line => line.split(' ')[0]),
+      ['gh', 'glab', 'gt'],
+      'once each CLI has said so'
+    );
+    t.equal(await placeRemote('', none, cli(0, 0)), null, 'no remote');
+  } finally {
+    removeAll(home);
+  }
 });
 
 test('Codeberg is known from its address, a Forgejo host by its saved token before any CLI', async t => {
@@ -124,10 +143,11 @@ test('Codeberg is known from its address, a Forgejo host by its saved token befo
     const cli = {
       gh: async args => (asked.push(args.join(' ')), {code: 1}),
       glab: async args => (asked.push(args.join(' ')), {code: 1}),
+      gt: async args => (asked.push(args.join(' ')), {code: 1, out: '', err: ''}),
       env
     };
     t.equal(await placeRemote('git@git.example.com:o/r.git', {trackers: []}, cli), null);
-    t.equal(asked.length, 2, 'with no token, each CLI is asked');
+    t.equal(asked.length, 3, 'with no token, each CLI is asked');
     asked.length = 0;
     saveForgeToken(instanceOf('http://git.example.com:3000'), 'fixture', env);
     const placed = await placeRemote('git@git.example.com:o/r.git', {trackers: []}, cli);

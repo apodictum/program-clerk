@@ -25,11 +25,7 @@ jobs:
           node-version: ${{matrix.node-version}}
       - run: npm ci
       - run: npm test
-      # A key saved in the home folder must reach no test: each names its own state folder.
-      - name: npm test, with a decoy key in the home folder
+      # The key, the commands, and the git settings of whoever runs the tests must reach none of them.
+      - name: npm test, in a home of decoys
         if: runner.os == 'Linux'
-        run: |
-          home=$(mktemp -d)
-          mkdir -p "$home/.local/state/program-clerk"
-          printf 'pck_decoy0000000000\n' > "$home/.local/state/program-clerk/key"
-          HOME="$home" npm test
+        run: npm run test:decoys

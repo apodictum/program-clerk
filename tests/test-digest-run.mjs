@@ -613,7 +613,9 @@ test('glab missing or signed out, and a self-managed host: a line naming the fix
         items: [],
         api: fakeApi().api,
         gh: ghStub({}),
-        glab
+        glab,
+        gt: async () => ({code: 1, out: '', err: ''}),
+        env: {XDG_STATE_HOME: join(dir, 'state')}
       });
     let result = await run(
       glabFor(SHOP, {auth: {code: null, out: '', err: 'x', missing: true}}).glab

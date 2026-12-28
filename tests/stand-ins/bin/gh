@@ -1,0 +1,4 @@
+#!/bin/sh
+[ -z "$STARTED_LOG" ] || echo "${0##*/} $*" >> "$STARTED_LOG"
+echo "signed out: the tests start this in place of the tester's own" >&2
+exit 1

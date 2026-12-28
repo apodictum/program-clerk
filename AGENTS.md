@@ -617,6 +617,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - `npm run test:crlf`: the same on the working tree as a Windows checkout has it, with CRLF line
   ends, untracked files included. Run it before each push: CI's Windows jobs fail where a test or a
   script takes `\n` alone.
+- `npm run test:decoys`: the same in a home whose key, `gh`, `glab`, `gt`, and git settings are
+  decoys. CI runs it on Linux. It fails when a test starts one of those commands, so a test gives a
+  stub.
 - `npm run lint`: Prettier, then oxlint for a name that nothing binds, such as a missing import's,
   or that only CommonJS has (`.oxlintrc.json`). `npm run lint:fix`: Prettier alone.
 - `npm run packages`: the packages' copies of the plugin's scripts and skills.
