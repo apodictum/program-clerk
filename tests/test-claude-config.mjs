@@ -17,7 +17,7 @@ const MODULES = {
   'lib/queue.mjs': {SOURCE_RE: 'object', SOURCE_HELP: 'string', queueOf: 2, fileItem: 3},
   'lib/common.mjs': {NO_KEY: 'string', connectionOf: 0},
   'lib/http.mjs': {request: 2, call: 2},
-  'lib/checkout.mjs': {identityOf: 2},
+  'lib/checkout.mjs': {identityOf: 2, addressOf: 1},
   'lib/project.mjs': {projectAt: 3, keptProject: 2, findProject: 3},
   'lib/queue-cli.mjs': {run: 1},
   'lib/github.mjs': {
