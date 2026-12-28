@@ -576,7 +576,7 @@ const USE_FLOOR = 5;
 // the person to do, which `sayUpkeep` says once.
 export const upkeepLines = plan => {
   if (!plan) return [];
-  const {lessons, stack, use} = plan;
+  const {lessons, decisions, stack, use} = plan;
   const lines = [];
   if (plan.first && (lessons.total > 0 || stack.notes > 0)) {
     lines.push({
@@ -592,6 +592,13 @@ export const upkeepLines = plan => {
     lines.push({
       once: 'review',
       text: `${counted(lessons.due.length, 'stale lesson')} unused through the grace period, due for an agent's review, which the plugin does not run yet. Nothing for you to do.`
+    });
+  }
+  if (decisions.due.length > 0) {
+    lines.push({
+      once: 'decisions',
+      // `/pickup` reads no links, so one that changes a live decision, and stays, is in the count.
+      text: `Up to ${counted(decisions.due.length, 'decision')} whose work shipped over 30 days ago, due for an agent's review before the archive, which the plugin does not run yet. Nothing for you to do.`
     });
   }
   if (use.wraps >= USE_FLOOR && use.marking * 2 < use.wraps) {

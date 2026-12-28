@@ -667,9 +667,10 @@ repository now, and who saved a note or a log in it in the past week. The digest
   last CI result, what moved since the last look, and each open thread's title.
 - **Changed since the last session:** the notes written since, by title.
 - **Upkeep:** the data model's symptoms in the project's notes, each with what it costs and its way
-  out: retirement not yet run, lessons gone stale or due for review, wraps that rarely mark the
-  lessons they used, a stack written as a log, and a run of `/pc reflect` that is due. A line with
-  nothing for you to do shows once on each machine. The section is left out when there is none.
+  out: retirement not yet run, lessons gone stale, lessons or decisions due for review, wraps that
+  rarely mark the lessons they used, a stack written as a log, and a run of `/pc reflect` that is
+  due. A line with nothing for you to do shows once on each machine. The section is left out when
+  there is none.
 - **A tool to try:** once on each machine, that `/pc reflect` is there.
 - **Waiting for you:** how many proposed rules the account holds for a person to accept or reject,
   with the page's link, and how many items the project's Inbox holds to triage, the counts the
@@ -886,10 +887,11 @@ stale, by the data model in `skills/wrap/references/data-model.md`. Once, for th
 checkout you run it in, it also archives the decisions made before that, older than 30 days, that no
 plan, `feedback.md`, `AGENTS.md`, `CLAUDE.md`, or other live note still names. One that changes a
 decision still in place stays with it. Where decisions have numbers, the one with the highest stays,
-for the next to follow. Each sweep there also archives a decision that a later one supersedes,
-unless your plans, rules, or instruction files still cite it. Your agent finds the archived ones by
-a search that asks for the archive too. The summary names every change by note, and what was left
-for you: an item a pass found ambiguous stays pending, and the summary lists it.
+for the next to follow. While your decisions are sections of one note, none moves: that comes a
+month after a split makes each a note of its own. Each sweep there also archives a decision that a
+later one supersedes, unless your plans, rules, or instruction files still cite it. Your agent finds
+the archived ones by a search that asks for the archive too. The summary names every change by note,
+and what was left for you: an item a pass found ambiguous stays pending, and the summary lists it.
 
 Each sweep, one of a single pass too, first settles what is past its retention age. It deletes
 expired session logs, and archives any other expired note, such as an answer or a report that nobody

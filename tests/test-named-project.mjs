@@ -16,6 +16,7 @@ const world = async () => {
     'POST /notes/query': {body: {items: [], total: 0}},
     'POST /resolve': {body: {items: [{filePath: null}]}},
     'GET /sections': {body: {items: [], total: 0}},
+    'GET /notes/projects/shop/learnings.md': {body: '## A trap\n'},
     'GET /notes/*': none,
     'GET /data/*': none,
     'PUT /notes/*': {body: {}},

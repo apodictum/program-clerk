@@ -8,6 +8,7 @@ import {asksHelp, commandOf} from './args.mjs';
 import {FRAME_FILES, holderOf, readText, sessionOf} from './common.mjs';
 import {topOf} from './checkout.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
+import {lessonsOf, namerOf} from './lessons.mjs';
 import {pool} from './pool.mjs';
 import {isUndecided, namedProject, projectAt} from './project.mjs';
 import {logOf} from './wrap.mjs';
@@ -19,47 +20,8 @@ export const DECISION_DAYS = 30;
 // A stack with this many dated entries reads as a log, for its project's agent to judge.
 export const STACK_DATED = 5;
 
-const DATE = /\b(\d{4}-\d{2}-\d{2})\b/;
 const STAMP = /^\d{4}-\d{2}-\d{2}/;
 const DAY_MS = 86400000;
-
-const bodyOf = text => {
-  const doc = String(text);
-  if (!doc.startsWith('---\n') && !doc.startsWith('---\r\n')) return doc;
-  const end = doc.search(/\r?\n---\r?\n/);
-  return end < 0 ? doc : doc.slice(end).replace(/^\r?\n---\r?\n/, '');
-};
-
-const BULLET = /^[-*] (\S.*)$/;
-const OPENING = 100;
-
-// A bullet lesson's key: its words up to its first sentence's end, at most OPENING characters.
-const openingOf = text => {
-  const stop = text.search(/\.(\s|$)/);
-  return (stop < 0 ? text : text.slice(0, stop + 1)).slice(0, OPENING).trimEnd();
-};
-
-// Outside code fences: its `## ` sections, or, in a note of at most one heading that has top-level
-// bullets (a subject's piece), each such bullet, keyed `- ` and its opening.
-export const lessonsOf = (note, text) => {
-  const sections = [];
-  const bullets = [];
-  let fenced = false;
-  for (const line of bodyOf(text).split(/\r?\n/)) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced) continue;
-    if (line.startsWith('## ')) {
-      const heading = line.trimEnd();
-      sections.push({note, heading, dated: DATE.exec(heading)?.[1] ?? null});
-      continue;
-    }
-    const bullet = BULLET.exec(line);
-    if (bullet !== null) bullets.push({heading: `- ${openingOf(bullet[1])}`, text: bullet[1]});
-    else if (bullets.length && /^\s+\S/.test(line)) bullets.at(-1).text += ` ${line.trim()}`;
-  }
-  if (sections.length > 1 || !bullets.length) return sections;
-  return bullets.map(({heading, text}) => ({note, heading, dated: DATE.exec(text)?.[1] ?? null}));
-};
 
 export const linesOf = texts =>
   texts.flatMap(text =>
@@ -137,8 +99,19 @@ const daysBefore = (day, n) => new Date(Date.parse(day) - n * DAY_MS).toISOStrin
 // A decision's `inbound` is null when not read; `changesLive` says that it revises or supersedes one
 // not archived yet, and `superseded` that a later one replaced it. `use` counts the wraps since the
 // start and those that marked a lesson used, since a lesson no wrap marks looks unused however much
-// it is relied on.
-export const planOf = ({project, today, lessons, decisions, marks, sessions, cited, stack}) => {
+// it is relied on. `split` is the day the decisions became a note each, which dates them all; `waiting`
+// counts those the one-time move leaves for their first 30 days.
+export const planOf = ({
+  project,
+  today,
+  lessons,
+  decisions,
+  marks,
+  sessions,
+  cited,
+  stack,
+  split = null
+}) => {
   const start = marks.find(mark => mark.kind === 'start')?.day ?? null;
   const begin = start ?? today;
   // The existing decisions' one-time move has its own mark, since it may run long after the start.
@@ -151,27 +124,22 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
     marks.filter(mark => mark.kind === 'used' && mark.day >= begin).map(mark => mark.holder)
   );
   const after = from => days.filter(day => day > from).length;
-  const used = latest(marks, 'used');
   const staled = latest(marks, 'stale');
-  // A bullet's mark names its opening words, as many as the wrap wrote, so it matches by prefix.
-  const bulletUses = marks.filter(
-    mark => mark.kind === 'used' && String(mark.heading).startsWith('- ')
-  );
-  const usedOf = (note, heading) => {
-    if (!heading.startsWith('- ')) return used.get(keyOf(note, heading)) ?? null;
-    let day = null;
-    for (const mark of bulletUses) {
-      if (mark.note !== note || (day !== null && !(mark.day > day))) continue;
-      if (heading.startsWith(mark.heading) || mark.heading.startsWith(heading)) day = mark.day;
-    }
-    return day;
-  };
+  const usedOn = new Map();
+  const namedBy = namerOf(lessons);
+  for (const [key, day] of latest(marks, 'used')) {
+    const [note, heading] = key.split('\t');
+    if (!note.startsWith(`projects/${project}/learnings`)) continue;
+    for (const lesson of namedBy({note, heading}))
+      if (!(usedOn.get(lesson) >= day)) usedOn.set(lesson, day);
+  }
 
   const stale = [];
   const due = [];
-  for (const {note, heading, dated} of lessons) {
+  for (const lesson of lessons) {
+    const {note, heading, dated} = lesson;
     const key = keyOf(note, heading);
-    const mark = usedOf(note, heading);
+    const mark = usedOn.get(lesson) ?? null;
     const clock = [dated, mark].filter(Boolean).sort().at(-1) ?? begin;
     const offset = dated === null && mark === null ? spreadOf(key) : 0;
     const since = staled.get(key) ?? null;
@@ -187,6 +155,7 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
   const archive = [];
   const kept = [];
   const decided = [];
+  let waiting = 0;
   // Whoever writes the next decision numbers it after the highest in the folder, so that one stays.
   const last = Math.max(...decisions.map(({path}) => Number(decisionNumber(path)?.slice(1) ?? 0)));
   for (const {path, created, inbound, changesLive = false, superseded = false} of decisions) {
@@ -202,7 +171,13 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
       if (shipped <= cutoff && !changesLive) decided.push({path, implemented: shipped});
       continue;
     }
-    if (backfilled || !(String(created).slice(0, 10) <= cutoff)) continue;
+    const day = String(created).slice(0, 10);
+    // One made since has a mark once its work ships.
+    if (backfilled || !(day <= begin || day === split)) continue;
+    if (!(day <= cutoff)) {
+      ++waiting;
+      continue;
+    }
     let by = null;
     if (isCited) by = 'cited';
     else if (inbound?.length) by = 'linked';
@@ -220,7 +195,7 @@ export const planOf = ({project, today, lessons, decisions, marks, sessions, cit
     activeDays: days.length,
     use: {wraps: wraps.length, marking: wraps.filter(line => marking.has(line.holder)).length},
     lessons: {total: lessons.length, stale, due},
-    decisions: {total: decisions.length, archive, kept, due: decided},
+    decisions: {total: decisions.length, archive, kept, waiting, due: decided},
     stack: stackOf(stack)
   };
 };
@@ -271,8 +246,8 @@ const changesTo = async (api, live) => {
   }
 };
 
-// The notes directly in a folder, never its `_about.md` or a subfolder's.
-const piecesIn = async (api, folder) => {
+// The notes directly in a folder, its `_about.md` among them, and never a subfolder's.
+const notesIn = async (api, folder) => {
   const prefix = `${folder}/`;
   const rows = [];
   for (let offset = 0; ;) {
@@ -282,13 +257,16 @@ const piecesIn = async (api, folder) => {
     );
     if (!page?.items?.length) return rows;
     for (const row of page.items) {
-      const name = row.filePath.slice(prefix.length);
-      if (!name.includes('/') && name !== '_about.md') rows.push(row);
+      if (!row.filePath.slice(prefix.length).includes('/')) rows.push(row);
     }
     offset += page.items.length;
     if (offset >= page.total) return rows;
   }
 };
+
+const nameOf = path => path.slice(path.lastIndexOf('/') + 1);
+const isAbout = row => nameOf(row.filePath) === '_about.md';
+const piecesIn = async (api, folder) => (await notesIn(api, folder)).filter(row => !isAbout(row));
 
 // `api` throws `<status> on <method> <path>` past 299. `text` answers '' for a note not there, and
 // reads the month files, since a month of one line would read as JSON. `links` reads which notes
@@ -298,13 +276,18 @@ const piecesIn = async (api, folder) => {
 export const gather = async ({api, text, project, today, agents = '', links = true}) => {
   const base = `projects/${project}`;
   const pieces = await piecesIn(api, `${base}/learnings`);
-  const notes = pieces.length ? pieces.map(row => row.filePath) : [`${base}/learnings.md`];
+  const notes = pieces.length ? pieces : [{filePath: `${base}/learnings.md`}];
   const lessons = (
-    await pool(notes.map(note => async () => lessonsOf(note, await text(`/notes/${note}`))))
+    await pool(
+      notes.map(({filePath, title}) => async () => {
+        const own = FRAME_FILES.has(nameOf(filePath)) ? null : (title ?? null);
+        return lessonsOf(filePath, await text(`/notes/${filePath}`), own);
+      })
+    )
   ).flat();
-  const rows = (await piecesIn(api, `${base}/decisions`)).filter(
-    row => !FRAME_FILES.has(row.filePath.slice(row.filePath.lastIndexOf('/') + 1))
-  );
+  const decided = await notesIn(api, `${base}/decisions`);
+  const rows = decided.filter(row => !FRAME_FILES.has(nameOf(row.filePath)));
+  const split = decided.find(isAbout)?.created?.slice(0, 10) ?? null;
   const stackPieces = await piecesIn(api, `${base}/stack`);
   const stackNotes = stackPieces.length
     ? stackPieces.map(row => row.filePath)
@@ -360,7 +343,7 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
       return {path, created: row.created, inbound, ...changed};
     })
   );
-  return {project, today, lessons, decisions, marks, sessions, cited, stack};
+  return {project, today, lessons, decisions, marks, sessions, cited, stack, split};
 };
 
 // The notes outside any archive that link to a record.
@@ -415,8 +398,11 @@ export const apply = async ({
       report.failed.push({from: path, to, error: error.message});
     }
   }
-  // Last, and with none left, since a project with this mark plans no such move again.
-  if (decisions && !plan.backfilled && report.moved.length === plan.decisions.archive.length) {
+  // Last, and with none left or still to come, since a project with this mark plans no such move again.
+  // A project whose decisions are one note yet has its move to come.
+  const {total, archive, waiting} = plan.decisions;
+  const isWhole = total > 0 && waiting === 0 && report.moved.length === archive.length;
+  if (decisions && !plan.backfilled && isWhole) {
     await write([{kind: 'backfill', day, at, holder}]);
   }
   return report;
@@ -542,7 +528,9 @@ export const retireAll = async ({
           lessons: plan.lessons.total,
           stale: plan.lessons.stale.length,
           due: plan.lessons.due.length,
+          isOwn,
           decisions: plan.decisions.total,
+          decisionsDue: plan.decisions.due.length,
           moved: report.moved.length,
           failed: report.failed,
           left: isOwn ? report.held : 0,
@@ -571,6 +559,7 @@ const saysSomething = row =>
   row.first ||
   row.stale > 0 ||
   row.due > 0 ||
+  row.decisionsDue > 0 ||
   row.moved > 0 ||
   row.left > 0 ||
   row.failed.length > 0 ||
@@ -580,9 +569,11 @@ const saysSomething = row =>
 // How many projects whose decisions wait the total names, those with the most first.
 const NAMED = 5;
 
-const decisionsLine = ({project, decisions, moved, left, failed}) =>
+// A due one that changes a live decision stays, and only its own project's pass reads those links.
+const decisionsLine = ({project, isOwn, decisions, decisionsDue, moved, left, failed}) =>
   [
     `decisions ${decisions}`,
+    ...(decisionsDue > 0 ? [`${isOwn ? '' : 'up to '}${decisionsDue} due`] : []),
     ...(moved > 0 ? [`${moved} moved to ${archiveFolder(project)}`] : []),
     ...(left > 0 ? [`${left} left for the next pass by the account's live reserve`] : []),
     ...(failed.length > 0 ? [`${failed.length} not moved, the first for ${failed[0].error}`] : [])

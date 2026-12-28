@@ -33,7 +33,8 @@ Titled "<project> — Learnings", of `type: project`.
 - **Holds:** a lesson a session paid for and a later one would pay again for: a trap, a tool's
   behavior, a pattern that worked. One `## ` section a lesson, in pieces by subject once split; a
   subject's piece of one heading may keep its lessons as top-level bullets instead, a bullet a
-  lesson, named by its opening words.
+  lesson, named by its opening words. A piece with no heading that opens with prose is one lesson,
+  named by `## ` and its title.
 - **Stays out:** what the code, its docs, or git hold; a session's story, which the log holds; a
   decision.
 - **Retires:** a lesson no session has marked used for 180 days becomes stale, and 90 days later,
@@ -53,8 +54,10 @@ Titled "<project> — Decisions", of `type: project`.
   (the code and its docs, the plan, or feedback).
 - **Retires:** a decision whose work shipped moves to `archive/decisions/` 30 days after it was
   marked implemented, once the rule it set lives in a current view; a superseded or rejected one
-  moves at once, with a link to the one that replaced it. Search still answers "why did we do that?"
-  from the archive, with `mixArchive: true`.
+  moves at once, with a link to the one that replaced it. A sweep moves the superseded one. A
+  rejected one is written there by the session that records the rejection, as a note of its own, so
+  that no later session proposes it again. Search still answers "why did we do that?" from the
+  archive, with `mixArchive: true`.
 
 ## Stack: the tech stack in use that the repository does not record (current)
 
@@ -91,14 +94,16 @@ A decision made before a project's retirement started has no mark. Once, a sweep
 project's own checkout archives each such decision older than 30 days, unless the project's plans,
 `feedback.md`, or the checkout's `AGENTS.md` or `CLAUDE.md` cites it by its number, a live note
 links to it, or it revises or supersedes one that is still live. The one with the highest number
-stays, for the next one to follow.
+stays, for the next one to follow. Where the decisions are still sections of one note, that waits
+until a split makes each a note of its own, and 30 days more, since a split dates each that day.
 
 Each sweep run there also archives every decision that a later live one supersedes, however recent,
 unless one of those texts cites it or its number is the highest. The typed link between the two
 stays, so a search that finds the archived one names its successor.
 
 A decision marked `implemented` waits past its 30 days for an agent's review, which the plugin does
-not run yet. None comes due while it revises or supersedes a live one.
+not run yet; `/pickup` and `/sweep` say how many are due. None comes due while it revises or
+supersedes a live one.
 
 ## Symptoms
 

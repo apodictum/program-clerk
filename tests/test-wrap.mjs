@@ -119,7 +119,9 @@ test("a wrap appends each mark to its note's project's month of marks before the
     [`POST /data/${other}`]: ok,
     [`PUT /data/${bodyPath}`]: ok,
     [`POST /data/projects/proj/data/sessions/${month}.jsonl`]: ok,
-    'PUT /notes/projects/proj/state.md': ok
+    'PUT /notes/projects/proj/state.md': ok,
+    'GET /notes/projects/proj/learnings/tools.md': {body: '## A trap with the runner\n'},
+    'GET /notes/projects/other/learnings.md': {body: '## Another lesson\n'}
   });
   try {
     writeFileSync(
@@ -157,6 +159,56 @@ test("a wrap appends each mark to its note's project's month of marks before the
     t.match(ownLines[1], {commit: '01a273f', day: DAY, holder: `${host}/0123abcd`});
     t.ok(posts[0].body.endsWith('}\n'), 'a line a mark, ending in a newline');
     t.ok(lines.includes(`marks: ${own} (2)`) && lines.includes(`marks: ${other} (1)`));
+  } finally {
+    await done();
+  }
+});
+
+test('a used line that names no lesson is refused before any write, each named; an unread note stops none', async t => {
+  let tests = {status: 403, body: {code: 'notIncluded'}};
+  const {file, server, wrap, done} = await setUp({
+    'POST /data/*': ok,
+    'PUT /data/*': ok,
+    'PUT /notes/projects/proj/state.md': ok,
+    'GET /notes/projects/proj/learnings/tools.md': {
+      body: '---\ntitle: Tools\n---\n- The runner stops at the first failure.\n- Another one.\n'
+    },
+    'GET /notes/projects/proj/learnings/one.md': {
+      body: '---\ntitle: "The cut: by bytes"\n---\nIt cost a day.\n'
+    },
+    'GET /notes/projects/proj/learnings/folded.md': {
+      body: '---\ntitle: >-\n  A folded one\n---\nIt cost a day.\n'
+    },
+    'GET /notes/projects/proj/learnings/tests.md': () => tests
+  });
+  const wrapWith = async (...used) => {
+    writeFileSync(
+      file,
+      LOG.replace('---', [...used.map(u => `used: projects/proj/${u}`), '---'].join('\n'))
+    );
+    await wrap([file]);
+  };
+  const writes = () => server.requests.filter(r => r.method !== 'GET').length;
+  try {
+    const error = await wrapWith(
+      'learnings/tools.md - The runner stops at the first',
+      'learnings/tools.md - The runner goes on after a',
+      'learnings/gone.md ## A lesson'
+    ).catch(err => err);
+    t.matchString(error?.message, /name no lesson, so nothing was written/);
+    t.deepEqual(error.message.split(/\r?\n/).slice(1), [
+      '  projects/proj/learnings/tools.md - The runner goes on after a',
+      '  projects/proj/learnings/gone.md ## A lesson'
+    ]);
+    t.equal(writes(), 0);
+    await wrapWith(
+      'learnings/one.md ## The cut: by bytes',
+      'learnings/folded.md ## A folded one',
+      'learnings/tests.md ## A lesson nobody can check now'
+    );
+    t.ok(writes() > 0);
+    tests = {body: '## Another\n'};
+    await t.rejects(wrapWith('learnings/tests.md ## A lesson nobody can check now'));
   } finally {
     await done();
   }

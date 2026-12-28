@@ -11,7 +11,6 @@ import {
   citedOf,
   decisionNumber,
   gather,
-  lessonsOf,
   linesOf,
   planOf,
   retireAll,
@@ -26,54 +25,6 @@ const dayOf = (from, n) => new Date(Date.parse(from) + n * 86400000).toISOString
 // One session a day on each of `n` days, the last of them yesterday.
 const sessionsFor = n =>
   Array.from({length: n}, (_, i) => ({kind: 'end', ended: `${dayOf(TODAY, i - n)}T12:00:00Z`}));
-
-test('a note\'s lessons are its "## " headings outside code, each with the day it names', t => {
-  const text = [
-    '---',
-    'title: L',
-    '---',
-    '## A trap with the runner (2026-08-04)',
-    'text',
-    '```',
-    '## not a lesson',
-    '```',
-    '## Undated lesson  ',
-    '### a subsection'
-  ].join('\r\n');
-  t.deepEqual(lessonsOf('projects/p/learnings.md', text), [
-    {
-      note: 'projects/p/learnings.md',
-      heading: '## A trap with the runner (2026-08-04)',
-      dated: '2026-08-04'
-    },
-    {note: 'projects/p/learnings.md', heading: '## Undated lesson', dated: null}
-  ]);
-});
-
-test('a piece of one heading holds its lessons as top-level bullets, each keyed by its opening', t => {
-  const note = 'projects/p/learnings/python.md';
-  const long = 'x'.repeat(120);
-  const text = [
-    '## p learnings: Python front end',
-    '',
-    '- Three offsets meet when JavaScript reads the AST. The fixture needs an emoji.',
-    '  It shows up later *(§107, 2026-08-30; half-saved)*',
-    '  - a nested bullet is part of the lesson above',
-    `- ${long}`,
-    '* An undated lesson with no period at all'
-  ].join('\n');
-  t.deepEqual(lessonsOf(note, text), [
-    {note, heading: '- Three offsets meet when JavaScript reads the AST.', dated: '2026-08-30'},
-    {note, heading: `- ${'x'.repeat(100)}`, dated: null},
-    {note, heading: '- An undated lesson with no period at all', dated: null}
-  ]);
-  const sections = '## First lesson\n\n- a detail of it\n\n## Second lesson\n';
-  t.deepEqual(
-    lessonsOf(note, sections).map(l => l.heading),
-    ['## First lesson', '## Second lesson'],
-    "a note of several sections keeps its sections as lessons, a bullet in one as that lesson's detail"
-  );
-});
 
 test("a use renews a bullet lesson when the mark's words open the bullet", t => {
   const note = 'projects/p/learnings/python.md';
@@ -100,6 +51,26 @@ test("a use renews a bullet lesson when the mark's words open the bullet", t => 
     plan.lessons.stale.map(l => l.heading),
     [`- Another old lesson, never used (${old}).`]
   );
+});
+
+test('a use before a split renews the lesson in the piece it went to', t => {
+  const old = dayOf(TODAY, -(STALE_DAYS + 30));
+  const plan = note =>
+    planOf({
+      project: 'p',
+      today: TODAY,
+      lessons: [{note: 'projects/p/learnings/tools.md', heading: '## A trap', dated: old}],
+      decisions: [],
+      marks: [
+        {kind: 'start', day: old},
+        {kind: 'used', note, heading: '## A trap', day: dayOf(TODAY, -2)}
+      ],
+      sessions: sessionsFor(STALE_DAYS + 10),
+      cited: new Set()
+    }).lessons.stale.length;
+  t.equal(plan('projects/p/learnings.md'), 0);
+  t.equal(plan('projects/p/learnings/old-topic.md'), 0, 'or a regroup');
+  t.equal(plan('projects/p/stack.md'), 1, 'a mark on another kind of note names no lesson');
 });
 
 test("month files: their lines, the active days, the decisions cited, and a decision note's number", t => {
@@ -197,6 +168,66 @@ test('the first pass archives existing decisions past 30 days that no current vi
     {path: `${dir}/d2-cited.md`, by: 'cited'},
     {path: `${dir}/d3-linked.md`, by: 'linked'}
   ]);
+});
+
+test('the one-time move takes what came before retirement, or out of a split, and waits for the young', t => {
+  const dir = 'projects/p/decisions';
+  const ago = n => `${dayOf(TODAY, -n)}T00:00:00Z`;
+  const plan = (decisions, {start = 90, split = null} = {}) =>
+    planOf({
+      project: 'p',
+      today: TODAY,
+      lessons: [],
+      decisions: decisions.map(([name, days]) => ({
+        path: `${dir}/${name}.md`,
+        created: ago(days),
+        inbound: []
+      })),
+      marks: [{kind: 'start', day: dayOf(TODAY, -start)}],
+      sessions: [],
+      cited: new Set(),
+      split: split === null ? null : dayOf(TODAY, -split)
+    }).decisions;
+  const named = ({archive, waiting}) => [
+    archive.map(({path}) => path.slice(dir.length + 1)),
+    waiting
+  ];
+  t.deepEqual(
+    named(
+      plan([
+        ['before', 95],
+        ['after', 60]
+      ])
+    ),
+    [['before.md'], 0]
+  );
+  t.deepEqual(
+    named(
+      plan(
+        [
+          ['piece', 40],
+          ['later', 35]
+        ],
+        {split: 40}
+      )
+    ),
+    [['piece.md'], 0],
+    'a split dates its pieces that day, whenever each decision was made'
+  );
+  t.deepEqual(named(plan([['piece', 10]], {split: 10})), [[], 1], 'a piece in its first 30 days');
+  t.deepEqual(
+    named(
+      plan(
+        [
+          ['old', 40],
+          ['new', 5]
+        ],
+        {start: 0}
+      )
+    ),
+    [['old.md'], 1],
+    'the first pass'
+  );
 });
 
 test('the decision with the highest number stays, since the next one takes the number after it', t => {
@@ -447,7 +478,9 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
         {
           'projects/p/learnings/': [
             {filePath: 'projects/p/learnings/_about.md'},
-            {filePath: 'projects/p/learnings/tools.md'}
+            {filePath: 'projects/p/learnings/_lead.md', title: 'p — Learnings (lead)'},
+            {filePath: 'projects/p/learnings/tools.md', title: 'Tools'},
+            {filePath: 'projects/p/learnings/one.md', title: 'One lesson'}
           ],
           'projects/p/plans/': [{filePath: 'projects/p/plans/plan.md'}],
           'projects/p/decisions/': [
@@ -461,6 +494,8 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
       return {body: {items: rows, total: rows.length}};
     },
     'GET /notes/projects/p/learnings/tools.md': {body: '## Old lesson (2025-01-01)\n'},
+    'GET /notes/projects/p/learnings/one.md': {body: 'It cost a day.\n'},
+    'GET /notes/projects/p/learnings/_lead.md': {body: 'What this holds.\n'},
     'GET /notes/projects/p/feedback.md': {body: 'Per D2.'},
     'GET /notes/projects/p/plans/plan.md': {body: 'nothing cited'},
     'GET /data': ({url}) => {
@@ -504,9 +539,10 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
     const read = await gather({api, text, project: 'p', today: TODAY, agents: ''});
     t.deepEqual(
       read.lessons.map(l => l.heading),
-      ['## Old lesson (2025-01-01)'],
-      'the _about.md is no piece'
+      ['## Old lesson (2025-01-01)', '## One lesson'],
+      'the _about.md is no piece, and the _lead.md no lesson'
     );
+    t.equal(read.split, old.slice(0, 10), "the day of the decisions' _about.md");
     t.equal(read.sessions.length, 1, 'a month with no file reads as none');
     t.deepEqual(
       read.decisions.map(d => [d.path.slice(-7), d.inbound]),
@@ -553,6 +589,11 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
     );
     t.deepEqual(posted(), [['start']], 'nor with some held');
     later.decisions.archive.pop();
+    for (const less of [{waiting: 1}, {total: 0, archive: []}]) {
+      const decisions = {...later.decisions, ...less};
+      await apply({api, plan: {...later, decisions}, holder: 'h/s', now, decisions: true});
+    }
+    t.deepEqual(posted(), [['start']], 'nor while a young one waits, or before any is a note');
     const whole = await apply({api, plan: later, holder: 'h/s', now, decisions: true});
     t.deepEqual([whole.moved.length, whole.marks], [1, 1]);
     t.deepEqual(posted(), [['start'], ['backfill']], 'the backfill once every one has moved');
@@ -786,7 +827,7 @@ test("the whole retirement moves the older decisions of its checkout's own proje
 test('the whole retirement names the projects with something to say, then a total', t => {
   const row = (project, more = {}) => ({
     ...{project, first: false, activeDays: 40, lessons: 3, stale: 0, due: 0, decisions: 2},
-    ...{moved: 0, failed: [], left: 0, elsewhere: 1},
+    ...{decisionsDue: 0, moved: 0, failed: [], left: 0, elsewhere: 1},
     ...{use: {wraps: 4, marking: 2}, stack: 0, stackLog: false, marks: 0},
     ...more
   });
@@ -797,26 +838,31 @@ test('the whole retirement names the projects with something to say, then a tota
     row('first', {first: true, marks: 1}),
     row('log', {stack: 6, stackLog: true}),
     row('unmarked', {use: {wraps: 5, marking: 2}}),
+    row('shipped', {decisionsDue: 3}),
     row('own', {
-      ...{decisions: 9, moved: 4, left: 2, elsewhere: 0},
+      ...{isOwn: true, decisions: 9, decisionsDue: 1, moved: 4, left: 2, elsewhere: 0},
       failed: [{from: 'projects/own/decisions/d1.md', error: '409 on POST /notes/move'}]
     }),
     {project: 'broken', error: '500 on GET /notes/projects/broken/'}
   ]);
   t.deepEqual(
     lines.map(line => line.split(':')[0]),
-    ['stale', 'due', 'first', 'log', 'unmarked', 'own', 'broken', 'projects']
+    ['stale', 'due', 'first', 'log', 'unmarked', 'shipped', 'own', 'broken', 'projects']
   );
   t.ok(
-    lines[5].includes(
-      "decisions 9, 4 moved to projects/own/archive/decisions/, 2 left for the next pass by the account's live reserve, 1 not moved, the first for 409 on POST /notes/move;"
+    lines[5].includes('; decisions 2, up to 3 due; wraps'),
+    'the links that hold one are unread'
+  );
+  t.ok(
+    lines[6].includes(
+      "decisions 9, 1 due, 4 moved to projects/own/archive/decisions/, 2 left for the next pass by the account's live reserve, 1 not moved, the first for 409 on POST /notes/move;"
     ),
-    lines[5]
+    lines[6]
   );
   t.ok(lines[0].includes('; decisions 2; wraps'), 'a project of another checkout: its count alone');
   t.equal(
     lines.at(-1),
-    "projects: 7 passed, 1 not read; of those passed, 6 named above and 1 with nothing to say; lessons 21; decisions 21, moved 4; up to 12 older decisions in other projects wait, each for a sweep run from its own project's checkout: due 7, quiet 1, stale 1, first 1, log 1, 1 more"
+    "projects: 8 passed, 1 not read; of those passed, 7 named above and 1 with nothing to say; lessons 24; decisions 23, moved 4; up to 13 older decisions in other projects wait, each for a sweep run from its own project's checkout: due 7, quiet 1, stale 1, first 1, log 1, 2 more"
   );
   t.deepEqual(retirementLines([]), [
     'projects: 0 passed, 0 not read; of those passed, 0 named above and 0 with nothing to say; lessons 0; decisions 0, moved 0'

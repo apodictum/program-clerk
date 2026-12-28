@@ -112,7 +112,9 @@ Write a `used:` line for each lesson step 1 marks, and an `implemented:` line fo
 none when there are none. A note path starts with `projects/`, such as
 `projects/<project>/learnings/tools.md ## A trap with the runner`. In a subject's piece that keeps
 its lessons as bullets under one heading, name the bullet by `- ` and its opening words as written,
-20 characters or more: `projects/<project>/learnings/python.md - Three offsets meet when`.
+20 characters or more: `projects/<project>/learnings/python.md - Three offsets meet when`. The wrap
+refuses a `used:` line that names no lesson, before it writes anything: mend the line from the note,
+or take it out, and run it again.
 
 The body says what was done, the decisions made, and the key files touched. End it with a `## Open`
 section, one bullet per unanswered question or pending item, and a `## Next` section naming the next

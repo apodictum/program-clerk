@@ -325,11 +325,11 @@ and nothing else of the sweep.
      price.
    - The retirement: its lines as printed, the total last, then what each named project's line says,
      in plain words: not read, with why; a first pass, which started its lessons' clocks; lessons
-     stale or due (a due lesson waits for an agent's review, which the plugin does not run yet);
-     fewer than half of its wraps marking a lesson used, since a lesson no wrap marks ages as if
-     unused; and a stack that reads as a log, with its way out: "Tell the project's agent: rewrite
-     the stack as a current view, by the data model." Decisions moved are archived whole, in the
-     folder the line names; one not moved is tried again by the next sweep. The older decisions that
-     wait in other projects are no symptom: name the projects the total names, and say that each
-     moves in a sweep the person runs from that project's checkout.
+     stale, and lessons or decisions due (a due one waits for an agent's review, which the plugin
+     does not run yet); fewer than half of its wraps marking a lesson used, since a lesson no wrap
+     marks ages as if unused; and a stack that reads as a log, with its way out: "Tell the project's
+     agent: rewrite the stack as a current view, by the data model." Decisions moved are archived
+     whole, in the folder the line names; one not moved is tried again by the next sweep. The older
+     decisions that wait in other projects are no symptom: name the projects the total names, and
+     say that each moves in a sweep the person runs from that project's checkout.
    - Last, this line as written: "Nothing in this report is a task until you pick it."

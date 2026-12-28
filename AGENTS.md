@@ -551,8 +551,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
   - `common.mjs`: settings, paths, the holder id, a hook's payload and answers. `harness.mjs`: one
     adapter a harness. `http.mjs`: a hook's `call` and a script's `request`.
   - `digest-run.mjs` gathers `/pickup`'s parts and `digest.mjs` writes its text. `wrap.mjs` makes
-    `/wrap`'s writes, and `retire.mjs` the data model's retirement; the model is
-    `skills/wrap/references/data-model.md`.
+    `/wrap`'s writes, and `retire.mjs` the data model's retirement; `lessons.mjs` says for both
+    which lesson a `used` mark names; the model is `skills/wrap/references/data-model.md`.
   - `sessions/` holds one reader a harness behind `index.mjs`'s interface, and is the one reader of
     a person's words in a transcript: a row the harness, a hook, or another agent wrote, a paste,
     and a `!` command are none of theirs. Only Claude Code marks a paste, so nothing a team reads

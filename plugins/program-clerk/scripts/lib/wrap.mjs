@@ -9,6 +9,7 @@ import {SESSION_ID, holderOf, removeSpent, sessionOf, sessionTagOf} from './comm
 import {refreshBaseline} from './drift.mjs';
 import {keyedConnection, request} from './http.mjs';
 import {startedAt} from './lease.mjs';
+import {lessonsOf, namerOf, titleIn} from './lessons.mjs';
 import {namedProject, personOf, projectAt, recordedOf} from './project.mjs';
 import {slugOf} from './queue.mjs';
 
@@ -58,6 +59,26 @@ const landed = (answer, what) => {
   if (answer === null) throw new Error(`${what}: no answer`);
   if (answer.status >= 300)
     throw new Error(`${what}: ${answer.status} ${answer.text.slice(0, 300)}`);
+};
+
+// A mark that names no lesson renews none, and nothing would say so later. A note that could not be read,
+// or whose title can't be, stops no wrap.
+const checkUsed = async (marks, api) => {
+  const answers = new Map();
+  const lost = [];
+  for (const {note, heading} of marks) {
+    if (!answers.has(note)) answers.set(note, await api(`/notes/${note}`));
+    const answer = answers.get(note);
+    if (answer === null || (answer.status >= 300 && answer.status !== 404)) continue;
+    const text = answer.status === 404 ? '' : answer.text;
+    const title = titleIn(text);
+    const isNamed = namerOf(lessonsOf(note, text, title))({note, heading}).length > 0;
+    if (!isNamed && (title !== null || !/^title:/m.test(text))) lost.push(`  ${note} ${heading}`);
+  }
+  if (lost.length)
+    throw new Error(
+      `these used lines name no lesson, so nothing was written. Copy the lesson's "## " heading, or its bullet's first words, as its note has them, or take the line out, and run this again:\n${lost.join('\n')}`
+    );
 };
 
 // The person's day names the log, as the logs written by hand do; `at` and the month stay in UTC,
@@ -134,6 +155,10 @@ export const run = async (
   for (const name of byProject.keys()) {
     if (name !== project) await namedProject(conn, name, {top, ask: api, env});
   }
+  await checkUsed(
+    marks.filter(mark => mark.kind === 'used'),
+    api
+  );
   const date = now();
   const at = date.toISOString().slice(0, 19) + 'Z';
   const day = localDay(date);

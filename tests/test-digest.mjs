@@ -1101,6 +1101,7 @@ test('two items whose titles start alike are told apart by the words after', t =
 const planWith = (extra = {}) => ({
   first: false,
   lessons: {total: 3, stale: [], due: []},
+  decisions: {due: []},
   stack: {notes: 1, bytes: 2048, dated: 0, log: false},
   use: {wraps: 0, marking: 0},
   ...extra
@@ -1122,14 +1123,15 @@ test("the upkeep lines name the data model's symptoms, each with its cost and it
   const lines = upkeepLines(
     planWith({
       lessons: {total: 9, stale: [{}, {}], due: [{}]},
+      decisions: {due: [{}, {}, {}]},
       stack: {notes: 16, bytes: 246569, dated: 169, log: true},
       use: {wraps: 6, marking: 2}
     })
   );
-  t.equal(lines.length, 4);
+  t.equal(lines.length, 5);
   t.deepEqual(
     lines.map(({once}) => once),
-    [undefined, 'review', 'marks', undefined],
+    [undefined, 'review', 'decisions', 'marks', undefined],
     'the ones with nothing for the person to do say so'
   );
   t.matchString(lines[0].text, /^2 lessons unused long enough to go stale: run `\/sweep retire`/);
@@ -1139,10 +1141,14 @@ test("the upkeep lines name the data model's symptoms, each with its cost and it
   );
   t.matchString(
     lines[2].text,
-    /^Only 2 of 6 wraps .* Nothing for you to do: `\/wrap` has your agent mark/
+    /^Up to 3 decisions whose work shipped over 30 days ago, due for an agent's review.* Nothing for you to do\.$/
   );
   t.matchString(
     lines[3].text,
+    /^Only 2 of 6 wraps .* Nothing for you to do: `\/wrap` has your agent mark/
+  );
+  t.matchString(
+    lines[4].text,
     /^The stack reads as a log, 169 dated entries in 241 KB, .* rewrite the stack/
   );
   t.deepEqual(
