@@ -156,8 +156,10 @@ section leaves the file only once this machine has a copy of the note that the a
    When a file has no `## ` section, offer to propose its rules one by one with `propose_rule`, each
    under a heading the person agrees to, on the path the `note:` line names.
 
-2. **Propose** the sections that read `not proposed`, once the person says which. Advise leaving in
-   the file a section that only this agent or this machine can use. Then run:
+2. **Propose** the sections that read `not proposed`, once the person says which. Tell them first
+   that the account's other members can read each proposal, and their rules note once they accept,
+   so a section with something private, such as a client's name, stays in the file. Advise leaving
+   there a section that only this agent or this machine can use, too. Then run:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" propose --all
@@ -203,7 +205,7 @@ Kiro's CLI, and pick Save to Downloads, first.
 5. **Read the picked notes whole,** and no other, with `memory` and their numbers, such as
    `rules.mjs memory 3 5`. Show the person where each would go, with the heading it would go under:
    - a rule for its project, or for every project, which the person accepts as a proposal, and so is
-     a fact that an agent needs in every session;
+     a fact that an agent needs in every session. The account's other members can read both: say so;
    - a fact of its project, appended to the note that
      `${CLAUDE_PLUGIN_ROOT}/skills/wrap/references/data-model.md` gives it, such as `stack.md`;
    - a fact for every project, appended to a topic note, which the account's other members read too:

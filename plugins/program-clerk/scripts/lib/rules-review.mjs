@@ -1,7 +1,7 @@
 // `/pc rules`: every project's rules beside the person's own in pages for one reader agent, then what it
 // found as a numbered list, and what the person picked of it as proposals. The script copies each rule's
-// text, so no model writes one out again. The person's own rules are theirs alone: a proposal, which the
-// team reads, names a heading of them and quotes nothing.
+// text, so no model writes one out again. A proposal, which the team reads, names a heading of the
+// person's own rules or file and quotes nothing.
 
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';

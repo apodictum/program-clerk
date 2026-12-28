@@ -3,6 +3,7 @@
 
 import {createHash} from 'node:crypto';
 import {FRAME_FILES} from './common.mjs';
+import {jsonOf} from './http.mjs';
 
 export const SECTIONS = ['inbox', 'active', 'backlog', 'watching'];
 export const CLOSE_REASONS = ['shipped', 'rejected', 'parked', 'deferred'];
@@ -14,11 +15,14 @@ export const SOURCE_HELP =
 const PAGE = 500;
 const SLUG_MAX = 80;
 
-/** An answer's JSON; a missing answer or an error status throws, naming `what`. */
+/** An answer's JSON; a missing answer or an error status throws, naming `what`, with the `status` and `code`. */
 export const expectJson = (answer, what) => {
   if (answer === null) throw new Error(`${what}: no answer`);
   if (answer.status >= 400)
-    throw new Error(`${what}: ${answer.status} ${answer.text.slice(0, 300)}`);
+    throw Object.assign(new Error(`${what}: ${answer.status} ${answer.text.slice(0, 300)}`), {
+      status: answer.status,
+      code: jsonOf(answer.text)?.code
+    });
   return answer.text ? JSON.parse(answer.text) : {};
 };
 

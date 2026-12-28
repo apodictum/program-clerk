@@ -940,25 +940,27 @@ A project's own rules are in its `feedback.md`. Two more notes hold the rules ab
 person writes them, in the app or by accepting an agent's proposal:
 
 - **`_rules/people/<your ID>.md`**: your own rules. They follow you into every folder on a machine
-  that has your key.
+  that has your key, and reach no one else's sessions. They are personal, not private: the account's
+  other members can read and change the note, as they can any other.
 - **`_rules/team.md`**: your team's rules. They apply in the repositories that your team lists, so a
   member's own project, or an open-source clone, stays free of them.
 
 To move the rules you already keep in your agent's own file, such as `~/.claude/CLAUDE.md` or
 `~/.codex/AGENTS.md`, type `/pc import` in that agent, or the form it takes, such as
 `$program-clerk:pc import` in Codex. It lists the file's `## ` sections and proposes the ones you
-pick, and you accept them on the account's proposed rules page. In Claude Code, type `/pc import`
-again in a later session: it offers to cut from the file the sections that this machine now loads
-from your note, so no rule is loaded twice. If another machine shares the file, pair it and update
-its plugin before you cut. Devin reads this file too, and so does OpenCode where it has none of its
-own: after a cut, they get those rules from the server alone. In Codex, it offers the cut too, and
-says what it costs: each session gets your whole note as it starts, so a session whose hooks you
-haven't approved would have none of those rules. It numbers the sections, and cuts the ones you
-answer with: `all`, `none`, or numbers, such as `1, 3`. Any other answer cuts nothing. In the other
-agents, your file keeps its text, and the agent reads a moved rule twice, since they get a short
-form of each rule, which gets shorter as your note grows. A file that opens with settings, such as
-Kiro's for some files alone, is proposed only by the headings you name, since a rule of yours
-applies everywhere.
+pick, and you accept them on the account's proposed rules page. Your team can read each proposal, so
+leave in the file a section with something private, such as a client's name. In Claude Code, type
+`/pc import` again in a later session: it offers to cut from the file the sections that this machine
+now loads from your note, so no rule is loaded twice. If another machine shares the file, pair it
+and update its plugin before you cut. Devin reads this file too, and so does OpenCode where it has
+none of its own: after a cut, they get those rules from the server alone. In Codex, it offers the
+cut too, and says what it costs: each session gets your whole note as it starts, so a session whose
+hooks you haven't approved would have none of those rules. It numbers the sections, and cuts the
+ones you answer with: `all`, `none`, or numbers, such as `1, 3`. Any other answer cuts nothing. In
+the other agents, your file keeps its text, and the agent reads a moved rule twice, since they get a
+short form of each rule, which gets shorter as your note grows. A file that opens with settings,
+such as Kiro's for some files alone, is proposed only by the headings you name, since a rule of
+yours applies everywhere.
 
 Claude Code also keeps notes of its own for each project, outside the repository, in
 `~/.claude/projects/`, and so do Goose's Memory extension, Codex's memories, and Kiro's Memory,
@@ -1052,8 +1054,10 @@ back.
   removes after the run, and what it met only once. The commands you run with `!` are left out, and
   in Claude Code the text you paste. The other agents don't mark a paste, so there the agents that
   read your messages read it too.
-- **What your team can read:** each proposal, and for each of the project's rules the number of
-  sessions it had to be repeated in. From Claude Code, a proposal holds one sentence of yours.
+- **What your team can read:** each proposal, what goes to the project's Inbox, and for each of the
+  project's rules the number of sessions it had to be repeated in. From Claude Code, a proposal or a
+  question can hold one sentence of yours. A longer quote, or one that looks like a secret, is left
+  out.
 - **While it reads in Codex, Antigravity, Goose, and Kiro,** the agents that read your messages have
   a shell, and your team reads what is written to your account. So from the start of a run until it
   has what they found, the plugin's scripts refuse to write, in that whole session: `/wrap` and the
@@ -1125,7 +1129,8 @@ rule changes until you accept its proposal on the account's proposed rules page.
 - **What it doesn't read:** past 360,000 characters of rules, it leaves out the projects longest
   without a `/wrap`, and names them.
 - **While the agent reads,** nothing else in that session writes to your account in the agents where
-  that holds for `/pc reflect`, and for the same reason: your own rules are yours alone.
+  that holds for `/pc reflect`, and for the same reason: it reads your agent's own file, and your
+  team reads what is written to your account.
 
 In December 2026, Claude Opus 5.5 compared 293 rules in 26 projects for $1.37, at Anthropic's list
 price. A stronger model also finds the rules that disagree. A cheaper one mostly finds the copies.

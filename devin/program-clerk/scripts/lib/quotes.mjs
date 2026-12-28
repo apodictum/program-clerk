@@ -50,6 +50,14 @@ const sentencesOf = text =>
     .filter(words => words.length >= SENTENCE_MIN && words.length < RUN)
     .map(words => words.join(' '));
 
+const SENTENCES = new Intl.Segmenter('und', {granularity: 'sentence'});
+// Past this, words typed with no stop are no sentence.
+const SENTENCE_MAX = 300;
+
+/** Whether a quote is one sentence at most, which is all that a team is told it reads of a person's words. */
+export const isSentence = quote =>
+  quote.length <= SENTENCE_MAX && [...SENTENCES.segment(quote)].length <= 1;
+
 /**
  * Tells of a text whether it repeats `own`: as many words in a row as no two texts share by chance, or a
  * whole short sentence. What `shared` says too is no secret.

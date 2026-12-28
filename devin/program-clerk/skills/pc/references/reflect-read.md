@@ -76,8 +76,9 @@ beside the `once` ones, the most costly to the person first.
 }
 ```
 
-- `turns` are ids from the pages, and `quote` is copied exactly from the person's words in one of
-  them. A finding whose quote is not there is dropped.
+- `turns` are ids from the pages, and `quote` is one sentence at most, copied exactly from the
+  person's words in one of them. A finding whose quote is not there is dropped, and a longer quote
+  is left out of what the person's team reads.
 - `scope` is `this project` or `every project`: the second when the wish holds wherever the person
   works.
 - `about` is one sentence to the person, as "you". `why`, for a `new` one, says the same to the

@@ -15,7 +15,7 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
-import {repeats} from './quotes.mjs';
+import {isSentence, repeats} from './quotes.mjs';
 import {RUN, RUNS_KEPT_MS, kindOf, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {PERSON, readState, saveState, stateNameOf, statesDir} from './reflect-state.mjs';
 import {CHARS_A_TOKEN, firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
@@ -405,6 +405,8 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
   const said = [];
   const repeated = [];
   const forItem = [];
+  // A paste with no mark could be another's words, and a reader can copy more than it was told to.
+  const maySay = ({quote}) => reader.marksPastes && isSentence(quote);
   const noteFor = whose => notes.find(note => note.whose === whose);
   const textOf = (notes, files) =>
     [
@@ -500,16 +502,16 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
       path: note.path,
       heading,
       body: `${f.rule.trim()}\n\n**Why:** ${why}`,
-      words: reader.marksPastes ? ` Their words on ${dayOf(run.turns[first])}: "${f.quote}"` : '',
+      words: maySay(f) ? ` Their words on ${dayOf(run.turns[first])}: "${f.quote}"` : '',
       quotes: [f.quote],
       offered: `a rule ${reach}, "${f.title}": ${f.about}`,
       what: `proposed ${reach}, "${f.title}": ${f.about}`
     });
   }
 
-  const item = (title, body, quotes) =>
+  const item = (title, body, quotes, words = '') =>
     offers.push({
-      ...{title, body, quotes},
+      ...{title, body, words, quotes},
       offered: `an item for the project's Inbox, "${title}"`,
       what: `filed in the Inbox: ${title}`
     });
@@ -528,11 +530,11 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
       );
       continue;
     }
-    const words = reader.marksPastes ? ` You said: "${question.quote}"` : '';
     item(
       `${QUESTION}${who ? ` for ${who}` : ''}: ${oneLine(question.about)}`,
-      `Found by \`/pc reflect\` in ${reader.name} on ${day}.${words}\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`,
-      [question.quote]
+      `Found by \`/pc reflect\` in ${reader.name} on ${day}.\n\n${readings.map((r, i) => `${i + 1}. ${r}`).join('\n')}`,
+      [question.quote],
+      maySay(question) ? `\n\nYou said: "${question.quote}"` : ''
     );
   }
 
@@ -545,8 +547,18 @@ const judged = ({findings, run, notes, files, reader, who, day}) => {
 /** Files one offer. Its address or its path, or why the server refused it. */
 const sent = async ({api, app, name}, {path, heading, edit, body, words, title}) => {
   if (title !== undefined) {
-    const item = await fileItem(api, name, {title, section: 'inbox', body});
-    return {place: `(${item.path})`};
+    const put = text => fileItem(api, name, {title, section: 'inbox', body: text});
+    try {
+      const item = await put(body + words).catch(err => {
+        if (err.code !== 'secretDetected' || !words) throw err;
+        return put(body);
+      });
+      return {place: `(${item.path})`};
+    } catch (err) {
+      // A refusal would come at each try, so the run goes on; after an outage, it is filed again.
+      if (!(err.status >= 400 && err.status < 500)) throw err;
+      return {refused: err.message};
+    }
   }
   const base = {path, heading};
   const answer = edit

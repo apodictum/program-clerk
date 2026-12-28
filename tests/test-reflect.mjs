@@ -143,7 +143,12 @@ Say which account a step uses.
 `;
 
 // A checkout with sessions, an account that takes proposals, and the two commands run there.
-const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => {
+const setup = async ({
+  settings = {},
+  mine = true,
+  refuse = () => null,
+  refuseItem = () => null
+} = {}) => {
   const home = scratch();
   const repo = makeRepo(join(home, 'shop'));
   const notes = {[NOTE]: RULES, [MINE]: '## Compare first\n\nLook at others first.\n'};
@@ -173,7 +178,7 @@ const setup = async ({settings = {}, mine = true, refuse = () => null} = {}) => 
       }
     }),
     'GET /notes/projects/': {body: {files: ['shop/']}},
-    'PUT /notes/projects/shop/queue/*': {body: {}},
+    'PUT /notes/projects/shop/queue/*': ({json}) => refuseItem(json) ?? {body: {}},
     'POST /resolve': {body: {items: [{filePath: 'projects/shop/queue/_about.md'}]}}
   };
   for (const path of Object.keys(notes)) routes[`GET /notes/${path}`] = () => ({body: notes[path]});
@@ -861,6 +866,85 @@ test('a resumed run proposes nothing twice, a quote like a key stays out, and a 
     t.ok(existsSync(join(s.home, 'mine', 'run.json')));
     await t.rejects(s.call(['file']), TypeError);
     await t.rejects(s.call(['start', 'x']), TypeError);
+  } finally {
+    await s.close();
+  }
+});
+
+test('file: the team reads one sentence of a person at most, whatever the reader copied', async t => {
+  const s = await setup();
+  try {
+    const whole = 'Acme pays late, keep it quiet. Always run lint! Their contact is Kim.';
+    const endless = `always run lint ${'and then some more '.repeat(20)}`.trim();
+    s.session('a', exchange('2026-12-10', `${whole} ${endless}`));
+    const plan = await s.start();
+    const wish = (title, quote) => ({
+      ...{
+        kind: 'new',
+        scope: 'this project',
+        title,
+        about: 'You said it.',
+        rule: `${title} first.`
+      },
+      ...{turns: ['S1.1'], quote}
+    });
+    const asked = (about, quote) => ({
+      ...{kind: 'question', about, readings: ['Always.', 'A one-off.'], turns: ['S1.1'], quote}
+    });
+    s.found(plan, [
+      wish('Lint', 'Always run lint!'),
+      wish('Lint whole', whole),
+      wish('Lint endless', endless),
+      asked('Before each commit?', 'Always run lint!'),
+      asked('In each repository?', whole)
+    ]);
+    const {code, lines} = await s.call(['file', plan.run]);
+    t.equal(code, 0, lines.join('\n'));
+    t.deepEqual(
+      s.proposals.map(p => p.body.includes('Their words on 2026-12-10: "Always run lint!"')),
+      [true, false, false],
+      'a rule goes without the words that are more than a sentence'
+    );
+    const items = s.server.requests.filter(r => r.method === 'PUT' && r.path.includes('/queue/'));
+    t.deepEqual(
+      items.map(r => r.json.body.includes('You said: "Always run lint!"')),
+      [true, false]
+    );
+    t.notOk(JSON.stringify([s.proposals, items.map(r => r.json)]).includes('Acme'));
+  } finally {
+    await s.close();
+  }
+});
+
+test('file: a question the server refuses ends no run, and one that holds a key goes without it', async t => {
+  let down = false;
+  const s = await setup({
+    refuseItem: ({frontmatter, body}) => {
+      if (down) return {status: 500, body: {code: 'internal'}};
+      if (body.includes('token abc')) return {status: 422, body: {code: 'secretDetected'}};
+      return frontmatter.title.includes('refused') ? {status: 400, body: {code: 'badNote'}} : null;
+    }
+  });
+  try {
+    s.session('a', exchange('2026-12-10', 'use token abc here? or not?'));
+    const plan = await s.start();
+    const asked = (about, quote) => ({
+      ...{kind: 'question', about, readings: ['Always.', 'A one-off.'], turns: ['S1.1'], quote}
+    });
+    s.found(plan, [
+      asked('Which token?', 'use token abc here?'),
+      asked('Is it refused?', 'or not?')
+    ]);
+    down = true;
+    await t.rejects(s.call(['file', plan.run]), 'an outage leaves the run open');
+    down = false;
+    const {code, lines} = await s.call(['file', plan.run]);
+    t.equal(code, 1);
+    t.ok(lines.some(line => line.startsWith('filed in the Inbox: A question: Which token?')));
+    t.ok(lines.some(line => line.startsWith('not filed: ') && line.includes('badNote')));
+    t.notOk(existsSync(plan.run), 'and the run ended');
+    const kept = s.server.requests.filter(r => r.method === 'PUT' && r.path.includes('/queue/'));
+    t.ok(kept.some(r => r.json.body.includes('1. Always.') && !r.json.body.includes('token abc')));
   } finally {
     await s.close();
   }
