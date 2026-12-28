@@ -8,10 +8,23 @@ import {realOf} from './sandbox.mjs';
 
 const SCRIPTS = realOf(fileURLToPath(new URL('../', import.meta.url)));
 
+// A word up to its last `.mjs` that ends a name, or ''. A pattern reads a long word again from each of
+// its characters.
+const scriptIn = word => {
+  for (let at = word.lastIndexOf('.mjs'); at > 0; at = word.lastIndexOf('.mjs', at - 1))
+    if (!/[\w.-]/.test(word.charAt(at + 4))) return word.slice(0, at + 4);
+  return '';
+};
+
+/** The words of a command that can name a script. */
+export const scriptsIn = command =>
+  command
+    .split(/[\s"';|&()=]+/)
+    .map(scriptIn)
+    .filter(Boolean);
+
 const runsOurs = ({command}, cwd) =>
-  (command.match(/[^\s"';|&()=]+\.mjs(?![\w.-])/g) ?? []).some(path =>
-    realOf(resolve(cwd, path)).startsWith(SCRIPTS + sep)
-  );
+  scriptsIn(command).some(path => realOf(resolve(cwd, path)).startsWith(SCRIPTS + sep));
 
 /** What the hook's answer adds to a call before it runs, or null. */
 export const sessionGiven = ({hook_event_name, tool_name, tool_input, session_id, cwd}) =>

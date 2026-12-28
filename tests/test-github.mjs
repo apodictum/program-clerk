@@ -6,7 +6,9 @@ import {
   diff,
   digestOf,
   eventLine,
+  excerptOf,
   ghLogin,
+  latestComment,
   readBaseline,
   renderBrief,
   repoOfRemote,
@@ -153,6 +155,56 @@ test('ghLogin: a login, gh missing, gh signed out, and GitHub silent after a val
     user: () => ({code: 1, out: '', err: 'error connecting to api.github.com'})
   });
   await t.rejects(ghLogin(silent.gh), /error connecting/);
+});
+
+// A timing is asserted where it was measured.
+const LINUX = {skip: process.platform !== 'linux'};
+
+test('an excerpt drops comments and keeps a link as its label, whatever is left open', t => {
+  const cases = [
+    ['<!-- a template -->\nThe parser stops.', 'The parser stops.'],
+    ['See [the docs](https://example.com/a) and ![a shot](x.png).', 'See the docs and a shot.'],
+    ['a ![b](c)![d](e) f', 'a bd f'],
+    ['[[a](b) and [c] (d)', '[a and [c] (d)'],
+    ['> **Note** [x](y', 'Note** [x](y'],
+    ['<!-- never closed\n# Title', '<!-- never closed'],
+    ['<!-->\nkept', '<!-->'],
+    ['![an image\nThe next line.', 'The next line.'],
+    ['<!---->\n\n', null]
+  ];
+  for (const [body, excerpt] of cases) t.equal(excerptOf(body), excerpt, body);
+});
+
+test('the newest comment alone is excerpted', t => {
+  let reads = 0;
+  const comment = at => ({
+    updated_at: at,
+    user: {login: 'a'},
+    get body() {
+      ++reads;
+      return `Written ${at}.`;
+    }
+  });
+  t.deepEqual(
+    latestComment([comment('2026-01-01'), comment('2026-01-03'), comment('2026-01-02')]),
+    {
+      author: 'a',
+      at: '2026-01-03',
+      excerpt: 'Written 2026-01-03.'
+    }
+  );
+  t.equal(reads, 1);
+  t.equal(latestComment([]), null);
+});
+
+test('an excerpt reads a body once, whatever the body leaves open', LINUX, t => {
+  const n = 1 << 17;
+  const bodies = ['['.repeat(n), '<!--'.repeat(n / 4), '[a]('.repeat(n / 4), `${'['.repeat(n)}]`];
+  for (const body of bodies) {
+    const from = performance.now();
+    excerptOf(body);
+    t.ok(performance.now() - from < 100, `${body.slice(0, 8)} and on`);
+  }
 });
 
 test('repoOfRemote takes github.com remotes only', t => {

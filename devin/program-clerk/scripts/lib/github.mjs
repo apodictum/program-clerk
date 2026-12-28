@@ -250,12 +250,45 @@ const clip = (text, n) => {
     at = cut.lastIndexOf(' ');
   return `${(at > n / 2 ? cut.slice(0, at) : cut).trimEnd()}…`;
 };
+// A stranger writes this text, so each is read once from left to right: a pattern reads to the end of the
+// text again from every opener that nothing closes.
+const withoutComments = text => {
+  let out = '';
+  let from = 0;
+  while (from < text.length) {
+    const open = text.indexOf('<!--', from);
+    const close = open < 0 ? -1 : text.indexOf('-->', open + 4);
+    if (close < 0) break;
+    out += text.slice(from, open);
+    from = close + 3;
+  }
+  return out + text.slice(from);
+};
+
+// `[label](address)` and `![label](address)` as the label.
+const linksAsLabels = text => {
+  let out = '';
+  let from = 0;
+  while (from < text.length) {
+    const open = text.indexOf('[', from);
+    const close = open < 0 ? -1 : text.indexOf(']', open + 1);
+    if (close < 0) break;
+    if (text[close + 1] !== '(') {
+      out += text.slice(from, close + 1);
+      from = close + 1;
+      continue;
+    }
+    const end = text.indexOf(')', close + 2);
+    if (end < 0) break;
+    out += text.slice(from, text[open - 1] === '!' ? open - 1 : open) + text.slice(open + 1, close);
+    from = end + 1;
+  }
+  return out + text.slice(from);
+};
+
 export const excerptOf = text => {
   if (!text) return null;
-  const line = text
-    .replace(/\r/g, '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const line = linksAsLabels(withoutComments(text.replace(/\r/g, '')))
     .split(/\r?\n/)
     .map(l => l.replace(/^[\s>#*-]+/, '').trim())
     .find(l => l && !/^(```|\||!\[)/.test(l));
@@ -266,10 +299,11 @@ export const latestComment = comments => {
   let last = null;
   for (const c of comments) {
     const at = c.updated_at ?? c.updatedAt;
-    if (!last || at > last.at)
-      last = {author: c.user?.login ?? c.author?.login ?? null, at, excerpt: excerptOf(c.body)};
+    if (!last || at > last.at) last = {c, at};
   }
-  return last;
+  if (last === null) return null;
+  const {c, at} = last;
+  return {author: c.user?.login ?? c.author?.login ?? null, at, excerpt: excerptOf(c.body)};
 };
 
 const COMMENT_SCAN_CAP = 60;

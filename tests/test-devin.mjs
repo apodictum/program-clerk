@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {scriptsIn} from '../plugins/program-clerk/scripts/lib/session-name.mjs';
 import {devinSkill} from '../devin-agents.mjs';
 import {
   fakeServer,
@@ -266,6 +267,22 @@ test("a script in Devin's shell finds its session by the trace its start hook re
     await server.close();
     removeAll(home);
   }
+});
+
+test("a command's words that can name a script are found, each read once", t => {
+  const cases = [
+    ['node /p/scripts/queue.mjs list', ['/p/scripts/queue.mjs']],
+    ['cd lib && node "../a b/x.mjs" who | head -1', ['b/x.mjs']],
+    ['A=scripts/a.mjs node b.mjs;node c.mjs', ['scripts/a.mjs', 'b.mjs', 'c.mjs']],
+    ['node a.mjs:b.mjsx a.mjs.bak a.mjs-old .mjs x.mjs.mjs', ['a.mjs', 'x.mjs.mjs']],
+    ['npm test', []]
+  ];
+  for (const [command, paths] of cases) t.deepEqual(scriptsIn(command), paths, command);
+  // A timing is asserted where it was measured.
+  if (process.platform !== 'linux') return;
+  const from = performance.now();
+  scriptsIn(`echo ${'a'.repeat(1 << 16)}`);
+  t.ok(performance.now() - from < 100, 'one long word');
 });
 
 test("after a /clear, a script of the plugin's is told its session, and no other command is", async t => {
