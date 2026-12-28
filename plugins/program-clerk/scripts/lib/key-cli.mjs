@@ -4,7 +4,15 @@
 import {existsSync, rmSync, statSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {argsOf, asksHelp} from './args.mjs';
-import {KEY_SCRIPT, baseOf, keyIdOf, personKeyFileOf, readText, saveKey} from './common.mjs';
+import {
+  KEY_SCRIPT,
+  baseOf,
+  holdsKey,
+  isKeyText,
+  personKeyFileOf,
+  saveKey,
+  savedKeyOf
+} from './common.mjs';
 import {removeRulesFiles} from './account-rules.mjs';
 import {removeKeptRules} from './kept-rules.mjs';
 import {request} from './http.mjs';
@@ -14,6 +22,7 @@ import {
   PAIRING_WAIT_MS,
   appForPairing,
   finishPairing,
+  forgetPairing,
   listen,
   looksLocal,
   openBrowser,
@@ -21,9 +30,9 @@ import {
   pairingIntro,
   startPairing
 } from './pair.mjs';
+import {forgetRenewals} from './renew.mjs';
 
 const USAGE = 'usage: key.mjs set | show | remove | pair [code]';
-const KEY = /^[A-Za-z0-9_-]+$/;
 
 /** A line typed in a terminal after `prompt`, read without echo; or everything a pipe sends. */
 export const readHidden = (stdin, ask, prompt) =>
@@ -86,7 +95,7 @@ const readCode = (stdin, ask, take) => {
       ask('Code: ');
       return;
     }
-    if (keyIdOf(code) !== null) {
+    if (holdsKey(code)) {
       ask(`${KEY_NOT_CODE}\nCode: `);
       return;
     }
@@ -164,7 +173,7 @@ export const run = async (
   const file = personKeyFileOf(env);
   if (command === 'set') {
     const key = await readHidden(stdin, ask, 'Key from the Keys page (hidden): ');
-    if (!KEY.test(key)) {
+    if (!isKeyText(key)) {
       throw new TypeError(
         'a key holds letters, digits, "_", and "-" only: copy it again from the Keys page'
       );
@@ -180,14 +189,24 @@ export const run = async (
       out(`no key saved (${file})`);
       return;
     }
+    const key = savedKeyOf(env);
+    if (!key) {
+      out(
+        `${file} holds no key, so nothing reads it: a key is one word of letters, digits, "_", and "-". Pair this machine again, or run set`
+      );
+      return;
+    }
     // Windows keeps no Unix mode: the folder's access list guards the file there.
     const mode =
       process.platform === 'win32' ? '' : `, mode ${(statSync(file).mode & 0o777).toString(8)}`;
     out(`a key is saved at ${file}${mode}`);
-    out(await verdictOf(readText(file).trim(), env));
+    out(await verdictOf(key, env));
     return;
   }
   if (command === 'remove') {
+    // A next secret is the live key once its renewal landed, whatever the key file holds.
+    forgetRenewals(env);
+    forgetPairing(env);
     if (!existsSync(file)) {
       out(`no key saved (${file})`);
       return;

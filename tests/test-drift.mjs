@@ -56,6 +56,32 @@ test('a refreshed baseline is the checkout now, in a note its reader parses, wit
   }
 });
 
+test('the baseline and the report keep no user name or password of the origin', async t => {
+  const dir = scratch();
+  try {
+    const held = 'https://someone:TOKEN@git.example.com/o/r.git';
+    const top = makeRepo(join(dir, 'r'), held);
+    const writes = [];
+    const api = async (_, {body}) => (writes.push(body), {status: 200, text: '{}'});
+    await refreshBaseline({api, top, project: 'p', versionsOf: noVersions});
+    t.notOk(writes[0].body.includes('TOKEN'));
+    const {snapshot} = await currentOf({top, project: 'p', versionsOf: noVersions});
+    t.equal(snapshot.repo.remote, 'https://git.example.com/o/r.git');
+
+    // A baseline written with them stays in the note until the next one.
+    const baselineText = noteOf({...snapshot, repo: {...snapshot.repo, remote: held}});
+    git(top, 'remote', 'set-url', 'origin', 'https://SECRET@git.example.com/new/r.git');
+    const {report} = await driftReport({top, project: 'p', baselineText, versionsOf: noVersions});
+    t.equal(
+      report.split(/\r?\n/)[1],
+      '  remote changed https://git.example.com/o/r.git → https://git.example.com/new/r.git'
+    );
+    t.notOk(/TOKEN|SECRET/.test(report));
+  } finally {
+    removeAll(dir);
+  }
+});
+
 test('a checkout that matches its baseline says so; one with no baseline drifts', async t => {
   const dir = scratch();
   try {

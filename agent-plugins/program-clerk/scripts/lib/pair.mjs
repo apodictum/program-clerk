@@ -9,7 +9,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
   baseOf,
-  keyIdOf,
+  holdsKey,
   personKeyFileOf,
   readText,
   saveKey,
@@ -34,6 +34,9 @@ const LISTENER_START_MS = 5000;
 const LISTENER = fileURLToPath(new URL('../pair-listener.mjs', import.meta.url));
 
 const pairingFileOf = env => join(stateDir(env), 'pairing.json');
+
+/** Drops a pairing begun on this machine, for a key taken off it. */
+export const forgetPairing = (env = process.env) => rmSync(pairingFileOf(env), {force: true});
 
 /** The challenge a verifier proves: its SHA-256 in base64url. */
 export const challengeOf = verifier => createHash('sha256').update(verifier).digest('base64url');
@@ -192,7 +195,7 @@ const LEFT =
 // The key the file held before is recalled only when this machine renewed it, since no other holds
 // it then.
 export const finishPairing = async (code, {env = process.env} = {}) => {
-  if (keyIdOf(code) !== null) return {ok: false, lines: [KEY_NOT_CODE]};
+  if (holdsKey(code)) return {ok: false, lines: [KEY_NOT_CODE]};
   const file = pairingFileOf(env);
   const pairing = jsonOf(readText(file));
   if (typeof pairing?.verifier !== 'string') {

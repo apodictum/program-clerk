@@ -1,6 +1,6 @@
 import {spawnSync} from 'node:child_process';
 import {chmodSync, existsSync, mkdirSync, statSync, writeFileSync} from 'node:fs';
-import {dirname} from 'node:path';
+import {dirname, join} from 'node:path';
 import {Readable} from 'node:stream';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -41,6 +41,12 @@ test("the person's key file comes first, then the variable", t => {
       sessionKeysDirOf(env),
       'outside the folder of the session key files an earlier version kept'
     );
+    save(personKeyFileOf(env), 'pck_person\nthe laptop key');
+    t.equal(connectionOf(env), null, 'a file with more than a key in it holds none');
+    t.match(connectionOf({...env, PROGRAM_CLERK_KEY: 'pck_var'}), {
+      key: 'pck_var',
+      source: 'variable'
+    });
     t.equal(connectionOf.length, 0, 'still called with no arguments');
   } finally {
     removeAll(home);
@@ -63,6 +69,8 @@ test("the MCP tools' helper prints the key file as a bearer header, and {} with 
     t.deepEqual(headers(), [0, {}], 'no key: Claude Code keeps its own sign-in');
     save(personKeyFileOf(env), 'pck_person');
     t.deepEqual(headers(), [0, {Authorization: 'Bearer pck_person'}]);
+    save(personKeyFileOf(env), 'pck_person\nthe laptop key');
+    t.deepEqual(headers(), [0, {}], 'more than a key: none, so no header is refused by its text');
   } finally {
     removeAll(home);
   }
@@ -118,6 +126,19 @@ test('key.mjs set refuses a malformed key and says when the server refuses one',
   }
 });
 
+test('key.mjs show says when the key file holds more than a key, and sends nothing', async t => {
+  const s = await setup(200);
+  try {
+    save(personKeyFileOf(s.env), 'pck_two\nthe laptop key');
+    await s.key(['show']);
+    t.matchString(s.lines.at(-1), /holds no key, so nothing reads it/);
+    t.equal(s.server.requests.length, 0, 'nothing is sent');
+    t.notOk(s.lines.join('\n').includes('pck_two'));
+  } finally {
+    await s.done();
+  }
+});
+
 test('key.mjs show says whether a key is set, and remove deletes it', async t => {
   const s = await setup(200);
   try {
@@ -132,8 +153,17 @@ test('key.mjs show says whether a key is set, and remove deletes it', async t =>
     );
     t.matchString(s.lines.join('\n'), /Program Clerk accepts it/);
     t.notOk(s.lines.join('\n').includes('pck_shown'), 'never the key');
+    const state = join(s.home, 'state', 'program-clerk');
+    mkdirSync(join(state, 'renewing'));
+    const kept = ['renewing/0123.json', 'renewal.json', 'renewal-said.json', 'pairing.json'];
+    for (const name of kept) writeFileSync(join(state, name), '{"next":"pck_next"}');
     await s.key(['remove']);
     t.notOk(existsSync(personKeyFileOf(s.env)));
+    t.deepEqual(
+      kept.filter(name => existsSync(join(state, name))),
+      [],
+      "nor the key's next secret, its renewals, or a pairing begun"
+    );
     await s.key(['remove']);
     t.matchString(s.lines.at(-1), /no key saved/);
   } finally {

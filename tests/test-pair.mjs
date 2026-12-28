@@ -171,6 +171,7 @@ test('a key given for the code is never sent, and the pairing waits for its code
   try {
     await s.pair();
     await t.rejects(s.pair([OLD]), 'refused');
+    await t.rejects(s.pair([`"${OLD}".`]), 'with more around it too');
     t.equal(s.sent('/pairings/claim').length, 0, 'nothing sent');
     t.ok(existsSync(pairingFile(s.env)), 'the pairing kept');
     await s.pair(['BCDFG-HJKLM']);
@@ -181,7 +182,7 @@ test('a key given for the code is never sent, and the pairing waits for its code
   }
   const r = await setup({}, REMOTE);
   try {
-    await r.pair([], typed(OLD, 'BCDFG-HJKLM'));
+    await r.pair([], typed(OLD, `<${OLD}>`, 'BCDFG-HJKLM'));
     const claims = r.sent('/pairings/claim');
     t.deepEqual(
       claims.map(c => c.json.code),
@@ -191,7 +192,7 @@ test('a key given for the code is never sent, and the pairing waits for its code
     const prompts = r.asked.join('');
     t.ok(prompts.includes("not this pairing's code"), 'says why');
     t.ok(prompts.includes('Recall it on the Keys page'), 'and to recall the key');
-    t.equal(prompts.split('Code: ').length - 1, 2, 'and asks again');
+    t.equal(prompts.split('Code: ').length - 1, 3, 'and asks again each time');
     t.notOk((r.lines.join('\n') + prompts).includes(OLD), 'never prints the key');
     t.equal(r.keyNow(), NEW);
   } finally {
@@ -319,6 +320,22 @@ test('/pc pair over SSH names the address, and /pc pair with the code finishes',
     t.equal(blocked.hookSpecificOutput, undefined, 'giving the model no context');
     t.notOk(r.stdout.includes(OLD), 'nor the key');
     t.equal(s.sent('/pairings/claim').length, 0, 'and never sent');
+    for (const [typed, how] of [
+      [`<${OLD}>`, 'in angle brackets'],
+      [`"${OLD}"`, 'in quotes'],
+      [`${OLD}.`, 'with a period'],
+      [`${OLD} please`, 'with a word after it'],
+      [`bcdfg ${OLD}`, 'with a word before it'],
+      [`bcdfg\n${OLD}\nthanks`, 'on a line of its own']
+    ]) {
+      r = await runHook(
+        'pair.mjs',
+        {prompt: `/pc pair ${typed}`, session_id: 'deadbeef-0001'},
+        s.env
+      );
+      t.equal(JSON.parse(r.stdout || '{}').decision, 'block', how);
+    }
+    t.equal(s.sent('/pairings/claim').length, 0, 'in no form is it sent');
 
     r = await runHook(
       'pair.mjs',

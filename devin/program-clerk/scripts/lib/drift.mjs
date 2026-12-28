@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {STATUS, addressOf, submodulesOf} from './checkout.mjs';
+import {STATUS, addressOf, submodulesOf, withoutSecret} from './checkout.mjs';
 
 const REGISTRY = 'https://registry.npmjs.org';
 const RECONCILE_WINDOW = 10;
@@ -170,7 +170,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
       project,
       lastChecked: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
       repo: {
-        remote: remote ?? '',
+        remote: withoutSecret(remote ?? ''),
         branch: branch ?? '',
         head: {sha: head ?? '', subject: subject ?? '', date: date ?? ''},
         tags: linesOf(tags)
@@ -247,7 +247,7 @@ const remoteChanged = (old, now) =>
 const driftLines = async (git, baseline, snapshot) => {
   if (baseline === null) return ['(no baseline recorded yet)'];
   const lines = [];
-  const oldRemote = baseline.repo?.remote ?? '';
+  const oldRemote = withoutSecret(baseline.repo?.remote ?? '');
   const newRemote = snapshot.repo.remote;
   const movedRemote = remoteChanged(oldRemote, newRemote);
   if (movedRemote) {

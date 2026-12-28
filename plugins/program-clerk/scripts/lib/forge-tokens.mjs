@@ -12,6 +12,9 @@ export const forgeTokensDirOf = (env = process.env) => join(stateDir(env), 'forg
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
+/** Whether a text can be a token: one word a header takes, since a header's refusal quotes its value. */
+export const isToken = text => /^[\x21-\x7e]+$/.test(text);
+
 // `host`, `host:port`, or an `http(s)` URL with a path; null for anything else. HTTPS unless the
 // person typed `http://`.
 export const instanceOf = text => {
@@ -38,7 +41,9 @@ export const forgeTokenOf = (host, env = process.env) => {
   if (!text) return null;
   try {
     const {url, token} = JSON.parse(text);
-    return typeof url === 'string' && typeof token === 'string' && token ? {url, token} : null;
+    return typeof url === 'string' && typeof token === 'string' && isToken(token)
+      ? {url, token}
+      : null;
   } catch {
     return null;
   }

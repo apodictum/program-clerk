@@ -3,7 +3,7 @@
 // response, and for a request one JSON body or an event stream, which carries a keepalive comment
 // every 15 s. No message is sent twice, since the bridge cannot tell a read from a write.
 
-import {KEY_SCRIPT, personKeyFileOf, readText} from './common.mjs';
+import {KEY_SCRIPT, savedKeyOf} from './common.mjs';
 import {USER_AGENT} from './http.mjs';
 
 // Past the endpoint's caps: 20 MiB a request, and a 10 MiB artifact sent back as base64.
@@ -186,7 +186,7 @@ export const bridge = async ({
       }
       send(item);
     };
-    const key = readText(personKeyFileOf(env)).trim();
+    const key = savedKeyOf(env);
     try {
       quiet();
       const res = await fetch(url, {

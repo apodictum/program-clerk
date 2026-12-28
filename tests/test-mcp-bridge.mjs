@@ -303,6 +303,23 @@ test("a JSON answer, the endpoint's own error, its envelope, a refused key, and 
   });
 });
 
+test('a key file that holds more than a key is read as none, and never shown', async t => {
+  await withHome(async env => {
+    const api = await endpoint();
+    try {
+      saveKey('key-one\nthe laptop key', env);
+      const b = open(api.url, env);
+      b.send(LIST);
+      const [line] = await b.close();
+      t.notOk(JSON.stringify(line).includes('key-one'));
+      t.equal(api.seen.length, 1);
+      t.equal(api.seen[0].headers.authorization, undefined, 'sent as with no key');
+    } finally {
+      await api.close();
+    }
+  });
+});
+
 test('an endpoint out of reach, a redirect, and a silent one each answer the request', async t => {
   await withHome(async env => {
     saveKey('the-key', env);

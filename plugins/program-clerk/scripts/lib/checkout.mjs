@@ -308,13 +308,22 @@ const isOrigin = section => {
     : section.toLowerCase() === 'remote.origin';
 };
 
+/**
+ * An origin's URL with no secret in it. Over HTTP a user name can be a token, so the user goes whole;
+ * in another scheme the password alone, since SSH needs its user.
+ */
+export const withoutSecret = url =>
+  url
+    .replace(/^(https?:\/\/)[^/]*@/i, '$1')
+    .replace(/^([a-z][a-z0-9+.-]*:\/\/[^/@:]*):[^/]*@/i, '$1@');
+
 // '' with no origin; throws when git does not answer by `until`, or fails where the config names an
 // origin. The URL is git's, with its `insteadOf` rewrites.
 export const remoteOf = (top, until) => {
   const named = originInConfig(top);
   if (named === false) return '';
   const url = git(top, ['remote', 'get-url', 'origin'], {until, none: named === undefined});
-  return addressOf(url, /^https?:/i.test(url) ? undefined : sshHostOf) || url;
+  return addressOf(url, /^https?:/i.test(url) ? undefined : sshHostOf) || withoutSecret(url);
 };
 
 // A repository with no remote cannot be shared, so its key names the host and the path in either

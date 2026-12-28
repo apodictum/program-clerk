@@ -444,6 +444,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
   saves it with `scripts/key.mjs set` or `pair` in a terminal of their own; the agent names the
   command and never runs either. `connectionOf` reads the file first and `PROGRAM_CLERK_KEY` after
   it. No command the agent runs carries the key or its path.
+- **A secret goes into a header only as one word.** A header's refusal quotes the value it refused,
+  and an error's text can reach the model. So a key file read through `savedKeyOf` alone holds a key
+  only when its text is one word, and a forge's saved token the same (`isToken`); any other text is
+  read as none.
 - **The MCP tools read the same file at each call:** Claude Code's through
   `scripts/mcp-headers.mjs`, and OpenCode 1's, Goose's, grok's, Copilot's, Devin's, and the Agent
   Plugins package's through `scripts/mcp-bridge.mjs`. grok's names the launcher `session-mark.mjs`
@@ -463,10 +467,18 @@ holds the harness's side: the question, whether someone can answer it, and the a
   session holding that key sends the one saved. Only a key from the key file is renewed, on a
   harness whose adapter has `renewsKey`, when its check passed or its next secret waits.
   `computerOf` is a contract with every key already renewed: never change it. No test renews a real
-  key.
+  key. `key.mjs remove` drops the next secret too, which is the live key once its renewal landed,
+  with the renewal's record and a pairing begun (`forgetRenewals`, `forgetPairing`).
 - **A pairing's claim is sent once,** with one `fetch`, never through `call`: its first try uses the
   code up and may have made the key. The new key is saved before the old one is recalled, and the
   old one is recalled only when this machine renewed it (`renewedHere`).
+- **A key typed where a pairing's code goes is never sent,** in any form (`holdsKey`): in quotes,
+  with a word beside it, or on a line of its own. After `/pc pair` it blocks the prompt, so it
+  reaches no model.
+- **No note and no line holds a secret from the origin's URL.** `withoutSecret` (`checkout.mjs`)
+  drops the user over HTTP, where a user name can be a token, and the password in any other scheme.
+  `remoteOf` and the drift baseline keep its answer, and a baseline written before it is read
+  through it.
 - **A forge's token is the person's, and goes only to the address saved with it.** The person saves
   it with `scripts/forge.mjs token set <host>` in a terminal of their own; the agent never runs
   `set`. `lib/forgejo.mjs` follows no redirect, and a next page's link elsewhere ends the walk. No

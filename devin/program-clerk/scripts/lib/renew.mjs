@@ -7,7 +7,7 @@ import {createHash, randomBytes} from 'node:crypto';
 import {linkSync, mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import * as zlib from 'node:zlib';
-import {keyIdOf, personKeyFileOf, readText, saveKey, stateDir} from './common.mjs';
+import {keyIdOf, readText, saveKey, savedKeyOf, stateDir} from './common.mjs';
 import {call, jsonOf} from './http.mjs';
 
 export const RENEW_EVERY_MS = 7 * 86400000;
@@ -94,8 +94,6 @@ export const saidFileOf = env => join(stateDir(env), 'renewal-said.json');
 const pendingFileOf = (key, env) =>
   join(renewingDirOf(env), `${createHash('sha256').update(key).digest('hex').slice(0, 32)}.json`);
 
-const currentKey = env => readText(personKeyFileOf(env)).trim();
-
 // This machine's last renewal of the key, or null when it never renewed it.
 const renewalOf = (key, env) => {
   const record = jsonOf(readText(recordFileOf(env)));
@@ -167,6 +165,12 @@ const clearPending = env => {
   for (const name of names) rmSync(join(dir, name), {force: true});
 };
 
+/** Drops what this machine keeps of a key's renewals, its next secret included, for a key taken off it. */
+export const forgetRenewals = (env = process.env) => {
+  clearPending(env);
+  for (const file of [recordFileOf(env), saidFileOf(env)]) rmSync(file, {force: true});
+};
+
 const DEFECTS = new Set(['badNext', 'badComputer', 'badSystem']);
 const PASSED_ON = new Set(['otherMachine', 'keyRecalled', 'termsNotAccepted', 'notIncluded']);
 
@@ -190,7 +194,7 @@ export const renewKey = async (
   if (!live) return 'not checked';
   const pending = pendingOf(key, env);
   if (pending === null) return 'waits';
-  if (currentKey(env) !== key) {
+  if (savedKeyOf(env) !== key) {
     if (pending.made) rmSync(pending.file, {force: true});
     return 'moved on';
   }
@@ -208,7 +212,7 @@ export const renewKey = async (
   });
   if (answer === null) return 'waits';
   if (answer.status === 200) {
-    if (currentKey(env) === key) saveKey(pending.next, env);
+    if (savedKeyOf(env) === key) saveKey(pending.next, env);
     const until = jsonOf(answer.text)?.renewsUntil;
     const record = {
       id: keyId,

@@ -6,6 +6,7 @@ import {
   forgeTokenOf,
   forgeTokensDirOf,
   instanceOf,
+  isToken,
   removeForgeToken,
   saveForgeToken
 } from './forge-tokens.mjs';
@@ -13,7 +14,6 @@ import {forgejoLogin} from './forgejo.mjs';
 import {readHidden} from './key-cli.mjs';
 
 const USAGE = 'usage: forge.mjs token set <host> | token show [<host>] | token remove <host>';
-const TOKEN = /^\S+$/;
 
 // What the instance says of the saved token, in a line that never holds it.
 const verdictOf = async (host, {http, env}) => {
@@ -53,7 +53,7 @@ export const run = async (
   if (command === 'set' && typed) {
     const instance = hostOf(typed);
     const token = await readHidden(stdin, ask, `Token for ${instance.host} (hidden): `);
-    if (!TOKEN.test(token)) throw new TypeError('a token is one word: copy it again from the page');
+    if (!isToken(token)) throw new TypeError('a token is one word: copy it again from the page');
     const replaced = forgeTokenOf(instance.host, env) !== null;
     saveForgeToken(instance, token, env);
     out(

@@ -18,7 +18,8 @@ import {
   keysOf,
   projectNameOf,
   remoteOf,
-  topOf
+  topOf,
+  withoutSecret
 } from '../plugins/program-clerk/scripts/lib/checkout.mjs';
 
 test('every form of one repository is one address, and a path on this machine is none', t => {
@@ -57,6 +58,30 @@ test('every form of one repository is one address, and a path on this machine is
     'github.com/example/demo',
     'the host an SSH alias stands for'
   );
+});
+
+test("an origin's URL is kept with no secret in it", t => {
+  const forms = {
+    'https://someone:TOKEN@git.example.com/o/r.git': 'https://git.example.com/o/r.git',
+    'https://TOKEN@github.com/o/r': 'https://github.com/o/r',
+    'HTTP://u:p@ss@h.example/x': 'HTTP://h.example/x',
+    'https://github.com/o/r@v1': 'https://github.com/o/r@v1',
+    'ssh://git@github.com/o/r.git': 'ssh://git@github.com/o/r.git',
+    'ssh://git:pass@host.example:2222/x/y.git': 'ssh://git@host.example:2222/x/y.git',
+    'git@github.com:o/r.git': 'git@github.com:o/r.git',
+    '/srv/git/demo.git': '/srv/git/demo.git',
+    '': ''
+  };
+  for (const [url, kept] of Object.entries(forms))
+    t.equal(withoutSecret(url), kept, url || '(none)');
+  const home = scratch();
+  try {
+    const repo = makeRepo(join(home, 'repo'), 'http://u:p@[::1]:3000/o/r');
+    t.equal(remoteOf(repo), 'http://[::1]:3000/o/r', 'an address that is not read as one, too');
+    t.equal(keysOf(repo, 'repository').resource, 'repo:http://[::1]:3000/o/r');
+  } finally {
+    removeAll(home);
+  }
 });
 
 test('the keys of a checkout in each mode', t => {

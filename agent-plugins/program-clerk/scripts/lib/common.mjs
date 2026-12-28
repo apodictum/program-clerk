@@ -82,9 +82,18 @@ export const KEY_SCRIPT = fileURLToPath(new URL('../key.mjs', import.meta.url));
 export const baseOf = (env = process.env) =>
   (env.PROGRAM_CLERK_URL || DEFAULT_URL).replace(/\/+$/, '');
 
+/** Whether a text can be a key of any form: one word, which a header takes. */
+export const isKeyText = text => /^[A-Za-z0-9_-]+$/.test(text);
+
+/** The key in the person's file: '' with none, and with any other text, which a header's refusal quotes. */
+export const savedKeyOf = (env = process.env) => {
+  const text = readText(personKeyFileOf(env)).trim();
+  return isKeyText(text) ? text : '';
+};
+
 // `source` is where a new key goes. The file comes first, since Claude Code's tools read it alone.
 const keyOf = env => {
-  const person = readText(personKeyFileOf(env)).trim();
+  const person = savedKeyOf(env);
   if (person) return {key: person, source: 'file'};
   return env.PROGRAM_CLERK_KEY ? {key: env.PROGRAM_CLERK_KEY, source: 'variable'} : null;
 };
@@ -141,7 +150,12 @@ export const hashOf = text => createHash('sha1').update(text).digest('hex');
 export const fileSafe = text => text.replace(/[^A-Za-z0-9._-]/g, '_');
 
 // The account system's key form: a product's prefix, the key's id, then its secret and checksum.
-const KEY_FORM = /^([a-z]{3,5}_[1-9A-HJ-NP-Za-km-z]{8})_[1-9A-HJ-NP-Za-km-z]{30}$/;
+const KEY_TEXT = String.raw`([a-z]{3,5}_[1-9A-HJ-NP-Za-km-z]{8})_[1-9A-HJ-NP-Za-km-z]{30}`;
+const KEY_FORM = new RegExp(`^${KEY_TEXT}$`);
+const KEY_WITHIN = new RegExp(KEY_TEXT);
+
+/** Whether a text holds a key anywhere, as one typed in quotes or with a word beside it does. */
+export const holdsKey = text => KEY_WITHIN.test(text);
 
 /** A key's prefix and id, which its renewals keep, or null for a text of another form. */
 export const keyIdOf = key => KEY_FORM.exec(key)?.[1] ?? null;
