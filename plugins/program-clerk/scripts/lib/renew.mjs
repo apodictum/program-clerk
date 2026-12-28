@@ -100,7 +100,7 @@ const renewalOf = (key, env) => {
   return record?.id === keyIdOf(key) ? record : null;
 };
 
-// Its text is then this machine's alone, since the copies elsewhere stopped a minute after.
+// Its text is then this machine's alone, since the copies elsewhere end with the renewal.
 export const renewedHere = (key, env = process.env) => renewalOf(key, env) !== null;
 
 // A key renews itself until its 90-day approval ends, unless its person approves it again with Keep
@@ -122,6 +122,17 @@ export const isDue = (key, {env = process.env, now = Date.now()} = {}) => {
 const nextOf = file => {
   const next = jsonOf(readText(file))?.next;
   return typeof next === 'string' && next ? next : null;
+};
+
+/**
+ * Takes the next secret saved for a key out of the state folder, once the key file holds another key.
+ * It is the live one where a renewal landed and its answer was lost.
+ */
+export const takeNext = (key, env = process.env) => {
+  const file = pendingFileOf(key, env);
+  const next = nextOf(file);
+  rmSync(file, {force: true});
+  return next;
 };
 
 // Written whole, then linked into place, so two sessions that try at once read the one that landed.

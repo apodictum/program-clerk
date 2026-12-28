@@ -133,7 +133,8 @@ need Node.js 22 or later and git on your `PATH`, as in Claude Code.
    In OpenCode 1, the account's MCP tools read the same file, through a small local server the
    plugin starts, so they need no sign-in of their own.
 
-3. In OpenCode 2, sign the account's MCP tools in once, in a terminal:
+3. In OpenCode 2, sign the account's MCP tools in, in a terminal, and again every 30 days, when the
+   sign-in ends:
 
    ```bash
    opencode mcp auth program-clerk
@@ -420,7 +421,7 @@ git on your `PATH`.
    Otherwise, ask the agent for the pairing command its first `[pc]` line names, and run that
    command in a terminal of your own.
 
-4. Sign the account's MCP tools in, in a terminal:
+4. Sign the account's MCP tools in, in a terminal, and again every 30 days, when the sign-in ends:
 
    ```bash
    codex mcp login program-clerk
@@ -472,9 +473,10 @@ These steps are for Antigravity's command line, `agy`, where we test the plugin.
    node ~/.gemini/config/plugins/program-clerk/scripts/key.mjs pair
    ```
 
-3. Start a session with `agy`, and sign its tools in to your account, once: type `/mcp`, select
+3. Start a session with `agy`, and sign its tools in to your account: type `/mcp`, select
    **program-clerk_program-clerk**, press Enter, and choose **Authenticate**. Sign in on the page it
-   opens or shows, and paste the code that page gives you back into Antigravity.
+   opens or shows, and paste the code that page gives you back into Antigravity. Do this again every
+   30 days, when the sign-in ends.
 
 4. Let the plugin's scripts run. The session's `[pc]` lines go to the model, not to your screen:
    type `/program-clerk:pickup` to see where the project stands. The first script that runs makes
@@ -1441,8 +1443,8 @@ same way, and the code the page shows goes at its prompt, or later into `key.mjs
 pairing's code works once, for 10 minutes, and only on the machine that started the pairing.
 
 When this machine renewed the key the file held before, pairing recalls that key, since no other
-machine holds it. Otherwise the old key stays, and the command says so: recall it on the Keys page
-once no machine uses it.
+machine holds it, even when the answer to its last renewal was lost. Otherwise the old key stays,
+and the command says so: recall it on the Keys page once no machine uses it.
 
 To paste a key instead, make one named for the machine on the Keys page, and save it with
 `node "<the plugin's folder>/scripts/key.mjs" set` in a terminal of your own. It asks for the key
@@ -1450,16 +1452,23 @@ and shows nothing as you type.
 
 ### Renewal
 
-The plugin renews the key in the key file itself, wherever it runs: at its first session start on a
-machine, then weekly, it replaces the key's secret, so the key never reaches its date while you work
-there. The first renewal ties the key to that machine, and a minute later the key's old text stops
-working everywhere it was copied, as [Several machines](#several-machines) describes. A key in
-`PROGRAM_CLERK_KEY` is never renewed. When a renewal is refused, the next session start says why.
-Every 90 days the account system asks you to approve your keys again with **Keep** on the Keys page,
-and mails you a week before; in that week, each session start says so too. Antigravity's MCP tools
-sign in to your account with a sign-in of their own, which you start once: in Antigravity's CLI, see
-step 3 of [In Antigravity](#in-antigravity). They hold no key, so the renewal leaves them working.
-That sign-in works in the Antigravity App, its CLI, and its IDE from 2.6.0; an older IDE, and
+The plugin renews the key in the key file itself: at its first session start on a machine, then
+weekly, it replaces the key's secret, so the key never reaches its date while you work there. The
+first renewal ties the key to that machine, and within about a quarter of an hour the key's old text
+stops working everywhere it was copied, as [Several machines](#several-machines) describes. When a
+key has leaked, don't wait for a renewal: recall it on the Keys page.
+
+The plugin never renews a key in `PROGRAM_CLERK_KEY`, or one on a machine with no ID of its own,
+such as many containers: that key ends 30 days after it was made, on the date that the Keys page
+shows. When a renewal is refused, the next session start says why. Every 90 days the account system
+asks you to approve your keys again with **Keep** on the Keys page, and mails you a week before; in
+that week, each session start says so too.
+
+In Codex, OpenCode 2, and Antigravity, the MCP tools hold no key, so a renewal leaves them working.
+They sign in to your account with a sign-in of their own, which ends after 30 days, however often
+you use it. The tools then stop while the hooks go on: take the sign-in step of
+[In Codex](#in-codex), [In OpenCode](#in-opencode), or [In Antigravity](#in-antigravity) again. In
+Antigravity, the sign-in works in its App, its CLI, and its IDE from 2.6.0; an older IDE, and
 Antigravity's Remote Agents, can't make it, so update an older IDE to use the tools.
 
 ### Replace a key
@@ -1472,9 +1481,9 @@ start says so when the tools have no key.
 
 ### Several machines
 
-Give each machine a key of its own. A key belongs to the first machine that renews it, and a minute
-later its old text stops working everywhere else. So have your own scripts on a machine read its key
-file, never a copy of the key.
+Give each machine a key of its own. A key belongs to the first machine that renews it, and within
+about a quarter of an hour its old text stops working everywhere else. So have your own scripts on a
+machine read its key file, never a copy of the key.
 
 To set up another machine, install the plugin there, start a session, and type `/pc pair`.
 
@@ -1489,7 +1498,7 @@ If your machines share one key, move them to a key each in this order:
 3. Wherever else a machine holds a copy of the shared key, such as `PROGRAM_CLERK_KEY` in a shell
    profile, replace it with that machine's own key.
 4. Start a session on the machine that keeps the shared key. It renews the key there, and every copy
-   left anywhere else stops a minute later.
+   left anywhere else stops within about a quarter of an hour.
 
 When you stop using a machine, recall its key on the Keys page.
 

@@ -1,4 +1,5 @@
-import {chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {Readable} from 'node:stream';
 import test from 'tape-six';
@@ -240,6 +241,61 @@ test('a key this machine never renewed stays, since another machine may hold it'
   } finally {
     await s.done();
   }
+});
+
+test('a renewal whose answer was lost left its next secret live, and the pairing recalls by it', async t => {
+  const NEXT = 'pck_next-secret';
+  const pairedOver = async (live, saved) => {
+    const s = await setup(
+      {
+        'POST /keys/recall': ({json}) =>
+          typeof live === 'function' ? live(json) : {status: json.key === live ? 204 : 404}
+      },
+      REMOTE
+    );
+    try {
+      s.saveOld(saved);
+      const renewing = join(s.env.XDG_STATE_HOME, 'program-clerk', 'renewing');
+      mkdirSync(renewing, {recursive: true});
+      const name = `${createHash('sha256').update(OLD).digest('hex').slice(0, 32)}.json`;
+      writeFileSync(join(renewing, name), JSON.stringify({next: NEXT}));
+      await s.pair();
+      await s.pair(['BCDFG-HJKLM']);
+      t.equal(s.keyNow(), NEW);
+      t.deepEqual(readdirSync(renewing), [], 'no secret of the old key is left');
+      return {keys: s.sent('/keys/recall').map(r => r.json.key), line: s.lines.at(-1)};
+    } finally {
+      await s.done();
+    }
+  };
+  const RECALLED = 'Recalled the key this machine held before.';
+  for (const renewed of [true, false])
+    t.deepEqual(
+      await pairedOver(NEXT, {renewed}),
+      {keys: [NEXT], line: RECALLED},
+      renewed ? 'a weekly renewal' : "this machine's first one"
+    );
+  t.deepEqual(
+    await pairedOver(OLD),
+    {keys: [NEXT, OLD], line: RECALLED},
+    'one that never landed leaves the old text live'
+  );
+  t.deepEqual(await pairedOver(null), {
+    keys: [NEXT, OLD],
+    line: 'The key this machine held before had ended already.'
+  });
+  const shared = await pairedOver(OLD, {renewed: false});
+  t.deepEqual(
+    shared.keys,
+    [NEXT],
+    'a key that other machines may hold is never recalled by its text'
+  );
+  t.ok(shared.line.startsWith('The key this machine held before stays'));
+  const down = await pairedOver(() => ({status: 500, body: {code: 'internal', error: 'it broke'}}));
+  t.deepEqual(down.keys, [NEXT]);
+  t.ok(
+    down.line.startsWith('The key this machine held before was not recalled (it broke): recall it')
+  );
 });
 
 test("an old key already ended, and a full account's refusal", async t => {

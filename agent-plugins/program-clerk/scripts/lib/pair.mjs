@@ -17,7 +17,7 @@ import {
   stateDir
 } from './common.mjs';
 import {USER_AGENT, appOf, call, jsonOf} from './http.mjs';
-import {renewedHere} from './renew.mjs';
+import {renewedHere, takeNext} from './renew.mjs';
 
 // A cap on a forgotten terminal: a sign-in, the click, and the code's own 10 minutes. The server
 // says when a code has lapsed.
@@ -173,27 +173,35 @@ const claimOnce = async (base, code, verifier) => {
 export const KEY_NOT_CODE =
   "That is a key, not this pairing's code, so it was not sent. Recall it on the Keys page, since it has been shown here. The code is the short one the page shows when you select Pair this machine, such as BCDFG-HJKLM.";
 
+const LEFT =
+  'The key this machine held before stays: this machine never renewed it, so another may hold it too. Once none uses it, recall it on the Keys page.';
+
 const UNANSWERED =
   'Program Clerk did not answer the claim, so its code may be used up and its key made: if a mail names a new key, recall it on the Keys page, then pair again.';
 
+// The key the file held before is recalled only when this machine renewed it, since no other holds it
+// then. A next secret that recalls it shows that a renewal landed, though its answer never came.
 const recallLine = async (old, env) => {
-  const answer = await call({base: baseOf(env), key: ''}, '/keys/recall', {
-    method: 'POST',
-    body: {key: old},
-    deadline: Date.now() + RECALL_BUDGET_MS,
-    env
-  });
+  const deadline = Date.now() + RECALL_BUDGET_MS;
+  const recall = key =>
+    call({base: baseOf(env), key: ''}, '/keys/recall', {
+      method: 'POST',
+      body: {key},
+      deadline,
+      env
+    });
+  const next = takeNext(old, env);
+  let answer = next ? await recall(next) : null;
+  if (!next || answer?.status === 404) {
+    if (!renewedHere(old, env)) return LEFT;
+    answer = await recall(old);
+  }
   if (answer?.status === 204) return 'Recalled the key this machine held before.';
   if (answer?.status === 404) return 'The key this machine held before had ended already.';
   const error = jsonOf(answer?.text ?? '')?.error;
   return `The key this machine held before was not recalled${error ? ` (${error})` : ''}: recall it on the Keys page, or it ends at its date.`;
 };
 
-const LEFT =
-  'The key this machine held before stays: this machine never renewed it, so another may hold it too. Once none uses it, recall it on the Keys page.';
-
-// The key the file held before is recalled only when this machine renewed it, since no other holds
-// it then.
 export const finishPairing = async (code, {env = process.env} = {}) => {
   if (holdsKey(code)) return {ok: false, lines: [KEY_NOT_CODE]};
   const file = pairingFileOf(env);
@@ -212,9 +220,7 @@ export const finishPairing = async (code, {env = process.env} = {}) => {
   const old = readText(personKeyFileOf(env)).trim();
   saveKey(body.key, env);
   const lines = [`This machine is paired: its key "${body.name}" is saved.`];
-  if (old && old !== body.key) {
-    lines.push(renewedHere(old, env) ? await recallLine(old, env) : LEFT);
-  }
+  if (old && old !== body.key) lines.push(await recallLine(old, env));
   return {ok: true, lines};
 };
 

@@ -476,8 +476,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
   key. `key.mjs remove` drops the next secret too, which is the live key once its renewal landed,
   with the renewal's record and a pairing begun (`forgetRenewals`, `forgetPairing`).
 - **A pairing's claim is sent once,** with one `fetch`, never through `call`: its first try uses the
-  code up and may have made the key. The new key is saved before the old one is recalled, and the
-  old one is recalled only when this machine renewed it (`renewedHere`).
+  code up and may have made the key. The new key is saved before the old one is recalled. The old
+  one is recalled first by the next secret saved for it (`takeNext`), which works only where a
+  renewal landed and its answer was lost, and by its own text only when this machine renewed it
+  (`renewedHere`).
 - **A key typed where a pairing's code goes is never sent,** in any form (`holdsKey`): in quotes,
   with a word beside it, or on a line of its own. After `/pc pair` it blocks the prompt, so it
   reaches no model.
