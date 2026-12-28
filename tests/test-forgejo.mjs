@@ -131,8 +131,9 @@ const issue = (number, extra = {}) => ({
 
 const routesOf = ({items = [], about = {}, extra = {}} = {}) => ({
   'repos/org/app': {
+    full_name: 'org/app',
     private: false,
-    owner: {login: 'org'},
+    owner: {login: 'org', visibility: 'public'},
     stars_count: 1,
     forks_count: 0,
     watchers_count: 1,
@@ -285,7 +286,7 @@ test("a commit's cancelled jobs read as cancelled, and a failed one as a failure
   }
 });
 
-test('a private repository is read only when tracked, and no token is an error entry', async t => {
+test('a repository not everyone can see is read only when opted in, and no token is an error entry', async t => {
   const home = scratch();
   try {
     const env = {XDG_STATE_HOME: home};
@@ -298,15 +299,29 @@ test('a private repository is read only when tracked, and no token is an error e
     });
     t.matchString(none.error.message, /no token is saved for git\.example\.com/);
     saveForgeToken(instanceOf(URL_), TOKEN, env);
-    const routes = routesOf({about: {private: true}});
-    const skipped = await collectForgejo({
-      path: 'org/app',
-      host: 'git.example.com',
-      project: 'app',
-      env,
-      http: httpStub(routes).http
-    });
-    t.deepEqual([skipped.skipped, skipped.reason], [true, 'private']);
+    const read = (about, extra = {}) =>
+      collectForgejo({
+        path: 'org/app',
+        host: 'git.example.com',
+        project: 'app',
+        env,
+        http: httpStub(routesOf({about})).http,
+        now: NOW,
+        ...extra
+      });
+    const isOptedIn = path => path === 'org/app';
+    for (const [what, about] of [
+      ['private', {private: true}],
+      ["a private organization's", {owner: {login: 'org', visibility: 'private'}}],
+      ['for signed-in people', {owner: {login: 'org', visibility: 'limited'}}]
+    ]) {
+      const skipped = await read(about);
+      t.deepEqual([skipped.skipped, skipped.reason], [true, 'private'], what);
+      t.equal((await read(about, {isOptedIn})).skipped, undefined, `${what}, opted in`);
+    }
+    const moved = await read({private: true, full_name: 'ann/app'}, {isOptedIn});
+    t.deepEqual([moved.skipped, moved.repo], [true, 'ann/app'], 'one that moved is another');
+    t.equal((await read({})).skipped, undefined, 'a public one needs none');
   } finally {
     removeAll(home);
   }

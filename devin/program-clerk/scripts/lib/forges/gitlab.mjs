@@ -34,6 +34,6 @@ export const forge = {
       ? 'GitLab has no security advisories, discussions, or watchers, and its vulnerability counts are not read.'
       : null,
 
-  collect: ({host, path, project, tracked, baseline, login, fresh, glab = runGlab}) =>
-    collectProject({path, host, project, tracked, baseline, login, fresh, glab})
+  collect: ({host, path, project, isOptedIn, baseline, login, fresh, glab = runGlab}) =>
+    collectProject({path, host, project, isOptedIn, baseline, login, fresh, glab})
 };

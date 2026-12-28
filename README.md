@@ -729,7 +729,13 @@ private_repositories:
 ```
 
 An agent can propose that note, and an admin accepts it on the account's Proposals page; an agent
-can't write it. A renamed or moved repository has a new address, so its entry needs the new one.
+can't write it. A renamed or moved repository has a new address, so its entry needs the new one, and
+a private one is not read until then.
+
+A public repository can show some things to its own people alone: on GitLab, confidential issues,
+internal notes, and each feature a project keeps for its members. `/pickup` keeps those out of the
+notes until an admin lists the repository the same way, and the digest says what it left out and
+where to see it. It never quotes an internal note, though the issue's count of comments includes it.
 
 The project's tracker list says where the repository's threads go. List the repository in the
 frontmatter of `projects/<project>/queue/_about.md`, beside the queue's own entry, which stays
@@ -786,9 +792,10 @@ from its address, and one on your own instance once your `gt` is signed in to it
 project's tracker list names the host: `{kind: gitea, ref: team/app, host: git.example.com}`. Gitea
 has no security advisories, discussions, or alerts, and the digest does not read its reactions.
 
-A company's repository on GitHub Enterprise, GitLab, Forgejo, or Gitea is usually private, or
-internal on GitLab. The first `/pickup` then says it is not read, and names the note an admin writes
-to opt it in, as shown earlier. `/pc trackers` writes the project's tracker entry for you.
+A company's repository on GitHub Enterprise, GitLab, Forgejo, or Gitea is usually private, internal
+on GitLab, or, on Forgejo and Gitea, in an organization that not everyone can see. The first
+`/pickup` then says it is not read, and names the note an admin writes to opt it in, as shown
+earlier. `/pc trackers` writes the project's tracker entry for you.
 
 When the trackers name Linear or Jira, the digest names the tracker, and the agent reads its open
 items updated since the last session through that tracker's tools, such as its MCP server, when the

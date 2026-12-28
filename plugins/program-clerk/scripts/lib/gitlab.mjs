@@ -62,7 +62,20 @@ const unrunOf = failed => {
 
 const JOBS_PAGE = 100;
 
+// What the digest reads of a project's features, by the names of their access levels.
+const FEATURES = {
+  issues: 'the issues',
+  merge_requests: 'the merge requests',
+  builds: 'the pipelines',
+  releases: 'the releases'
+};
+
+const listOf = names =>
+  names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
+
 const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
+
+const isInternal = note => Boolean(note.internal || note.confidential);
 
 const asComment = note => ({
   updated_at: note.updated_at,
@@ -73,7 +86,7 @@ const asComment = note => ({
 const readProject = async ({
   path,
   project,
-  tracked = false,
+  isOptedIn = () => false,
   baseline: stored = null,
   sinceDays = 30,
   login,
@@ -102,9 +115,11 @@ const readProject = async ({
   const after = encodeURIComponent(since);
 
   const about = await api(`projects/${encodeURIComponent(path)}`);
-  if (about.visibility !== 'public' && !tracked)
+  // By the address GitLab answers with: a project that moved is no longer the one an admin listed.
+  const isOpted = isOptedIn(about.path_with_namespace);
+  if (about.visibility !== 'public' && !isOpted)
     return {
-      repo: path,
+      repo: about.path_with_namespace,
       project,
       skipped: true,
       reason: 'private',
@@ -113,6 +128,8 @@ const readProject = async ({
     };
   // The id from here on: a proxy that decodes `%2F` breaks a path in every later route.
   const P = `projects/${about.id}`;
+  // A public project can keep a feature for its members, and an issue or a note for some of them.
+  const isShown = feature => isOpted || about[`${feature}_access_level`] !== 'private';
   const meta = {
     stars: about.star_count,
     forks: about.forks_count,
@@ -139,8 +156,13 @@ const readProject = async ({
 
   // A merge request's number shares nothing with an issue's, so its key carries its sign.
   const raw = new Map();
+  const confidential = new Map();
   const add = (list, mr) => {
-    for (const it of list) raw.set(mr ? `!${it.iid}` : String(it.iid), {it, mr});
+    for (const it of list) {
+      const key = mr ? `!${it.iid}` : String(it.iid);
+      if (it.confidential && !isOpted) confidential.set(key, it.state);
+      else raw.set(key, {it, mr});
+    }
   };
   // With a baseline, only what moved since it is read, so thousands of open threads fit /pickup's
   // time; the rest is carried.
@@ -148,6 +170,7 @@ const readProject = async ({
     ['issues', false],
     ['merge_requests', true]
   ]) {
+    if (!isShown(route)) continue;
     if (readOpen)
       add(
         await guard(`${route}:open`, () => api(`${P}/${route}?state=opened`, {paginate: true}), []),
@@ -163,13 +186,38 @@ const readProject = async ({
     );
   }
 
+  const waiting = [...confidential.values()].filter(state => state === 'opened').length;
+
+  // A baseline that an older release wrote, or one read while the project was opted in, may hold what
+  // only some people see: its confidential issues are asked for once, and its comments dropped.
+  const isSifted = isOpted || !baseline || baseline.publicOnly === true;
+  let publicOnly = !isOpted;
+  if (!isSifted && isShown('issues')) {
+    const list = await guard(
+      'issues:confidential',
+      () => api(`${P}/issues?confidential=true`, {paginate: true}),
+      null
+    );
+    if (list === null) publicOnly = false;
+    else add(list, false);
+  }
+  const isCarried = key =>
+    !confidential.has(key) && isShown(key.startsWith('!') ? 'merge_requests' : 'issues');
+  const carried = {
+    items: Object.fromEntries(
+      Object.entries(baseline?.items ?? {})
+        .filter(([key]) => isCarried(key))
+        .map(([key, it]) => [key, isSifted ? it : {...it, lastComment: null}])
+    )
+  };
+
   const items = {};
   const scanOrder = [...raw.entries()].sort(
     ([, a], [, b]) => (b.it.user_notes_count ?? 0) - (a.it.user_notes_count ?? 0)
   );
   let scanned = 0;
   for (const [key, {it, mr}] of scanOrder) {
-    const old = baseline?.items?.[key];
+    const old = carried.items[key];
     const route = `${P}/${mr ? 'merge_requests' : 'issues'}/${it.iid}`;
     const record = {
       isPr: mr,
@@ -209,18 +257,23 @@ const readProject = async ({
       );
       if (notes) {
         const own = notes.filter(n => !n.system);
-        record.lastComment = latestComment(own.map(asComment));
+        // An older comment isn't what moved, so none stands in for an internal note.
+        const last = latestComment(own.map(asComment));
+        record.lastComment =
+          !isOpted && own.some(n => isInternal(n) && n.updated_at === last.at) ? null : last;
         record.ownerCommented = own.some(n => n.author?.username === login);
       }
     }
     items[key] = record;
   }
-  if (!readOpen) keepOpen(items, baseline);
-  keepClosed(items, baseline, now);
+  if (!readOpen) keepOpen(items, carried);
+  keepClosed(items, carried, now);
 
   // A release is named by its tag; one whose date is still ahead is GitLab's upcoming release.
   const releases = {};
-  for (const r of await guard('releases', () => api(`${P}/releases?per_page=30`), []))
+  for (const r of isShown('releases')
+    ? await guard('releases', () => api(`${P}/releases?per_page=30`), [])
+    : [])
     releases[r.tag_name] = {
       tagName: r.tag_name,
       name: r.name,
@@ -246,6 +299,7 @@ const readProject = async ({
   const ci = await guard(
     'ci',
     async () => {
+      if (!isShown('builds')) return null;
       const [p] = await api(
         `${P}/pipelines?ref=${encodeURIComponent(meta.defaultBranch)}&per_page=1`
       );
@@ -269,6 +323,7 @@ const readProject = async ({
     htmlUrl: about.web_url,
     ghUser: login,
     collectedAt: collectedAt,
+    ...(publicOnly ? {publicOnly} : {}),
     window: {
       since,
       firstRun: !baseline,
@@ -287,12 +342,17 @@ const readProject = async ({
     ci: keepConclusion(ci, baseline)
   };
   const events = diff(baseline, snapshot, path);
+  const what = listOf([
+    ...(waiting ? [`${waiting} confidential issue${waiting === 1 ? '' : 's'}`] : []),
+    ...Object.entries(FEATURES).flatMap(([feature, name]) => (isShown(feature) ? [] : [name]))
+  ]);
   return {
     repo: path,
     forge: 'gitlab',
     ...(host === GITLAB_HOST ? {} : {host}),
     project,
     absent: GITLAB_ABSENT,
+    ...(what ? {withheld: {what, url: about.web_url}} : {}),
     firstRun: !baseline,
     ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
     collectedAt: collectedAt,
@@ -311,7 +371,8 @@ const readProject = async ({
   };
 };
 
-// A project that isn't public is read only when `tracked`. Resolves as `collectRepo` does.
+// A project that isn't public is read only when `isOptedIn` takes its address, and so is what a public
+// one shows to its own people alone, which `withheld` names. Resolves as `collectRepo` does.
 export const collectProject = async options => {
   try {
     return await readProject(options);

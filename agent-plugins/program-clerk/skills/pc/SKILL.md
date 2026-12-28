@@ -301,26 +301,26 @@ named, use the checkout's.
    `glab auth status --hostname <host>`, and
    `glab api --hostname <host> projects/<the path, with each / written %2F>`, whose `visibility`
    says whether it is public. For Gitea, `gt auth status --host <the instance's address>`, and
-   `gt api --host <the instance's address> repos/<owner/repo>`, whose `private` says whether it is
-   private. For Forgejo, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token show <host>`,
-   which says whether a token is saved and what it reads as, never the token. With none, give the
-   person the command to save one, `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token set <host>`
-   with the plugin's folder written out, to run in a terminal of their own, and never run
-   `token set` yourself. A repository that isn't public is read only when an admin lists its address
-   under `private_repositories:` in `projects/<project>/_admin/settings.md`, which only an admin
-   writes: say so, and offer to propose that whole note with `propose_rule` (its path, an empty
-   heading, the note with its frontmatter as the body) for an admin to accept, at
-   `https://app.programclerk.dev/ui/proposals#<id>` with the `id` it answers. When `rule_proposals`
-   with that `path` and `status: open` lists one already, the admin can accept only one of the two:
-   propose the note with both changes and that one's `id` as `replaces`, or, when the server refuses
-   since it is another person's, say that it is to be settled first. Its frontmatter carries
-   `agent: {summary: …}`, one sentence on what the note holds that never names its repositories,
-   which an admin may change later: no agent can add a summary once the admin accepts. For Linear or
-   Jira, look for that tracker's tools, such as its MCP server, in this session. Report missing
-   access beside the declaration, and write the declaration anyway. For a `tool`, make sure its
-   description exists first (`read_file` on `tools/<name>.md`). With none, learn the tool from its
-   own documentation, or ask the person, and write the note with `write_file`, `type: meta`, and
-   these frontmatter keys beside `title` and `status`:
+   `gt api --host <the instance's address> repos/<owner/repo>`: it is public when `private` is false
+   and its owner's `visibility` is `public`. For Forgejo, run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token show <host>`, which says whether a token is
+   saved and what it reads as, never the token. With none, give the person the command to save one,
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/forge.mjs" token set <host>` with the plugin's folder
+   written out, to run in a terminal of their own, and never run `token set` yourself. A repository
+   that isn't public is read only when an admin lists its address under `private_repositories:` in
+   `projects/<project>/_admin/settings.md`, which only an admin writes: say so, and offer to propose
+   that whole note with `propose_rule` (its path, an empty heading, the note with its frontmatter as
+   the body) for an admin to accept, at `https://app.programclerk.dev/ui/proposals#<id>` with the
+   `id` it answers. When `rule_proposals` with that `path` and `status: open` lists one already, the
+   admin can accept only one of the two: propose the note with both changes and that one's `id` as
+   `replaces`, or, when the server refuses since it is another person's, say that it is to be
+   settled first. Its frontmatter carries `agent: {summary: …}`, one sentence on what the note holds
+   that never names its repositories, which an admin may change later: no agent can add a summary
+   once the admin accepts. For Linear or Jira, look for that tracker's tools, such as its MCP
+   server, in this session. Report missing access beside the declaration, and write the declaration
+   anyway. For a `tool`, make sure its description exists first (`read_file` on `tools/<name>.md`).
+   With none, learn the tool from its own documentation, or ask the person, and write the note with
+   `write_file`, `type: meta`, and these frontmatter keys beside `title` and `status`:
 
    ```yaml
    what: tickets # what the tool holds: tickets, changes, ci, docs, chat

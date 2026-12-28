@@ -124,7 +124,7 @@ const readRepo = async ({
   path,
   host,
   project,
-  tracked = false,
+  isOptedIn = () => false,
   baseline: stored = null,
   sinceDays = 30,
   login,
@@ -151,9 +151,12 @@ const readRepo = async ({
   const readOpen = !baseline || fresh;
 
   const about = await api(R);
-  if (about.private && !tracked)
+  // An owner that not everyone can see hides a repository that isn't marked private. The address is
+  // the one the instance answers with: a repository that moved is no longer the one an admin listed.
+  const isPublic = !about.private && about.owner.visibility === 'public';
+  if (!isPublic && !isOptedIn(about.full_name))
     return {
-      repo: path,
+      repo: about.full_name,
       project,
       skipped: true,
       reason: 'private',
@@ -338,7 +341,7 @@ const failedEntry = (kind, {path, host, project}, err) => ({
   summary: {events: 0}
 });
 
-// A private repository is read only when `tracked`. Resolves as `collectRepo` does.
+// One that not everyone can see is read only when `isOptedIn` takes its address. Resolves as `collectRepo` does.
 export const collectForgejo = async ({http = fetch, env = process.env, ...options}) => {
   try {
     const saved = forgeTokenOf(options.host, env);

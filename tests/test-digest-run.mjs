@@ -471,7 +471,7 @@ test('a private repository no admin opted in is not read, and a line says how an
       'api --hostname github.com user': {code: 0, out: '{"login":"me"}', err: ''},
       'api --hostname github.com repos/o/r': {
         code: 0,
-        out: '{"private":true,"default_branch":"main"}',
+        out: '{"full_name":"o/r","private":true,"default_branch":"main"}',
         err: ''
       }
     });
@@ -486,7 +486,7 @@ test('a private repository no admin opted in is not read, and a line says how an
     t.deepEqual(result, {problem: privateLine('o/r', 'p')});
     t.matchString(
       result.problem,
-      /An admin lists github\.com\/o\/r under private_repositories: in projects\/p\/_admin\/settings\.md/
+      /To have it read, an admin lists github\.com\/o\/r under private_repositories: in projects\/p\/_admin\/settings\.md/
     );
     const prepared = await githubOf({
       project: 'p',
@@ -505,8 +505,8 @@ test('a private repository no admin opted in is not read, and a line says how an
   }
 });
 
-/** A stand-in for glab on one GitLab project, `group/shop`, with every list empty. */
-const glabFor = (about, {auth = {code: 0, out: '', err: ''}} = {}) => {
+/** A stand-in for glab on one GitLab project, `group/shop`, with every list empty but `lists`. */
+const glabFor = (about, {auth = {code: 0, out: '', err: ''}, lists = {}} = {}) => {
   const calls = [];
   const glab = async args => {
     calls.push(args.join(' '));
@@ -515,12 +515,14 @@ const glabFor = (about, {auth = {code: 0, out: '', err: ''}} = {}) => {
     if (route === 'user') return {code: 0, out: '{"username":"me"}', err: ''};
     if (route === `projects/${encodeURIComponent('group/shop')}`)
       return {code: 0, out: JSON.stringify(about), err: ''};
-    return {code: 0, out: '[]', err: ''};
+    const list = lists[/^projects\/7\/(\w+)/.exec(route)?.[1]] ?? [];
+    return {code: 0, out: JSON.stringify(list), err: ''};
   };
   return {glab, calls};
 };
 const SHOP = {
   id: 7,
+  path_with_namespace: 'group/shop',
   visibility: 'public',
   star_count: 0,
   forks_count: 0,
@@ -728,12 +730,21 @@ const listing = list => ({
 });
 const PRIVATE_SHOP = {...SHOP, visibility: 'private'};
 
-const shopOf = async ({trackers = NO_TRACKERS, admin = null, about = PRIVATE_SHOP} = {}) => {
+const shopOf = async ({
+  trackers = NO_TRACKERS,
+  admin = null,
+  about = PRIVATE_SHOP,
+  lists = {}
+} = {}) => {
   const dir = scratch();
   try {
     const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
     const {api, writes} = fakeApi();
-    const base = noGitlabBaseline(api);
+    const bodies = [];
+    const base = noGitlabBaseline((path, opts = {}) => {
+      if (typeof opts.body === 'string') bodies.push(opts.body);
+      return api(path, opts);
+    });
     const result = await githubOf({
       top,
       project: 'p',
@@ -741,9 +752,13 @@ const shopOf = async ({trackers = NO_TRACKERS, admin = null, about = PRIVATE_SHO
       items: [],
       api: admin === null ? base : adminSettings(base, admin),
       gh: ghStub({}),
-      glab: glabFor(about).glab
+      glab: glabFor(about, {lists}).glab
     });
-    return {result, collected: writes.includes('PUT /data/projects/p/data/gitlab.json')};
+    return {
+      result,
+      collected: writes.includes('PUT /data/projects/p/data/gitlab.json'),
+      bodies
+    };
   } finally {
     removeAll(dir);
   }
@@ -780,6 +795,38 @@ test('an _admin settings read that fails is said for a private repository, and a
   const open = await shopOf({admin: broken, about: SHOP});
   t.deepEqual([open.result.repo, open.result.problem], ['group/shop', undefined]);
   t.ok(open.collected);
+});
+
+test('what a public project shows to its own people alone is said by count and page, and kept in no note', async t => {
+  const lists = {
+    issues: [
+      {
+        iid: 6,
+        title: 'Leaked token',
+        state: 'opened',
+        confidential: true,
+        created_at: '2026-12-01T00:00:00Z',
+        updated_at: '2026-12-01T00:00:00Z'
+      }
+    ]
+  };
+  const {result, collected, bodies} = await shopOf({about: SHOP, lists});
+  t.equal(
+    result.problem,
+    "GitLab group/shop shows 1 confidential issue to its own people alone, so /pickup keeps nothing of it: see https://gitlab.com/group/shop. To share that with the whole account, an admin lists gitlab.com/group/shop under private_repositories: in projects/p/_admin/settings.md, in the app or by accepting an agent's proposal; the README shows the note."
+  );
+  t.ok(collected);
+  t.notOk(bodies.some(body => /Leaked|confidential|withheld/.test(body)));
+  const unread = await shopOf({about: SHOP, lists, admin: {status: 500, text: '{}'}});
+  t.matchString(
+    unread.result.problem,
+    /: see https:\/\/gitlab\.com\/group\/shop\. Whether an admin opted it in could not be read just now \(.+\)\.$/
+  );
+  const open = await shopOf({about: SHOP, lists, admin: listing(['gitlab.com/group/shop'])});
+  t.deepEqual(
+    [open.result.problem, open.bodies.some(b => b.includes('Leaked'))],
+    [undefined, true]
+  );
 });
 
 /** What `takePrepared` answers for `prepared`, and whether the file was gone after. */

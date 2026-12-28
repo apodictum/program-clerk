@@ -40,11 +40,11 @@ export const forge = {
     host,
     path,
     project,
-    tracked,
+    isOptedIn,
     baseline,
     login,
     fresh,
     http = fetch,
     env = process.env
-  }) => collectForgejo({path, host, project, tracked, baseline, login, fresh, http, env})
+  }) => collectForgejo({path, host, project, isOptedIn, baseline, login, fresh, http, env})
 };

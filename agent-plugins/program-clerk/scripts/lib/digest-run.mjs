@@ -188,7 +188,7 @@ export const collectCheckout = async ({
   } catch (err) {
     unread = err.message.split(/\r?\n/)[0];
   }
-  const tracked = optedIn.includes(addressOf(`${host}/${repo}`));
+  const isOptedIn = path => optedIn.includes(addressOf(`${host}/${path}`));
   let entry;
   try {
     const baseline = await github.readBaseline(api, project, forge.kind);
@@ -197,7 +197,7 @@ export const collectCheckout = async ({
       path: repo,
       server,
       project,
-      tracked,
+      isOptedIn,
       baseline,
       login: login.login,
       fresh,
@@ -214,10 +214,17 @@ export const collectCheckout = async ({
     };
   }
   if (entry.skipped) {
-    const reason = entry.reason === 'private' ? {private: repo, ...(unread ? {unread} : {})} : {};
+    const reason =
+      entry.reason === 'private' ? {private: entry.repo, ...(unread ? {unread} : {})} : {};
     return {skipped: true, ...where, ...reason};
   }
-  return {...where, run: github.digestOf([entry], {mode: 'cwd', ghUser: login.login})};
+  // Beside the run, whose entry is stored: every member reads that one.
+  const {withheld, ...read} = entry;
+  return {
+    ...where,
+    run: github.digestOf([read], {mode: 'cwd', ghUser: login.login}),
+    ...(withheld ? {withheld: {...withheld, ...(unread ? {unread} : {})}} : {})
+  };
 };
 
 // Past `capMs`, `{stopped}` with what `found` knew; `/pc collect` gives an infinite cap.
@@ -429,8 +436,18 @@ const storedElsewhere = async context => {
 };
 
 // A private repository is read only when an admin lists it in the project's _admin settings.
+const optInOf = (repo, project, host) =>
+  `an admin lists ${addressOf(`${host}/${repo}`)} under private_repositories: in projects/${project}/_admin/settings.md, in the app or by accepting an agent's proposal; the README shows the note.`;
+
 export const privateLine = (repo, project, kind = 'github', host = forgeOf(kind).host) =>
-  `${forgeOf(kind).name} ${repo} is private, and no admin has opted it in, so /pickup reads nothing from it. An admin lists ${addressOf(`${host}/${repo}`)} under private_repositories: in projects/${project}/_admin/settings.md, in the app or by accepting an agent's proposal; the README shows the note.`;
+  `${forgeOf(kind).name} ${repo} is private, and no admin has opted it in, so /pickup reads nothing from it. To have it read, ${optInOf(repo, project, host)}`;
+
+const withheldLine = ({what, url, unread}, repo, project, kind, host) => {
+  const said = `${forgeOf(kind).name} ${repo} shows ${what} to its own people alone, so /pickup keeps nothing of it: see ${url}.`;
+  return unread
+    ? `${said} Whether an admin opted it in could not be read just now (${unread}).`
+    : `${said} To share that with the whole account, ${optInOf(repo, project, host)}`;
+};
 
 const unreadLine = (repo, project, kind, why) =>
   `${forgeOf(kind).name} ${repo} is private, and projects/${project}/_admin/settings.md, where an admin opts it in, could not be read just now (${why}), so /pickup reads nothing from it this time.`;
@@ -543,7 +560,18 @@ export const githubOf = async ({
             .trim()
         : '',
     filed,
-    problem: sentences([failure, others.problem])
+    problem: sentences([
+      failure,
+      others.problem,
+      collected.withheld &&
+        withheldLine(
+          collected.withheld,
+          entry.repo,
+          project,
+          kind,
+          collected.host ?? forgeOf(kind).host
+        )
+    ])
   };
 };
 

@@ -71,6 +71,7 @@ const TIP_RUNS = `${R}/actions/runs?branch=main&head_sha=tip`;
 
 const quietRoutes = (meta = {}) => ({
   [R]: {
+    full_name: 'example/demo',
     private: false,
     html_url: WEB,
     stargazers_count: 0,
@@ -1186,6 +1187,16 @@ test('a private repository is read only when tracked, and without its advisories
   t.equal(entry.firstRun, true);
   t.deepEqual(entry.errors, []);
   t.deepEqual(entry.snapshot.advisories, {});
+
+  const isOptedIn = path => path === 'example/demo';
+  t.equal((await collect(gh, {isOptedIn})).skipped, undefined);
+  const moved = ghStub(quietRoutes({private: true, full_name: 'ann/demo'}));
+  const elsewhere = await collect(moved.gh, {isOptedIn});
+  t.deepEqual(
+    [elsewhere.skipped, elsewhere.repo],
+    [true, 'ann/demo'],
+    'one that moved is held against its new address'
+  );
 });
 
 test('a repository that cannot be read is an error entry', async t => {

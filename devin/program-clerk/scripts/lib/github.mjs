@@ -375,6 +375,7 @@ const readRepo = async ({
   name,
   project,
   tracked = false,
+  isOptedIn = () => tracked,
   baseline: stored = null,
   sinceDays = 30,
   starLogins = false,
@@ -404,8 +405,17 @@ const readRepo = async ({
   const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
 
   const repoMeta = await api(R);
-  if (repoMeta.private && !tracked)
-    return {repo, project, skipped: true, reason: 'private', events: [], summary: {events: 0}};
+  // By the address GitHub answers with: a repository that moved is no longer the one an admin listed.
+  const isOpted = isOptedIn(repoMeta.full_name);
+  if (repoMeta.private && !isOpted)
+    return {
+      repo: repoMeta.full_name,
+      project,
+      skipped: true,
+      reason: 'private',
+      events: [],
+      summary: {events: 0}
+    };
   const meta = {
     stars: repoMeta.stargazers_count,
     forks: repoMeta.forks_count,
@@ -783,9 +793,9 @@ const readRepo = async ({
   };
 };
 
-// A private repository is read only when `tracked`. Resolves to the entry a digest's `repos` holds;
-// `{…, skipped: true, reason: 'private'}`; or `{repo, project, error, events: [], summary}` when it
-// could not be read.
+// A private repository is read only when `isOptedIn` takes its address, or `tracked`. Resolves to the
+// entry a digest's `repos` holds; `{…, skipped: true, reason: 'private'}`; or
+// `{repo, project, error, events: [], summary}` when it could not be read.
 export const collectRepo = async options => {
   try {
     return await readRepo(options);

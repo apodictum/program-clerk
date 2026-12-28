@@ -34,6 +34,6 @@ export const forge = {
       ? 'Gitea has no security advisories, discussions, or alerts, and its reactions are not read.'
       : null,
 
-  collect: ({host, path, project, tracked, baseline, login, fresh, gt = runGt}) =>
-    collectGitea({path, host, project, tracked, baseline, login, fresh, gt})
+  collect: ({host, path, project, isOptedIn, baseline, login, fresh, gt = runGt}) =>
+    collectGitea({path, host, project, isOptedIn, baseline, login, fresh, gt})
 };

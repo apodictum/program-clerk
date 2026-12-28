@@ -65,15 +65,17 @@ const mr = (iid, extra = {}) =>
     ...extra
   });
 
-const routesOf = ({issues = [], mrs = [], visibility = 'public', extra = {}} = {}) => ({
+const routesOf = ({issues = [], mrs = [], visibility = 'public', about = {}, extra = {}} = {}) => ({
   [`projects/${encodeURIComponent(PATH)}`]: {
     id: 42,
+    path_with_namespace: PATH,
     visibility,
     star_count: 3,
     forks_count: 0,
     open_issues_count: issues.length,
     default_branch: 'main',
-    web_url: WEB
+    web_url: WEB,
+    ...about
   },
   [`${P}/issues?state=opened`]: issues.filter(i => i.state === 'opened'),
   [`${P}/issues`]: issues,
@@ -214,14 +216,132 @@ test('a second collection reports what moved, reads only moved items, and asks o
   );
 });
 
-test('a project that is not public is read only when tracked', async t => {
+const optedIn = {isOptedIn: path => path === PATH};
+
+test('a project that is not public is read only when opted in', async t => {
   const internal = glabStub(routesOf({visibility: 'internal'}));
   const skipped = await collect(internal.glab);
   t.deepEqual([skipped.skipped, skipped.reason], [true, 'private']);
   t.equal(internal.calls.length, 1, 'nothing past the project is read');
-  const tracked = await collect(glabStub(routesOf({visibility: 'private'})).glab, {tracked: true});
-  t.equal(tracked.skipped, undefined);
-  t.equal(tracked.forge, 'gitlab');
+  const read = await collect(glabStub(routesOf({visibility: 'private'})).glab, optedIn);
+  t.equal(read.skipped, undefined);
+  t.equal(read.forge, 'gitlab');
+
+  const moved = routesOf({visibility: 'private', about: {path_with_namespace: 'ann/shop'}});
+  const elsewhere = await collect(glabStub(moved).glab, optedIn);
+  t.deepEqual(
+    [elsewhere.skipped, elsewhere.repo],
+    [true, 'ann/shop'],
+    'one that moved is held against its new address'
+  );
+});
+
+test("a public project's confidential issues stay out until it is opted in", async t => {
+  const routes = routesOf({
+    issues: [
+      issue(5),
+      issue(6, {confidential: true, title: 'Leaked token'}),
+      issue(7, {confidential: true, state: 'closed'})
+    ]
+  });
+  const entry = await collect(glabStub(routes).glab);
+  t.deepEqual(Object.keys(entry.snapshot.items), ['5']);
+  t.deepEqual(entry.withheld, {what: '1 confidential issue', url: WEB});
+  t.notOk(JSON.stringify([entry.snapshot, entry.events]).includes('Leaked token'));
+  const read = await collect(glabStub(routes).glab, optedIn);
+  t.deepEqual(Object.keys(read.snapshot.items), ['5', '6', '7']);
+  t.equal(read.withheld, undefined);
+
+  const before = await collect(glabStub(routesOf({issues: [issue(5), issue(6)]})).glab);
+  const now = await collect(
+    glabStub(
+      routesOf({
+        issues: [issue(6, {confidential: true, updated_at: '2026-12-04T00:00:00Z'})]
+      })
+    ).glab,
+    {baseline: {...before.snapshot, collectedAt: BEFORE}}
+  );
+  t.deepEqual(Object.keys(now.snapshot.items), ['5'], 'one made confidential since leaves too');
+  t.deepEqual(now.events, []);
+});
+
+test('an internal note is never quoted, nor an older comment in its place', async t => {
+  const note = (body, updated_at, extra = {}) => ({
+    body,
+    updated_at,
+    author: author('kim', 3),
+    system: false,
+    ...extra
+  });
+  const first = await collect(glabStub(routesOf({issues: [issue(5, {user_notes_count: 1})]})).glab);
+  const moved = {user_notes_count: 2, updated_at: '2026-12-04T00:00:00Z'};
+  const commentOf = async (notes, extra) => {
+    const entry = await collect(
+      glabStub(routesOf({issues: [issue(5, moved)], extra: {[`${P}/issues/5/notes`]: notes}})).glab,
+      {baseline: {...first.snapshot, collectedAt: BEFORE}, ...extra}
+    );
+    return entry.snapshot.items['5'].lastComment?.excerpt;
+  };
+  const internal = {internal: true, confidential: true};
+  const last = [
+    note('Seen here too.', '2026-12-03T00:00:00Z'),
+    note('The customer is Acme.', '2026-12-04T00:00:00Z', internal)
+  ];
+  t.equal(await commentOf(last), undefined);
+  t.equal(await commentOf(last, optedIn), 'The customer is Acme.');
+  const older = [
+    note('The customer is Acme.', '2026-12-03T00:00:00Z', internal),
+    note('Seen here too.', '2026-12-04T00:00:00Z')
+  ];
+  t.equal(await commentOf(older), 'Seen here too.');
+});
+
+test('what a public project keeps for its members is not asked for, and leaves the baseline', async t => {
+  const first = await collect(glabStub(routesOf({issues: [issue(5)], mrs: [mr(8)]})).glab);
+  const routes = routesOf({
+    issues: [issue(5)],
+    mrs: [mr(8)],
+    about: {
+      issues_access_level: 'private',
+      merge_requests_access_level: 'enabled',
+      builds_access_level: 'private',
+      releases_access_level: 'private'
+    }
+  });
+  const {glab, calls} = glabStub(routes);
+  const entry = await collect(glab, {baseline: {...first.snapshot, collectedAt: BEFORE}});
+  t.deepEqual(Object.keys(entry.snapshot.items), ['!8']);
+  t.deepEqual([entry.snapshot.ci, entry.snapshot.releases], [null, {}]);
+  t.deepEqual(entry.withheld, {what: 'the issues, the pipelines, and the releases', url: WEB});
+  t.notOk(calls.some(args => /\/(?:issues|pipelines|releases)/.test(args.at(-1))));
+  const read = await collect(glabStub(routes).glab, optedIn);
+  t.deepEqual(Object.keys(read.snapshot.items).sort(), ['!8', '5']);
+});
+
+test('a baseline that an older release or an opt-in wrote gives up its confidential issues once', async t => {
+  const stored = await collect(
+    glabStub(
+      routesOf({issues: [issue(5), issue(6, {confidential: true}), issue(7, {state: 'closed'})]})
+    ).glab,
+    optedIn
+  );
+  const items = structuredClone(stored.snapshot.items);
+  items['5'].lastComment = {author: 'kim', at: BEFORE, excerpt: 'The customer is Acme.'};
+  const baseline = {...stored.snapshot, items, collectedAt: BEFORE};
+  const CONFIDENTIAL = `${P}/issues?confidential=true`;
+  const {glab, calls} = glabStub(
+    routesOf({extra: {[CONFIDENTIAL]: [issue(6, {confidential: true})]}})
+  );
+  const asks = () => calls.filter(args => args.at(-1).includes('confidential=true')).length;
+  const entry = await collect(glab, {baseline});
+  t.deepEqual(Object.keys(entry.snapshot.items), ['5', '7']);
+  t.equal(entry.snapshot.items['5'].lastComment, null, 'its last comment may be an internal note');
+  t.equal(asks(), 1);
+  await collect(glab, {baseline: entry.snapshot});
+  t.equal(asks(), 1, 'and it is asked no more');
+  const unread = await collect(glabStub(routesOf()).glab, {baseline});
+  await collect(glab, {baseline: unread.snapshot});
+  t.equal(asks(), 2, 'a read that failed is made again');
 });
 
 test('a self-managed instance is named on every call and in the entry', async t => {

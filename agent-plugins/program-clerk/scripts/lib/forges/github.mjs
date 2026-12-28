@@ -53,7 +53,17 @@ export const forge = {
       ? 'Enterprise Server has no security advisories, so none are read.'
       : null,
 
-  collect: ({host, path, server = false, project, tracked, baseline, login, fresh, gh = runGh}) => {
+  collect: ({
+    host,
+    path,
+    server = false,
+    project,
+    isOptedIn,
+    baseline,
+    login,
+    fresh,
+    gh = runGh
+  }) => {
     const [owner, name] = path.split('/');
     return collectRepo({
       owner,
@@ -61,7 +71,7 @@ export const forge = {
       host,
       server,
       project,
-      tracked,
+      isOptedIn,
       baseline,
       ghUser: login,
       lean: true,

@@ -437,6 +437,11 @@ holds the harness's side: the question, whether someone can answer it, and the a
   `private_repositories` in `projects/<project>/_admin/settings.md` (`optedInOf`,
   `lib/digest-run.mjs`), since its threads reach every member. An agent proposes that note whole
   with `propose_rule`, its summary in its frontmatter. A tracker entry opens nothing.
+  - A reader asks `isOptedIn` with the address the forge answers, since a repository can move.
+  - What a public repository shows to its own people alone takes the same opt-in. A reader leaves it
+    out of the snapshot and the events, which every member reads, and names it in `withheld` by
+    kind, count, and page, never by a title: the digest says that, and no note does. A new field a
+    reader takes from a forge is checked for who sees it there.
 
 ### Keys and tokens
 
