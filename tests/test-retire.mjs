@@ -658,7 +658,13 @@ test("every project's pass runs under the sweep's lease, skipping a project with
       const answer = await fetch(server.base + path);
       return answer.status === 404 ? '' : answer.text();
     };
-    const rows = await retireAll({api, text, holder: 'h/s', today: TODAY});
+    const rows = await retireAll({
+      api,
+      text,
+      holder: 'h/s',
+      today: TODAY,
+      now: () => new Date(`${TODAY}T12:00:00`)
+    });
     t.deepEqual(
       rows.map(row => [row.project, row.lessons, row.marks]),
       [['a', 1, 1]],
