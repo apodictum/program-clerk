@@ -9,8 +9,8 @@ import {asksHelp, commandOf} from './args.mjs';
 import {FRAME_FILES, fileSafe} from './common.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
-import {agentFolder, dropAgentFolder} from './sandbox.mjs';
-import {sweepDir} from './sweep-files.mjs';
+import {agentFolder, dropAgentFolder, isFromAgentFolder} from './sandbox.mjs';
+import {sweepDir, sweepRoot} from './sweep-files.mjs';
 
 // Repeated passes read better than one summary of everything.
 const PASS_CAP = 20;
@@ -305,6 +305,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
   const execute = async () => {
     const sheet = JSON.parse(readFileSync(opts.plan ?? planPathFor(opts.folder, env), 'utf8'));
+    if (!opts.summary && !isFromAgentFolder(String(sheet.summaryFile), sweepRoot(env))) {
+      throw refused('the plan names a summary file that no plan made — nothing written');
+    }
     const body = readFileSync(opts.summary ?? sheet.summaryFile, 'utf8');
     if (body.trim().length < 100) {
       throw refused('summary body is suspiciously short (< 100 chars) — nothing written');

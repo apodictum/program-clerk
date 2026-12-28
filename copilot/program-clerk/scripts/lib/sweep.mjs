@@ -24,7 +24,7 @@ import {callerOf} from './harness.mjs';
 import {keyedConnection, request} from './http.mjs';
 import {findProject, isUndecided} from './project.mjs';
 import {readerOf} from './sessions/index.mjs';
-import {agentFolder, dropAgentFolder} from './sandbox.mjs';
+import {agentFolder, dropAgentFolder, isFromAgentFolder} from './sandbox.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {startOf} from './sweep-prompts.mjs';
 
@@ -569,7 +569,7 @@ export const run = async (
   const emit = value => out(JSON.stringify(value, null, 2));
   // Left out when none is chosen, so the agents run on the person's own choice, or the lead's model.
   const named = model => (model ? {model} : {});
-  const save = state => writeFileSync(state.file, JSON.stringify(state, null, 2) + '\n');
+  const save = (file, state) => writeFileSync(file, JSON.stringify(state, null, 2) + '\n');
 
   if (command === 'begin') {
     const harness = callerOf([], env);
@@ -624,7 +624,6 @@ export const run = async (
     // After the one-shots, which can close or file what the passes drain.
     const {counts, lists} = await measure();
     const state = {
-      file,
       scratch: agentFolder(dirname(file), env),
       started: now().toISOString(),
       nonce: `${randomBytes(3).toString('hex')}-`,
@@ -651,13 +650,17 @@ export const run = async (
       await dropLease(leaseToken);
       dropAgentFolder(state.scratch);
     }
-    save(state);
+    save(file, state);
     emit({state: file, elapsedSeconds: elapsed(state), ...result});
     return;
   }
 
   const file = resolve(opts.state ?? join(sweepDir(env), 'state.json'));
   const state = JSON.parse(readFileSync(file, 'utf8'));
+  if (!isFromAgentFolder(join(String(state.scratch), 'x'), dirname(file)))
+    throw new Error(
+      `[pc] ${file} names a folder that no sweep made, so nothing ran. Run begin again.`
+    );
   state.leaseToken = await takeLease(state.leaseToken);
   // A lead can run ahead of agents that work in the background, and then counts their work as not done.
   const unreported = (state.pending ?? [])
@@ -665,7 +668,7 @@ export const run = async (
     .flatMap(kind => passReportsOf(state, kind).filter(report => report.missing))
     .map(({holder}) => holder);
   if (unreported.length > 0 && !opts.answered) {
-    save(state);
+    save(file, state);
     emit({
       state: file,
       status: 'waiting',
@@ -742,6 +745,6 @@ export const run = async (
     await dropLease(state.leaseToken);
     dropAgentFolder(state.scratch);
   }
-  save(state);
+  save(file, state);
   emit({state: file, elapsedSeconds: elapsed(state), ...result});
 };

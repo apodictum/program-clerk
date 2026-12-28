@@ -248,6 +248,11 @@ in it included. Their hooks run outside.
   folder to work in, the key, or a file to write or to delete outside the temp folder.
 - **The launcher never asks git where it is:** a repository the agent makes can name any folder as
   its work tree, and git runs the programs a repository's configuration names.
+- **A file whose text names another file is one the scripts made.** `isLaunched` takes a
+  `--worksheet` or a `--plan` in the sweep's folder of the cache alone, read from the folder the
+  script runs in. Antigravity's sandbox lets an agent write in the cache, and a script that the hook
+  let out reads what the sandbox hides. So a script checks a path that such a file names before it
+  acts on it (`isFromAgentFolder`), and writes a file back where it read it.
 - **What an agent writes for a script to read goes in an `agentFolder`,** which is in the temp
   folder there and where an adapter says `readsInTemp`, in the one folder of it that `tempFolder`
   names where the harness asks about the rest. A skill whose agent writes such a file by itself has
@@ -267,6 +272,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - **It answers for one plain call of a script `isLaunched` takes,** from this copy of the plugin, in
   a checkout, whose file arguments are in the checkout, the temp folder, or the cache. `wordsOf`
   reads a command only as Bash would, and gives null for the rest.
+  - A call can carry more than its command, such as a folder to run in. An adapter gives the command
+    only where it knows every argument (`copilotCommand`, `plainCommand`, `kiroCommand`,
+    `agyCommand`), so a new one leaves the call to the harness. Antigravity's are
+    `AGY_COMMAND_ARGS`, which `STAGE=limits` of `agy.sh` holds to what Antigravity declares.
 - **It asks only where a person would see it** (`canAsk`). In a headless run and in Copilot's
   autopilot, the harness takes a hook's question for a refusal, and Antigravity, set to ask nothing,
   runs the command as if it had a Yes.

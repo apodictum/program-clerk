@@ -1,4 +1,5 @@
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/notes-cli.mjs';
@@ -195,6 +196,21 @@ test("a file made in the plugin's own folder goes once it is saved, and stays wh
     t.notOk(existsSync(dirname(made)));
     await s.put(PATH, '--file', theirs, ...NEW);
     t.ok(existsSync(theirs), 'a clone in the temp folder is no work file');
+  } finally {
+    removeAll(folder);
+    await s.close();
+  }
+});
+
+test("so does one in OpenCode's own folder of the temp folder", async t => {
+  const s = await open({[`PUT ${ROUTE}`]: {body: {etag: '"e1"'}}});
+  const folder = workFolder({OPENCODE_SESSION_ID: 'ses_a'});
+  const made = join(folder, 'part.md');
+  try {
+    t.equal(dirname(folder), join(tmpdir(), 'opencode'));
+    writeFileSync(made, TEXT);
+    await s.put(PATH, '--file', made, ...NEW);
+    t.notOk(existsSync(folder));
   } finally {
     removeAll(folder);
     await s.close();

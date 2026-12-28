@@ -16,7 +16,7 @@ import {
   writeFileSync
 } from 'node:fs';
 import {tmpdir} from 'node:os';
-import {basename, dirname, join, relative, resolve, sep} from 'node:path';
+import {basename, dirname, join, resolve, sep} from 'node:path';
 import {gitFolderOf} from './checkout.mjs';
 import {
   MADE,
@@ -56,19 +56,23 @@ const LAUNCHED = new Set([
 const WRITES = /^--(?:out|state)(?:=|$)/;
 // The one that names another folder, which git would run in.
 const ELSEWHERE = /^--from(?:=|$)/;
-const SHEET = '--worksheet';
+const SHEET = /^--(?:plan|worksheet)(?:=(.*))?$/s;
 
-// The pages shown are noted beside a worksheet, so it is one the scripts made.
-const isOwnSheet = (path, env) => resolve(path).startsWith(sweepRoot(env) + sep);
+// The pages shown are noted beside a worksheet, and a plan names the file to send, so each is one
+// the scripts made. A script reads a relative path from the folder it runs in.
+const isOwnSheet = (path, env, folder) => resolve(folder, path).startsWith(sweepRoot(env) + sep);
 
 const sheetsOf = args =>
   args.flatMap((arg, i) => {
-    if (arg === SHEET) return [args[i + 1] ?? ''];
-    return arg.startsWith(`${SHEET}=`) ? [arg.slice(SHEET.length + 1)] : [];
+    const named = SHEET.exec(arg);
+    return named ? [named[1] ?? args[i + 1] ?? ''] : [];
   });
 
-/** Whether the launcher runs the script with these arguments: it takes no other folder, no key, and no file to write. */
-export const isLaunched = (name, args, env = process.env) => {
+/**
+ * Whether the launcher runs the script with these arguments, in `folder`: it takes no other folder, no
+ * key, and no file to write.
+ */
+export const isLaunched = (name, args, env = process.env, folder = '') => {
   if (name === 'handoff')
     return args[0] === 'verify'
       ? !args.some(arg => ELSEWHERE.test(arg))
@@ -78,7 +82,7 @@ export const isLaunched = (name, args, env = process.env) => {
   return (
     LAUNCHED.has(name) &&
     !args.some(arg => WRITES.test(arg)) &&
-    sheetsOf(args).every(path => isOwnSheet(path, env))
+    sheetsOf(args).every(path => isOwnSheet(path, env, folder))
   );
 };
 
@@ -154,13 +158,30 @@ export const realOf = path => {
   }
 };
 
-/** Whether a file, there or not yet, is in a folder one of these made in the temp folder. */
+/**
+ * Whether a file, there or not yet, is in a folder one of these made in the temp folder, or in a
+ * harness's own there.
+ */
 export const isInAgentFolder = path => {
   const real = realOf(path);
-  if (!real) return false;
   const temp = realOf(tmpdir());
-  const [folder, ...rest] = relative(temp, real).split(sep);
-  return folder.startsWith(MADE) && rest.length > 0 && isThere(join(temp, folder));
+  if (!temp || !real.startsWith(temp + sep)) return false;
+  const parts = real.slice(temp.length + 1).split(sep);
+  const at = parts[0].startsWith(MADE) ? 0 : 1;
+  return (
+    parts.length > at + 1 &&
+    parts[at].startsWith(MADE) &&
+    isThere(join(temp, ...parts.slice(0, at + 1)))
+  );
+};
+
+/**
+ * Whether a path that a kept file names is where `agentFolder(folder)` put it. An agent can write such
+ * a file in some harnesses, and the script that reads it runs outside the agent's sandbox.
+ */
+export const isFromAgentFolder = (path, folder) => {
+  const [real, own] = [realOf(path), realOf(folder)];
+  return isInAgentFolder(path) || (own !== '' && real.startsWith(own + sep));
 };
 
 // ── a command the sandbox holds ─────────────────────────────────────────
@@ -207,7 +228,7 @@ export const stopInSandbox = (env = process.env, argv = process.argv, cwd = proc
   if (!sandbox.launches) throw new Error(`${held} Run the same command again, ${sandbox.ask()}`);
   const launcher = launcherOf(LAUNCHER, env);
   const top = existsSync(launcher) ? openedIn(env) : '';
-  if (top && top === gitFolderOf(cwd) && isLaunched(name, args, env))
+  if (top && top === gitFolderOf(cwd) && isLaunched(name, args, env, top))
     throw new Error(
       [
         `${held} Run it again, as`,

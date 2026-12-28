@@ -12,11 +12,11 @@ const SCRIPTS = new URL('../', import.meta.url);
 /** The address of the script to import, the process set up as if `node` had started it. */
 export const enter = ([script = '', ...args], {env = process.env, proc = process} = {}) => {
   const name = scriptOf(script);
-  if (!name || !isLaunched(name, args, env))
+  const top = openedIn(env);
+  if (!name || !isLaunched(name, args, env, top))
     throw new Error(
       `[pc] run.mjs does not run ${name ? `\`${[name, ...args].join(' ')}\`` : 'nothing'}: run that script by its own path, and ask the person for that one command.`
     );
-  const top = openedIn(env);
   if (!top || gitFolderOf(proc.cwd()) !== top)
     throw new Error(
       `[pc] run.mjs runs in the checkout the session opened in alone, ${top || 'and this session has none on record'}: in any other folder, run the script by its own path, and ask the person for that one command.`

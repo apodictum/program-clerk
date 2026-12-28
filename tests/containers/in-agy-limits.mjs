@@ -3,6 +3,7 @@
 // network, and no cost.
 
 import {rmSync} from 'node:fs';
+import {AGY_COMMAND_ARGS} from '../../plugins/program-clerk/scripts/lib/harness.mjs';
 import {ANSWER, BOXED, agyStage, helper, isAnswered, scriptAt, shell} from './agy-stage.mjs';
 import {BRIEF} from './stand-in.mjs';
 
@@ -23,6 +24,8 @@ for (const [step, call] of Object.entries({
   bypassed: shell(queue, OUTSIDE),
   who: shell(who),
   mine: shell(who),
+  declared: shell(who, {IsDaemon: false, NotificationTimeoutSeconds: 30}),
+  more: shell(queue, {Cwd: '/tmp'}),
   redirect: shell(`${queue} > /tmp/list.txt`),
   helper: helper('go who')
 }))
@@ -64,6 +67,16 @@ check(
 );
 const given = JSON.stringify(model.requests.at(-1).contents);
 check(given.includes('[pc] lease:'), "the start's lines reach the model");
+const command = model.requests
+  .at(-1)
+  .tools.flatMap(tool => tool.functionDeclarations ?? [])
+  .find(({name}) => name === 'run_command');
+const takes = Object.keys(command?.parametersJsonSchema?.properties ?? {});
+check(
+  takes.sort().join() === AGY_COMMAND_ARGS.toSorted().join(),
+  'a command takes the arguments the hook knows, none of them a folder',
+  takes.join()
+);
 
 console.log("\n== an agent's script before any answer");
 r = await go('helper', {until: 'who'});
@@ -109,6 +122,14 @@ check(isAnswered(), 'the Yes is kept');
 r = await go('mine');
 const mine = holderIn(r.out);
 check(Boolean(mine) && r.questions.length === 0, 'another script: no question', r.out + r.seen);
+r = await go('declared');
+check(
+  holderIn(r.out) === mine && r.questions.length === 0,
+  'one with more of the arguments Antigravity declares: none',
+  r.out + r.seen
+);
+r = await go('more');
+check(!ran(r.out), 'one with an argument of another kind stays in the sandbox', r.out + r.seen);
 r = await go('helper', {until: 'who'});
 check(
   Boolean(mine) && holderIn(r.out) === mine && r.questions.length === 0,

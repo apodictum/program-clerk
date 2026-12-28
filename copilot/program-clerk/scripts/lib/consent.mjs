@@ -45,7 +45,7 @@ export const isOwnCommand = (command, {cwd, env = process.env, temp = [tmpdir(),
   const name = scriptOf(path);
   const script = realOf(resolve(cwd, path));
   if (!script || script !== realOf(join(SCRIPTS, `${name}.mjs`))) return false;
-  if (!isLaunched(name, args, env)) return false;
+  if (!isLaunched(name, args, env, cwd)) return false;
   const folders = [top, cacheDir(env), ...temp].map(realOf).filter(Boolean);
   return args
     .map(arg => resolve(cwd, arg.replace(/^--[\w-]+=/, '')))

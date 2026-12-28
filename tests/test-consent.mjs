@@ -3,7 +3,7 @@
 
 import test from 'tape-six';
 import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {dirname, join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isOwnCommand, wordsOf} from '../plugins/program-clerk/scripts/lib/consent.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
@@ -104,15 +104,21 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
   const repo = makeRepo(join(home, 'repo'));
   const temp = join(home, 'temp');
   const outside = join(home, 'outside');
-  for (const dir of [temp, outside, join(home, 'cache', 'program-clerk', 'sweep', S1)])
+  const sheets = join(home, 'cache', 'program-clerk', 'sweep', S1);
+  // The same text names the sheet from the test's folder, and a file of the checkout from `deep`.
+  const text = relative(process.cwd(), join(sheets, 'w.json'));
+  const deep = join(repo, ...text.split(sep).flatMap(part => (part === '..' ? ['d'] : [])));
+  for (const dir of [temp, outside, sheets, dirname(join(deep, text))])
     mkdirSync(dir, {recursive: true});
   for (const file of [
     join(repo, 'in.md'),
     join(temp, 'body.md'),
     join(outside, 'secret'),
-    join(home, 'cache', 'program-clerk', 'sweep', S1, 'w.json')
+    join(sheets, 'w.json'),
+    join(deep, text)
   ])
     writeFileSync(file, 'x');
+  writeFileSync(join(repo, 'plan.json'), JSON.stringify({summaryFile: join(outside, 'secret')}));
   symlinkSync(join(outside, 'secret'), join(temp, 'link.md'));
   symlinkSync(join(outside, 'gone'), join(temp, 'broken.md'));
   const env = {XDG_CACHE_HOME: join(home, 'cache')};
@@ -128,7 +134,9 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
     `node ${script('notes')} put topics/a.md --file in.md --title "A" --type permanent`,
     `node ${script('handoff')} who`,
     `node ${script('handoff')} verify h1 --file ${temp}/body.md --check "npm test" --exit 0`,
-    `node ${script('sweep/triage')} show --worksheet=${home}/cache/program-clerk/sweep/${S1}/w.json`
+    `node ${script('sweep/triage')} show --worksheet=${sheets}/w.json`,
+    `node ${script('sweep/triage')} show --worksheet=../cache/program-clerk/sweep/${S1}/w.json`,
+    `node ${script('sweep/compact')} execute --plan=${sheets}/w.json`
   ])
     t.ok(own(command), command);
   for (const command of [
@@ -147,6 +155,8 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
     `node ${script('handoff')} verify h1 --from ${repo} --check "npm test" --exit 0`,
     `node ${script('handoff')} verify h1 --file ${outside}/secret --check "npm test" --exit 0`,
     `node ${script('sweep/sweep')} next --state=${temp}/body.md`,
+    `node ${script('sweep/compact')} execute projects/x/logs --plan=plan.json`,
+    `node ${script('sweep/compact')} release --plan ${temp}/body.md`,
     `node ${temp}/scripts/queue.mjs list demo`,
     `node --require ${temp}/body.md ${script('queue')} list demo`,
     `X=1 ${queue} list demo`,
@@ -157,6 +167,10 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
   ])
     t.notOk(own(command), command);
   t.notOk(own(`${queue} list demo`, outside), 'in no checkout');
+  t.notOk(
+    own(`node ${script('sweep/triage')} show --worksheet=${text}`, deep),
+    "a sheet's path is read from the command's folder"
+  );
   removeAll(home);
 });
 

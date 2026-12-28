@@ -5,7 +5,7 @@
 import test from 'tape-six';
 import {spawn} from 'node:child_process';
 import {chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {dirname, join, relative} from 'node:path';
 import {
   fakeServer,
   git,
@@ -273,12 +273,27 @@ test('the launcher runs a list of scripts, and none that writes where it is told
       ['sweep/enrich', 'show', `--worksheet=${join(s.home, 'x.json')}`],
       ['sweep/enrich', 'show', '--worksheet', join(s.home, 'x.json')],
       ['sweep/triage', 'show', `--worksheet=${sheetIn(s.home, '../../x.json')}`],
-      ['sweep/triage', 'show', '--worksheet']
+      ['sweep/triage', 'show', '--worksheet'],
+      ['sweep/compact', 'execute', 'projects/x/logs', '--plan=plan.json'],
+      ['sweep/compact', 'release', '--plan', join(s.home, 'x.json')]
     ]) {
       const r = await runLauncher(s.home, args, {cwd: s.cwd, env: s.env});
       t.deepEqual([r.code, r.stdout], [1, ''], args.join(' '));
       t.matchString(r.stderr, /^\[pc\] run\.mjs /);
     }
+    const sub = join(s.repo, 'sub');
+    const sheet = sheetIn(s.home, 'w.json');
+    mkdirSync(sub);
+    mkdirSync(dirname(sheet), {recursive: true});
+    writeFileSync(sheet, '{}');
+    const named = `--worksheet=${relative(sub, sheet)}`;
+    const r = await runLauncher(s.home, ['sweep/triage', 'show', named], {cwd: sub, env: s.env});
+    t.deepEqual(
+      [r.code, r.stdout],
+      [1, ''],
+      'a path is read from the checkout, where the script runs'
+    );
+    t.matchString(r.stderr, /^\[pc\] run\.mjs /);
     t.deepEqual(s.server.requests, [], 'nothing ran');
   } finally {
     await s.close();

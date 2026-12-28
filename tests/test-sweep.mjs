@@ -520,6 +520,31 @@ test('each agent gets a scratch folder of its own beside the state, and next rem
   }
 });
 
+test('next writes the state where it read it, and uses no folder that begin did not make', async t => {
+  const {dir, world, sweep, done} = await setUp();
+  try {
+    world.by = {newTag: 150};
+    let plan = await sweep(['begin']);
+    const state = JSON.parse(readFileSync(plan.state, 'utf8'));
+    const elsewhere = join(dir, 'elsewhere');
+    const theirs = join(elsewhere, `scratch-${plan.dispatch[0].agents[0].holder}`);
+    mkdirSync(theirs, {recursive: true});
+    const moved = {...state, file: join(elsewhere, 'state.json')};
+    writeFileSync(plan.state, JSON.stringify({...moved, scratch: elsewhere}));
+    await t.rejects(sweep(['next', '--answered']), /names a folder that no sweep made/);
+    t.ok(existsSync(theirs), 'nothing there is removed');
+
+    writeFileSync(plan.state, JSON.stringify(moved));
+    world.by = {newTag: 0};
+    plan = await sweep(['next', '--answered']);
+    t.equal(plan.status, 'done');
+    t.notOk(existsSync(moved.file), 'whatever the state says of itself');
+    t.notEqual(readFileSync(plan.state, 'utf8'), JSON.stringify(moved), 'and it is written there');
+  } finally {
+    await done();
+  }
+});
+
 test('in Codex, whose sandbox keeps an agent out of the cache, they are in the temp folder', async t => {
   const {env, world, sweep, done} = await setUp();
   delete env.CLAUDE_CODE_SESSION_ID;

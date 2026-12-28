@@ -116,6 +116,22 @@ const agyAccountTool = (tool, args) =>
     ? textOf(args.ToolName)
     : AGY_EAGER.exec(tool)?.[1];
 
+/** `run_command`'s arguments as Antigravity declares them: none names a folder, a shell, or a variable. */
+export const AGY_COMMAND_ARGS = [
+  'BypassSandbox',
+  'CommandLine',
+  'IsDaemon',
+  'NotificationTimeoutSeconds',
+  'WaitMsBeforeAsync',
+  'toolSummary'
+];
+
+// What else a call carries can change where or how its command runs.
+const agyCommand = args =>
+  Object.keys(args ?? {}).every(name => AGY_COMMAND_ARGS.includes(name))
+    ? textOf(args?.CommandLine)
+    : '';
+
 // It runs a plugin's hooks in the plugin's own folder, so the workspace comes from the payload
 // alone. It ignores a non-zero exit, and reads `{}` from a PreToolUse hook as a refusal, so the
 // gate prints nothing to allow. An agent is a conversation of its own, with the person's as its root.
@@ -170,7 +186,7 @@ const ANTIGRAVITY = {
       cwd,
       tool_name: tool,
       ...(tool === 'run_command'
-        ? {command: textOf(raw.toolCall.args?.CommandLine), call_id: textOf(raw.toolCall.id)}
+        ? {command: agyCommand(raw.toolCall.args), call_id: textOf(raw.toolCall.id)}
         : {}),
       ...(account ? {account_tool: account} : {}),
       editTargets: target && ANTIGRAVITY.editTools.includes(tool) ? [target] : []

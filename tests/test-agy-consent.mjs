@@ -123,11 +123,11 @@ test(
     const env = {...hookEnv(home, null), HOME: home, PATH};
     const queue = `node "${script('queue')}" list demo`;
     let calls = 0;
-    const call = (session, command = queue, agent = session) => ({
+    const call = (session, command = queue, agent = session, more = {}) => ({
       conversationId: agent,
       rootConversationId: session,
       workspacePaths: [repo],
-      toolCall: {id: `c${++calls}`, name: 'run_command', args: {CommandLine: command}}
+      toolCall: {id: `c${++calls}`, name: 'run_command', args: {CommandLine: command, ...more}}
     });
     const before = async payload => {
       const r = await runHook('own-scripts.mjs', payload, env, AGY);
@@ -171,6 +171,19 @@ test(
           {decision: 'auto_approve', ...outside},
           "a Yes holds, for an agent's call too"
         );
+      const declared = {
+        BypassSandbox: false,
+        IsDaemon: false,
+        NotificationTimeoutSeconds: 30,
+        WaitMsBeforeAsync: 500,
+        toolSummary: 'Queue list'
+      };
+      t.deepEqual(
+        await before(call(S1, queue, S1, declared)),
+        {decision: 'auto_approve', ...outside},
+        'with every argument Antigravity declares'
+      );
+      t.equal(await before(call(S1, queue, S1, {Cwd: home})), null, 'and none with one more');
       above('agy -p list');
       t.equal((await before(call(S1))).decision, 'auto_approve', 'in a headless run too');
       for (const command of [`${queue} > x`, `node "${script('key')}" show`, 'curl example.test'])

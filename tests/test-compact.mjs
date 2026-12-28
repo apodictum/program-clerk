@@ -1,8 +1,8 @@
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {
@@ -17,6 +17,8 @@ import {fakeServer, removeAll, scratch} from './helpers.mjs';
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const FOLDER = 'projects/p/logs';
 const EXPIRES = '2099-01-01T00:00:00.000Z';
+// Windows makes no link without a privilege.
+const POSIX = {skip: process.platform === 'win32'};
 const SUMMARY = `## 2026-Q1\n\n${'The first quarter: what was built, decided, and left open. '.repeat(3)}\n`;
 
 const piece = (id, name, created, extra = {}) => ({
@@ -521,6 +523,43 @@ test('execute refused for a short summary; --dry-run sends nothing; explicit fil
     t.deepEqual(calls(from), []);
   } finally {
     await done();
+  }
+});
+
+test('execute reads a summary only where a plan put one', POSIX, async t => {
+  const setup = await setUp();
+  const {dir, compact, calls, done} = setup;
+  try {
+    const {file, sheet, from} = await planned(setup);
+    const elsewhere = join(dir, 'elsewhere.md');
+    writeFileSync(elsewhere, SUMMARY);
+    const refusal = [3, 'the plan names a summary file that no plan made — nothing written'];
+    writeFileSync(file, JSON.stringify({...sheet, summaryFile: elsewhere}));
+    let e = await t.rejects(compact(['execute', FOLDER]));
+    t.deepEqual([e.exitCode, e.message], refusal, 'a file elsewhere');
+    writeFileSync(file, JSON.stringify(sheet));
+    rmSync(sheet.summaryFile);
+    symlinkSync(elsewhere, sheet.summaryFile);
+    e = await t.rejects(compact(['execute', FOLDER]));
+    t.deepEqual([e.exitCode, e.message], refusal, 'a link to one');
+    t.deepEqual(calls(from), []);
+  } finally {
+    await done();
+  }
+});
+
+test("in OpenCode the summary file is in OpenCode's own folder of the temp folder", async t => {
+  const setup = await setUp();
+  delete setup.env.CLAUDE_CODE_SESSION_ID;
+  setup.env.OPENCODE_SESSION_ID = 'ses_a';
+  try {
+    const {sheet} = await planned(setup);
+    const made = dirname(sheet.summaryFile);
+    t.deepEqual([dirname(dirname(made)), basename(dirname(made))], [tmpdir(), 'opencode']);
+    t.equal(await setup.compact(['execute', FOLDER]), 0, 'which the script takes for its own');
+    t.notOk(existsSync(made));
+  } finally {
+    await setup.done();
   }
 });
 
