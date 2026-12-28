@@ -75,11 +75,12 @@ only once they say yes to it in this session.
   strangers.
 - When the digest says the latest work has no log, say so: what that session left open may be
   missing from the Open section.
-- Report a line that names a problem, such as `gh` missing or signed out, or a private repository no
-  admin has opted in, and each line of the Upkeep section that names a way out. Leave out one that
-  says there is nothing to do. Give the person the line under "A tool to try" whole: the digest
-  holds it once on a machine. When the script exits non-zero, say what it printed: with no key, it
-  says where to make one and where the key goes.
+- Report a line that names a problem, such as `gh` missing or signed out, a private repository no
+  admin has opted in, or what a public one shows to its own people alone, and each line of the
+  Upkeep section that names a way out. Leave out one that says there is nothing to do. Give the
+  person the line under "A tool to try" whole: the digest holds it once on a machine. When the
+  script exits non-zero, say what it printed: with no key, it says where to make one and where the
+  key goes.
 - When the digest closes with "Terms to accept", end the reply with it: that the person has terms to
   accept, what changed when it says so, and the link. With "This account is to be deleted", end with
   that, after the terms: when the deletion runs, and where an admin stops it.
@@ -92,6 +93,6 @@ line.
 
 ## What it changes
 
-The digest files each new thread a person opened, and each CVE that lands on a GitHub advisory, on
-the project's queue, and advances the forge's baseline. It keeps on the machine which collections'
-runs it has shown. It leaves the drift baseline to `/wrap`.
+The digest files each new thread a person opened, each GitHub advisory once it is published, and
+each CVE that lands on one, on the project's queue, and advances the forge's baseline. It keeps on
+the machine which collections' runs it has shown. It leaves the drift baseline to `/wrap`.

@@ -433,9 +433,15 @@ const readRepo = async ({
 
   // GitHub answers 404 for a private repository's advisories, and Enterprise Server has none.
   const advisories = {};
+  // A private report or a draft, which GitHub shows to the repository's own people alone.
+  const unpublished = [];
   for (const a of repoMeta.private || server
     ? []
-    : await guard('advisories', () => api(`${R}/security-advisories`, {paginate: true}), []))
+    : await guard('advisories', () => api(`${R}/security-advisories`, {paginate: true}), [])) {
+    if (!isOpted && !a.published_at) {
+      if (a.state !== 'closed') unpublished.push(a);
+      continue;
+    }
     advisories[a.ghsa_id] = {
       cveId: a.cve_id ?? null,
       state: a.state,
@@ -446,6 +452,7 @@ const readRepo = async ({
       comments: a.comments ?? null,
       htmlUrl: a.html_url
     };
+  }
 
   // A reaction never bumps updated_at, so a full collection reads every open item; a lean one with
   // a baseline reads only what moved. `fresh` reads the open list whole again, dropping a thread
@@ -768,11 +775,20 @@ const readRepo = async ({
     ci: keepConclusion(ci, baseline)
   };
   const events = diff(baseline, snapshot, repo);
+  const withCve = unpublished.filter(a => a.cve_id).length;
   return {
     repo,
     ...(host === GITHUB_HOST ? {} : {host}),
     project,
     ...(server ? {absent: ['advisories']} : {}),
+    ...(unpublished.length > 0
+      ? {
+          withheld: {
+            what: `${plural(unpublished.length, 'unpublished security advisory', 'unpublished security advisories')}${withCve > 0 ? ` (${withCve} with a CVE)` : ''}`,
+            url: `${repoMeta.html_url}/security/advisories`
+          }
+        }
+      : {}),
     firstRun: !baseline,
     ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
     collectedAt: collectedAt,

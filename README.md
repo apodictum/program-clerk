@@ -696,12 +696,12 @@ them whole again; the digest names `/pc collect` when that read is over 30 days 
 GitHub's to the fleet sweep, which names who forked or watched.
 
 Reading GitHub needs the [`gh` command](https://cli.github.com/) signed in; without it, the digest
-says so and shows the last stored view. A new issue, pull request, or discussion a person opened,
-and a CVE that lands on an advisory, are filed on the project's queue in the section its GitHub
-tracker names. A thread opened by anyone but the repository's owners, members, and collaborators,
-and every CVE, goes to the Inbox instead, so a stranger's words reach no session's start until a
-person triages them. The GitHub baseline then moves forward, so the next digest shows only what
-moved after it.
+says so and shows the last stored view. A new issue, pull request, or discussion a person opened, a
+security advisory once it is published, and a CVE that lands on one, are filed on the project's
+queue in the section its GitHub tracker names. A thread opened by anyone but the repository's
+owners, members, and collaborators, and every CVE, goes to the Inbox instead, so a stranger's words
+reach no session's start until a person triages them. The GitHub baseline then moves forward, so the
+next digest shows only what moved after it.
 
 Every `/pickup` in the project shares that baseline, a teammate's and a fleet sweep's included. So
 the digest also shows what those found since the last `/pickup` on your machine, and files a new
@@ -732,10 +732,12 @@ An agent can propose that note, and an admin accepts it on the account's Proposa
 can't write it. A renamed or moved repository has a new address, so its entry needs the new one, and
 a private one is not read until then.
 
-A public repository can show some things to its own people alone: on GitLab, confidential issues,
-internal notes, and each feature a project keeps for its members. `/pickup` keeps those out of the
-notes until an admin lists the repository the same way, and the digest says what it left out and
-where to see it. It never quotes an internal note, though the issue's count of comments includes it.
+A public repository can show some things to its own people alone: on GitHub, a vulnerability
+reported privately and any other security advisory not yet published; on GitLab, confidential
+issues, internal notes, and each feature a project keeps for its members. `/pickup` keeps those out
+of the notes until an admin lists the repository the same way, and the digest says what it left out
+and where to see it. It never quotes an internal note, though the issue's count of comments includes
+it.
 
 The project's tracker list says where the repository's threads go. List the repository in the
 frontmatter of `projects/<project>/queue/_about.md`, beside the queue's own entry, which stays

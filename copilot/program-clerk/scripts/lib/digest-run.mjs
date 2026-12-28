@@ -313,7 +313,8 @@ const stoppedLine = name =>
   `${name} could not be read in the ${COLLECT_CAP_MS / 1000} seconds /pickup waits. Run \`/pc collect\` once: it reads with no time limit, which can take a few minutes for a busy repository, and later /pickups read only what moved after it.`;
 
 const isOpen = (snapshot, e) => {
-  if (e.kind.startsWith('advisory.')) return true;
+  // One a sweep found that this collection left out is for the repository's own people alone.
+  if (e.kind.startsWith('advisory.')) return snapshot.advisories?.[e.id] !== undefined;
   if (e.kind.startsWith('discussion.')) return snapshot.discussions?.[e.number]?.closed === false;
   return snapshot.items?.[`${e.sigil === '!' ? '!' : ''}${e.number}`]?.state === 'open';
 };
@@ -382,7 +383,15 @@ const storedView = async (context, {snapshot, kind, problem}) => {
   };
   if (items === null) return {problem, ...view, filed: []};
   const others = await recordedByOthers({...context, kind, repo: snapshot.repo});
-  const fresh = others.unfiled.filter(e => isOpen(snapshot, e));
+  let fresh = others.unfiled.filter(e => isOpen(snapshot, e));
+  // A sweep has an opt-in of its own, so what it stored of a private report is no leave to file it.
+  const isUnpublished = e =>
+    e.kind.startsWith('advisory.') && !snapshot.advisories[e.id].publishedAt;
+  if (fresh.some(isUnpublished)) {
+    const optedIn = await optedInOf(api, project).catch(() => []);
+    if (!optedIn.includes(addressOf(`${snapshot.host ?? forgeOf(kind).host}/${snapshot.repo}`)))
+      fresh = fresh.filter(e => !isUnpublished(e));
+  }
   const filing = await fileThreads(api, project, unmirrored({...context, kind}, fresh), [], kind);
   const entry = {repo: snapshot.repo, events: others.events};
   return {

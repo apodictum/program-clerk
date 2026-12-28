@@ -195,6 +195,40 @@ test('what another collection recorded is shown with what this one found, and it
   t.ok(writes.includes('POST /data/projects/p/data/github-runs/2026-11.jsonl'));
 });
 
+test('an advisory a sweep recorded is filed only when this collection may keep it', async t => {
+  const advisory = id => ({kind: 'advisory.new', repo: 'o/r', id, summary: `Hole ${id}`});
+  const [DRAFT, PUBLIC] = ['GHSA-aaaa-aaaa-aaaa', 'GHSA-bbbb-bbbb-bbbb'];
+  const runs = [recorded([advisory(DRAFT), advisory(PUBLIC)])];
+  const {api} = withRuns(runs);
+  const result = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [],
+    api,
+    shownOf: () => SHOWN,
+    prepared: preparedOf({
+      events: [],
+      snapshot: {...snapshotWith({}), advisories: {[PUBLIC]: {state: 'published'}}}
+    })
+  });
+  t.deepEqual(result.filed, [`GitHub: o/r ${PUBLIC} Hole ${PUBLIC}.`]);
+
+  // With no forge asked, the stored view is the sweep's, which holds what it read.
+  const advisories = {
+    [DRAFT]: {publishedAt: null},
+    [PUBLIC]: {publishedAt: '2026-11-10T00:00:00Z'}
+  };
+  const views = {github: viewOf('2026-11-16T10:00:00.000Z', {advisories})};
+  const filedBy = async admin => (await elsewhere(views, {runs, admin}).read()).filed.length;
+  t.equal(await filedBy(null), 1);
+  t.equal(await filedBy(listing(['github.com/o/r'])), 2, 'an admin opted it in');
+  t.equal(
+    await filedBy({status: 500, text: '{}'}),
+    1,
+    'a list that could not be read opens nothing'
+  );
+});
+
 test("another collection's record alone is shown, and the stored run keeps this one's events", async t => {
   const {api, writes} = withRuns([recorded([newPr(7, 'A fix')])]);
   const result = await githubOf({
@@ -229,9 +263,10 @@ test("other collections' records that can't be read are said, and shown by the n
 });
 
 // A project picked up by name from another folder: no checkout, so no forge is asked.
-const elsewhere = (views, {runs = [], addresses = [], ...options} = {}) => {
+const elsewhere = (views, {runs = [], addresses = [], admin = null, ...options} = {}) => {
   const base = withRuns(runs, options);
   const api = async (path, opts = {}) => {
+    if (admin !== null && opts.body?.folder === 'projects/p/_admin') return admin;
     const kind = /^\/data\/projects\/p\/data\/([a-z]+)\.json$/.exec(path)?.[1];
     if (!opts.method && kind !== undefined) {
       return kind in views

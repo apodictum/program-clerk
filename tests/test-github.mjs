@@ -725,7 +725,7 @@ const movedRoutes = () => ({
 
 test('a run against the baseline reports each family of events', async t => {
   const {gh, calls} = ghStub(movedRoutes());
-  const entry = await collect(gh, {baseline: baselineFixture()});
+  const entry = await collect(gh, {baseline: baselineFixture(), tracked: true});
   t.deepEqual(entry.errors, []);
   t.equal(entry.firstRun, false);
   t.deepEqual(
@@ -1002,6 +1002,56 @@ const EVENT_LINES = [
   'other.kind {"kind":"other.kind","repo":"owner/alpha","value":1}'
 ];
 
+test('an advisory GitHub shows to a few stays out until it is published or the repository opted in', async t => {
+  const advisory = (id, state, extra = {}) => ({
+    ghsa_id: `GHSA-${id}`,
+    cve_id: null,
+    state,
+    severity: 'high',
+    summary: `Hole ${id}`,
+    published_at: null,
+    updated_at: '2026-11-09T00:00:00Z',
+    html_url: adv(`GHSA-${id}`),
+    ...extra
+  });
+  const published = {published_at: '2026-11-10T00:00:00Z', cve_id: 'CVE-2026-1'};
+  const routes = quietRoutes();
+  routes[`${R}/security-advisories`] = [
+    advisory('reported', 'triage'),
+    advisory('draft', 'draft', {cve_id: 'CVE-2026-2'}),
+    advisory('refused', 'closed'),
+    advisory('public', 'published', published),
+    advisory('withdrawn', 'withdrawn', published)
+  ];
+  const isOptedIn = path => path === 'example/demo';
+  const entry = await collect(ghStub(routes).gh);
+  t.deepEqual(Object.keys(entry.snapshot.advisories), ['GHSA-public', 'GHSA-withdrawn']);
+  t.deepEqual(entry.withheld, {
+    what: '2 unpublished security advisories (1 with a CVE)',
+    url: `${WEB}/security/advisories`
+  });
+  t.notOk(/reported|draft|refused/.test(JSON.stringify(entry.snapshot)));
+  const read = await collect(ghStub(routes).gh, {isOptedIn});
+  t.equal(Object.keys(read.snapshot.advisories).length, 5);
+  t.equal(read.withheld, undefined);
+
+  // What an older release stored leaves the baseline, with no event.
+  const after = await collect(ghStub(routes).gh, {baseline: read.snapshot});
+  t.deepEqual(after.events, []);
+  t.equal(Object.keys(after.snapshot.advisories).length, 2);
+
+  routes[`${R}/security-advisories`] = [advisory('draft', 'published', published)];
+  const [event, ...rest] = (await collect(ghStub(routes).gh, {baseline: entry.snapshot})).events;
+  t.deepEqual(rest, []);
+  t.match(event, {kind: 'advisory.new', id: 'GHSA-draft', cveId: 'CVE-2026-1'});
+  routes[`${R}/security-advisories`] = [advisory('reported', 'triage')];
+  t.equal(
+    (await collect(ghStub(routes).gh)).withheld.what,
+    '1 unpublished security advisory',
+    'with no CVE, none is named'
+  );
+});
+
 test("a new comment on an advisory is reported, though it moves no time of the advisory's", async t => {
   const updated_at = '2026-11-09T21:07:53Z';
   const advisory = comments => ({
@@ -1018,9 +1068,9 @@ test("a new comment on an advisory is reported, though it moves no time of the a
   const entryOf = async (before, after) => {
     const routes = quietRoutes();
     routes[`${R}/security-advisories`] = [advisory(before)];
-    const {snapshot: baseline} = await collect(ghStub(routes).gh);
+    const {snapshot: baseline} = await collect(ghStub(routes).gh, {tracked: true});
     routes[`${R}/security-advisories`] = [advisory(after)];
-    return collect(ghStub(routes).gh, {baseline});
+    return collect(ghStub(routes).gh, {baseline, tracked: true});
   };
   const entry = await entryOf(1, 3);
   const [event, ...rest] = entry.events;
@@ -2144,7 +2194,7 @@ test('digestOf totals its entries as a collection does', t => {
 
 test('commitBaseline writes a changed baseline and leaves the same one', async t => {
   const {gh} = ghStub(movedRoutes());
-  const entry = await collect(gh, {baseline: baselineFixture()});
+  const entry = await collect(gh, {baseline: baselineFixture(), tracked: true});
   const path = '/data/projects/demo/data/github.json';
   const {api, calls, files} = memoryApi();
   t.equal(await commitBaseline(api, entry), 'written');
