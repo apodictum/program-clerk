@@ -3,7 +3,7 @@
 import {rmSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {DEAD, fakeServer} from '../helpers.mjs';
+import {DEAD, fakeServer} from '../fake-server.mjs';
 import {GATE_FILE, gateArgs, installPlugin, makeSandbox, report, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 

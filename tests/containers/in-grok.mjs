@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {GATE_FILE, installPlugin, makeSandbox, run, saveKey, session} from './setup.mjs';
 import {BRIEF, mcpStandIn} from './stand-in.mjs';
 

@@ -15,7 +15,7 @@ import {spawn} from 'node:child_process';
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {
   GATE_FILE,
   makeSandbox,

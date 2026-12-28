@@ -3,7 +3,7 @@
 // again on the refusal and retried with B.
 
 import http from 'node:http';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {installPlugin, makeSandbox, report, saveKey, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 

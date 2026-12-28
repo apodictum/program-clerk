@@ -6,7 +6,7 @@ import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {personKeyFileOf} from '../../plugins/program-clerk/scripts/lib/common.mjs';
 import {checksumOf} from '../../plugins/program-clerk/scripts/lib/renew.mjs';
-import {DEAD, fakeServer, waitFor} from '../helpers.mjs';
+import {DEAD, fakeServer, waitFor} from '../fake-server.mjs';
 import {GATE_FILE, makeSandbox, pluginTree, run, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 

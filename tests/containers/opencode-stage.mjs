@@ -7,7 +7,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {readText} from '../../plugins/program-clerk/scripts/lib/common.mjs';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {gitSpecOf, makeSandbox, pluginTree, pointMcpAt, run, saveKey} from './setup.mjs';
 import {mcpStandIn} from './stand-in.mjs';
 import {plainOf, standInModel} from './stand-in-model.mjs';

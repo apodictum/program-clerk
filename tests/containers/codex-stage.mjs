@@ -4,7 +4,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {CODEX, TRUST, freshHome, getCodex, install} from './codex-home.mjs';
 import {makeSandbox, pluginTree, pointMcpAt, run, saveKey} from './setup.mjs';
 import {standInModel} from './stand-in-model.mjs';

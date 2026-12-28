@@ -6,7 +6,7 @@ import {existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from '
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {installPlugin, makeSandbox, run} from './setup.mjs';
 import {standInClaude} from './stand-in-claude.mjs';
 import {BRIEF} from './stand-in.mjs';

@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {CODEX, TRUST, getCodex, install, keepSignIn, signedHome} from './codex-home.mjs';
 import {cut, makeSandbox, pluginTree, pointMcpAt, saveKey, session} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';

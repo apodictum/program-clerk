@@ -7,7 +7,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {isIdle} from '../../plugins/program-clerk/scripts/lib/sessions/kiro.mjs';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {cut, makeSandbox, pluginTree, pointBridgeAt, run, saveKey} from './setup.mjs';
 import {mcpStandIn} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';

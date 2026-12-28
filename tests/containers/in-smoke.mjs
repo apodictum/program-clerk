@@ -1,6 +1,6 @@
 // Inside smoke.sh's container.
 
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {installPlugin, makeSandbox, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 

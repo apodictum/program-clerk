@@ -4,7 +4,7 @@
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {accountsOf, bundledCli, openApp, openSession, restoreSignIn} from './copilot-app-stage.mjs';
 import {agent, patch, shell} from './copilot-stage.mjs';
 import {makeSandbox, pluginTree, pointBridgeAt, run, saveKey} from './setup.mjs';

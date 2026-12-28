@@ -17,7 +17,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {sessions} from '../../plugins/program-clerk/scripts/lib/sessions/antigravity.mjs';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {cut, makeSandbox, pluginTree, refuseRenewal, run, saveKey} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
 import {FILLER, PROJECT, TALKS, kept, routes, showFiled} from './skills-stand-in.mjs';

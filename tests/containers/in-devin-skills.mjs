@@ -10,7 +10,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {sessions} from '../../plugins/program-clerk/scripts/lib/sessions/devin.mjs';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {cut, makeSandbox, pluginTree, run, saveKey} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
 import {

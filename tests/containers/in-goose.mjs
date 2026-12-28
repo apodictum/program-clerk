@@ -4,7 +4,7 @@
 import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {installInGoose} from './goose-stage.mjs';
 import {GATE_FILE, makeSandbox, run, saveKey, session} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';

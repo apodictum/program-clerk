@@ -5,7 +5,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {makeSandbox, pluginTree, run, saveKey} from './setup.mjs';
 import {standInModel} from './stand-in-model.mjs';
 import {mcpStandIn} from './stand-in.mjs';

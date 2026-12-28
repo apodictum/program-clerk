@@ -6,7 +6,7 @@
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {RUN, runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
-import {fakeServer} from '../helpers.mjs';
+import {fakeServer} from '../fake-server.mjs';
 import {KIRO, installKiro} from './kiro-stage.mjs';
 import {cut, makeSandbox, pluginTree, pointBridgeAt, run, saveKey, session} from './setup.mjs';
 import {BRIEF, mcpStandIn} from './stand-in.mjs';

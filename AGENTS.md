@@ -605,8 +605,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
     harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that its harness
     shows whole: an adapter's `pageBytes` says how much, where Claude Code's limit doesn't fit, and
     its `breakBytes` keeps a page under a limit in lines too.
-- `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does and serves a fake API that
-  keeps leases by the server's rules.
+- `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does, and `fake-server.mjs`,
+  all that the container stages take of the two, serves a fake API that keeps leases by the server's
+  rules.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no
   host name.
 
