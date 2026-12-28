@@ -856,16 +856,52 @@ test('a closing embed that fails is said, and the sweep still reads its lint and
   }
 });
 
+const candidate = (id, folderPath) => ({id, payload: {folderPath}, created: 'x'});
+
+test('a candidate folder the data model keeps is declined by the driver, and reported by name', async t => {
+  const {server, world, sweep, done} = await setUp();
+  const resolved = [];
+  server.routes['POST /suggestions/resolve-batch'] = ({json}) => {
+    resolved.push(json.items);
+    return world.refuses
+      ? {status: 500, body: {code: 'internal'}}
+      : {body: {rejected: json.items.length, results: json.items.map(({id}) => ({id}))}};
+  };
+  const [design, learnings] = ['projects/p/design', 'projects/q/learnings'];
+  const kept = [candidate('c1', design), candidate('c2', learnings)];
+  try {
+    world.by = {compactionCandidate: 3};
+    world.pending = {compactionCandidate: [...kept, candidate('c3', 'projects/p/logs')]};
+    let plan = await sweep(['begin']);
+    t.deepEqual(plan.dispatch[0].candidates, [{folderPath: 'projects/p/logs', id: 'c3'}]);
+    t.deepEqual(resolved, [['c1', 'c2'].map(id => ({id, decision: 'reject'}))]);
+    world.by = {};
+    plan = await sweep(['next', '--answered']);
+    t.match(plan, {status: 'done', declined: [design, learnings], residue: {}});
+
+    world.by = {compactionCandidate: 2};
+    world.pending = {compactionCandidate: kept};
+    plan = await sweep(['begin']);
+    t.match(plan, {status: 'done', reason: 'converged', declined: [design, learnings]});
+    t.deepEqual([plan.residue, plan.floors], [{}, {}], 'none is left, so none is dispatched');
+
+    world.refuses = true;
+    plan = await sweep(['begin']);
+    t.match(plan, {status: 'done', declined: []});
+    t.deepEqual(plan.residue, {compactionCandidate: 2}, 'a refused answer leaves them, untouched');
+  } finally {
+    await done();
+  }
+});
+
 test('compaction lists its candidate folders for the main session, each with its id, with no agents', async t => {
   const {world, sweep, done} = await setUp();
   try {
     world.by = {compactionCandidate: 1};
-    world.pending = {
-      compactionCandidate: [{id: 'c1', payload: {folder: 'projects/p/logs'}, created: 'x'}]
-    };
+    world.pending = {compactionCandidate: [candidate('c1', 'projects/p/logs')]};
     const plan = await sweep(['begin']);
     t.match(plan.dispatch, [{kind: 'compactionCandidate', pass: 'compact', agents: []}]);
-    t.deepEqual(plan.dispatch[0].candidates, [{folder: 'projects/p/logs', id: 'c1'}]);
+    t.deepEqual(plan.dispatch[0].candidates, [{folderPath: 'projects/p/logs', id: 'c1'}]);
     t.equal(plan.estimateSeconds, null);
   } finally {
     await done();

@@ -18,9 +18,11 @@ The server's compaction scan files a `compactionCandidate` suggestion for each f
 pieces, those past their type's hot window, pass a count threshold; `execute` runs the scan again
 for its folder.
 
-To decline a candidate, when the folder's count is meant to be high, reject it with
-`resolve_suggestions_batch` and one item, `{id, decision: "reject"}`, the `id` its entry in
-`candidates` gives. It answers 200 either way, so read its `failed` count.
+The driver declines a candidate whose folder the data model keeps, such as a project's `learnings`,
+`design`, or `research`, and names it under `declined`. To decline another, when the folder's count
+is meant to be high, reject it with `resolve_suggestions_batch` and one item,
+`{id, decision: "reject"}`, the `id` its entry in `candidates` gives. It answers 200 either way, so
+read its `failed` count.
 
 ## Steps
 
@@ -32,8 +34,8 @@ You write the summary; the harness does the rest.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/compact.mjs" plan <folder>
    ```
 
-   The selection, by option:
-   - none: the oldest half of the folder's pieces;
+   The selection, by option, of the pieces nobody edited lately, 180 days for most types:
+   - none: the oldest half;
    - `--keep=<n>`: all but the newest `<n>`;
    - `--before=<YYYY-MM-DD>`: every piece created before that date.
 
@@ -41,6 +43,9 @@ You write the summary; the harness does the rest.
    and the plan's `truncatedToCap` says when that cut the selection. `--holder=<holder>` names the
    lease's holder; leave it out, and the script names one. The script keeps the plan in the
    session's working folder, named by the folder, and prints the plan's path and the summary file's.
+
+   Read the plan's `about`, the folder's own note on itself. When it says not to compact the folder,
+   release the plan, as below, and reject the candidate.
 
 2. **Write the summary** by Summary quality below, as Markdown, to the summary file `plan` printed.
 
@@ -67,7 +72,7 @@ links that will break, and `summaryPath` is the summary note's path in the accou
 
 `plan` leases the selected pieces for an hour, all or nothing: when another pass holds one, it exits
 3, names each held piece with its holder and expiry, and keeps nothing. Leave the folder for the
-next run. It also exits 3 when the selection is empty.
+next run. It also exits 3 when the selection is empty, as when each piece was edited lately.
 
 ### What `execute` reports
 
@@ -100,5 +105,6 @@ which. Leave them broken unless the person asked you to rewrite them.
 
 ## What to leave alone
 
-Leave `topics/` alone: every note there stands alone. Skip folders too small to bother with. Never
-compact to delete: a compaction moves its pieces and deletes nothing.
+`plan` exits 3 for a folder that the data model keeps, since its notes retire by a rule of their own
+or never, and for `topics/`, where every note stands alone. Go around neither. Skip folders too
+small to bother with. Never compact to delete: a compaction moves its pieces and deletes nothing.

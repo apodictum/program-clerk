@@ -8,6 +8,7 @@ import test from 'tape-six';
 import {
   USAGE,
   escapeRegExp,
+  isKeptFolder,
   namesPiece,
   planPathFor,
   run
@@ -17,6 +18,8 @@ import {fakeServer, removeAll, scratch} from './helpers.mjs';
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const FOLDER = 'projects/p/logs';
 const EXPIRES = '2099-01-01T00:00:00.000Z';
+// Every piece is past its window by this day, but for one a test edits.
+const NOW = new Date('2027-09-01T00:00:00Z');
 // Windows makes no link without a privilege.
 const POSIX = {skip: process.platform === 'win32'};
 const SUMMARY = `## 2026-Q1\n\n${'The first quarter: what was built, decided, and left open. '.repeat(3)}\n`;
@@ -49,6 +52,7 @@ const RECORDS = [
 ];
 
 const TEXTS = {
+  [`${FOLDER}/_about.md`]: '---\ntitle: logs\n---\nThe logs.\n',
   [`${FOLDER}/a.md`]: '---\ntitle: a\n---\nBody of a.\n',
   [`${FOLDER}/b.md`]: 'Body of b.\n',
   [`${FOLDER}/c.md`]: '---\ntitle: c\n---\nBody of c.\n',
@@ -150,7 +154,7 @@ const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
   };
   const lines = [];
   const compact = (argv, extra = {}) =>
-    run(argv, {env: {...env, ...extra}, out: line => lines.push(line)});
+    run(argv, {env: {...env, ...extra}, out: line => lines.push(line), now: () => NOW});
   const calls = (from = 0) => server.requests.slice(from).map(r => `${r.method} ${r.path}`);
   const done = async () => {
     await server.close();
@@ -258,6 +262,92 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
         .sort(),
       ['/notes/topics/t1.md', '/notes/topics/t2.md', '/notes/topics/t3.md'],
       'each outside linker read once'
+    );
+  } finally {
+    await done();
+  }
+});
+
+test('a folder that the data model or a topic keeps is never planned, in any project', async t => {
+  for (const kept of [
+    'projects/p/learnings',
+    'projects/p/design',
+    'projects/p/design/ui',
+    'projects/a.b/research',
+    'projects/p/corpus',
+    'projects/p/plans',
+    'projects/p/decisions',
+    'projects/p/feedback',
+    'projects/p/stack',
+    'projects/p/queue-archive',
+    'topics/a-split-topic',
+    '_rules/team'
+  ])
+    t.ok(isKeptFolder(kept), kept);
+  for (const open of [
+    FOLDER,
+    'projects/p/reports',
+    'queries',
+    'projects/design',
+    'x/projects/p/design'
+  ])
+    t.notOk(isKeptFolder(open), open);
+  const {server, compact, done} = await setUp();
+  try {
+    const error = await compact(['plan', 'projects/p/learnings/']).catch(err => err);
+    t.equal(error?.exitCode, 3);
+    t.matchString(error?.message, /projects\/p\/learnings is kept by the data model/);
+    t.equal(server.requests.length, 0, 'before any call');
+  } finally {
+    await done();
+  }
+});
+
+test("a piece edited within its type's window stays, whatever its age, and the plan says how many", async t => {
+  const ago = days => new Date(NOW - days * 86400000).toISOString().slice(0, 10);
+  const records = [
+    piece('r1', 'a', '2026-01-05', {updated: ago(10)}),
+    piece('r2', 'b', '2026-02-10', {updated: ago(170)}),
+    piece('r3', 'c', '2026-03-15', {updated: ago(190)}),
+    piece('r4', 'd', '2026-07-01', {type: 'query', updated: ago(100)}),
+    piece('r5', 'e', '2026-08-01', {type: 'permanent', updated: ago(300)}),
+    piece('r6', 'f', '2026-09-01'),
+    piece('x6', '_about', '2025-01-02', {type: 'meta'})
+  ];
+  const texts = {
+    ...TEXTS,
+    [`${FOLDER}/_about.md`]: '---\ntitle: L\n---\nKeep the newest ten.\n',
+    [`${FOLDER}/f.md`]: 'Body of f.\n'
+  };
+  const {env, compact, lines, done} = await setUp({records, texts});
+  const planned = async (...args) => {
+    lines.length = 0;
+    t.equal(await compact(['plan', FOLDER, ...args]), 0);
+    const sheet = readJson(planPathFor(FOLDER, env));
+    await compact(['release', FOLDER]);
+    return sheet;
+  };
+  try {
+    const sheet = await planned('--keep=0');
+    t.deepEqual(
+      sheet.selected.map(p => p.title),
+      ['c', 'd', 'f']
+    );
+    t.deepEqual([sheet.totalPieces, sheet.editedLately, sheet.remainingAfter], [6, 3, 3]);
+    t.equal(
+      sheet.about,
+      'Keep the newest ten.\n',
+      "the folder's own word on itself, for the agent"
+    );
+    t.matchString(lines[0], /archive 3 of 6 pieces \(.*\), 3 edited lately stay,/);
+    t.deepEqual(
+      (await planned()).selected.map(p => p.title),
+      ['c'],
+      'half of the old ones'
+    );
+    t.deepEqual(
+      (await planned('--before=2026-08-15')).selected.map(p => p.title),
+      ['c', 'd']
     );
   } finally {
     await done();
@@ -638,12 +728,13 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
   const {env, server, done} = await setUp();
   const all = {...process.env, ...env};
   try {
-    let r = await runEntry(['plan', FOLDER, '--holder=P1'], all);
+    // By the machine's own clock, so a date that no later day moves.
+    let r = await runEntry(['plan', FOLDER, '--before=2026-04-01', '--holder=P1'], all);
     t.deepEqual([r.code, r.stderr], [0, '']);
     t.equal(r.stdout.split(/\r?\n/).length, 3, 'two lines');
     t.matchString(r.stdout, /archive 3 of 6 pieces .*; claimed as P1\r?\nsummary file: /);
 
-    r = await runEntry(['plan', FOLDER, '--holder=P2'], all);
+    r = await runEntry(['plan', FOLDER, '--before=2026-04-01', '--holder=P2'], all);
     t.deepEqual([r.code, r.stdout], [3, '']);
     t.matchString(r.stderr, /^another pass holds 3 selected piece\(s\) — nothing claimed:/);
 

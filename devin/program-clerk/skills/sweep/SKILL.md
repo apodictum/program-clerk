@@ -259,8 +259,7 @@ and nothing else of the sweep.
    `agent` as the `subagent_type`, its `description`, and its `prompt` as printed, which holds all
    it needs. Open no pass's reference yourself: the agents read them. An entry with `candidates` and
    no agents is compaction: follow `references/compact.md` yourself for each folder it lists, and
-   treat a folder whose `plan` exits 3, another holder having one of its pieces, as skipped, naming
-   the folder and the holder.
+   treat a folder whose `plan` exits 3 as skipped, naming the folder and the reason it prints.
 
 3. **`next`** after every agent returns:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/sweep/sweep.mjs" next`. It measures again, floors a kind
@@ -281,10 +280,10 @@ and nothing else of the sweep.
 
 5. **Report,** from the done report and the retirement's lines. It is your whole reply, and all the
    person reads of the sweep. Every count in it comes from the done report (`rounds`, each with its
-   `before` and `after`; `floors`; `skipped`; `residue`; `oneShots`; `passReports`) or a retirement
-   line; a count from anywhere else, an agent's report or your own reading, says whose it is. They
-   hold all it needs, so open no worksheet, script, or note for it, and call no tool: what they
-   leave out, say is unknown.
+   `before` and `after`; `floors`; `skipped`; `declined`; `residue`; `oneShots`; `passReports`) or a
+   retirement line; a count from anywhere else, an agent's report or your own reading, says whose it
+   is. They hold all it needs, so open no worksheet, script, or note for it, and call no tool: what
+   they leave out, say is unknown.
    - `reason` (`converged`, `noChangeRound`, `maxRounds`, or `allowance`), `rounds`, `floors`,
      `residue`, and `skipped`: what is left, and why. For `allowance`, give each bucket
      `allowance.low` names, its `available` of its `capacity`, and say the next sweep starts from
@@ -299,7 +298,8 @@ and nothing else of the sweep.
      (`tagsAdded`), or took off one (`tagsStripped`), and the links it typed (`linksTyped`) or added
      (`relatedAdded`), and a holder there marked `missing` left none, so its decisions are unknown;
      from the `reports` pass's agents, which run no harness; from your compactions; and from the
-     one-shots: each folder compacted, by name; each log `expireLogs` removed and each note
+     one-shots: each folder compacted, by name, and each in `declined`, whose notes the data model
+     keeps, so the driver turned its compaction down; each log `expireLogs` removed and each note
      `archiveExpired` archived, by path and age, with each of its `errors`; each tag `gcTags`
      removed, by name. Never state a removal as a count alone.
    - `lint`: when its `ok` is false, each check in `failing` with its count and samples, since the

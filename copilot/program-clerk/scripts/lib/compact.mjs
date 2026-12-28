@@ -16,6 +16,16 @@ import {sweepDir, sweepRoot} from './sweep-files.mjs';
 const PASS_CAP = 20;
 const CLAIM_TTL_S = 3600;
 const NOTE = 'note:';
+// As the server's scan counts a piece as cold: the days since its last edit, by its type.
+const HOT_DAYS = {query: 90, project: 180, permanent: 365};
+const HOT_DAYS_ELSE = 180;
+const DAY_MS = 86400000;
+
+// Notes that the data model (`skills/wrap/references/data-model.md`) keeps, or retires by a rule of its
+// own, and topics, whose every note stands alone: none goes by its age.
+const KEPT =
+  /^(?:projects\/[^/]+\/(?:archive|corpus|decisions|design|feedback|learnings|plans|queue|queue-archive|research|stack)|topics|_rules|_admin)(?:\/|$)/;
+export const isKeptFolder = folder => KEPT.test(folder);
 
 export const USAGE = `usage:
   compact.mjs plan <folder> [--keep=N | --before=YYYY-MM-DD] [--holder=H] [--out=FILE]
@@ -87,6 +97,9 @@ export const namesPiece = (text, path) => {
   return new RegExp(`${escapeRegExp(stem)}(?![\\w-])|\\[\\[${base}(?:\\]\\]|[|#])`).test(text);
 };
 
+const isHot = ({type, created, updated}, now) =>
+  now - Date.parse(updated ?? created) < (HOT_DAYS[type] ?? HOT_DAYS_ELSE) * DAY_MS;
+
 const selectionOf = (pieces, opts) => {
   const chosen =
     opts.before !== null
@@ -112,6 +125,11 @@ const groupsOf = selected => {
   return groups;
 };
 
+const bodyOf = doc => {
+  const text = String(doc);
+  return text.startsWith('---\n') ? text.slice(text.indexOf('\n---\n', 4) + 5) : text;
+};
+
 const writeJson = (path, value) => {
   mkdirSync(dirname(path), {recursive: true, mode: 0o700});
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
@@ -119,12 +137,20 @@ const writeJson = (path, value) => {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-export const run = async (argv, {env = process.env, out = text => console.log(text)} = {}) => {
+export const run = async (
+  argv,
+  {env = process.env, out = text => console.log(text), now = () => new Date()} = {}
+) => {
   if (asksHelp(argv)) {
     out(USAGE);
     return 0;
   }
   const {command, opts} = optionsOf(argv);
+  if (command === 'plan' && isKeptFolder(opts.folder)) {
+    throw refused(
+      `${opts.folder} is kept by the data model: its notes retire by a rule of their own, or never, and none by its age`
+    );
+  }
   const conn = keyedConnection(env);
 
   const api = async (method, path, body) => {
@@ -182,10 +208,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const candidates = [];
     await pool(
       selected.map(piece => async () => {
-        const doc = await api('GET', `/notes/${piece.filePath}`);
-        const start =
-          typeof doc === 'string' && doc.startsWith('---\n') ? doc.indexOf('\n---\n', 4) + 5 : 0;
-        piece.body = String(doc).slice(start);
+        piece.body = bodyOf(await api('GET', `/notes/${piece.filePath}`));
         try {
           for (let offset = 0; ;) {
             const back = await api(
@@ -225,6 +248,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   const plan = async () => {
     const prefix = `${opts.folder}/`;
     const pieces = [];
+    let hasAbout = false;
     for (let offset = 0; ;) {
       const page = await api(
         'GET',
@@ -236,6 +260,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         // are no pieces, and a state note is kept by its own command.
         const relative = record.filePath.slice(prefix.length);
         if (relative.includes('/') || relative.startsWith('_summary-')) continue;
+        if (relative === '_about.md') hasAbout = true;
         if (FRAME_FILES.has(relative)) continue;
         if (record.status === 'archived' || record.status === 'superseded') continue;
         if (record.type === 'state') continue;
@@ -244,17 +269,20 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
           filePath: record.filePath,
           title: record.title,
           type: record.type,
-          created: record.created
+          created: record.created,
+          updated: record.updated
         });
       }
       offset += page.items.length;
     }
     pieces.sort((a, b) => String(a.created).localeCompare(String(b.created)));
 
-    const {selected, truncated} = selectionOf(pieces, opts);
+    const cold = pieces.filter(piece => !isHot(piece, now()));
+    const editedLately = pieces.length - cold.length;
+    const {selected, truncated} = selectionOf(cold, opts);
     if (!selected.length) {
       throw refused(
-        `nothing to archive in ${opts.folder} (${pieces.length} pieces, selection empty)`
+        `nothing to archive in ${opts.folder} (${pieces.length} pieces${editedLately ? `, ${editedLately} edited lately` : ''}, selection empty)`
       );
     }
     const range = `${String(selected[0].created).slice(0, 10)}-to-${String(selected.at(-1).created).slice(0, 10)}`;
@@ -269,6 +297,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     // A copy the agent reads unasked, beside the file it writes, where that is not the plan's folder.
     const readable = opts.out ?? join(dirname(summaryFile), basename(outPath));
     try {
+      const about = hasAbout ? bodyOf(await api('GET', `/notes/${prefix}_about.md`)) : null;
       backlinks = await gather(selected);
       const sheet = {
         folder: opts.folder,
@@ -279,7 +308,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
               ? `keep ${opts.keep}`
               : 'oldest half',
         generatedAt: new Date().toISOString(),
+        about,
         totalPieces: pieces.length,
+        editedLately,
         selectedCount: selected.length,
         remainingAfter: pieces.length - selected.length,
         truncatedToCap: truncated,
@@ -297,7 +328,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       throw error;
     }
     out(
-      `plan: ${readable} — archive ${selected.length} of ${pieces.length} pieces (${range})${truncated ? ` [capped at ${PASS_CAP} — re-run after this pass]` : ''}, ${backlinks.length} external inbound link(s)${claim ? `; claimed as ${claim.holder}` : ''}`
+      `plan: ${readable} — archive ${selected.length} of ${pieces.length} pieces (${range})${editedLately ? `, ${editedLately} edited lately stay` : ''}${truncated ? ` [capped at ${PASS_CAP} — re-run after this pass]` : ''}, ${backlinks.length} external inbound link(s)${claim ? `; claimed as ${claim.holder}` : ''}`
     );
     out(`summary file: ${summaryFile}`);
     return 0;

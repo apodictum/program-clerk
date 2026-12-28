@@ -106,7 +106,7 @@ test(
           ['rules', 'show'],
           ['wrap', log, '--slug', 'a'],
           ['wrap', 'baseline'],
-          ['sweep/compact', 'plan', 'topics'],
+          ['sweep/compact', 'plan', 'queries'],
           ['sweep/enrich', 'prepare', '--limit=1'],
           ['sweep/enrich', 'show', `--worksheet=${sheet}`],
           ['sweep/retire', 'all'],

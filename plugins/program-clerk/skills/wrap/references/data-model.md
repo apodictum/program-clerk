@@ -83,7 +83,8 @@ Titled "<project> — Tech stack in use", of `type: project`.
 
 The queue moves an item to `queue-archive/` when its work ships; a plan is replaced whole and
 carries only open work; logs age out on their own; design, research, and corpus notes are written
-once, and a note that replaces one supersedes it.
+once, and a note that replaces one supersedes it. No sweep compacts a folder of these, or of any
+note above, by its age.
 
 ## Marks
 

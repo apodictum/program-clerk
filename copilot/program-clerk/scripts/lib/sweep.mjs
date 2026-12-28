@@ -18,6 +18,7 @@ import {modelFor} from './agents-model.mjs';
 import {allowanceOf} from './allowance.mjs';
 import {asksHelp, commandOf} from './args.mjs';
 import {fileSafe, holderOf, readText, sessionOf} from './common.mjs';
+import {isKeptFolder} from './compact.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {identityOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
@@ -382,6 +383,20 @@ export const run = async (
     }
   };
 
+  // The ones declined, by folder. An answer that refuses leaves them pending, and no agent's.
+  const decline = async (state, kept) => {
+    try {
+      const items = kept.map(({id}) => ({id, decision: 'reject'}));
+      const {results} = await api('POST', '/suggestions/resolve-batch', {body: {items}});
+      const settled = new Set(results.filter(result => !result.error).map(({id}) => id));
+      const folders = kept.filter(({id}) => settled.has(id)).map(item => item.payload.folderPath);
+      state.declined = [...(state.declined ?? []), ...folders];
+      return folders.length;
+    } catch {
+      return 0;
+    }
+  };
+
   const buildDispatch = async (state, kind, count, lists) => {
     state.passes[kind] = (state.passes[kind] ?? 0) + 1;
     const entry = {kind, count, pass: PASS_FOR[kind], agents: []};
@@ -435,7 +450,12 @@ export const run = async (
         'GET',
         '/suggestions?kind=compactionCandidate&status=pending&limit=100'
       );
-      entry.candidates = pending.items.map(item => ({...item.payload, id: item.id}));
+      const isKept = item => isKeptFolder(item.payload.folderPath);
+      const kept = pending.items.filter(isKept);
+      if (kept.length) entry.count -= await decline(state, kept);
+      entry.candidates = pending.items
+        .filter(item => !isKept(item))
+        .map(item => ({...item.payload, id: item.id}));
     } else {
       const shards = Math.min(4, Math.ceil(count / 100));
       for (let i = 0; i < shards; ++i) {
@@ -491,8 +511,9 @@ export const run = async (
         state.holders = {};
         for (const kind of active) {
           const entry = await buildDispatch(state, kind, counts[kind], lists);
-          if (entry.agents.length === 0 && !entry.candidates) {
-            state.floors[kind] = counts[kind];
+          counts[kind] = entry.count;
+          if (entry.agents.length === 0 && !entry.candidates?.length) {
+            if (counts[kind] > 0) state.floors[kind] = counts[kind];
             continue;
           }
           const project = entry.pass === 'reports' ? await projectHere() : '';
@@ -531,6 +552,7 @@ export const run = async (
     floors: state.floors,
     skipped: state.skipped ?? {},
     passReports: state.passReports ?? {},
+    declined: state.declined ?? [],
     residue: residueOf(counts),
     oneShots: state.oneShots
   });

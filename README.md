@@ -876,11 +876,14 @@ report on the account's shape. `/sweep` drains them. Its driver, `scripts/sweep/
 every queue live, runs the one-shot cleanups, and plans each stage in order. A small agent of the
 plugin's runs the sweep apart from your session, which reads only its report: it dispatches the
 sub-agents a plan names, each claiming its own batch, compacts the folders itself, and asks the
-driver for the next plan until it says done. One sweep runs at a time in an account: a second one
-says whose is running and stops, and a sweep whose session closed holds the next one off for an hour
-at most. `/sweep <pass>` runs one pass: `enrich`, `tags`, `edges`, `duplicates`, `compact`, or
-`reports`. `/sweep --exclude=compact,reports` runs every pass but the ones you name, and
-`/sweep --dry-run` says what would run and writes nothing. Last, a sweep runs the retirement pass,
+driver for the next plan until it says done. Compacting moves the oldest notes of a folder, such as
+its logs, to an archive under one summary. It leaves alone each note edited in the last half year
+and each folder that the data model keeps, such as a project's lessons, designs, research, and
+plans. One sweep runs at a time in an account: a second one says whose is running and stops, and a
+sweep whose session closed holds the next one off for an hour at most. `/sweep <pass>` runs one
+pass: `enrich`, `tags`, `edges`, `duplicates`, `compact`, or `reports`.
+`/sweep --exclude=compact,reports` runs every pass but the ones you name, and `/sweep --dry-run`
+says what would run and writes nothing. Last, a sweep runs the retirement pass,
 `scripts/sweep/retire.mjs all`, which `/sweep retire` runs alone and `--exclude=retire` leaves out:
 a script, with no agent, starts each project's lessons' clocks and marks the ones long unused as
 stale, by the data model in `skills/wrap/references/data-model.md`. Once, for the project whose
