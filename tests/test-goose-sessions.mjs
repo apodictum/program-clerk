@@ -163,6 +163,9 @@ test("Goose: a person's words, and none of Goose's own, a program's, or an agent
     // Another client's session, with the words of one typed here.
     open('20261210_8', '09:43:00', {type: 'acp'});
     add('20261210_8', '09:43:00', 'user', 'compare first');
+    // A message with no text is in no history.
+    open('20261210_20', '09:44:00');
+    add('20261210_20', '09:44:00', 'user', '');
     opened(CURRENT, '09:50:00');
     add(CURRENT, '09:50:00', 'user', 'this session');
 
@@ -173,7 +176,12 @@ test("Goose: a person's words, and none of Goose's own, a program's, or an agent
       ['20261210_7', ['', 'in a folder']]
     ]);
     const isPersons = id => goose.isPersons({id}, [top], env);
-    t.deepEqual(['20261210_1', '20261210_3', '20261210_4'].map(isPersons), [true, true, false]);
+    t.deepEqual(['20261210_1', '20261210_3', '20261210_4', '20261210_20'].map(isPersons), [
+      true,
+      true,
+      false,
+      false
+    ]);
     const last = since =>
       lastTypedSince(since, {reader: goose, tops: [top], current: CURRENT, env});
     t.equal(last('2026-12-10T09:49:00Z'), 'this session');

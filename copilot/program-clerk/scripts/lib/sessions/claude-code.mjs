@@ -62,16 +62,18 @@ const answersOf = ({answers, questions, annotations}) =>
     .filter(text => typeof text === 'string' && text.trim())
     .join('\n');
 
-// A message typed while the agent works is an attachment's row.
+const isOthers = origin => typeof origin?.kind === 'string' && origin.kind !== 'human';
+
+// A message typed while the agent works is an attachment's row, as is one a peer sent meanwhile.
 const typedIn = row => {
   if (row.isMeta || row.isSidechain || row.isCompactSummary) return '';
   if (row.type === 'attachment') {
-    const {type, commandMode, prompt} = row.attachment ?? {};
-    const typed = type === 'queued_command' && commandMode === 'prompt';
+    const {type, commandMode, prompt, origin, isMeta} = row.attachment ?? {};
+    const typed =
+      type === 'queued_command' && commandMode === 'prompt' && !isMeta && !isOthers(origin);
     return typed && typeof prompt === 'string' ? wordsOf(prompt) : '';
   }
-  if (row.type !== 'user') return '';
-  if (typeof row.origin?.kind === 'string' && row.origin.kind !== 'human') return '';
+  if (row.type !== 'user' || isOthers(row.origin)) return '';
   const result = row.toolUseResult;
   if (result?.answers && typeof result.answers === 'object') return answersOf(result);
   return wordsOf(textOf(row.message?.content));

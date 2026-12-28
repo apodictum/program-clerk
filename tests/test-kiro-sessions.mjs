@@ -125,6 +125,11 @@ test("Kiro: a person's words, and none of Kiro's own, a program's, or an agent's
     open(idOf(5), [['09:40:00', 'user', 'further in']], {workspacePaths: [join(top, 'src')]});
     typed(idOf(5), 'further in');
     mkdirSync(join(root, 'sessions', 'b2a49bf0f826ea47', idOf(6)));
+    // A message with no text is in no history.
+    open(idOf(7), [
+      ['09:50:00', 'user', ''],
+      ['09:50:01', 'user', {content: 'and by it again', source: 'steer'}]
+    ]);
 
     t.deepEqual(wordsOf(home), [
       [
@@ -140,8 +145,8 @@ test("Kiro: a person's words, and none of Kiro's own, a program's, or an agent's
       kiro.sessionsFor([top], env).map(s => [s.id, kiro.isPersons(s, [top], env)])
     );
     t.deepEqual(
-      [1, 2, 3, 4, 5, 6].map(n => isPersons.get(idOf(n))),
-      [true, undefined, false, undefined, true, undefined]
+      [1, 2, 3, 4, 5, 6, 7].map(n => isPersons.get(idOf(n))),
+      [true, undefined, false, undefined, true, undefined, false]
     );
   } finally {
     done();

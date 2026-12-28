@@ -44,6 +44,7 @@ const linesOf = (id, rows, env) => {
     readText(historyFile(id, env) ?? '')
       .split(/\r?\n/)
       .map(entryOf)
+      .filter(Boolean)
   );
   let isPersons = false;
   return rows.flatMap(({timestamp, payload}) => {

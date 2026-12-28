@@ -11,6 +11,7 @@ import {asksHelp, commandOf} from './args.mjs';
 import {pruneOlder, readText, sessionOf, writePrivate} from './common.mjs';
 import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, keyedConnection, refusalOf, request} from './http.mjs';
+import {linesOf} from './markdown.mjs';
 import {pool} from './pool.mjs';
 import {repeats} from './quotes.mjs';
 import {
@@ -414,7 +415,12 @@ const list = async ({folder, env, now, out}) => {
       own,
       shared.map(({heading, body}) => `${heading}\n\n${body}`).join('\n\n')
     ),
-    headings: new Set([...own.matchAll(/^#{1,6}[ \t]+(.+)$/gm)].map(([, title]) => oneLine(title)))
+    headings: new Set(
+      linesOf(own)
+        .filter(({fenced}) => !fenced)
+        .map(({line}) => oneLine(/^#{1,6}[ \t]+(.+)$/.exec(line)?.[1]))
+        .filter(Boolean)
+    )
   };
   // The reader is done, so the session can write to the account again.
   if (!run.found)

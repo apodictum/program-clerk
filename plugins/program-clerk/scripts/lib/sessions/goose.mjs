@@ -37,6 +37,7 @@ const historyOf = env =>
     readText(gooseFile('state', 'history.txt', env))
       .split(/\r?\n/)
       .map(line => line.replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c)).trim())
+      .filter(Boolean)
   );
 
 // A `!` command, and what Goose writes for a `/skills` one.

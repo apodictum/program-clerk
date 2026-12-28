@@ -98,6 +98,22 @@ test("a turn has the end of the reply before and the start of the next, and the 
     ['typed meanwhile', 'but name the account'],
     'only what came after'
   );
+  const queued = more =>
+    linesOf([
+      {
+        type: 'attachment',
+        timestamp: '2026-12-01T10:04:00Z',
+        attachment: {
+          ...{type: 'queued_command', commandMode: 'prompt', prompt: 'typed meanwhile'},
+          ...more
+        }
+      }
+    ])[0].said;
+  t.equal(queued({origin: {kind: 'human'}}), 'typed meanwhile');
+  t.equal(queued({origin: {kind: 'peer'}, isMeta: true}), '', "a peer's message");
+  t.equal(queued({origin: {kind: 'peer'}}), '', 'by where it came from alone');
+  t.equal(queued({isMeta: true}), '', "the harness's own");
+  t.equal(queued({commandMode: 'task-notification'}), '');
 });
 
 test("the account's model is the one under this harness, and the person's own with none", t => {

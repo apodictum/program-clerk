@@ -546,3 +546,26 @@ test("drop: on the person's word alone, and a run is one command's", async t => 
     await s.done();
   }
 });
+
+test("a line of code in the person's file is no heading of it", async t => {
+  const s = await setup({
+    file: '# Mine\n\n## Deploys\n\n```sh\n# deploy only through bastion-7 with the ops account\n```\n'
+  });
+  const copy = where => ({kind: 'copy', id: 'shop/1', of: '~/.claude/CLAUDE.md', where, lost: ''});
+  const reasonFor = async where => {
+    const plan = await s.start();
+    s.found(plan, [copy(where)]);
+    await s.call(['list', plan.run]);
+    await s.call(['file', plan.run, '1']);
+    return s.posted.at(-1).retire.reason;
+  };
+  try {
+    t.equal(
+      await reasonFor('deploy only through bastion-7 with the ops account'),
+      "The proposer's own rules say this."
+    );
+    t.equal(await reasonFor('Deploys'), 'The proposer\'s own rules say this, under "Deploys".');
+  } finally {
+    await s.done();
+  }
+});
