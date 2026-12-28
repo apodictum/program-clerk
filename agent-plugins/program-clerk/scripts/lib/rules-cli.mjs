@@ -11,6 +11,7 @@ import {callerOf} from './harness.mjs';
 import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
 import {rulesGiven} from './lease.mjs';
 import {PROJECT, topOf} from './checkout.mjs';
+import {linesOf} from './markdown.mjs';
 import {
   CLAUDE_CODE,
   CODEX,
@@ -43,28 +44,17 @@ export const USAGE = `usage:
                                                 keep that a note needs no write
   rules.mjs memory-cut (--all | <file> ...)     remove the notes the account now holds, and their index lines`;
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})([^`]*)$/;
-
 export const sectionsOf = text => {
   const sections = [];
   let open = null;
-  let fence = null;
   const close = at => {
     if (open === null) return;
     const body = text.slice(open.start, at).replace(/\r\n/g, '\n').trim();
     sections.push({heading: open.heading, body, from: open.from, to: at});
     open = null;
   };
-  for (const {0: whole, index} of text.matchAll(/[^\n]+\n?|\n/g)) {
-    const line = whole.trimEnd();
-    const mark = FENCE.exec(line);
-    if (fence !== null) {
-      const closes = mark?.[1].startsWith(fence) && mark[2].trim() === '';
-      if (closes) fence = null;
-      continue;
-    }
-    if (mark !== null) fence = mark[1];
-    if (!/^#{1,2} \S/.test(line)) continue;
+  for (const {line, whole, index, fenced} of linesOf(text)) {
+    if (fenced || !/^#{1,2} \S/.test(line)) continue;
     close(index);
     if (line.startsWith('## ')) open = {heading: line, from: index, start: index + whole.length};
   }
