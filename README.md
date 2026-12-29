@@ -1291,8 +1291,9 @@ In Codex, Copilot, Antigravity, Devin, Goose, Grok Build, Kiro, and OpenCode, an
 its checkout over: another session of the same agent on your machine takes it when it starts there,
 or at its first edit. So you can type `/new`, go on in a second terminal, or close the first one's
 window. The first session takes the checkout back the same way, and is told that files may have
-changed. While a session or an agent of its works, another session's edits are refused, and the
-refusal says so: wait for that turn to end, or stop it.
+changed. An edit from a session that works in another folder goes through too, and the idle session
+keeps its checkout. While a session or an agent of its works, another session's edits are refused,
+and the refusal says so: wait for that turn to end, or stop it.
 
 - In OpenCode 1, this reaches the sessions of one terminal.
 - In Antigravity, Devin, and Goose, it takes Node.js 22.13 or later, which can read the agent's

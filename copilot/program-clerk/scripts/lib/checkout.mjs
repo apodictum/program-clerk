@@ -25,7 +25,7 @@ export const git = (dir, args, {until = Infinity, none = true} = {}) => {
     try {
       return execFileSync('git', ['-C', dir, ...args], {
         encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
+        stdio: ['ignore', 'pipe', 'pipe'],
         timeout: Math.min(cap, left),
         windowsHide: true
       }).trim();
@@ -33,7 +33,10 @@ export const git = (dir, args, {until = Infinity, none = true} = {}) => {
       const exited = !error.code && !error.signal;
       if (exited && none) return '';
       failure = error;
-      how = exited ? `exited with status ${error.status}` : 'did not answer';
+      const why = /^fatal: .+/m.exec(error.stderr)?.[0];
+      how = exited
+        ? `exited with status ${error.status}${why ? ` (${why})` : ''}`
+        : 'did not answer';
     }
   }
   throw new Error(`git ${how}: git -C ${dir} ${args.join(' ')}`, {cause: failure});
@@ -67,12 +70,19 @@ export const gitFolderOf = dir => {
   }
 };
 
-// '' outside a checkout and for no folder; throws when git does not answer by `until`.
+// '' outside a checkout and for no folder; throws when git does not answer by `until`, or refuses the
+// repository, as it does another user's.
 export const topOf = (dir, until) => {
   // `git -C ''` reads the process's own folder, a plugin's root under some harnesses.
-  if (!dir || !gitFolderOf(dir)) return '';
+  const folder = dir && gitFolderOf(dir);
+  if (!folder) return '';
   const top = git(dir, ['rev-parse', '--show-toplevel'], {until});
-  return top ? realOf(top) : '';
+  if (top) return realOf(top);
+  // A stray `.git` has no HEAD, and a bare repository answers this.
+  const gitDir = gitDirOf(folder);
+  if (gitDir && existsSync(join(gitDir, 'HEAD')))
+    git(dir, ['rev-parse', '--git-dir'], {until, none: false});
+  return '';
 };
 
 // A Write may create a file whose folders do not exist yet.

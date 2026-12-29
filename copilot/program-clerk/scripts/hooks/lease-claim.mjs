@@ -15,10 +15,14 @@ import {
   besideAs,
   claimBody,
   claimLine,
+  clearPending,
+  clearSubordinate,
   dropPendingFile,
+  dropToken,
   heldOnScreen,
   keepClaim,
   listLeases,
+  markSubordinate,
   modeClause,
   pendingHolders,
   pruneSessionFiles,
@@ -60,6 +64,8 @@ const main = async () => {
   }
   if (!top) return;
   const me = holderOf(sessionId);
+  // Resumed before its last end's release was finished: the lease is in use again.
+  clearPending(me);
 
   // A session that ended here without finishing its release; two releases at most.
   const pending = pendingHolders();
@@ -107,8 +113,14 @@ const main = async () => {
   // Only another holder's line links a page, the Agents page.
   const app = answer.status === 409 ? await appOf(conn, {deadline}) : null;
   const line = claimLine(answer, {resource, role, me, app, other});
-  if (line)
-    tellStart(sessionId, `${line} ${modeClause(mode, resource)}\n`, [heldOnScreen(answer, other)]);
+  const onScreen = heldOnScreen(answer, other);
+  if (answer.status === 200) clearSubordinate(sessionId);
+  if (onScreen) {
+    // This start says it, so no later tool's result says again that the lease was lost.
+    dropToken(me, resource);
+    markSubordinate(sessionId, resource);
+  }
+  if (line) tellStart(sessionId, `${line} ${modeClause(mode, resource)}\n`, [onScreen]);
 };
 
 await main().catch(() => {});

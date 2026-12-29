@@ -3,6 +3,7 @@ import {join} from 'node:path';
 import test from 'tape-six';
 import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
+import {holderOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {itemsTaken, stampFile} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {projectState} from './containers/stand-in.mjs';
 import {
@@ -165,7 +166,7 @@ test("the session's hooks renew its items and release them at its end", async t 
   };
   try {
     await s.queue(['take', 'p', 'A task.'], S1);
-    writeFileSync(stampFile(ITEM, env), '0', {flag: 'w'}); // its renewal is due
+    writeFileSync(stampFile(holderOf(S1), ITEM, env), '0'); // its renewal is due
     await runHook('after-tool.mjs', {session_id: S1, cwd: repo, tool_name: 'Bash'}, env);
     t.ok(
       s.server.requests.some(r => r.path === '/leases/renew' && r.json?.resource === ITEM),

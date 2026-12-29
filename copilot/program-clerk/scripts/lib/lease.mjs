@@ -113,6 +113,16 @@ export const markTrace = (sessionId, env = process.env) => {
 
 export const startRan = (sessionId, env = process.env) => existsSync(startMarkFile(sessionId, env));
 
+// Beside it: the checkout's lease that the session was told another holds, until it holds it itself.
+const subordinateFile = (sessionId, env) =>
+  join(cacheDir(env), 'sessions', `${sessionId}.subordinate`);
+
+export const markSubordinate = (sessionId, resource, env = process.env) =>
+  writeSafely(subordinateFile(sessionId, env), resource);
+
+export const clearSubordinate = (sessionId, env = process.env) =>
+  rmSync(subordinateFile(sessionId, env), {force: true});
+
 const lastModeFile = (conn, env) => join(stateDir(env), `mode-${connectionTag(conn)}`);
 
 // For the sessions that ended with no session-end event, such as Antigravity's or a crashed one.
@@ -267,16 +277,18 @@ export const releaseItems = async (conn, sessionId, holder, deadline, env = proc
       env
     });
     if (!answer || ![200, 404, 409].includes(answer.status)) continue;
-    forgetLease(resource, env);
+    forgetLease(holder, resource, env);
     dropToken(holder, resource, env);
     keepItemTaken(sessionId, resource, false, env);
   }
 };
 
-// ── what the last lookup saw, and when this session last renewed ─────────
+// ── what the machine's last lookup saw, and when each session last renewed ──
 
 const holderFile = (resource, env) => join(leaseCache(env), hashOf(resource));
-export const stampFile = (resource, env = process.env) => `${holderFile(resource, env)}.renew`;
+const ownFile = (holder, resource, env) => join(leaseCache(env), hashOf(`${holder}\t${resource}`));
+export const stampFile = (holder, resource, env = process.env) =>
+  `${ownFile(holder, resource, env)}.renew`;
 
 export const readHolder = (resource, env = process.env) =>
   jsonOf(readText(holderFile(resource, env)));
@@ -284,17 +296,17 @@ export const readHolder = (resource, env = process.env) =>
 export const saveHolder = (resource, state, env = process.env) =>
   writeSafely(holderFile(resource, env), JSON.stringify(state));
 
-export const readStamp = (resource, env = process.env) => {
-  const value = Number(readText(stampFile(resource, env)).trim());
+export const readStamp = (holder, resource, env = process.env) => {
+  const value = Number(readText(stampFile(holder, resource, env)).trim());
   return Number.isFinite(value) ? value : 0;
 };
 
-export const saveStamp = (resource, seconds, env = process.env) =>
-  writeSafely(stampFile(resource, env), String(seconds));
+export const saveStamp = (holder, resource, seconds, env = process.env) =>
+  writeSafely(stampFile(holder, resource, env), String(seconds));
 
-export const forgetLease = (resource, env = process.env) => {
+export const forgetLease = (holder, resource, env = process.env) => {
   rmSync(holderFile(resource, env), {force: true});
-  rmSync(stampFile(resource, env), {force: true});
+  rmSync(stampFile(holder, resource, env), {force: true});
 };
 
 // ── notes for the next PostToolUse of this session or sub-agent ──────────
@@ -331,7 +343,7 @@ export const tellStart = (sessionId, text, onScreen = [], harness = harnessOf())
 };
 
 export const refusedStamp = (holder, resource, env = process.env) =>
-  join(leaseCache(env), `${hashOf(`${holder}\t${resource}`)}.refused`);
+  `${ownFile(holder, resource, env)}.refused`;
 
 // ── releases a session could not finish ─────────────────────────────────
 
@@ -382,7 +394,7 @@ export const releaseHeld = async (conn, holder, leases, max, deadline, env = pro
       env
     });
     if (answer && [200, 404, 409].includes(answer.status)) {
-      forgetLease(lease.resource, env);
+      forgetLease(holder, lease.resource, env);
       dropToken(holder, lease.resource, env);
     } else {
       done = false;
@@ -411,7 +423,14 @@ export const lookup = async (conn, resource, now, deadline) => {
 export const keepClaim = (resource, me, text, now) => {
   saveToken(me, resource, jsonOf(text)?.claimToken);
   saveHolder(resource, {at: now, holder: me, kind: 'agent'});
-  saveStamp(resource, now);
+  saveStamp(me, resource, now);
+};
+
+/** The line owed to a session that holds its checkout after it was told that another does, once; else ''. */
+export const heldNowLine = (sessionId, resource, me, env = process.env) => {
+  if (readText(subordinateFile(sessionId, env)) !== resource) return '';
+  clearSubordinate(sessionId, env);
+  return `[pc] lease: this session (${me}) holds ${resource} now: whoever held it let it go. You are no longer SUBORDINATE: edit files here in place, with no worktree and no handoff. They may have changed, so read one again before you edit it, and bring in yourself what you put in a worktree or sent as a handoff meanwhile.`;
 };
 
 /**
@@ -464,6 +483,12 @@ export const takeFromIdle = async (conn, resource, from, me, now, deadline) => {
   return answer;
 };
 
+/** Tells session `to`, once until it reads it, that `me` edits files in the checkout it holds. */
+export const noteEdits = (to, resource, me, env = process.env) => {
+  const text = `[pc] lease: while this session was idle, ${me}, another session on this machine, edited files in ${resource}, which this session still holds. Read a file again before you edit it.`;
+  if (!readText(notesFile(to, undefined, env)).includes(text)) addNote(to, undefined, text, env);
+};
+
 export const claimOwn = async (conn, resource, me, now, deadline) => {
   const answer = await call(conn, '/leases/claim', {
     method: 'POST',
@@ -486,14 +511,14 @@ export const claimOwn = async (conn, resource, me, now, deadline) => {
 };
 
 export const renewIfDue = async (conn, resource, me, now, deadline) => {
-  if (now - readStamp(resource) < RENEW_EVERY) return;
+  if (now - readStamp(me, resource) < RENEW_EVERY) return;
   const answer = await call(conn, '/leases/renew', {
     method: 'POST',
     body: {...tokenBody(resource, me, tokenOf(me, resource)), ...TTL},
     deadline
   });
   if (answer?.status === 200) keepToken(me, resource);
-  saveStamp(resource, now);
+  saveStamp(me, resource, now);
 };
 
 // ── the lines a session reads ──────────────────────────────────────────

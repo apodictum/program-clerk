@@ -359,10 +359,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
   submodule the `as` that `submodulesOf` gives (`checkout.mjs`), which names the repository the
   checkout's own `.git` keeps.
 - **A git that does not answer never reads as "none".** `checkout.mjs`'s `git` takes an exit status
-  as git's answer, except where the config names an origin; any other failure gets one more run with
-  twice the time, and then a throw. A hook then fails open, and a script stops and says what git
-  did. One failed git read fails `drift.mjs`'s whole snapshot, so no report shows and no baseline is
-  written.
+  as git's answer, except where the config names an origin, and where git refuses a repository that
+  is there, such as another user's (`topOf`); any other failure gets one more run with twice the
+  time, and then a throw. A hook then fails open, and a script stops and says what git did. One
+  failed git read fails `drift.mjs`'s whole snapshot, so no report shows and no baseline is written.
 - **A service outside the machine that does not answer is said, and its last record kept.** With
   npm's registry down, `drift.mjs` compares no npm versions, the baseline keeps those it recorded,
   and a line says so. Only a 404 means a package has no versions.
@@ -410,10 +410,15 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - **A session's lease lives as long as its adapter's `lease` says.** A harness with no session-end
   event sends `ttlSeconds` with its claims and renewals, since a renewal without it resets the lease
   to the server's default.
+- **A session judges its lease by files of its own,** the claim's token and the renewal's stamp,
+  each named by the holder and the resource. The record of who holds a resource is the whole
+  machine's, and any session's lookup writes it. A session that was told another holds its checkout
+  (`markSubordinate`) is told once it holds it (`heldNowLine`).
 - **An idle session's lease passes to the one the person works in,** at that one's start and at its
-  edit (`takeFromIdle`, `lib/lease.mjs`), by the server's `/leases/transfer`, which moves it in one
-  step. The session that lost it learns at its next tool's result, and takes it back the same way.
-  Queue items it took stay its own.
+  edit in its own checkout (`takeFromIdle`, `lib/lease.mjs`), by the server's `/leases/transfer`,
+  which moves it in one step. The session that lost it learns at its next tool's result, and takes
+  it back the same way. Queue items it took stay its own. An edit from another checkout goes through
+  and moves no lease, and the idle session is told of it (`noteEdits`).
   - Both are sessions of one harness on one machine. A session's file in the cache names its
     harness, and `lib/idle.mjs` asks the harness's own files whether the session, or an agent of
     its, is at work: each reader's `isIdle` says true, false, or undefined where nothing does, which

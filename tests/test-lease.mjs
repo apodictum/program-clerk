@@ -50,7 +50,11 @@ const edit = (file, session_id, cwd, extra = {}) => ({
 const after = (cwd, session_id, extra = {}) => ({session_id, cwd, tool_name: 'Read', ...extra});
 
 const leaseDir = home => join(home, 'cache', 'program-clerk', 'lease');
-const stampOf = (home, resource) => join(leaseDir(home), hashOf(resource) + '.renew');
+/** Makes each session's next tool call check its lease, as a quarter of an hour does. */
+const expire = home => {
+  for (const name of readdirSync(leaseDir(home)))
+    if (name.endsWith('.renew')) writeFileSync(join(leaseDir(home), name), '0');
+};
 const holderFileOf = (home, resource) => join(leaseDir(home), hashOf(resource));
 const safe = holder => holder.replace(/[^A-Za-z0-9._-]/g, '_');
 const tokenFileOf = (home, holder, resource) =>
@@ -276,7 +280,7 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   t.doesNotMatchString(r.stdout, /SUBORDINATE/, 'and not read as another holder');
   writeFileSync(tokenFile, token);
 
-  writeFileSync(stampOf(home, key), '0');
+  expire(home);
   r = await runHook('lease-gate.mjs', edit(join(repo, 'a.txt'), S1, repo), env);
   t.equal(r.code, 0, "the holder's own edit is allowed");
   t.ok(
@@ -352,22 +356,23 @@ test('the gate and the after-tool hook keep a session lease alive', async t => {
     ['', ME1],
     'a tool call re-claims an unheld own checkout silently'
   );
-  t.ok(existsSync(stampOf(home, key)), 'and stamps the renewal');
 
-  r = await runHook('after-tool.mjs', after(repo, S1), hookEnv(home, DEAD));
-  t.deepEqual([r.code, r.stdout], [0, ''], 'a fresh stamp needs no server');
+  const sent = path => server.requests.filter(q => q.path === path).length;
+  const asked = () => sent('/leases') + sent('/leases/renew') + sent('/leases/claim');
+  let before = asked();
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  t.equal(asked(), before, 'and the next one asks the server nothing');
 
-  writeFileSync(stampOf(home, key), '0');
+  expire(home);
   removeAll(holderFileOf(home, key));
-  const renews = () => server.requests.filter(q => q.path === '/leases/renew').length;
-  const before = renews();
-  r = await runHook('after-tool.mjs', after(repo, S1), env);
-  t.ok(Number(readFileSync(stampOf(home, key), 'utf8')) > 0, 'a stale stamp renews and advances');
-  t.equal(renews(), before + 1, 'one renew sent');
+  before = sent('/leases/renew');
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  t.equal(sent('/leases/renew'), before + 1, 'one due sends one renewal');
   t.equal(server.holderOf(key), ME1);
 
   await runHook('lease-claim.mjs', start(repo, S2), env);
-  removeAll(stampOf(home, key));
+  expire(home);
   removeAll(holderFileOf(home, key));
   r = await runHook('after-tool.mjs', after(repo, S2), env);
   t.deepEqual(
@@ -375,7 +380,13 @@ test('the gate and the after-tool hook keep a session lease alive', async t => {
     ['', ME1],
     "a second session's tool call is a silent no-op"
   );
-  t.ok(existsSync(stampOf(home, key)), 'that stamps its check');
+  removeAll(holderFileOf(home, key));
+  before = asked();
+  await runHook('after-tool.mjs', after(repo, S2), env);
+  t.equal(asked(), before, 'whose check is not due again');
+  before = sent('/leases/renew');
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  t.equal(sent('/leases/renew'), before + 1, 'and the holder renews all the same');
 
   server.leases.clear();
   removeAll(leaseDir(home));
@@ -411,20 +422,123 @@ test('a stranded release is finished by the next session, and a lost lease is sa
   server.leases.clear();
   await runHook('lease-claim.mjs', start(repo, S2), env);
   t.equal(server.holderOf(key), ME2, 'the lease passed to session 2');
-  writeFileSync(holderFileOf(home, key), JSON.stringify({at: 0, holder: ME1, kind: 'agent'}));
-  writeFileSync(stampOf(home, key), '0');
+  expire(home);
   r = await runHook('after-tool.mjs', after(repo, S1), env);
   t.matchString(
     contextOf(r.stdout),
     new RegExp(`now held by ${ME2}.*SUBORDINATE`),
     'session 1 is told once'
   );
-  writeFileSync(stampOf(home, key), '0');
+  expire(home);
   r = await runHook('after-tool.mjs', after(repo, S1), env);
   t.equal(contextOf(r.stdout), '', 'and not again');
 
   await server.close();
   removeAll(home);
+});
+
+test('a session that starts again where another now holds the checkout is told at its start alone', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer(settingsRoute(undefined));
+  const env = hookEnv(home, server.base);
+  try {
+    await runHook('lease-claim.mjs', start(repo, S1), env);
+    server.leases.clear();
+    await runHook('lease-claim.mjs', start(repo, S2), env);
+    let r = await runHook('lease-claim.mjs', start(repo, S1, {source: 'resume'}), env);
+    t.matchString(r.stdout, /SUBORDINATE/);
+    expire(home);
+    r = await runHook('after-tool.mjs', after(repo, S1), env);
+    t.equal(contextOf(r.stdout), '');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('a subordinate session is told when it gets the checkout, by a tool call or an edit', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const key = `${ROLE}@${host}:${repo}`;
+  const server = await fakeServer(settingsRoute(undefined));
+  const env = hookEnv(home, server.base);
+  const HOLDS = new RegExp(`^\\[pc\\] lease: .*\\(${ME2}\\) holds ${escaped(key)} now`);
+  try {
+    for (const edits of [false, true]) {
+      await runHook('lease-claim.mjs', start(repo, S1), env);
+      let r = await runHook('lease-claim.mjs', start(repo, S2), env);
+      t.matchString(r.stdout, /SUBORDINATE/);
+      await runHook('lease-release.mjs', start(repo, S1), env);
+      if (edits) {
+        r = await runHook('lease-gate.mjs', edit(join(repo, 'a.txt'), S2, repo), env);
+        t.equal(r.code, 0, 'its edit goes through');
+        t.equal(server.holderOf(key), ME2, 'and claims the checkout');
+      }
+      r = await runHook('after-tool.mjs', after(repo, S2), env);
+      t.equal(server.holderOf(key), ME2);
+      t.matchString(contextOf(r.stdout), HOLDS, 'its next tool result says so');
+      expire(home);
+      r = await runHook('after-tool.mjs', after(repo, S2), env);
+      t.equal(contextOf(r.stdout), '', 'once');
+      await runHook('lease-release.mjs', start(repo, S2), env);
+    }
+
+    await runHook('lease-claim.mjs', start(repo, S1), env);
+    await runHook('lease-claim.mjs', start(repo, S2), env);
+    await runHook('lease-release.mjs', start(repo, S1), env);
+    let r = await runHook('lease-claim.mjs', start(repo, S2, {source: 'compact'}), env);
+    t.matchString(r.stdout, new RegExp(`claimed \\(cwd\\) as ${ME2}`), 'a start says it by itself');
+    server.leases.clear();
+    removeAll(leaseDir(home));
+    r = await runHook('after-tool.mjs', after(repo, S2), env);
+    t.deepEqual([contextOf(r.stdout), server.holderOf(key)], ['', ME2], 'and ends what was owed');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('a session resumed before its release was finished keeps its lease', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const other = makeRepo(join(home, 'other'));
+  const key = `${ROLE}@${host}:${repo}`;
+  const server = await fakeServer(settingsRoute(undefined));
+  const env = hookEnv(home, server.base);
+  const outage = hookEnv(home, DEAD);
+  try {
+    await runHook('lease-claim.mjs', start(repo, S1), env);
+    await runHook('lease-release.mjs', start(repo, S1), outage);
+    await runHook('lease-claim.mjs', start(repo, S1, {source: 'resume'}), outage);
+    rmSync(join(home, 'cache', 'program-clerk', 'outage'), {recursive: true, force: true});
+    await runHook('lease-claim.mjs', start(other, S2), env);
+    t.equal(server.holderOf(key), ME1, "another session's start lets it be");
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('a session start says it when git refuses the repository', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const server = await fakeServer(settingsRoute(undefined));
+  // As in another user's repository; the system's configuration could allow it.
+  const refused = {GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_NOSYSTEM: '1'};
+  const env = hookEnv(home, server.base, refused);
+  try {
+    let r = await runHook('lease-claim.mjs', start(repo, S1), env);
+    t.matchString(
+      startOf(r.stdout).context,
+      /^\[pc\] lease: not claimed, because git .*\(fatal: detected dubious ownership .*holds no lease yet/
+    );
+    r = await runHook('lease-gate.mjs', edit(join(repo, 'a.txt'), S1, repo), env);
+    t.equal(r.code, 0, 'and the gate fails open');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
 });
 
 test('a session start clears what ended sessions left, and keeps what live ones use', async t => {
@@ -469,7 +583,7 @@ test('a session start clears what ended sessions left, and keeps what live ones 
   t.ok(existsSync(tokenFileOf(home, ME1, key)), "the starting session's own token");
 
   utimesSync(tokenFileOf(home, ME1, key), monthsAgo, monthsAgo);
-  writeFileSync(stampOf(home, key), '0');
+  expire(home);
   await runHook('after-tool.mjs', after(repo, S1), env);
   await runHook('lease-claim.mjs', start(repo, S2), env);
   t.ok(existsSync(tokenFileOf(home, ME1, key)), "a renewal keeps a live session's token");
@@ -492,7 +606,7 @@ test('a session start clears what ended sessions left, and keeps what live ones 
   t.equal(server.holderOf(key), ME3, 'an Antigravity conversation claims');
   t.deepEqual(quiet.filter(existsSync), [], 'and a conversation long quiet leaves nothing behind');
   utimesSync(tokenFileOf(home, ME3, key), monthsAgo, monthsAgo);
-  writeFileSync(stampOf(home, key), '0');
+  expire(home);
   await runHook('after-tool.mjs', {conversationId: conversation, cwd: repo}, env, AGY);
   t.ok(
     Date.now() - statSync(tokenFileOf(home, ME3, key)).mtimeMs < 864e5,

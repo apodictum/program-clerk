@@ -130,7 +130,7 @@ test('where the config names an origin, a failure of git is never "no remote"', 
     const broken = makeRepo(join(home, 'broken'));
     appendFileSync(join(broken, '.git', 'config'), '[broken\n');
     const failed = t.throws(() => remoteOf(broken));
-    t.matchString(failed?.message, /^git exited with status \d+: /);
+    t.matchString(failed?.message, /^git exited with status \d+ \(fatal: bad config .*\): git -C /);
     const cased = makeRepo(join(home, 'cased'), null);
     git(cased, 'remote', 'add', 'Origin', 'https://github.com/example/demo.git');
     t.throws(() => git(cased, 'remote', 'get-url', 'origin'), 'git names no origin');
@@ -207,6 +207,33 @@ test("a checkout's folder gives its top and project, and git answers the rest", 
     t.matchString(t.throws(() => identityOf(linked, gone()))?.message, NO_ANSWER);
     t.matchString(t.throws(() => remoteOf(linked, gone()))?.message, NO_ANSWER);
   } finally {
+    removeAll(home);
+  }
+});
+
+test('a repository that git refuses is no folder outside a checkout', t => {
+  const home = scratch();
+  const own = {...process.env};
+  try {
+    const repo = makeRepo(join(home, 'repo'));
+    git(repo, 'worktree', 'add', '-q', join(home, 'linked'));
+    const bare = makeRepo(join(home, 'bare'), null);
+    git(bare, 'config', 'core.bare', 'true');
+    mkdirSync(join(home, 'stray', '.git'), {recursive: true});
+    t.equal(topOf(bare), '', 'a bare one has no top');
+    // As in another user's repository; the system's configuration could allow it.
+    Object.assign(process.env, {GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_NOSYSTEM: '1'});
+    for (const name of ['repo', 'linked'])
+      t.matchString(
+        t.throws(() => topOf(join(home, name)))?.message,
+        /^git exited with status 128 \(fatal: detected dubious ownership .*\): git -C /,
+        name
+      );
+    t.equal(topOf(join(home, 'stray')), '', 'a stray .git is no repository');
+  } finally {
+    for (const name of ['GIT_TEST_ASSUME_DIFFERENT_OWNER', 'GIT_CONFIG_NOSYSTEM'])
+      if (own[name] === undefined) delete process.env[name];
+      else process.env[name] = own[name];
     removeAll(home);
   }
 });

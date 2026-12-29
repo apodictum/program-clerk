@@ -24,7 +24,9 @@ import {
   addNote,
   besideAs,
   claimOwn,
+  heldNowLine,
   lookup,
+  noteEdits,
   readSession,
   refusedStamp,
   renewIfDue,
@@ -102,6 +104,12 @@ const refusalFor = async (conn, payload, target) => {
   const {resource, role} = keysOf(top, mode, remoteOf(top, deadline));
   const me = holderOf(sessionId);
   const now = secondsNow();
+  const isOwn = () => top === (session?.top ?? topOf(payload.cwd, deadline));
+  const goesOn = () => {
+    const line = heldNowLine(sessionId, resource, me);
+    if (line) addNote(sessionId, undefined, line);
+    return null;
+  };
   let seen = await lookup(conn, resource, now, deadline);
   if (!seen) return null;
   if (seen.refused) {
@@ -109,17 +117,23 @@ const refusalFor = async (conn, payload, target) => {
     return null;
   }
   if (!seen.holder) {
-    const cwdTop = session?.top ?? topOf(payload.cwd, deadline);
-    if (top !== cwdTop) return null;
+    if (!isOwn()) return null;
     seen = await claimOwn(conn, resource, me, now, deadline);
     if (!seen?.holder) return null;
   }
   if (seen.holder === me) {
     await renewIfDue(conn, resource, me, now, deadline);
-    return null;
+    return goesOn();
   }
   const other = await besideAs(payload, seen.holder);
-  if (other?.idle && (await takeFromIdle(conn, resource, other.id, me, now, deadline))) return null;
+  if (other?.idle) {
+    // A checkout this session doesn't work in stays its holder's, as an unheld one stays unclaimed.
+    if (!isOwn()) {
+      noteEdits(other.id, resource, me);
+      return null;
+    }
+    if (await takeFromIdle(conn, resource, other.id, me, now, deadline)) return goesOn();
+  }
   const held = {resource, role, top, holder: seen.holder, kind: seen.kind, me};
   return other?.idle === false ? workingMessage(held) : blockMessage(held);
 };

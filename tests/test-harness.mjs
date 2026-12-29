@@ -9,6 +9,7 @@ import {
   sessionOf
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {callerOf, harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
+import {stampFile} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {
   fakeServer,
   hookEnv,
@@ -350,7 +351,7 @@ test('an Antigravity session takes a 20-minute lease from its workspace, and non
 
     const {resource} = claim.json;
     const lease = join(home, 'cache', 'program-clerk', 'lease', hashOf(resource));
-    writeFileSync(`${lease}.renew`, '0');
+    writeFileSync(stampFile(me, resource, env), '0');
     rmSync(lease, {force: true});
     r = await runHook('after-tool.mjs', {conversationId: CONVERSATION, cwd: repo}, env, AGY);
     const [renew] = posts('/leases/renew');

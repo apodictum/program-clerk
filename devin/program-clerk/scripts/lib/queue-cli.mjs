@@ -61,7 +61,7 @@ const takeItem = async (api, project, ref, env) => {
     throw new Error(`could not take ${path}: HTTP ${answer?.status ?? 'no answer'}`);
   }
   saveToken(holder, resource, body.claimToken, env);
-  saveStamp(resource, secondsNow(), env);
+  saveStamp(holder, resource, secondsNow(), env);
   if (session) keepItemTaken(session, resource, true, env);
   // A list shows titles alone, and the work starts from the text.
   const note = await api(`/notes/${path}`);
@@ -76,7 +76,7 @@ const letGo = async (api, resource, env) => {
     body: tokenBody(resource, holder, tokenOf(holder, resource, env))
   });
   if (answer?.status === 200 || answer?.status === 404) {
-    forgetLease(resource, env);
+    forgetLease(holder, resource, env);
     dropToken(holder, resource, env);
     if (session) keepItemTaken(session, resource, false, env);
   }

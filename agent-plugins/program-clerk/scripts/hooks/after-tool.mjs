@@ -15,8 +15,11 @@ import {appOf} from '../lib/http.mjs';
 import {
   RENEW_EVERY,
   claimOwn,
+  dropToken,
+  heldNowLine,
   itemsTaken,
   lookup,
+  markSubordinate,
   readHolder,
   readSession,
   readStamp,
@@ -24,7 +27,8 @@ import {
   saveSession,
   saveStamp,
   sessionMode,
-  takeNotes
+  takeNotes,
+  tokenOf
 } from '../lib/lease.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {newNotices} from '../lib/notices.mjs';
@@ -46,27 +50,30 @@ const leaseNews = async (conn, payload, sessionId) => {
     saveSession(sessionId, session);
   }
   const {resource, role} = session;
-  const now = secondsNow();
-  if (now - readStamp(resource) < RENEW_EVERY) return '';
-  if (outsideLease(session.top, session.mode)) return '';
   const me = holderOf(sessionId);
-  const before = readHolder(resource)?.holder;
+  const now = secondsNow();
+  if (now - readStamp(me, resource) < RENEW_EVERY) return '';
+  if (outsideLease(session.top, session.mode)) return '';
+  // A claim through MCP leaves no token here, and another session's lookup overwrites the record.
+  const held = tokenOf(me, resource) !== '' || readHolder(resource)?.holder === me;
   let seen = await lookup(conn, resource, now, deadline);
   if (!seen || seen.refused) return '';
   if (!seen.holder) {
     seen = await claimOwn(conn, resource, me, now, deadline);
     if (seen?.refusedLine) {
-      saveStamp(resource, now);
+      saveStamp(me, resource, now);
       return seen.refusedLine;
     }
     if (!seen?.holder) return '';
   }
   if (seen.holder === me) {
     await renewIfDue(conn, resource, me, now, deadline);
-    return '';
+    return heldNowLine(sessionId, resource, me);
   }
-  saveStamp(resource, now);
-  if (before !== me) return '';
+  saveStamp(me, resource, now);
+  if (!held) return '';
+  dropToken(me, resource);
+  markSubordinate(sessionId, resource);
   return seen.kind === 'human'
     ? `[pc] lease: ${resource} is now held by ${seen.holder} (a person); this session (${me}) no longer holds it. Ask before editing this working tree; work goes in a worktree and a handoff to "${role}" (the handoff skill).`
     : `[pc] lease: ${resource} is now held by ${seen.holder}; this session (${me}) no longer holds it (a cwd lease left unrenewed for an hour passes to the next session that starts in the checkout). You are SUBORDINATE now: read freely; every edit goes in a worktree and a handoff to "${role}" (the handoff skill files it and rings the holder). Taking it back is a person's act, on the account's Agents page${pageAt(await appOf(conn, {deadline}), '/ui/agents')}.`;

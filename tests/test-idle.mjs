@@ -391,6 +391,43 @@ for (const [name, form] of Object.entries(FORMS))
     }
   );
 
+test('an edit in the checkout of an idle session goes through, and the session keeps it', async t => {
+  const home = scratch();
+  const [repo, other] = ['repo', 'other'].map(name => makeRepo(join(home, name)));
+  const key = `repo:github.com/example/repo@${host}:${repo}`;
+  const {env: envOf, start, edit, says} = FORMS.codex;
+  const server = await fakeServer(settings);
+  const env = hookEnv(home, server.base, envOf(home));
+  const run = (hook, payload) => runHook(`${hook}.mjs`, payload, env, ['--harness=codex']);
+  // From B's own checkout, into A's.
+  const patch = name => ({
+    ...edit(B, other),
+    tool_input: {command: `*** Begin Patch\n*** Add File: ${repo}/${name}\n+hi\n*** End Patch`}
+  });
+  try {
+    says({home, id: A}, 'idle');
+    await run('lease-claim', start(A, repo));
+    says({home, id: B}, 'work');
+    await run('lease-claim', start(B, other));
+    for (const name of ['a.md', 'b.md'])
+      t.equal((await run('lease-gate', patch(name))).code, 0, `${name} goes through`);
+    t.equal(server.holderOf(key), holderOf(A));
+    const told = (await run('after-tool', edit(A, repo))).stdout;
+    t.matchString(
+      told,
+      new RegExp(`${holderOf(B)}, another session on this machine, edited files`)
+    );
+    t.equal(told.split('edited files').length, 2, 'said once');
+    t.equal((await run('lease-gate', edit(A, repo))).code, 0, "and A's own edits go through");
+
+    says({home, id: A}, 'work');
+    t.equal((await run('lease-gate', patch('c.md'))).code, 2, 'one at work keeps its files too');
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
 // A message that got no answer, as past the account's limit, counts no tokens: grok writes no usage for it.
 test('grok: a session whose last message failed is idle', t => {
   const home = scratch();
