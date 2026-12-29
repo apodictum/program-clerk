@@ -190,8 +190,8 @@ export const changedSinceMark = (session, top, budget, env = process.env) => {
 /** A `git status` that opens no submodule, and names one that is on another commit. */
 export const STATUS = ['status', '--porcelain', '--ignore-submodules=dirty'];
 
-// Where a folder's `.git` leads, itself or the folder it names; '' for none.
-const gitDirOf = folder => {
+/** Where a folder's `.git` leads, itself or the folder it names; '' for none. */
+export const gitDirOf = folder => {
   const at = join(folder, '.git');
   if (isDirectory(at)) return realOf(at);
   const named = /^gitdir: (.+)/.exec(readText(at))?.[1].trim();

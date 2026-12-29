@@ -151,8 +151,10 @@ export const fakeServer = async (routes = {}) => {
     ...routes
   };
   const server = http.createServer(async (req, res) => {
-    let body = '';
-    for await (const chunk of req) body += chunk;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    const body = bytes.toString('utf8');
     const url = new URL(req.url, 'http://localhost');
     let json = null;
     try {
@@ -171,11 +173,11 @@ export const fakeServer = async (routes = {}) => {
     });
     const route = routeOf(all, `${req.method} ${url.pathname}`);
     const answer =
-      typeof route === 'function' ? await route({req, url, body, json}) : (route ?? null);
+      typeof route === 'function' ? await route({req, url, body, bytes, json}) : (route ?? null);
     const status = answer ? (answer.status ?? 200) : 404;
     const out = answer ? (answer.body ?? {}) : {code: 'routeNotFound'};
     res.writeHead(status, {'content-type': 'application/json', ...(answer?.headers ?? {})});
-    res.end(typeof out === 'string' ? out : JSON.stringify(out));
+    res.end(typeof out === 'string' || Buffer.isBuffer(out) ? out : JSON.stringify(out));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   // A test that fails before its close() still ends.

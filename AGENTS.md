@@ -356,8 +356,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
 
 - **git opens no submodule by itself, in any harness.** A submodule's `.git` is a file that an
   agent's edit can point at a repository of its own. A status takes `STATUS`, and a read inside a
-  submodule the `as` that `submodulesOf` gives (`checkout.mjs`), which names the repository the
-  checkout's own `.git` keeps.
+  submodule the `as` that `submodulesOf` gives (`checkout.mjs`), or `heldSubmodules` for one that no
+  `.gitmodules` lists (`handoff-cli.mjs`), which names the repository the checkout's own `.git`
+  keeps.
 - **A git that does not answer never reads as "none".** `checkout.mjs`'s `git` takes an exit status
   as git's answer, except where the config names an origin, and where git refuses a repository that
   is there, such as another user's (`topOf`); any other failure gets one more run with twice the

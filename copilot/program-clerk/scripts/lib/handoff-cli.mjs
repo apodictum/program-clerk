@@ -15,7 +15,7 @@ import {join, relative, resolve} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
 import {SESSION_ID, cacheDir, holderOf, pruneOlder, removeSpent, sessionOf} from './common.mjs';
 import {jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
-import {STATUS, keysOf, remoteOf, submodulesOf, topOf} from './checkout.mjs';
+import {STATUS, gitDirOf, keysOf, remoteOf, topOf} from './checkout.mjs';
 import {readMode} from './lease.mjs';
 import {projectAt} from './project.mjs';
 import {stopInSandbox} from './sandbox.mjs';
@@ -71,12 +71,25 @@ const modulesIn = folder =>
 
 const withNested = dir => [dir, ...modulesIn(join(dir, 'modules')).flatMap(withNested)];
 
-// The folders of the submodules a worktree has now, by the mode of their entries in its index.
-const submoduleFolders = top =>
-  git('-C', top, 'ls-files', '--stage', '-z')
+// The folders of the submodules a checkout has now, by the mode of their entries in its index, whether
+// `.gitmodules` lists them or not. `as`: the options for a git run there.
+const submoduleFolders = (top, as = []) =>
+  git('-C', top, ...as, 'ls-files', '--stage', '-z')
     .split('\0')
     .filter(entry => entry.startsWith('160000 '))
     .map(entry => join(top, entry.slice(entry.indexOf('\t') + 1)));
+
+// Those that hold anything, at any depth: each one's `folder`, and the `as` for it, null when its
+// repository is none of those that the worktree keeps under `own`.
+const heldSubmodules = (top, own, as = []) =>
+  submoduleFolders(top, as)
+    .filter(folder => existsSync(folder) && readdirSync(folder).length > 0)
+    .flatMap(folder => {
+      const gitDir = gitDirOf(folder);
+      if (!gitDir.startsWith(`${own}/`)) return [{folder, as: null}];
+      const inside = [`--git-dir=${gitDir}`, '--work-tree=.'];
+      return [{folder, as: inside}, ...heldSubmodules(folder, own, inside)];
+    });
 
 const linkedWorktree = path => {
   const top = resolve(path);
@@ -100,20 +113,20 @@ const linkedWorktree = path => {
 const removeWorktree = path => {
   const {top, gitDir, common} = linkedWorktree(path);
   if (existsSync(join(gitDir, 'locked'))) throw new Error(`${path} is locked: leave it`);
-  const submodules = submodulesOf(top);
-  const stray = submodules.find(({path, as}) => as === null && existsSync(join(top, path, '.git')));
+  const nameOf = folder => relative(top, folder).replace(/\\/g, '/');
+  const submodules = heldSubmodules(top, gitDirOf(top));
+  const stray = submodules.find(({as}) => as === null);
   if (stray) {
     throw new Error(
-      `the submodule ${stray.path} in ${path} has a repository that is not the worktree's own: leave it`
+      `${nameOf(stray.folder)} in ${path} has files or a repository that is not the worktree's own: leave it`
     );
   }
   const changes = [
     git('-C', top, ...STATUS),
     ...submodules
-      .filter(({as}) => as)
-      .map(({path, as}) => [path, git('-C', join(top, path), ...as, ...STATUS)])
+      .map(({folder, as}) => [nameOf(folder), git('-C', folder, ...as, ...STATUS)])
       .filter(([, inside]) => inside)
-      .map(([path, inside]) => `${path}:\n${inside}`)
+      .map(([name, inside]) => `${name}:\n${inside}`)
   ]
     .filter(Boolean)
     .join('\n');
@@ -151,12 +164,14 @@ const removeWorktree = path => {
   return {removed: top, branch: branch || null, commit};
 };
 
-/** The commits on `from`'s branch past `base`, as one patch that records its base. */
+/**
+ * The commits on `from`'s branch past `base`, as one patch that records its base. In bytes, as it goes to
+ * the server and back: a file's text can be in any encoding.
+ */
 const patchOf = (from, base) => {
-  const git = args =>
-    execFileSync('git', ['-C', from, ...args], {encoding: 'utf8', maxBuffer: 1 << 26});
-  const mergeBase = git(['merge-base', base, 'HEAD']).trim();
-  return Buffer.from(git(['format-patch', `--base=${mergeBase}`, `${base}..HEAD`, '--stdout']));
+  const git = args => execFileSync('git', ['-C', from, ...args], {maxBuffer: 1 << 26});
+  const mergeBase = git(['merge-base', base, 'HEAD']).toString().trim();
+  return git(['format-patch', `--base=${mergeBase}`, `${base}..HEAD`, '--stdout']);
 };
 
 const patchToSend = opts => {
@@ -180,8 +195,8 @@ const upload = async ({conn, id, bytes, env}) => {
   const query = `ext=patch${actor ? `&actor=${encodeURIComponent(actor)}` : ''}`;
   const answer = await request(conn, `/handoffs/${encodeURIComponent(id)}/artifact?${query}`, {
     method: 'PUT',
-    body: bytes.toString('utf8'),
-    contentType: 'text/x-patch; charset=utf-8',
+    body: bytes,
+    contentType: 'text/x-patch',
     env
   });
   if (answer === null) throw new Error('no answer from Program Clerk');
@@ -261,8 +276,9 @@ const send = async ({conn, path, opts, env, cwd}) => {
     return {...filed, id: handoff.id, result: handoff.result, next};
   }
   const attached = await upload({conn, id: handoff.id, bytes, env}).catch(cause => {
+    const given = ['from', 'base', 'file'].filter(name => opts[name]).map(name => `--${name}`);
     throw new Error(
-      `${handoff.id} is filed without its patch: ${cause.message}\nOnce that is mended, run the same command again: it attaches the patch to this handoff.`,
+      `${handoff.id} is filed without its patch: ${cause.message}\nTo send a changed patch, run \`handoff.mjs attach ${handoff.id}\`${given.length ? ` with the same ${given.join(' and ')}` : ''}, since \`send\` files another handoff for it. To send the same patch, run the same command again.`,
       {cause}
     );
   });
@@ -274,7 +290,7 @@ const fetchArtifact = async ({conn, id, file, env}) => {
   const answer = await request(conn, `/handoffs/${encodeURIComponent(id)}/artifact`, {env});
   if (answer === null) throw new Error('no answer from Program Clerk');
   if (answer.status !== 200) throw refusalOf(answer, 'the artifact could not be read');
-  const bytes = Buffer.from(answer.text, 'utf8');
+  const {bytes} = answer;
   const expected = (answer.headers?.get('etag') ?? '').replace(/^W\//, '').replace(/"/g, '');
   const got = sha256Of(bytes);
   if (expected && !expected.startsWith(got)) {

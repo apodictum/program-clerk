@@ -92,6 +92,15 @@ test('a declaration read, its problems named, its GitHub repositories listed', t
     'its problems named'
   );
   t.equal(view.primary.kind, readTrackers('p', undefined).primary.kind, 'the queue stands in');
+  const create = (...raw) => readTrackers('p', raw).trackers.map(e => e.create);
+  const github = {kind: 'github', ref: 'o/r'};
+  t.deepEqual(create({kind: 'vault'}, github), ['here', 'none'], 'where new work goes follows');
+  t.deepEqual(
+    create({kind: 'vault', role: 'primary'}, {...github, role: 'primary'}),
+    ['here', 'none'],
+    'for a second primary too'
+  );
+  t.deepEqual(create({kind: 'vault', create: 'none'}, github), ['none', 'none'], 'but for a word');
   t.deepEqual(readTrackers('p', 'x').problems.slice(0, 1), ['trackers must be a list']);
 });
 
@@ -352,8 +361,6 @@ test('filing again keeps what the item held, unless the caller names another', a
     await filed({section: 'active', priority: 1, source: 'github o/r#8', blockedBy: ['Three.']}),
     {section: 'active', priority: 1, source: 'github o/r#8', blocked_by: ['Three.']}
   );
-  const cleared = await filed({priority: 0, blockedBy: []});
-  t.notOk('priority' in cleared || 'blocked_by' in cleared, 'zero and an empty list clear them');
   const bare = await filed({}, {title: 'One.', sequence_key: 4, blocked_by: null});
   t.equal(bare.section, 'backlog', 'an item written by hand with no section');
   t.notOk('blocked_by' in bare, 'and with an empty blocker');
@@ -405,14 +412,156 @@ test('filing starts a queue where there is none, and refuses what is not an item
   t.deepEqual(
     writes.map(w => w.path),
     [
-      '/notes/projects/p/queue/_about.md',
       '/notes/projects/p/queue-archive/_about.md',
+      '/notes/projects/p/queue/_about.md',
       '/notes/projects/p/queue/first.md'
     ]
   );
   await t.rejects(fileItem(api, 'p', {title: 'x', body: 'b', section: 'later'}), RangeError);
   await t.rejects(fileItem(api, 'p', {title: 'x', body: ' '}), TypeError);
   await t.rejects(fileItem(api, 'p', {title: 'x', body: 'b', source: 'github o/r'}), RangeError);
+});
+
+/**
+ * An API that keeps what it is sent, as the server does: a PUT merges its frontmatter over the stored one.
+ * `stored` maps a path to its `{frontmatter, body}`, `pageMax` caps a page, and `fails` answers a call in
+ * its place, or undefined.
+ */
+const keepingApi = (stored, {pageMax = 500, fails = () => undefined} = {}) => {
+  const json = value => ({status: 200, text: JSON.stringify(value)});
+  const writes = {
+    '/notes/edit': ({path, text}) => (stored.get(path).body += `\n${text}`),
+    '/notes/move': ({from, to}) => {
+      stored.set(to, stored.get(from));
+      stored.delete(from);
+    }
+  };
+  return async (path, {method = 'GET', body} = {}) => {
+    const failed = fails(path, method);
+    if (failed !== undefined) return failed;
+    if (path === '/notes/query') {
+      const all = [...stored]
+        .filter(([at]) => at.startsWith(`${body.folder}/`))
+        .map(([at, {frontmatter}]) => ({path: at, recordId: at, title: null, frontmatter}));
+      const items = all.slice(body.offset, body.offset + Math.min(pageMax, body.limit));
+      return json({items, total: all.length});
+    }
+    if (path === '/resolve') {
+      const placeOf = link => link.replace('queue.md', 'queue/_about.md');
+      const items = body.wikilinks.map(placeOf);
+      return json({items: items.map(at => ({filePath: stored.has(at) ? at : null}))});
+    }
+    if (path in writes) {
+      writes[path](body);
+      return json({});
+    }
+    if (method === 'PATCH') {
+      const {frontmatter} = stored.get(path.slice('/sections/'.length, -'/fm'.length));
+      for (const {op, path: key, value} of body.ops)
+        if (op === 'remove') delete frontmatter[key.slice(1)];
+        else frontmatter[key.slice(1)] = value;
+      return json({});
+    }
+    const at = path.slice('/notes/'.length);
+    if (method === 'PUT') {
+      const frontmatter = {...stored.get(at)?.frontmatter, ...body.frontmatter};
+      stored.set(at, {frontmatter, body: body.body});
+      return json({});
+    }
+    return stored.has(at) ? {status: 200, text: stored.get(at).body} : {status: 404, text: '{}'};
+  };
+};
+
+test('an archive that failed on the way writes nothing twice when it is run again', async t => {
+  const FROM = 'projects/p/queue/a.md';
+  const TO = 'projects/p/queue-archive/a.md';
+  const trail = 'In 1.2.\n\nAnd in 1.3.';
+  for (const step of ['/notes/edit', '/fm', '/notes/move'])
+    for (const answer of [{status: 409, text: '{"code":"conflict"}'}, null]) {
+      const stored = new Map([
+        [FROM, {frontmatter: {title: 'A.', section: 'backlog', sequence_key: 1}, body: 'Why.\n'}]
+      ]);
+      let failing = true;
+      const api = keepingApi(stored, {
+        fails: path => (failing && path.endsWith(step) ? answer : undefined)
+      });
+      const archive = () => archiveItem(api, 'p', 'A.', {reason: 'shipped', trail});
+      const label = `${step}, ${answer?.status ?? 'no answer'}`;
+      await t.rejects(archive(), label);
+      failing = false;
+      t.deepEqual(await archive(), {path: TO}, label);
+      const {body, frontmatter} = stored.get(TO);
+      t.equal(body.split('**Shipped**').length, 2, `${label}: one trail`);
+      t.match(frontmatter, {status: 'archived', close_reason: 'shipped'});
+      t.notOk('section' in frontmatter || stored.has(FROM));
+    }
+});
+
+test('an item that is closed already is named as closed, with its place', async t => {
+  const TO = 'projects/p/queue-archive/a.md';
+  const frontmatter = {title: 'A.', status: 'archived', closed_at: '2026-12-01', sequence_key: 1};
+  const older = {...frontmatter, closed_at: '2026-11-01'};
+  const api = keepingApi(
+    new Map([
+      [TO.replace('a.md', 'a-2.md'), {frontmatter: older, body: ''}],
+      [TO, {frontmatter, body: ''}]
+    ])
+  );
+  await t.rejects(
+    archiveItem(api, 'p', 'A.', {reason: 'shipped'}),
+    /^0 open items of p match "A\.": it is closed since 2026-12-01, at projects\/p\/queue-archive\/a\.md$/
+  );
+  await t.rejects(
+    archiveItem(api, 'p', 'B.', {reason: 'shipped'}),
+    /0 open items of p match "B\."$/
+  );
+});
+
+test('filing again with a priority of 0 and no blocker takes both off the stored item', async t => {
+  const at = 'projects/p/queue/one.md';
+  const stored = new Map([
+    ['projects/p/queue/_about.md', {frontmatter: {}, body: ''}],
+    [
+      at,
+      {frontmatter: {title: 'One.', sequence_key: 1, priority: 2, blocked_by: ['Two.']}, body: ''}
+    ]
+  ]);
+  const api = keepingApi(stored);
+  await fileItem(api, 'p', {title: 'One.', body: 'again', priority: 0, blockedBy: []});
+  const {frontmatter, body} = stored.get(at);
+  t.notOk('priority' in frontmatter || 'blocked_by' in frontmatter);
+  t.equal(body, 'again\n');
+});
+
+test("a queue's first filing that failed between its folder notes writes both when run again", async t => {
+  for (const folder of ['queue', 'queue-archive']) {
+    const stored = new Map();
+    let failing = true;
+    const api = keepingApi(stored, {
+      fails: path =>
+        failing && path === `/notes/projects/p/${folder}/_about.md` ? null : undefined
+    });
+    const file = () => fileItem(api, 'p', {title: 'First.', body: 'b'});
+    await t.rejects(file());
+    failing = false;
+    await file();
+    t.deepEqual(
+      [...stored.keys()].toSorted(),
+      ['queue-archive/_about.md', 'queue/_about.md', 'queue/first.md'].map(n => `projects/p/${n}`),
+      folder
+    );
+  }
+});
+
+test('a folder is read whole, whatever a page holds', async t => {
+  const item = i => ({
+    frontmatter: {title: `N${i}.`, section: 'backlog', sequence_key: i},
+    body: ''
+  });
+  const stored = new Map(
+    Array.from({length: 45}, (_, i) => [`projects/p/queue/n${i}.md`, item(i)])
+  );
+  t.equal((await listItems(keepingApi(stored, {pageMax: 20}), 'p')).length, 45);
 });
 
 /** An API over a few projects' queue notes, with the item writes the commands make. */
@@ -591,9 +740,9 @@ test("an item with no title goes by its file's name, and one titled by a number 
       frontmatter: {type: 'queue-item', section: 'backlog', title}
     };
     const writes = [];
-    const api = async (path, {body} = {}) => {
-      if (path !== '/notes/query') writes.push(path);
-      const items = body.folder === 'projects/p/queue' ? [item] : [];
+    const api = async (path, {method = 'GET', body} = {}) => {
+      if (method !== 'GET' && path !== '/notes/query') writes.push(path);
+      const items = body?.folder === 'projects/p/queue' ? [item] : [];
       return {status: 200, text: JSON.stringify(path === '/notes/query' ? {items} : {})};
     };
     t.equal((await listItems(api, 'p'))[0].title, name);

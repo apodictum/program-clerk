@@ -78,16 +78,20 @@ const closedFolderOf = project => `projects/${project}/queue-archive`;
 
 const queryAll = async (api, folder, match) => {
   const items = [];
-  for (let offset = 0; ; offset += PAGE) {
+  // A page can hold fewer than asked for and still have more after it.
+  for (;;) {
     const page = expectJson(
       await api('/notes/query', {
         method: 'POST',
-        body: {folder, sort: 'sequence_key', limit: PAGE, offset, ...(match ? {match} : {})}
+        body: {
+          ...{folder, sort: 'sequence_key', limit: PAGE, offset: items.length},
+          ...(match ? {match} : {})
+        }
       }),
       `query ${folder}`
     );
     items.push(...page.items);
-    if (page.items.length < PAGE) return items;
+    if (!page.items.length || items.length >= (page.total ?? items.length)) return items;
   }
 };
 
@@ -210,7 +214,7 @@ const entryOf = (entry, i, problems) => {
     kind,
     ref,
     role: role ?? 'secondary',
-    create: create ?? (role === 'primary' ? 'here' : 'none'),
+    create,
     intake: kind === QUEUE_KIND ? 'none' : (intake ?? 'none'),
     write: Array.isArray(entry.write)
       ? entry.write.filter(w => typeof w === 'string' && w.length > 0)
@@ -259,6 +263,8 @@ export const readTrackers = (project, raw) => {
     if (queue === undefined) trackers.unshift({...QUEUE_PRIMARY});
     else queue.role = 'primary';
   }
+  // By the role each one ends with.
+  for (const t of trackers) t.create ??= t.role === 'primary' ? 'here' : 'none';
   const primary = trackers.find(t => t.role === 'primary') ?? QUEUE_PRIMARY;
   return {project, declared: true, trackers, primary, problems};
 };
@@ -364,17 +370,18 @@ export const owedFrom = (notes, since) => {
   ];
 };
 
+// The queue's own comes last, since `readyToFile` takes it for both.
 const writeFolderNotes = async (api, project) => {
   for (const [dir, about, body] of [
-    [
-      folderOf(project),
-      {title: `${project} — Queue`, tags: [project, 'queue']},
-      'One note per queue item, read by the frontmatter query; closed items are in `queue-archive/`.\n'
-    ],
     [
       closedFolderOf(project),
       {title: `${project} — Queue Archive`, tags: [project, 'queue', 'archive']},
       'One note per closed queue item, read by the frontmatter query; open items are in `queue/`.\n'
+    ],
+    [
+      folderOf(project),
+      {title: `${project} — Queue`, tags: [project, 'queue']},
+      'One note per queue item, read by the frontmatter query; closed items are in `queue-archive/`.\n'
     ]
   ]) {
     expectJson(
@@ -453,6 +460,12 @@ export const fileItem = async (
     }),
     `write ${path}`
   );
+  // A write keeps each stored field that it leaves out.
+  const cleared = {
+    ...(priority === 0 && held.priority ? {priority: null} : {}),
+    ...(blockedBy?.length === 0 && held.blocked_by ? {blocked_by: null} : {})
+  };
+  if (Object.keys(cleared).length) await patchFields(api, same.recordId, cleared);
   return {path, replaced: same !== undefined, ...(oversized ? {oversized} : {})};
 };
 
@@ -499,13 +512,24 @@ export const listAll = async (api, {section, priority, limit} = {}) => {
   return withOpenBlockers(api, limit === undefined ? picked : picked.slice(0, limit));
 };
 
-const findNote = async (api, project, ref) => {
-  const notes = (await queryAll(api, folderOf(project))).filter(isItem);
-  const hits = notes.filter(
+const matching = (notes, ref) =>
+  notes.filter(
     n => titleOf(n) === ref || n.path.endsWith(`/${ref}`) || n.path.endsWith(`/${ref}.md`)
   );
-  if (hits.length !== 1) throw new Error(`${hits.length} open items of ${project} match "${ref}"`);
-  return hits[0];
+
+const findNote = async (api, project, ref) => {
+  const hits = matching((await queryAll(api, folderOf(project))).filter(isItem), ref);
+  if (hits.length === 1) return hits[0];
+  const matches = `${hits.length} open items of ${project} match "${ref}"`;
+  if (hits.length > 1) throw new Error(matches);
+  const [closed] = matching(await queryAll(api, closedFolderOf(project)), ref)
+    .filter(({frontmatter}) => frontmatter.closed_at)
+    .sort((a, b) => (String(a.frontmatter.closed_at) < String(b.frontmatter.closed_at) ? 1 : -1));
+  throw new Error(
+    closed
+      ? `${matches}: it is closed since ${closed.frontmatter.closed_at}, at ${closed.path}`
+      : matches
+  );
 };
 
 /** An open item's note path and title, found by its title or its file's name. */
@@ -563,6 +587,16 @@ export const wasArchived = async (api, project, source) => {
   return expectJson(answer, `the closed items of ${project}`).total > 0;
 };
 
+// Whether the note ends with this trail, of any day: an archive that failed after it wrote one is run again.
+const hasTrail = async (api, path, name, said) => {
+  const answer = await api(`/notes/${path}`);
+  if (answer?.status !== 200)
+    throw new Error(`read ${path}: ${answer === null ? 'no answer' : answer.status}`);
+  const last = answer.text.split(/\r?\n(?=\*\*\w+\*\* \d{4}-\d\d-\d\d\.)/).at(-1);
+  const undated = last.trimEnd().replace(/^(\*\*\w+\*\*) \d{4}-\d\d-\d\d\./, '$1');
+  return undated === `**${name}**${said}`.trimEnd();
+};
+
 export const archiveItem = async (api, project, ref, {reason, trail}) => {
   if (!CLOSE_REASONS.includes(reason)) {
     throw new RangeError(`a reason is one of ${CLOSE_REASONS.join(', ')}`);
@@ -574,17 +608,15 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
   const to = `${folder}/${uniqueName(slugOf(titleOf(note)), taken)}`;
   const date = today();
   const name = reason[0].toUpperCase() + reason.slice(1);
-  expectJson(
-    await api(`/notes/edit`, {
-      method: 'POST',
-      body: {
-        path: note.path,
-        op: 'append',
-        text: `**${name}** ${date}.${trail ? ` ${trail}` : ''}\n`
-      }
-    }),
-    `trail on ${note.path}`
-  );
+  const said = trail ? ` ${trail}` : '';
+  if (!(await hasTrail(api, note.path, name, said)))
+    expectJson(
+      await api(`/notes/edit`, {
+        method: 'POST',
+        body: {path: note.path, op: 'append', text: `**${name}** ${date}.${said}\n`}
+      }),
+      `trail on ${note.path}`
+    );
   await patchFields(api, note.recordId, {
     status: 'archived',
     closed_at: date,

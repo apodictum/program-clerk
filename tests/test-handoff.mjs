@@ -92,18 +92,20 @@ test('who: in checkout mode the lease names the checkout, and the role stays the
   }
 });
 
-const artifactRoutes = (store, answerSha = body => sha256Of(body)) => ({
-  'PUT /handoffs/h1/artifact': ({body, url}) => {
-    store.body = body;
-    store.query = url.search;
+const artifactRoutes = (store, answerSha = sha256Of) => ({
+  'PUT /handoffs/h1/artifact': ({body, bytes, url}) => {
+    Object.assign(store, {body, bytes, query: url.search});
     return {
-      body: {status: 'ok', artifact: {ext: 'patch', bytes: body.length, sha256: answerSha(body)}}
+      body: {status: 'ok', artifact: {ext: 'patch', bytes: bytes.length, sha256: answerSha(bytes)}}
     };
   },
-  'GET /handoffs/h1/artifact': () => ({
-    body: store.body,
-    headers: {etag: `"${sha256Of(store.body)}"`, 'content-type': 'text/x-patch'}
-  })
+  'GET /handoffs/h1/artifact': () => {
+    const held = store.bytes ?? Buffer.from(store.body);
+    return {
+      body: held,
+      headers: {etag: `"${sha256Of(held)}"`, 'content-type': 'text/x-patch; charset=utf-8'}
+    };
+  }
 });
 
 test('attach: a branch past its base, uploaded, its sha256 the server holds', async t => {
@@ -140,6 +142,36 @@ test('attach: a server that holds other bytes, a refusal, and a patch past the c
     await t.rejects(s.handoff(['attach', 'h1', '--file', file]), /secretDetected.*found/);
     writeFileSync(file, Buffer.alloc(10 * 1024 * 1024 + 1, 'a'));
     await t.rejects(s.handoff(['attach', 'h1', '--file', file]), /past the server's/);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a patch goes and comes back byte for byte, whatever its encoding', async t => {
+  const store = {};
+  const s = await setup(artifactRoutes(store));
+  const caf = Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]);
+  try {
+    const top = makeRepo(join(s.home, 'demo'));
+    const base = git(top, 'rev-parse', 'HEAD');
+    writeFileSync(join(top, 'latin1.txt'), caf);
+    git(top, 'add', '.');
+    git(top, 'commit', '-q', '-m', 'Added a file in Latin-1.');
+    await s.handoff(['attach', 'h1', '--from', top, '--base', base]);
+    t.ok(store.bytes.includes(caf), 'the commits');
+    const {sha256} = s.last();
+    s.server.routes['POST /handoffs/verify'] = {body: {handoff: {verifications: []}}};
+    const check = ['--check', 'lint', '--exit', '0'];
+    await s.handoff(['verify', 'h1', '--from', top, '--base', base, ...check]);
+    t.equal(s.last().sha256, sha256, 'and the check names the same patch');
+
+    const file = join(s.home, 'bom.patch');
+    const bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), caf]);
+    writeFileSync(file, bom);
+    await s.handoff(['attach', 'h1', '--file', file]);
+    t.ok(store.bytes.equals(bom), 'a file');
+    await s.handoff(['fetch', 'h1']);
+    t.ok(readFileSync(s.last().path).equals(bom), 'and fetched');
   } finally {
     await s.done();
   }
@@ -303,6 +335,12 @@ test('send: nothing is filed without a patch or a body, and a refused patch name
       /h1 is filed without its patch.*secretDetected.*found/s
     );
     t.ok(existsSync(body), 'the body stays for the next try');
+    const refused = await t.rejects(s.handoff([...argv, '--base', base]));
+    t.matchString(
+      refused.message,
+      /changed patch.*`handoff\.mjs attach h1` with the same --from and --base/s,
+      'and a changed patch has a command of its own, since `send` files another handoff for it'
+    );
   } finally {
     await s.done();
   }
@@ -478,6 +516,43 @@ test('remove: nothing goes while something in the worktree is kept nowhere else'
     w.g(w.repo, 'worktree', 'unlock', w.path);
     await w.remove();
     t.notOk(existsSync(w.path), 'once the commit is pushed and nothing holds it');
+  } finally {
+    removeAll(w.home);
+  }
+});
+
+test('remove: a repository that the worktree holds and no .gitmodules lists keeps it', async t => {
+  const w = withWorktree();
+  const stays = async (expected, held) => {
+    const e = await t.rejects(w.remove());
+    t.matchString(e?.message ?? '', expected);
+    t.ok(existsSync(held), held);
+  };
+  try {
+    const inner = makeRepo(join(w.path, 'inner'), null);
+    w.commit(inner, 'only.txt', 'only here');
+    w.g(w.path, 'add', 'inner');
+    w.g(w.path, 'commit', '-q', '-m', 'embedded');
+    t.equal(git(w.path, 'status', '--porcelain'), '', 'git sees nothing to lose');
+    await stays(/inner.*not the worktree's own/, join(inner, 'only.txt'));
+    w.g(w.path, 'rm', '-q', '--cached', 'inner');
+    w.g(w.path, 'commit', '-q', '-m', 'dropped');
+    removeAll(inner);
+
+    // A submodule of the submodule, with a change of its own.
+    const deep = makeRepo(join(w.home, 'deep'), null);
+    w.commit(deep, 'd.txt', 'd');
+    w.g(w.look, 'submodule', '--quiet', 'add', deep, 'deep');
+    w.g(w.look, 'commit', '-q', '-m', 'nested');
+    w.g(w.look, 'push', '-q', 'origin', 'HEAD:refs/heads/nested');
+    w.g(w.path, 'add', 'parts/look');
+    w.g(w.path, 'commit', '-q', '-m', 'bump');
+    const file = join(w.look, 'deep', 'd.txt');
+    writeFileSync(file, 'changed');
+    await stays(/changes.*parts\/look\/deep.*d\.txt/s, file);
+    w.g(join(w.look, 'deep'), 'checkout', '-q', '--', 'd.txt');
+    await w.remove();
+    t.notOk(existsSync(w.path));
   } finally {
     removeAll(w.home);
   }

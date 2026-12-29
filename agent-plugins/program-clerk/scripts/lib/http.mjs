@@ -253,8 +253,11 @@ const answerOf = async (url, init, silenceMs) => {
       timer.refresh();
       chunks.push(chunk);
     }
-    const text = new TextDecoder().decode(Buffer.concat(chunks));
-    return {status: response.status, text, headers: response.headers};
+    const bytes = Buffer.concat(chunks);
+    return {
+      ...{status: response.status, headers: response.headers},
+      ...{bytes, text: new TextDecoder().decode(bytes)}
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -276,7 +279,7 @@ export const keyedConnection = (env = process.env) => {
 
 // For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for
 // `RATE_WAIT_MS` in all; an outage is waited out until its first failure, which the mark holds for
-// every process, plus `outageMs`. `{status, text, headers}`, or null with no answer; rejects with
+// every process, plus `outageMs`. `{status, text, bytes, headers}`, or null with no answer; rejects with
 // the account's line when it is suspended, where a sandbox holds the agent's commands, with how to run
 // this one outside it, and for a write while a `/pc reflect` is open, with how to go on.
 export const request = async (
@@ -301,7 +304,7 @@ export const request = async (
   const headers = {...extra, authorization: `Bearer ${conn.key}`, 'user-agent': USER_AGENT};
   let payload;
   if (body !== undefined) {
-    payload = typeof body === 'string' ? body : JSON.stringify(body);
+    payload = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
     headers['content-type'] =
       contentType ?? (typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json');
   }

@@ -36,9 +36,11 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.mjs" send <the target's checkout> --
 The script fills in who you are, the target's project and role, and the files the commits change,
 and checks that the server holds the same bytes. It prints the handoff's `id`. When it fails, mend
 what it names and run the same command again: it finds the handoff it filed, and files no second
-one. For one filed before, `status` is the handoff's own, and `next` says what is left once its
-owner has answered: nothing when it is `done`, the refusal in `result` when `rejected`, and § Wait,
-rework, discuss when `returned`.
+one. When it filed the handoff and the patch itself had to change, attach the new one to that `id`
+with `attach`, which takes the same `--from`, `--base`, and `--file`: a `send` of a changed patch or
+body files another handoff. For one filed before, `status` is the handoff's own, and `next` says
+what is left once its owner has answered: nothing when it is `done`, the refusal in `result` when
+`rejected`, and § Wait, rework, discuss when `returned`.
 
 Past the server's 10 MB cap it files nothing: push the branch, and file the handoff without a patch.
 When the server refuses the patch for what looks like a secret, the script prints what it found;
