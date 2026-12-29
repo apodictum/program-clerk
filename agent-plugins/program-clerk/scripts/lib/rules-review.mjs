@@ -3,7 +3,6 @@
 // text, so no model writes one out again. A proposal, which the team reads, names a heading of the
 // person's own rules or file and quotes nothing.
 
-import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {modelFor} from './agents-model.mjs';
 import {allowanceOf, lowLine} from './allowance.mjs';
@@ -27,7 +26,15 @@ import {
 } from './reflect.mjs';
 import {RUN, RUNS_KEPT_MS, openRunsOf, runIn, runsDir} from './reflect-hold.mjs';
 import {readState, saveState} from './reflect-state.mjs';
-import {CHARS_A_TOKEN, firstParagraph, noteOf, oneLine, placeOf, sectionsOf} from './rules-cli.mjs';
+import {
+  CHARS_A_TOKEN,
+  firstParagraph,
+  noteOf,
+  oneLine,
+  placeOf,
+  ruleHashOf,
+  sectionsOf
+} from './rules-cli.mjs';
 import {agentFolder, pagesFolder, stopInSandbox} from './sandbox.mjs';
 import {ownFilesOf, readerOf} from './sessions/index.mjs';
 
@@ -63,7 +70,6 @@ const ME = '@me';
 const TEAM = '@team';
 
 const listed = new Intl.ListFormat('en');
-const hashOf = text => createHash('sha256').update(text).digest('hex');
 const titleOf = heading => heading.replace(/^#+\s*/, '');
 const textOf = value => (typeof value === 'string' ? value.trim() : '');
 const listIn = value => (Array.isArray(value) ? value : []);
@@ -498,7 +504,7 @@ const retirement = (rule, reason, absorbedBy) => ({
   what: `the retirement of ${nameOf(rule)}`,
   proposal: {
     ...{path: rule.path, heading: rule.heading, body: rule.body},
-    baseHash: hashOf(rule.body),
+    baseHash: ruleHashOf(rule.body),
     retire: {reason: reason.slice(0, REASON_MAX), ...(absorbedBy && {absorbedBy})}
   }
 });
@@ -566,7 +572,7 @@ const stepsOf = (picks, mine) => {
         what: `new words for ${nameOf(rule)}`,
         proposal: {
           ...{path: rule.path, heading: rule.heading},
-          ...{body: text, baseHash: hashOf(rule.body)}
+          ...{body: text, baseHash: ruleHashOf(rule.body)}
         }
       }
     ]);

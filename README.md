@@ -978,7 +978,9 @@ rule waits for you on the proposed rules page. In a later session, it offers to 
 Code's folder the notes your account now holds, and their lines in its index, on your pick, and
 names the ones to have Goose forget. A fact removed there no longer shows as each session starts,
 and an agent finds it by a search or in its note: file a fact that every session needs as a rule.
-`/pickup` says when an agent has kept notes for the project since the last import.
+`/pickup` says when an agent has kept notes for the project since the last import, except in Kiro,
+whose notes come only from an export you make. `/wrap` files the notes Claude Code kept in the
+session, and leaves them in its folder until you pick them in `/pc import`.
 
 To stop an agent from keeping such notes, turn off its memory, which the plugin never does for you:
 

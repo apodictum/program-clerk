@@ -76,9 +76,20 @@ Then put each thing worth keeping where the next session reads it:
 - Work that waits goes on the queue, with the `queue` skill.
 - A pattern that holds across projects goes to a note under `topics/`. Check its neighbors with
   `propose` first, and extend a note that covers it rather than writing a near copy.
-- This session's new or changed memories (Claude Code's memory files on this machine) that hold a
-  durable rule or fact go to the notes above, once each. Leave the memory as a short pointer to the
-  note.
+- A durable rule or fact that a memory of this session holds, in a file of Claude Code's memory that
+  is new or changed, is filed from that file, once, in place of the calls above:
+
+  ```bash
+  node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory-file "<path>" --heading "<heading>" --project
+  ```
+
+  It proposes the file's words as a rule of this project. Leave out `--project` for a rule of every
+  project; for a fact, give `--note "<note>"` in its place, which appends the words to that note.
+  With `--as recorded` alone, it records that a rule or a note holds the words already, never that a
+  proposal does. A rule filed again under its heading goes in place of the earlier one; for a fact,
+  change its section in the note, then record it. Leave the file as it is: `/pc import` offers to
+  remove it once the account holds its words, which a rule's are once the person accepts it.
+
 - What the wrap notices and does not do itself goes on the queue with the `queue` skill: in the
   Backlog when its next step is known, or in the Inbox when it needs the person's decision or more
   reading to judge. The next `/pickup` shows either. Work that waits for something else, such as a

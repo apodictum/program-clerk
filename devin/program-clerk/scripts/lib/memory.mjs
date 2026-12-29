@@ -252,7 +252,10 @@ const isThere = (id, listed) => (ENTRY.test(id) ? listed().has(id) : existsSync(
 
 const recordFile = env => join(stateDir(env), 'memory.json');
 
-/** What each note taken became, by its file, and when each folder was last taken from; kept while they are there. */
+/**
+ * What each note taken became, by its file, with the hash of its words then, and when the person was last
+ * shown each folder's; kept while they are there.
+ */
 export const readRecord = env => {
   const {notes = {}, imports = {}} = jsonOf(readText(recordFile(env))) ?? {};
   let ids = null;
@@ -262,13 +265,23 @@ export const readRecord = env => {
   return {notes: there(notes), imports: there(imports)};
 };
 
-export const keepRecord = (env, {file, folder}, became, at) => {
+export const keepRecord = (env, {file, body}, became) => {
   const {notes, imports} = readRecord(env);
   writePrivate(
     recordFile(env),
-    JSON.stringify({notes: {...notes, [file]: became}, imports: {...imports, [folder]: at}})
+    JSON.stringify({notes: {...notes, [file]: {...became, hash: hashOf(body)}}, imports})
   );
 };
+
+/** Records that the person was shown the notes of `folders`, and picked from them in `/pc import`. */
+export const keepImports = (env, folders, at) => {
+  const {notes, imports} = readRecord(env);
+  const shown = Object.fromEntries(folders.map(folder => [folder, at]));
+  writePrivate(recordFile(env), JSON.stringify({notes, imports: {...imports, ...shown}}));
+};
+
+/** Whether a note reads otherwise than when it was taken; an earlier version's record doesn't say. */
+export const isChanged = ({body}, {hash} = {}) => hash !== undefined && hash !== hashOf(body);
 
 export const dropRecord = (env, files) => {
   const {notes, imports} = readRecord(env);
@@ -292,16 +305,17 @@ const listed = new Intl.ListFormat('en');
 
 /**
  * `/pickup`'s Upkeep line for the notes agents keep of their own for this checkout that are newer than the
- * last import of their folder: said once, and again when more come.
+ * last import, and not taken as they read now: said once, and again when more come.
  */
 export const memoryUpkeep = (top, env) => {
   if (!top) return [];
-  const {imports} = readRecord(env);
+  const {notes: taken, imports} = readRecord(env);
   const fresh = allMemory(env).filter(
     note =>
       !note.global &&
       isInside(note.cwd, [top]) &&
-      note.changed > Date.parse(imports[note.folder] ?? '1970-01-01T00:00:00Z')
+      note.changed > Date.parse(imports[note.folder] ?? '1970-01-01T00:00:00Z') &&
+      taken[note.file]?.hash !== hashOf(note.body)
   );
   if (fresh.length === 0) return [];
   const agents = [...new Set(fresh.map(note => note.agent))];

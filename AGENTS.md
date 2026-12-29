@@ -587,7 +587,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
     and a Codex note a `# ` block of its `MEMORY.md` or a `## ` section of `memory_summary.md`; a
     Kiro note a line of the newest `kiro-memories*.jsonl` in Downloads, the export Kiro documents;
     only Claude Code's files are the plugin's to delete. What each note taken became is kept in the
-    state folder's `memory.json`, an entry while its file or entry is there.
+    state folder's `memory.json`, an entry while its file or entry is there, with a hash of its
+    words: one that changed since is never cut (`isChanged`). An agent can file a note, or list them
+    all, with no word of the person's, as `/wrap` does, so only the reading of the notes they picked
+    counts as an import (`keepImports`).
   - `/pc reflect` files a repeated rule of the project's, the team's, or a file of the checkout. One
     of the person's note, or of a file under their home folder in any agent, is printed for them, as
     is each finding whose words `quotes.mjs` finds in those.

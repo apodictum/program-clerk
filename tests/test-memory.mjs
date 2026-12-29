@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
@@ -420,6 +421,96 @@ test('memory-cut removes the notes the account holds, with their index lines, an
   }
 });
 
+test('a note that changed since it was taken is not cut, and its rule goes in place of the earlier one', async t => {
+  const FEEDBACK = 'projects/shop/feedback.md';
+  const proposals = [];
+  let held = '';
+  const w = await world({
+    'POST /proposals': ({json}) => {
+      const id = `p${proposals.length + 1}`;
+      proposals.push({id, status: 'open', path: json.path});
+      return {status: 201, body: {id, status: 'open'}};
+    },
+    'POST /notes/edit': {body: {}},
+    'GET /proposals': () => ({body: {items: proposals}}),
+    [`GET /notes/${FEEDBACK}`]: () => ({body: held}),
+    'GET /notes/*': {status: 404, body: {code: 'notFound'}}
+  });
+  try {
+    const memory = w.folder(
+      '-shop',
+      w.shop,
+      Object.fromEntries(
+        ['board', 'lint', 'old'].map(name => [
+          `${name}.md`,
+          noteText({name, description: name, type: 'user', body: `The first ${name}.`})
+        ])
+      )
+    );
+    const at = name => join(memory, `${name}.md`);
+    const now = (name, body) =>
+      writeFileSync(at(name), noteText({name, description: name, type: 'user', body}));
+    const asRule = () => w.cli(['memory-file', at('lint'), '--heading', 'Run lint', '--project']);
+    const sent = () =>
+      w.requests.findLast(r => r.path === '/proposals' && r.method === 'POST').json;
+    const marks = async () => {
+      w.lines.length = 0;
+      await w.cli(['memory']);
+      return w.lines.slice(2).map(line => line.replace(/^.*\.md\)/, ''));
+    };
+
+    await w.cli([
+      'memory-file',
+      at('board'),
+      '--heading',
+      'The board',
+      '--note',
+      'projects/shop/stack.md'
+    ]);
+    await asRule();
+    await w.cli(['memory-file', at('old'), '--as', 'stale']);
+    for (const name of ['board', 'lint', 'old']) now(name, `A second ${name}.`);
+    t.deepEqual(await marks(), [
+      '; written in projects/shop/stack.md, and changed since: take it again',
+      '; proposed for shop, and changed since: take it again',
+      '; settled as stale, and changed since: take it again'
+    ]);
+    await t.rejects(w.cli(['memory-cut', at('board')]), /nothing cut: .* changed since/);
+    w.lines.length = 0;
+    t.equal(await w.cli(['memory-cut', '--all']), 0);
+    t.deepEqual(w.lines, ['no note is ready to cut']);
+    t.ok(existsSync(at('board')) && existsSync(at('old')));
+
+    writeFileSync(
+      at('old'),
+      noteText({name: 'old', description: 'Reworded', type: 'user', body: 'The first old.'})
+    );
+    t.equal((await marks())[2], '; settled as stale: ready to cut', 'its words are the same');
+
+    await asRule();
+    t.deepEqual(
+      sent(),
+      {path: FEEDBACK, heading: '## Run lint', body: 'A second lint.', replaces: 'p1'},
+      'in place of the proposal that waits'
+    );
+    proposals.shift();
+    proposals[0].status = 'accepted';
+    held = '---\ntitle: shop\n---\n## Run lint\n\nA second lint.\n';
+    t.equal((await marks())[1], '; proposed for shop, accepted: ready to cut');
+
+    now('lint', 'A third lint.');
+    await asRule();
+    const baseHash = createHash('sha256').update('A second lint.').digest('hex');
+    t.deepEqual(
+      sent(),
+      {path: FEEDBACK, heading: '## Run lint', body: 'A third lint.', baseHash},
+      'as a change to the rule that the note holds'
+    );
+  } finally {
+    await w.done();
+  }
+});
+
 test("Codex's launcher runs the list and the filing, and no cut, which deletes outside the temp folder", t => {
   t.ok(isLaunched('rules', ['memory', '3']));
   t.ok(
@@ -611,7 +702,23 @@ test("/pickup's line counts the notes for this checkout newer than their folder'
     );
     t.deepEqual(memoryUpkeep('', w.env), [], 'outside a checkout, none');
     t.equal(await w.cli(['memory-file', join(shopMemory, 'a.md'), '--as', 'stale']), 0);
-    t.deepEqual(memoryUpkeep(w.shop, w.env), [], 'none newer than the import');
+    t.matchString(
+      memoryUpkeep(w.shop, w.env)[0]?.text,
+      /^Claude Code keeps 1 note of its own/,
+      'one filed says nothing of the rest, which the person was not shown'
+    );
+    await w.cli(['memory']);
+    t.equal(
+      memoryUpkeep(w.shop, w.env).length,
+      1,
+      'nor does a list, which an agent can run by itself'
+    );
+    const number = w.lines
+      .find(line => line.includes('(a.md)'))
+      .trim()
+      .split('.')[0];
+    await w.cli(['memory', number]);
+    t.deepEqual(memoryUpkeep(w.shop, w.env), [], 'none once the person picked from the list');
     const later = new Date(Date.now() + 60_000);
     writeFileSync(
       join(shopMemory, 'd.md'),
@@ -624,6 +731,11 @@ test("/pickup's line counts the notes for this checkout newer than their folder'
       /^Claude Code keeps 1 note of its own for this project that is newer/
     );
     t.notEqual(again.once, first.once, 'a new key, so the line is said again');
+    t.equal(await w.cli(['memory-file', join(shopMemory, 'd.md'), '--as', 'recorded']), 0);
+    t.deepEqual(memoryUpkeep(w.shop, w.env), [], 'nor one filed since');
+    writeFileSync(join(shopMemory, 'd.md'), 'Another fact.');
+    utimesSync(join(shopMemory, 'd.md'), later, later);
+    t.equal(memoryUpkeep(w.shop, w.env).length, 1, 'but one that changed after it was filed');
   } finally {
     await w.done();
   }
@@ -637,6 +749,15 @@ test('the skill says that a note the person leaves takes no command, since a lat
   const words = text => new RegExp(text.split(' ').join('\\s+'));
   t.matchString(skill, words('takes no command'), 'a note to leave as it is');
   t.matchString(skill, words('a later cut removes'), 'why recorded and stale are not for that');
+});
+
+test('the wrap files a memory by its command, which records it, and leaves the file', t => {
+  const skill = readFileSync(
+    new URL('../plugins/program-clerk/skills/wrap/SKILL.md', import.meta.url),
+    'utf8'
+  );
+  t.matchString(skill, /rules\.mjs" memory-file "<path>" --heading "<heading>" --project/);
+  t.matchString(skill, /Leave\s+the\s+file\s+as\s+it\s+is/);
 });
 
 test("memory reads Kiro's newest export in Downloads, Global for every project and a repository by Kiro's name", async t => {

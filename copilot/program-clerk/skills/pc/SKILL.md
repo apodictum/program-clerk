@@ -198,9 +198,11 @@ Kiro's CLI, and pick Save to Downloads, first.
    node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.mjs" memory
    ```
 
-   Ask which to take: numbers, a project's, or all. A note whose line ends in `proposed`, `written`,
-   or `settled` was taken in an earlier run. For a folder with no project found, ask which project
-   it is, or leave it.
+   Ask which to take: numbers, a project's, or all. A note whose line says `proposed`, `written`, or
+   `settled` was taken in an earlier run, or by a `/wrap`. One that `changed since` is to take
+   again: a rule filed under the same heading goes in place of the earlier one; for a fact, change
+   its section in the note, then settle it as `recorded`. For a folder with no project found, ask
+   which project it is, or leave it.
 
 5. **Read the picked notes whole,** and no other, with `memory` and their numbers, such as
    `rules.mjs memory 3 5`. Show the person where each would go, with the heading it would go under:
