@@ -1,7 +1,9 @@
 import test from 'tape-six';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
 import {
   DEAD,
   contextOf,
@@ -18,7 +20,7 @@ import {SESSION_END_BUDGET_MS} from '../plugins/program-clerk/scripts/lib/common
 import {markOf, remoteOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
 import {keepEnd, pendingEndDir} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
 import {ADVICE, noticeLines} from '../plugins/program-clerk/scripts/lib/notices.mjs';
-import {readTranscript} from '../plugins/program-clerk/scripts/lib/transcript.mjs';
+import {startedIn, wroteIn} from '../plugins/program-clerk/scripts/lib/transcript.mjs';
 
 test("the rules hook asks for the checkout's project, and fails open", async t => {
   const home = scratch();
@@ -47,12 +49,20 @@ test("the rules hook asks for the checkout's project, and fails open", async t =
   writeFileSync(join(linked, '.program-clerk', 'project'), 'named\n');
   r = await runHook('rules.mjs', {cwd: linked}, env);
   t.equal(r.stdout, '[pc] named rules\n', 'the naming file names the project');
+  writeFileSync(join(linked, '.program-clerk', 'project'), 'named  \nA note for people.\n');
+  r = await runHook('rules.mjs', {cwd: linked}, env);
+  t.equal(r.stdout, '[pc] named rules\n', 'by its first line, less the spaces around it');
   const cased = makeRepo(join(home, 'Main_Name'), null);
   r = await runHook('rules.mjs', {cwd: cased}, env);
   t.equal(r.stdout, '[pc] the rules\n- one\n', "a name the server doesn't take gives one it does");
   await server.close();
   removeAll(home);
 });
+
+const weekOld = file => {
+  const then = new Date(Date.now() - 8 * 864e5);
+  utimesSync(file, then, then);
+};
 
 test('notices: each once a session, with its window in UTC', async t => {
   const now = Date.parse('2026-11-16T12:00:00Z');
@@ -89,6 +99,11 @@ test('notices: each once a session, with its window in UTC', async t => {
   removeAll(join(home, 'cache', 'program-clerk', 'notices', 'abc123.checked'));
   r = await runHook('after-tool.mjs', call, env);
   t.equal(contextOf(r.stdout), '', 'nor once seen');
+  const notices = join(home, 'cache', 'program-clerk', 'notices');
+  weekOld(join(notices, 'abc123'));
+  removeAll(join(notices, 'abc123.checked'));
+  r = await runHook('after-tool.mjs', call, env);
+  t.equal(contextOf(r.stdout), '', 'nor in a session open for more than a week');
   r = await runHook('after-tool.mjs', {...call, session_id: 'def456'}, env);
   t.matchString(contextOf(r.stdout), /Restart\./, 'another session hears it');
   await server.close();
@@ -102,7 +117,9 @@ const tool = (name, input, timestamp = '2026-09-30T01:05:00.000Z') =>
   });
 
 test('the session record: what the session wrote, from its transcript', t => {
-  const transcript = [
+  const home = scratch();
+  const file = join(home, 'session.jsonl');
+  const rows = [
     JSON.stringify({type: 'summary', sessionId: 'deadbeef'}),
     JSON.stringify({timestamp: '2026-09-30T01:00:00.000Z', message: {role: 'user', content: 'hi'}}),
     tool('mcp__program-clerk__append', {path: 'projects/demo/queue.md', text: 'x'}),
@@ -131,23 +148,37 @@ test('the session record: what the session wrote, from its transcript', t => {
     tool('mcp__program-clerk__join', {path: 'projects/demo/plan.md'}),
     tool('mcp__program-clerk__restore', {path: 'topics/back.md', sha: 'abc1234'}),
     'not json'
-  ].join('\r\n');
-  t.deepEqual(readTranscript(transcript), {
-    started: '2026-09-30T01:00:00Z',
-    wrote: [
-      'archive/2026/old.md',
-      'logs/old.md',
-      'projects/demo/learnings.md',
-      'projects/demo/plan.md',
-      'projects/demo/queue-archive.md',
-      'projects/demo/queue.md',
-      'topics/back.md',
-      'topics/new-name.md',
-      'topics/old.md',
-      'topics/pc.md',
-      'topics/x.md'
-    ]
-  });
+  ];
+  const wrote = [
+    'archive/2026/old.md',
+    'logs/old.md',
+    'projects/demo/learnings.md',
+    'projects/demo/plan.md',
+    'projects/demo/queue-archive.md',
+    'projects/demo/queue.md',
+    'topics/back.md',
+    'topics/new-name.md',
+    'topics/old.md',
+    'topics/pc.md',
+    'topics/x.md'
+  ];
+  writeFileSync(file, rows.join('\r\n'));
+  t.equal(startedIn(file, Infinity), '2026-09-30T01:00:00Z');
+  t.deepEqual(wroteIn(file, Infinity), wrote);
+
+  // Rows longer than what is read at once, and characters of several bytes where the reads end.
+  const long = JSON.stringify({message: {role: 'user', content: '\u{1f4d3}é'.repeat(150_000)}});
+  writeFileSync(file, rows.flatMap(row => [long, row]).join('\n'));
+  t.equal(startedIn(file, Infinity), '2026-09-30T01:00:00Z', 'past long rows');
+  t.deepEqual(wroteIn(file, Infinity), wrote, 'and between them');
+  const last = tool('mcp__program-clerk__append', {path: 'topics/last.md', text: '\u{1f4d3}'});
+  writeFileSync(file, `${long}\n${last}`);
+  t.deepEqual(wroteIn(file, Infinity), ['topics/last.md'], 'a last row with no line end');
+
+  t.deepEqual([startedIn(file, 0), wroteIn(file, 0)], ['', []], 'no time left, nothing read');
+  const none = join(home, 'none.jsonl');
+  t.deepEqual([startedIn(none, Infinity), wroteIn(none, Infinity)], ['', []], 'no transcript');
+  removeAll(home);
 });
 
 test("the session record hook appends the end line to the project's month file", async t => {
@@ -374,6 +405,61 @@ test("the end hooks give up a server that never answers inside Claude Code's exi
   removeAll(home);
 });
 
+// A FIFO that nothing writes to stands in for a transcript too long to read; Windows has none.
+test(
+  'an end cut while its transcript is read waits on the machine for the next start',
+  {skip: process.platform === 'win32'},
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'vs-demo'));
+    const transcript = join(home, 'session.jsonl');
+    execFileSync('mkfifo', [transcript]);
+    const server = await fakeServer({});
+    const env = hookEnv(home, server.base);
+    server.projects.set(remoteOf(repo), 'vs-demo');
+    await runHook('rules.mjs', {cwd: repo}, env);
+    const hook = new URL(
+      '../plugins/program-clerk/scripts/hooks/session-record.mjs',
+      import.meta.url
+    );
+    const child = spawn(process.execPath, [fileURLToPath(hook)], {
+      env,
+      stdio: ['pipe', 'ignore', 'ignore']
+    });
+    const closed = new Promise(resolve => child.on('close', (code, signal) => resolve(signal)));
+    child.stdin.end(
+      JSON.stringify({
+        session_id: 'abcd0000',
+        cwd: repo,
+        transcript_path: transcript,
+        reason: 'other'
+      })
+    );
+    const dir = pendingEndDir(env);
+    const kept = () => (existsSync(dir) ? readdirSync(dir) : []);
+    try {
+      // As long as a loaded machine takes to start the hook; a hook that keeps no line runs it out.
+      for (let i = 0; i < 100 && kept().length === 0; ++i) await sleep(100);
+      child.kill('SIGKILL');
+      t.equal(await closed, 'SIGKILL', 'cut while it reads');
+      t.equal(kept().length, 1, 'the line waits for a start');
+      const {project, line} = JSON.parse(readFileSync(join(dir, kept()[0]), 'utf8'));
+      t.equal(project, 'vs-demo');
+      const {kind, holder, started, reason, wrote} = line;
+      t.deepEqual(
+        {kind, holder, started, reason, wrote},
+        {kind: 'end', holder: `${host}/abcd0000`, started: line.ended, reason: 'other', wrote: []},
+        'with every field the server asks for'
+      );
+      t.notOk('commits' in line || 'changed' in line, 'and what it had not read is unknown');
+    } finally {
+      child.kill('SIGKILL');
+      await server.close();
+      removeAll(home);
+    }
+  }
+);
+
 test("a checkout's mark moves with HEAD and with each changed or untracked file", t => {
   // The default is a hook's budget, which a busy machine can use up.
   const markIn = dir => markOf(dir, 60_000);
@@ -458,6 +544,13 @@ test('the session record says whether the session changed the checkout', async t
 
   await start('dddd0000');
   t.notOk('changed' in (await end('dddd0000', other)), 'ended in another checkout: no answer');
+
+  await start('eeee0000');
+  weekOld(join(marks, 'eeee0000'));
+  writeFileSync(join(repo, 'later.txt'), 'x\n');
+  await start('ffff0000');
+  await start('eeee0000', 'compact');
+  t.equal((await end('eeee0000')).changed, true, 'a session open for more than a week');
   await server.close();
   removeAll(home);
 });
@@ -538,6 +631,51 @@ test(
       t.equal(kept[0].line.kind, 'end');
       t.notOk('commits' in kept[0].line, 'unknown, never none');
     } finally {
+      await server.close();
+      removeAll(home);
+    }
+  }
+);
+
+test(
+  'an end that a start sends while its hook still reads is sent once',
+  {skip: process.platform === 'win32'},
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'vs-demo'));
+    const month = new Date().toISOString().slice(0, 7);
+    const path = `/data/projects/vs-demo/data/sessions/${month}.jsonl`;
+    const server = await fakeServer({
+      [`GET ${path}`]: {status: 404, body: {code: 'notFound'}},
+      [`POST ${path}`]: {body: {}}
+    });
+    const env = hookEnv(home, server.base);
+    server.projects.set(remoteOf(repo), 'vs-demo');
+    const sent = join(home, 'sent');
+    const late = lateGit(home, 'log', `while [ ! -e '${sent}' ]; do sleep 0.05; done`);
+    const dir = pendingEndDir(env);
+    try {
+      const ending = runHook(
+        'session-record.mjs',
+        {session_id: 'aaaa0000', cwd: repo, reason: 'other'},
+        {...env, PATH: `${late}${delimiter}${process.env.PATH}`}
+      );
+      for (let i = 0; i < 100 && !(existsSync(dir) && readdirSync(dir).length); ++i)
+        await sleep(50);
+      await runHook(
+        'session-mark.mjs',
+        {session_id: 'bbbb0000', cwd: repo, source: 'startup'},
+        env
+      );
+      writeFileSync(sent, '');
+      await ending;
+      const holders = server.requests
+        .filter(r => r.method === 'POST' && r.path === path)
+        .map(r => r.json.holder);
+      t.deepEqual(holders, [`${host}/aaaa0000`], 'by the start alone');
+      t.deepEqual(readdirSync(dir), [], 'and nothing waits');
+    } finally {
+      writeFileSync(sent, '');
       await server.close();
       removeAll(home);
     }

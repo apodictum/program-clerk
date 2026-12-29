@@ -1,3 +1,5 @@
+import {closeSync, openSync, readSync} from 'node:fs';
+
 // The MCP tools under either name: a user's own registration, or this plugin's server.
 const TOOL = /^mcp__(?:plugin_program-clerk_)?program-clerk__(.+)$/;
 const ONE_PATH = new Set([
@@ -30,26 +32,71 @@ const pathsOf = use => {
   ].map(match => match[1]);
 };
 
-export const readTranscript = text => {
-  let started = '';
-  const wrote = new Set();
-  for (const line of text.split(/\r?\n/)) {
-    if (!line) continue;
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
+// What a row that `pathsOf` finds a path in holds: the rest of a long session is never parsed.
+const MARKS = ['program-clerk__', '-put.mjs', '-curl'];
+
+const PIECE = 256 * 1024;
+
+// Whole lines, a piece of the file at a time, until `until`; none for a file that can't be read.
+const piecesOf = function* (file, until) {
+  let fd;
+  try {
+    fd = openSync(file, 'r');
+  } catch {
+    return;
+  }
+  try {
+    const piece = Buffer.allocUnsafe(PIECE);
+    let cut = [];
+    while (Date.now() < until) {
+      const read = piece.subarray(0, readSync(fd, piece));
+      if (read.length === 0) break;
+      const end = read.lastIndexOf('\n') + 1;
+      if (end > 0) {
+        yield Buffer.concat([...cut, read.subarray(0, end)]);
+        cut = [];
+      }
+      if (end < read.length) cut.push(Buffer.from(read.subarray(end)));
     }
-    if (!started && typeof entry?.timestamp === 'string')
-      started = entry.timestamp.slice(0, 19) + 'Z';
-    const content = entry?.message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const part of content) {
-      if (part?.type !== 'tool_use') continue;
-      for (const path of pathsOf(part))
-        if (typeof path === 'string' && NOTE.test(path)) wrote.add(path);
+    if (cut.length > 0) yield Buffer.concat(cut);
+  } finally {
+    closeSync(fd);
+  }
+};
+
+const rowsOf = function* (piece, holds = () => true) {
+  for (const line of piece.toString('utf8').split(/\r?\n/)) {
+    if (!line || !holds(line)) continue;
+    try {
+      yield JSON.parse(line);
+    } catch {
+      // cut short, or no JSON
     }
   }
-  return {started, wrote: [...wrote].sort().slice(0, 20)};
+};
+
+/** When the session began, by its transcript's first row with a time; '' for none. */
+export const startedIn = (file, until) => {
+  for (const piece of piecesOf(file, until))
+    for (const row of rowsOf(piece))
+      if (typeof row?.timestamp === 'string') return row.timestamp.slice(0, 19) + 'Z';
+  return '';
+};
+
+/** The notes the session wrote, as far as `until` lets its transcript be read. */
+export const wroteIn = (file, until) => {
+  const wrote = new Set();
+  for (const piece of piecesOf(file, until)) {
+    if (!MARKS.some(mark => piece.includes(mark))) continue;
+    for (const row of rowsOf(piece, line => MARKS.some(mark => line.includes(mark)))) {
+      const content = row?.message?.content;
+      if (!Array.isArray(content)) continue;
+      for (const part of content) {
+        if (part?.type !== 'tool_use') continue;
+        for (const path of pathsOf(part))
+          if (typeof path === 'string' && NOTE.test(path)) wrote.add(path);
+      }
+    }
+  }
+  return [...wrote].sort().slice(0, 20);
 };

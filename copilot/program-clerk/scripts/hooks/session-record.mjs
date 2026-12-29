@@ -2,7 +2,7 @@
 // `projects/<name>/data/sessions/<YYYY-MM>.jsonl`. Kept on the machine first, so the next start
 // sends an end cut short.
 
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {
   SESSION_ID,
@@ -16,7 +16,7 @@ import {call} from '../lib/http.mjs';
 import {changedSinceMark, git, identityOf, topOf} from '../lib/checkout.mjs';
 import {keepEnd, sendEnd} from '../lib/end-line.mjs';
 import {findProject, keptProject} from '../lib/project.mjs';
-import {readTranscript} from '../lib/transcript.mjs';
+import {startedIn, wroteIn} from '../lib/transcript.mjs';
 
 const deadline = Date.now() + sessionEndBudgetOf();
 
@@ -53,27 +53,23 @@ const main = async () => {
   let transcript = typeof payload.transcript_path === 'string' ? payload.transcript_path : '';
   if (!transcript || !existsSync(transcript))
     transcript = join(transcriptsDirOf(cwd), `${sessionId}.jsonl`);
-  let {started, wrote} = {started: '', wrote: []};
-  try {
-    ({started, wrote} = readTranscript(readFileSync(transcript, 'utf8')));
-  } catch {
-    // no transcript: the session's end alone
-  }
-  started ||= ended;
-  // Kept before the append, since the reads may take the whole budget. A read that does not answer
-  // leaves its field out; commits first, since they say more than `changed`.
-  const commits = commitsSince(top, started);
-  const changed = changedSinceMark(sessionId, top, deadline - Date.now());
-  const line = {
+  const bare = {
     kind: 'end',
     ended,
     holder: holderOf(sessionId),
-    started,
+    started: ended,
     reason,
-    ...(commits === undefined ? {} : {commits}),
-    wrote,
-    ...(changed === undefined ? {} : {changed})
+    wrote: []
   };
+  // Kept before the reads, which may outlast the cut, and again with what they found. One that does
+  // not answer leaves its field out. The transcript's comes last, since it can take what is left.
+  const file = keepEnd(conn, project, bare);
+  const started = startedIn(transcript, deadline) || ended;
+  const commits = commitsSince(top, started);
+  const changed = changedSinceMark(sessionId, top, deadline - Date.now());
+  const line = {...bare, started, commits, wrote: wroteIn(transcript, deadline), changed};
+  // A start in between took the bare line and sends it: a second would be the same end twice.
+  if (file && !existsSync(file)) return;
   await sendEnd(conn, project, line, keepEnd(conn, project, line), deadline);
 };
 

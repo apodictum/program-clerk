@@ -94,8 +94,9 @@ What each harness loads:
   busier repository is read with `/pc collect`. `digest.mjs` and `pair.mjs` leave every other prompt
   before their modules load.
 - **Claude Code cuts every SessionEnd hook at 1.5 seconds,** whatever its `timeout`. An end hook's
-  calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine before it
-  calls (`pending-release/`, `pending-end/`), for a session start to send.
+  calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine
+  (`pending-release/`, `pending-end/`), for a session start to send, before it calls or opens a
+  transcript, which can run to hundreds of megabytes.
 - **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
   none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
   `process.cwd()` or `git -C ''` would read as the session's checkout.

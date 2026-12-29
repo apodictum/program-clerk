@@ -1,10 +1,9 @@
 import {appendFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {cacheDir, pruneOlder, readText} from './common.mjs';
+import {SESSION_FILES_KEPT_MS, cacheDir, pruneOlder, readText} from './common.mjs';
 import {call, jsonOf} from './http.mjs';
 
 export const CHECK_EVERY = 60;
-const KEEP_FOR_MS = 7 * 24 * 3600 * 1000;
 
 export const ADVICE =
   '[pc] tell the user; a notice with a window means no sweep or long batch inside it.';
@@ -37,7 +36,7 @@ export const newNotices = async (conn, sessionId, {atStart, deadline, env = proc
   } catch {
     return '';
   }
-  pruneOlder(dir, KEEP_FOR_MS);
+  pruneOlder(dir, SESSION_FILES_KEPT_MS);
   const answer = await call(conn, '/system/notices', {deadline, env});
   const notices = answer?.status === 200 ? jsonOf(answer.text)?.notices : undefined;
   if (!Array.isArray(notices)) return '';

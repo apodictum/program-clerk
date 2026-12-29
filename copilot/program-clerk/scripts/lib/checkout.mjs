@@ -9,7 +9,14 @@ import {
   writeFileSync
 } from 'node:fs';
 import {basename, dirname, join, posix, resolve} from 'node:path';
-import {cacheDir, hashOf, pruneOlder, readText, shortHost} from './common.mjs';
+import {
+  SESSION_FILES_KEPT_MS,
+  cacheDir,
+  hashOf,
+  pruneOlder,
+  readText,
+  shortHost
+} from './common.mjs';
 
 const GIT_MS = 2000;
 
@@ -98,7 +105,6 @@ export const topOfPath = (path, until) => {
 
 // Past this much `git status` output a checkout gets no mark, and its session is judged without one.
 const MARK_LIMIT = 4 * 1024 * 1024;
-const MARK_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 // HEAD, and each changed or untracked file with its size and time, a submodule's too; null when git
 // cannot say within `budget` milliseconds.
@@ -158,7 +164,7 @@ export const keepMark = (session, top, env = process.env) => {
   if (existsSync(file)) return;
   const mark = markOf(top);
   if (mark === null) return;
-  pruneOlder(dirname(file), MARK_KEEP_MS);
+  pruneOlder(dirname(file), SESSION_FILES_KEPT_MS);
   try {
     mkdirSync(dirname(file), {recursive: true, mode: 0o700});
     writeFileSync(file, `${top}\t${mark}`, {flag: 'wx', mode: 0o600});
@@ -367,7 +373,7 @@ const folderOf = (top, until) => {
 
 // `{identity, from}`. An address holds a slash, and a plain name none.
 export const identityOf = (top, until) => {
-  const [written] = readText(join(top, NAMING_FILE)).trim().split(/\r?\n/);
+  const written = readText(join(top, NAMING_FILE)).trim().split(/\r?\n/)[0].trim();
   if (written) return {identity: addressOf(written) || written, from: 'file'};
   const address = addressOf(remoteOf(top, until));
   if (address) return {identity: address, from: 'origin'};
