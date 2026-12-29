@@ -8,11 +8,15 @@ export {DEAD, fakeServer, waitFor} from './fake-server.mjs';
 
 // What names the tester's settings, their session, or where an agent keeps its files.
 const INHERITED =
-  /^(PROGRAM_CLERK_|XDG_|DEVIN_)|_(SESSION|CONVERSATION)_ID$|^(CLAUDE_CONFIG_DIR|GOOSE_PATH_ROOT|CHISEL_SESSION_DB|OPENCODE_DB)$|^(CODEX|COPILOT|GROK|KIRO)_HOME$/;
+  /^(PROGRAM_CLERK_|XDG_|DEVIN_)|_(SESSION|CONVERSATION)_ID$|_SUBAGENT_MODEL$|^(CLAUDE_CODE_ENTRYPOINT|CLAUDE_CONFIG_DIR|GROK_HOOK_EVENT|GOOSE_PATH_ROOT|CHISEL_SESSION_DB|OPENCODE_DB)$|^(CODEX|COPILOT|GROK|KIRO)_HOME$/;
 const nowhere = join(tmpdir(), 'pc-test-no-home');
 
 /** A home folder that isn't there, for a call that is given an environment of its own. */
-export const NO_HOME = {HOME: nowhere, USERPROFILE: nowhere};
+export const NO_HOME = {
+  HOME: nowhere,
+  USERPROFILE: nowhere,
+  APPDATA: join(nowhere, 'AppData', 'Roaming')
+};
 
 // No test reads the tester's own files or git configuration, or starts their CLI of a forge: the suite's
 // process and each one it starts have these. Windows runs no shell script by its name, so its tests give

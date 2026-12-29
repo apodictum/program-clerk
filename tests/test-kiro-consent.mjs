@@ -14,7 +14,16 @@ import {
 } from '../plugins/program-clerk/scripts/lib/kiro-home.mjs';
 import {runsDir} from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {SCRIPTS, hookEnv, makeRepo, removeAll, runHook, scratch, slashed} from './helpers.mjs';
+import {
+  SCRIPTS,
+  hookEnv,
+  makeRepo,
+  removeAll,
+  runHook,
+  scratch,
+  slashed,
+  standInPs
+} from './helpers.mjs';
 
 const S1 = 'sess_5ba7553f-1f0d-4f5e-9d3a-0c8f6f2f7b11';
 const S2 = 'sess_9219e63d-c26c-4375-840a-44e839450a1f';
@@ -22,11 +31,17 @@ const AGENT = 'sess_007d10dc-0f07-4c63-9a66-0fb735ccfefc';
 const script = name => slashed(fileURLToPath(new URL(`${name}.mjs`, SCRIPTS)));
 const QUEUE = `node "${script('queue')}" list demo`;
 
+// Kiro's own process, right above, as a person starts it.
+const CLI = 'kiro-cli chat';
+const ABOVE = {pid: 30, processOf: () => [1, 'S+', CLI]};
+
 const homeOf = () => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const kiro = join(home, 'kiro');
-  const env = {...hookEnv(home, null), CLAUDE_CODE_SESSION_ID: '', KIRO_HOME: kiro};
+  const {PATH, above} = standInPs(home);
+  above(CLI);
+  const env = hookEnv(home, null, {PATH, KIRO_HOME: kiro});
   const rows = new Map();
   /** Adds rows to a session's record. */
   const says = (id, ...payloads) => {
@@ -61,19 +76,22 @@ test('someone can answer only for a call of a session whose turn was typed', t =
   const {env, says, put, typed, done} = homeOf();
   try {
     says(S1, user('list the queue'), calls('c1'));
-    t.notOk(canAskInKiro(S1, 'c1', env), 'a headless run, which has no history');
+    t.notOk(canAskInKiro(S1, 'c1', env, ABOVE), 'a headless run, which has no history');
     typed(S1, 'list the queue');
-    t.ok(canAskInKiro(S1, 'c1', env));
-    t.ok(canAskInKiro(S1, 'c2', env), 'a call that Kiro has not written down yet');
+    t.ok(canAskInKiro(S1, 'c1', env, ABOVE));
+    t.ok(canAskInKiro(S1, 'c2', env, ABOVE), 'a call that Kiro has not written down yet');
     says(AGENT, user('Run the script'), calls('c2'));
     put(AGENT, 'session.json', JSON.stringify({id: AGENT, parentSessionId: S1}, null, 2));
-    t.notOk(canAskInKiro(S1, 'c2', env), "an agent's call, which comes under the session's id");
-    t.ok(canAskInKiro(S1, 'c1', env), 'and its own, beside the agent');
+    t.notOk(
+      canAskInKiro(S1, 'c2', env, ABOVE),
+      "an agent's call, which comes under the session's id"
+    );
+    t.ok(canAskInKiro(S1, 'c1', env, ABOVE), 'and its own, beside the agent');
     says(S1, user('and the trackers', {source: 'steer'}), calls('c3'));
-    t.ok(canAskInKiro(S1, 'c3', env), 'with a word typed meanwhile');
+    t.ok(canAskInKiro(S1, 'c3', env, ABOVE), 'with a word typed meanwhile');
     says(S1, user('go on, with no one there'), calls('c4'));
-    t.notOk(canAskInKiro(S1, 'c4', env), 'a headless run that goes on with the session');
-    t.notOk(canAskInKiro(S2, 'c1', env), 'a session Kiro keeps nothing of');
+    t.notOk(canAskInKiro(S1, 'c4', env, ABOVE), 'a headless run that goes on with the session');
+    t.notOk(canAskInKiro(S2, 'c1', env, ABOVE), 'a session Kiro keeps nothing of');
   } finally {
     done();
   }
