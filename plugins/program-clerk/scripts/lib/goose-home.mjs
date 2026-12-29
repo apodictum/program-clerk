@@ -3,8 +3,8 @@
 // does.
 
 import {existsSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {isAbsolute, join} from 'node:path';
+import {homeFolderOf} from './home-folder.mjs';
 import {openSqlite} from './sqlite.mjs';
 
 const XDG = {
@@ -17,13 +17,13 @@ const XDG = {
 const dirsOf = (kind, env) => {
   if (isAbsolute(env.GOOSE_PATH_ROOT ?? '')) return [join(env.GOOSE_PATH_ROOT, kind)];
   if (process.platform === 'win32') {
-    const roaming = env.APPDATA || join(homedir(), 'AppData', 'Roaming');
+    const roaming = env.APPDATA || join(homeFolderOf(env), 'AppData', 'Roaming');
     return [join(roaming, 'Block', 'goose', kind === 'state' ? 'data' : kind)];
   }
   const [variable, ...folders] = XDG[kind];
   return [
-    join(env[variable] || join(homedir(), ...folders), 'goose'),
-    join(homedir(), 'Library', 'Application Support', 'Block', 'goose')
+    join(env[variable] || join(homeFolderOf(env), ...folders), 'goose'),
+    join(homeFolderOf(env), 'Library', 'Application Support', 'Block', 'goose')
   ];
 };
 

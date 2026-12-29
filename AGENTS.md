@@ -548,6 +548,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   - `args.mjs` reads every script's options. Name what a script takes, command by command: the rest
     is refused with its usage, before anything runs.
   - `run.mjs` is what the launcher may run, and `sandbox.mjs` what a blocked script says.
+  - `home-folder.mjs`: the person's home folder, by the environment a caller has. Nothing else asks
+    `homedir()` for it, but for `agy-home.mjs`, whose callers can name the folder: a test gives a
+    home of its own.
   - `common.mjs`: settings, paths, the holder id, a hook's payload and answers. `harness.mjs`: one
     adapter a harness. `http.mjs`: a hook's `call` and a script's `request`.
   - `digest-run.mjs` gathers `/pickup`'s parts and `digest.mjs` writes its text. `wrap.mjs` makes

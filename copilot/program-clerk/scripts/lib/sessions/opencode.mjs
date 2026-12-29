@@ -2,9 +2,9 @@
 // text in parts, where OpenCode marks what it adds itself as synthetic; version 2 has a type for each.
 
 import {existsSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
+import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../http.mjs';
 import {SESSIONS, fromDatabases} from '../opencode-home.mjs';
 import {hasSqlite} from '../sqlite.mjs';
@@ -185,7 +185,8 @@ const usageSince = (since, env) => {
 
 // ── the person's own setup ──────────────────────────────────────────────
 
-const configDirOf = env => join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode');
+const configDirOf = env =>
+  join(env.XDG_CONFIG_HOME || join(homeFolderOf(env), '.config'), 'opencode');
 
 // OpenCode takes comments and a trailing comma in both of its files.
 const plainJson = text =>
@@ -231,7 +232,7 @@ export const sessions = {
     [
       [
         ['~/.config/opencode/AGENTS.md', join(configDirOf(env), 'AGENTS.md')],
-        ['~/.claude/CLAUDE.md', join(homedir(), '.claude', 'CLAUDE.md')]
+        ['~/.claude/CLAUDE.md', join(homeFolderOf(env), '.claude', 'CLAUDE.md')]
       ],
       ['AGENTS.md', 'CLAUDE.md'].map(name => [name, join(top, name)])
     ].flatMap(files => files.filter(([, path]) => existsSync(path)).slice(0, 1))

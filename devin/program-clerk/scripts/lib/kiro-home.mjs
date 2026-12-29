@@ -2,14 +2,12 @@
 // history of the terminal's prompt beside them.
 
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {basename, dirname, isAbsolute, join} from 'node:path';
+import {homeFolderOf} from './home-folder.mjs';
 import {processAbove} from './process-above.mjs';
 
-const homeOf = env => env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME'] || homedir();
-
 export const kiroHomeOf = ({KIRO_HOME: own = '', ...env}) =>
-  isAbsolute(own) ? own : join(homeOf(env), '.kiro');
+  isAbsolute(own) ? own : join(homeFolderOf(env), '.kiro');
 export const sessionsDirOf = env => join(kiroHomeOf(env), 'sessions');
 
 export const foldersIn = folder => {

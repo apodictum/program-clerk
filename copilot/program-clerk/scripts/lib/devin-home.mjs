@@ -1,13 +1,14 @@
 // The Devin CLI's own record of its sessions, one database. A message is a node after its parent, and a
 // tool's call is in the node of the message that makes it before a hook on the call runs.
 
-import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {homeFolderOf} from './home-folder.mjs';
 import {openSqlite} from './sqlite.mjs';
 
 // Devin's shell and its hooks name the file, which a setting of the person's can move.
 const fileOf = env =>
-  env.CHISEL_SESSION_DB || join(homedir(), '.local', 'share', 'devin', 'cli', 'sessions.db');
+  env.CHISEL_SESSION_DB ||
+  join(homeFolderOf(env), '.local', 'share', 'devin', 'cli', 'sessions.db');
 
 /** None where there is no database, or it can't be read. */
 export const devinRows = (env, sql, ...values) => {

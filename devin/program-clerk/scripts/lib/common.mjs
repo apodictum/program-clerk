@@ -10,10 +10,11 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs';
-import {homedir, hostname, tmpdir} from 'node:os';
+import {hostname, tmpdir} from 'node:os';
 import {basename, dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {callerOf, harnessOf, sessionVariableOf} from './harness.mjs';
+import {homeFolderOf} from './home-folder.mjs';
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
 
@@ -133,17 +134,17 @@ export const sessionTagOf = sessionId => {
 export const holderOf = sessionId => `${shortHost()}/${sessionTagOf(sessionId)}`;
 
 export const projectsDirOf = (env = process.env) =>
-  join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+  join(env.CLAUDE_CONFIG_DIR || join(homeFolderOf(env), '.claude'), 'projects');
 
 // Claude Code names a working folder's transcript folder with every other character a dash.
 export const transcriptsDirOf = (cwd, env = process.env) =>
   join(projectsDirOf(env), cwd.replace(/[^a-zA-Z0-9]/g, '-'));
 
 export const cacheDir = (env = process.env) =>
-  join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'program-clerk');
+  join(env.XDG_CACHE_HOME || join(homeFolderOf(env), '.cache'), 'program-clerk');
 
 export const stateDir = (env = process.env) =>
-  join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'program-clerk');
+  join(env.XDG_STATE_HOME || join(homeFolderOf(env), '.local', 'state'), 'program-clerk');
 
 export const hashOf = text => createHash('sha1').update(text).digest('hex');
 

@@ -3,21 +3,18 @@
 // prompt alone says what was typed, when, and where. Its App and its IDE keep theirs in other folders.
 
 import {existsSync, readdirSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import {cliFolderOf} from '../agy-home.mjs';
 import {SESSION_ID, sessionOf} from '../common.mjs';
+import {homeFolderOf} from '../home-folder.mjs';
 import {openSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
 import {filed, rowsOf} from './rows.mjs';
 
-// The folder Antigravity itself takes for the person's.
-const homeOf = env => env[process.platform === 'win32' ? 'USERPROFILE' : 'HOME'] || homedir();
-
 // The other log beside it cuts a long message.
 const LOG = join('.system_generated', 'logs', 'transcript_full.jsonl');
 
-const folderOf = (id, env) => join(cliFolderOf(homeOf(env)), 'brain', id);
+const folderOf = (id, env) => join(cliFolderOf(homeFolderOf(env)), 'brain', id);
 const fileOf = (id, env) => join(folderOf(id, env), LOG);
 
 // ── a person's words ────────────────────────────────────────────────────
@@ -31,7 +28,7 @@ const typedIn = (cli, tops, wanted = /"conversationId"/) =>
   );
 
 const sessionsFor = (tops, env) =>
-  [...new Set(typedIn(cliFolderOf(homeOf(env)), tops).map(row => row.conversationId))]
+  [...new Set(typedIn(cliFolderOf(homeFolderOf(env)), tops).map(row => row.conversationId))]
     .map(id => ({id, file: fileOf(id, env)}))
     .filter(({file}) => existsSync(file))
     .map(filed);
@@ -133,7 +130,7 @@ const RUNS = `WITH RECURSIVE ours(id) AS (
  * server.
  */
 export const isIdle = (id, env) => {
-  const db = openSqlite(join(cliFolderOf(homeOf(env)), 'conversation_summaries.db'));
+  const db = openSqlite(join(cliFolderOf(homeFolderOf(env)), 'conversation_summaries.db'));
   if (db === null) return undefined;
   try {
     const runs = db.prepare(RUNS).all(id);
@@ -180,7 +177,7 @@ export const sessions = {
   agentModelOf: () => 'inherit',
   sweepLead: '',
   ruleFiles: (top, env) => {
-    const gemini = join(homeOf(env), '.gemini');
+    const gemini = join(homeFolderOf(env), '.gemini');
     return [
       ...RULES.map(file => [`~/.gemini/${file}`, join(gemini, file)]),
       ...rulesIn(join(gemini, 'config'), '~/.gemini/config/'),

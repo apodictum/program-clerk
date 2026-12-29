@@ -7,6 +7,7 @@ import {basename, join} from 'node:path';
 import {claudeFolderOf} from './account-rules.mjs';
 import {hashOf, projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
 import {gooseFile, gooseRows} from './goose-home.mjs';
+import {homeFolderOf} from './home-folder.mjs';
 import {jsonOf} from './http.mjs';
 import {isInside} from './sessions/inside.mjs';
 import {headOf, rowsIn} from './sessions/rows.mjs';
@@ -185,7 +186,7 @@ const codexNotes = (folder, name, mark, place) => {
 
 /** Codex's: `memories/`, or `memories_v2/` in a newer home, both while it moves to the second. */
 export const codexMemory = env => {
-  const home = env.CODEX_HOME || join(homedir(), '.codex');
+  const home = env.CODEX_HOME || join(homeFolderOf(env), '.codex');
   return ['memories', 'memories_v2'].flatMap(name => {
     const folder = join(home, name);
     return [

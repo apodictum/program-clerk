@@ -2,11 +2,11 @@
 // Code's rules folder, the rest whole within `contextMax`, else the server's short form.
 
 import {rmSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {readText, writePrivate} from './common.mjs';
 import {harnessOf} from './harness.mjs';
+import {homeFolderOf} from './home-folder.mjs';
 import {call, jsonOf} from './http.mjs';
 import {keepRules, keptRules, watched} from './kept-rules.mjs';
 import {SETTINGS_PATH, isTeams, readSettings, teamRepositoriesOf} from './settings.mjs';
@@ -18,7 +18,7 @@ export const RULES_ABOVE = Object.keys(TITLES);
 export const FULL_RULES_MAX = 100_000;
 
 export const claudeFolderOf = (env = process.env) =>
-  env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+  env.CLAUDE_CONFIG_DIR || join(homeFolderOf(env), '.claude');
 
 const rulesFolderOf = env => join(claudeFolderOf(env), 'rules', 'program-clerk');
 

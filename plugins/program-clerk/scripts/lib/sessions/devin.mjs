@@ -2,10 +2,10 @@
 // id, each time it builds the context anew. An agent's messages are in the session that started it, in
 // a chain of their own that its task opens.
 
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {sessionOf} from '../common.mjs';
 import {TYPED, devinRows, of} from '../devin-home.mjs';
+import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../http.mjs';
 import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
@@ -129,7 +129,9 @@ export const isIdle = (id, env) => {
 // ── the person's own setup ──────────────────────────────────────────────
 
 const configDirOf = env =>
-  process.platform === 'win32' ? join(env.APPDATA, 'devin') : join(homedir(), '.config', 'devin');
+  process.platform === 'win32'
+    ? join(env.APPDATA, 'devin')
+    : join(homeFolderOf(env), '.config', 'devin');
 
 export const sessions = {
   name: 'Devin',
@@ -144,7 +146,7 @@ export const sessions = {
     "Devin takes no model for one run: set `agent.subagent_model` in its config.json, as the README's section on the agents' model shows",
   ruleFiles: (top, env) => [
     ['~/.config/devin/AGENTS.md', join(configDirOf(env), 'AGENTS.md')],
-    ['~/.claude/CLAUDE.md', join(homedir(), '.claude', 'CLAUDE.md')],
+    ['~/.claude/CLAUDE.md', join(homeFolderOf(env), '.claude', 'CLAUDE.md')],
     ...[
       ...['AGENTS.md', 'AGENTS.local.md', 'AGENT.md', 'CLAUDE.md', '.windsurfrules'],
       '.devin/global_rules.md'

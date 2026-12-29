@@ -3,9 +3,9 @@
 // older rollout holds a person's words as `user_message`, a newer one as a completed `UserMessage`.
 
 import {closeSync, openSync, readSync, readdirSync, statSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
+import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
 import {allEnded, filed, lastEnded, rowsOf} from './rows.mjs';
@@ -19,7 +19,7 @@ const REQUEST = '## My request for Codex:';
 // A fork holds its parent's rows again, all stamped as it began.
 const FORK_MS = 1000;
 
-const homeOf = env => env.CODEX_HOME || join(homedir(), '.codex');
+const homeOf = env => env.CODEX_HOME || join(homeFolderOf(env), '.codex');
 
 const filesFor = (_, env) =>
   ['sessions', 'archived_sessions'].flatMap(folder => {

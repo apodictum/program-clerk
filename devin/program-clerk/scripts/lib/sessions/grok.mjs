@@ -3,7 +3,6 @@
 // are in a transcript, which grok can empty.
 
 import {existsSync, statSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {
@@ -14,6 +13,7 @@ import {
   sessionIdsOf,
   transcriptOf
 } from '../grok-home.mjs';
+import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../http.mjs';
 import {isInside} from './inside.mjs';
 import {allEnded, rowsOf} from './rows.mjs';
@@ -130,7 +130,7 @@ export const sessions = {
   sweepLead: '',
   ruleFiles: (top, env) => [
     ['~/.grok/AGENTS.md', join(grokHomeOf(env), 'AGENTS.md')],
-    ['~/.claude/CLAUDE.md', join(homedir(), '.claude', 'CLAUDE.md')],
+    ['~/.claude/CLAUDE.md', join(homeFolderOf(env), '.claude', 'CLAUDE.md')],
     ...['AGENTS.md', 'CLAUDE.md'].map(name => [name, join(top, name)])
   ]
 };

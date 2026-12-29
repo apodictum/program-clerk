@@ -1,10 +1,10 @@
 // Grok Build's own folder. An agent's transcript is under the folder of what started it.
 
 import {existsSync, readdirSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {homeFolderOf} from './home-folder.mjs';
 
-export const grokHomeOf = env => env.GROK_HOME || join(homedir(), '.grok');
+export const grokHomeOf = env => env.GROK_HOME || join(homeFolderOf(env), '.grok');
 
 const sessionsOf = env => join(grokHomeOf(env), 'agent-host', 'sessions');
 

@@ -4,10 +4,10 @@
 // prompt, the last 100 entries, says what was typed. Its Desktop app and its other clients keep theirs
 // in the same database under types of their own.
 
-import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {gooseFile, gooseRows} from '../goose-home.mjs';
+import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../http.mjs';
 import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
@@ -157,7 +157,7 @@ export const sessions = {
   ruleFiles: (top, env) => [
     ['~/.config/goose/.goosehints', gooseFile('config', '.goosehints', env)],
     ['~/.config/goose/AGENTS.md', gooseFile('config', 'AGENTS.md', env)],
-    ['~/.agents/AGENTS.md', join(homedir(), '.agents', 'AGENTS.md')],
+    ['~/.agents/AGENTS.md', join(homeFolderOf(env), '.agents', 'AGENTS.md')],
     ...['.goosehints', 'AGENTS.md'].map(name => [name, join(top, name)])
   ]
 };

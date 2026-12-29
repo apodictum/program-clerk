@@ -2,11 +2,12 @@
 // version 1's in one file, and copies a session of version 1 into its own under the same ids.
 
 import {existsSync, readdirSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {isAbsolute, join} from 'node:path';
+import {homeFolderOf} from './home-folder.mjs';
 import {openSqlite} from './sqlite.mjs';
 
-const dataDirOf = env => join(env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode');
+const dataDirOf = env =>
+  join(env.XDG_DATA_HOME || join(homeFolderOf(env), '.local', 'share'), 'opencode');
 
 const filesOf = env => {
   const dir = dataDirOf(env);

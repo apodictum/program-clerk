@@ -1,13 +1,13 @@
 // Copilot CLI's own folder, where each session has one of its name, with its log in it.
 
 import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {homeFolderOf} from './home-folder.mjs';
 import {processAbove} from './process-above.mjs';
 
 const LIVE_MS = 3600_000;
 
-export const copilotHomeOf = env => env.COPILOT_HOME || join(homedir(), '.copilot');
+export const copilotHomeOf = env => env.COPILOT_HOME || join(homeFolderOf(env), '.copilot');
 
 export const sessionsDirOf = env => join(copilotHomeOf(env), 'session-state');
 
