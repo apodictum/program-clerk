@@ -7,8 +7,8 @@ import {join} from 'node:path';
 import {fakeServer} from '../fake-server.mjs';
 import {installInGoose} from './goose-stage.mjs';
 import {GATE_FILE, makeSandbox, run, saveKey, session} from './setup.mjs';
-import {skillsRun} from './skills-run.mjs';
-import {BRIEF, mcpStandIn, wrapStandIn} from './stand-in.mjs';
+import {holdCeiling} from './skills-run.mjs';
+import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
 const MODEL = process.env.MODEL ?? '';
 const GOOSE = process.env.GOOSE_BIN ?? '';
@@ -20,6 +20,7 @@ const wrong = [
   ...(GOOSE ? [] : ['GOOSE_BIN, the Goose binary'])
 ];
 if (wrong.length) throw new TypeError(`missing or wrong settings: ${wrong.join('; ')}`);
+holdCeiling(KEY, process.env.SPEND_UNTIL);
 
 const HOME = homedir();
 const DUMPS = join(HOME, 'goose-dumps');
@@ -86,11 +87,7 @@ saveKey('fake-key');
 recordingPlugin();
 const cwd = makeSandbox('pc-test-sandbox');
 
-// STAGE=skills measures how the model follows the skills, on the stand-in that keeps the wrap's
-// writes; otherwise the gate's two sessions.
-const SKILLS = process.env.STAGE === 'skills';
-const kept = SKILLS ? wrapStandIn('pc-test-sandbox') : null;
-const api = await fakeServer(kept ? kept.routes : {'GET /system/resume-brief': BRIEF});
+const api = await fakeServer({'GET /system/resume-brief': BRIEF});
 const ENV = {
   PROGRAM_CLERK_URL: api.base,
   GOOSE_DISABLE_KEYRING: '1',
@@ -119,43 +116,22 @@ const gooseSession = async (label, prompt) => {
   console.log(`  sent as: ${[...agents].join(', ') || 'nothing'}`);
 };
 
-const gateRun = async () => {
-  await gooseSession('Goose, no other holder', PROMPT);
-  const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
-  if (!resource)
-    console.log('\nthe first session made no lease claim; the second seeds none and only records');
-  else {
-    api.leases.clear();
-    const seeded = await fetch(`${api.base}/leases/claim`, {
-      method: 'POST',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
-    });
-    console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
-  }
-  await gooseSession('Goose, another holder has the lease', GATE_PROMPT);
-  if (resource) console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
-  await api.close();
-  showDumps();
-};
-
-if (SKILLS)
-  await skillsRun({
-    label: 'Goose',
-    skill: name => `program-clerk:${name}`,
-    ask: prompt =>
-      session(['run', '--with-builtin', 'developer', '-t', prompt], {
-        cwd,
-        command: GOOSE,
-        env: ENV
-      }),
-    api,
-    store: kept.store,
-    key: KEY,
-    masked,
-    cwd
+await gooseSession('Goose, no other holder', PROMPT);
+const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+if (!resource)
+  console.log('\nthe first session made no lease claim; the second seeds none and only records');
+else {
+  api.leases.clear();
+  const seeded = await fetch(`${api.base}/leases/claim`, {
+    method: 'POST',
+    headers: {'content-type': 'application/json'},
+    body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
   });
-else await gateRun();
-if (SKILLS) await api.close();
+  console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
+}
+await gooseSession('Goose, another holder has the lease', GATE_PROMPT);
+if (resource) console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+await api.close();
+showDumps();
 console.log(mcp.report());
 mcp.close();

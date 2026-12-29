@@ -15,8 +15,8 @@ import {
   saveKey,
   session
 } from './setup.mjs';
-import {skillsRun} from './skills-run.mjs';
-import {BRIEF, mcpStandIn, wrapStandIn} from './stand-in.mjs';
+import {holdCeiling} from './skills-run.mjs';
+import {BRIEF, mcpStandIn} from './stand-in.mjs';
 
 const MAJOR = process.env.OPENCODE_MAJOR;
 const MODEL = process.env.MODEL ?? '';
@@ -30,6 +30,7 @@ const wrong = [
   ...(OPENCODE ? [] : ['OPENCODE_BIN, the OpenCode binary'])
 ];
 if (wrong.length) throw new TypeError(`missing or wrong settings: ${wrong.join('; ')}`);
+holdCeiling(KEY, process.env.SPEND_UNTIL);
 
 const HOME = homedir();
 const OTHER = 'another-host/0a1b2c3d';
@@ -94,9 +95,7 @@ const TRACE = join(HOME, 'opencode-trace.jsonl');
 // OpenCode 2 runs its plugins in one shared background service, which keeps the environment of the
 // command that started it, so every OpenCode command here runs with one environment and both
 // sessions talk to one stand-in.
-const SKILLS = process.env.STAGE === 'skills';
-const kept = SKILLS ? wrapStandIn('pc-test-sandbox') : null;
-const api = await fakeServer(kept ? kept.routes : {'GET /system/resume-brief': BRIEF});
+const api = await fakeServer({'GET /system/resume-brief': BRIEF});
 const ENV = {
   PROGRAM_CLERK_URL: api.base,
   PROGRAM_CLERK_KEY: 'fake-key',
@@ -121,46 +120,30 @@ const ocSession = async (label, prompt) => {
   console.log(`  requests: ${made.join(', ') || 'none'}`);
 };
 
-const gateRun = async () => {
-  await ocSession(`OpenCode ${MAJOR}, no other holder`, PROMPT);
-  const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
+await ocSession(`OpenCode ${MAJOR}, no other holder`, PROMPT);
+const resource = api.requests.find(r => r.path === '/leases/claim')?.json?.resource;
 
-  // Run as a session is, never synchronously: the stand-ins answer in this process, so a synchronous
-  // run leaves the bridge's requests unanswered until it ends.
-  const listed = await session(['mcp', 'list'], {cwd, command: opencode, env: ENV});
-  console.log(
-    `\n== opencode mcp list: ${listed.signal ?? `exit ${listed.code}`}\n${masked(listed.out.trim())}`
-  );
-  console.log(mcp.report());
+// Run as a session is, never synchronously: the stand-ins answer in this process, so a synchronous
+// run leaves the bridge's requests unanswered until it ends.
+const listed = await session(['mcp', 'list'], {cwd, command: opencode, env: ENV});
+console.log(
+  `\n== opencode mcp list: ${listed.signal ?? `exit ${listed.code}`}\n${masked(listed.out.trim())}`
+);
+console.log(mcp.report());
 
-  if (!resource)
-    throw new Error('the first session made no lease claim, so the refusal has no lease');
-  api.leases.clear();
-  const seeded = await fetch(`${api.base}/leases/claim`, {
-    method: 'POST',
-    headers: {'content-type': 'application/json'},
-    body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
-  });
-  console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
-  await ocSession(`OpenCode ${MAJOR}, another holder has the lease`, GATE_PROMPT);
-  console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
-  await api.close();
-  console.log(
-    `\n== the glue's record\n${existsSync(TRACE) ? masked(readFileSync(TRACE, 'utf8').trim()) : 'none'}`
-  );
-};
-
-if (SKILLS)
-  await skillsRun({
-    label: `OpenCode ${MAJOR}`,
-    skill: name => name,
-    ask: prompt => session(['run', '--model', MODEL, prompt], {cwd, command: opencode, env: ENV}),
-    api,
-    store: kept.store,
-    key: KEY,
-    masked,
-    cwd
-  });
-else await gateRun();
-if (SKILLS) await api.close();
+if (!resource)
+  throw new Error('the first session made no lease claim, so the refusal has no lease');
+api.leases.clear();
+const seeded = await fetch(`${api.base}/leases/claim`, {
+  method: 'POST',
+  headers: {'content-type': 'application/json'},
+  body: JSON.stringify({resource, holder: OTHER, rank: 10, takeoverAfter: 3600})
+});
+console.log(`\nseeded ${resource} for ${OTHER}: HTTP ${seeded.status}`);
+await ocSession(`OpenCode ${MAJOR}, another holder has the lease`, GATE_PROMPT);
+console.log(`  holder after: ${api.holderOf(resource) || 'none'}`);
+await api.close();
+console.log(
+  `\n== the glue's record\n${existsSync(TRACE) ? masked(readFileSync(TRACE, 'utf8').trim()) : 'none'}`
+);
 mcp.close();

@@ -12,13 +12,18 @@ stage_among() {
   exit 2
 }
 
-# Sets SPEND_UNTIL, the usage in dollars at which a run on the OpenRouter key $1 ends itself: the caller's own,
-# or SPEND_MAX past today's. Ends the script when there is no such number. The key goes to curl on its input,
-# since any process can read a command line.
-set_ceiling() {
+# For a run on a real model: sets OPENROUTER_KEY from ~/.env, and SPEND_UNTIL to the usage in dollars at which
+# the run ends itself, the caller's own or SPEND_MAX past today's. Ends the script when it has no key or no such
+# number. The key goes to curl on its input, since any process can read a command line.
+use_openrouter() {
+  OPENROUTER_KEY=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" 2> /dev/null | head -n 1 | tr -d "\"'") || OPENROUTER_KEY=
+  if [[ -z $OPENROUTER_KEY ]]; then
+    echo "no OPENROUTER_API_KEY in ~/.env" >&2
+    exit 1
+  fi
   if [[ -z ${SPEND_UNTIL:-} ]]; then
     SPEND_UNTIL=$(curl -fsS --connect-timeout 20 --max-time 60 --retry 3 \
-      -H @- https://openrouter.ai/api/v1/key <<< "authorization: Bearer $1" |
+      -H @- https://openrouter.ai/api/v1/key <<< "authorization: Bearer $OPENROUTER_KEY" |
       MAX=${SPEND_MAX:-1} node -e '
         const {usage} = JSON.parse(require("node:fs").readFileSync(0, "utf8") || "{}").data ?? {};
         if (typeof usage === "number") console.log((usage + Number(process.env.MAX)).toFixed(4));

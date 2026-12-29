@@ -115,6 +115,7 @@ test('a stage that a script does not have starts nothing', LINUX, t => {
         'opencode'
       ].map(name => [name, {STAGE: 'nonesuch'}]),
       ['codex', {STAGE: 'session'}],
+      ...['goose', 'opencode'].map(name => [name, {STAGE: 'skills'}]),
       // On a real model alone.
       ...['agy', 'goose', 'opencode'].map(name => [name, {STAGE: 'wrap'}]),
       // With no real model.
@@ -178,27 +179,34 @@ test("free.sh gives no stage what the caller's terminal exports", LINUX, t => {
 test('a run on a real model starts under a ceiling', LINUX, t => {
   const {run, done} = stages();
   try {
-    for (const script of ['goose.sh', 'opencode.sh']) {
-      const signed = {SIGNED: '1', STAGE: 'sweep', VERSIONS: '1'};
-      const run1 = run(script, signed);
-      t.equal(run1.status, 0, `${script}: ${run1.stderr}`);
-      t.equal(run1.started.length, 1, script);
-      t.ok(run1.started[0].includes('SPEND_UNTIL=1.2500'), script);
-      t.ok(
-        run(script, {...signed, SPEND_MAX: '3'}).started[0].includes('SPEND_UNTIL=3.2500'),
-        script
-      );
-      const own = run(script, {...signed, SPEND_UNTIL: '7', USAGE: ''});
-      t.ok(own.started[0].includes('SPEND_UNTIL=7'), `${script}: the caller's own`);
+    for (const script of ['goose.sh', 'opencode.sh'])
+      for (const paid of [{}, {SIGNED: '1', STAGE: 'sweep'}]) {
+        const ceilingWith = env => {
+          const {status, stderr, docker, started} = run(script, {VERSIONS: '1', ...paid, ...env});
+          const given = started.flat().filter(arg => arg.startsWith('SPEND_UNTIL='));
+          return {status, stderr, docker, given};
+        };
+        const label = `${script}, ${JSON.stringify(paid)}`;
+        const {status, stderr, given} = ceilingWith({});
+        t.equal(status, 0, `${label}: ${stderr}`);
+        t.deepEqual(given, ['SPEND_UNTIL=1.2500'], label);
+        t.deepEqual(ceilingWith({SPEND_MAX: '3'}).given, ['SPEND_UNTIL=3.2500'], label);
+        const own = ceilingWith({SPEND_UNTIL: '7', USAGE: ''});
+        t.deepEqual(own.given, ['SPEND_UNTIL=7'], `${label}: the caller's own`);
 
-      for (const env of [{USAGE: ''}, {USAGE: 'null'}, {SPEND_MAX: 'one'}, {SPEND_UNTIL: 'one'}]) {
-        const {status, stderr, docker} = run(script, {...signed, ...env});
-        const label = `${script}, ${JSON.stringify(env)}`;
-        t.equal(status, 1, label);
-        t.matchString(stderr, /no ceiling/, label);
-        t.deepEqual(docker, [], label);
+        for (const env of [
+          {USAGE: ''},
+          {USAGE: 'null'},
+          {SPEND_MAX: 'one'},
+          {SPEND_UNTIL: 'one'}
+        ]) {
+          const refused = ceilingWith(env);
+          const why = `${label}, ${JSON.stringify(env)}`;
+          t.equal(refused.status, 1, why);
+          t.matchString(refused.stderr, /no ceiling/, why);
+          t.deepEqual(refused.docker, [], why);
+        }
       }
-    }
   } finally {
     done();
   }
@@ -208,12 +216,12 @@ test("the model's key is on no command line", LINUX, t => {
   const {run, done} = stages();
   try {
     for (const script of ['goose.sh', 'opencode.sh'])
-      for (const env of [{}, {STAGE: 'skills'}, {SIGNED: '1', STAGE: 'sweep'}]) {
+      for (const env of [{}, {SIGNED: '1', STAGE: 'sweep'}]) {
         const {curl, docker, header, started} = run(script, env);
         const label = `${script}, ${JSON.stringify(env)}`;
         t.ok(started.length > 0, label);
         t.notOk(`${curl}${docker.flat().join(' ')}`.includes(KEY), label);
-        if (env.SIGNED) t.equal(header, `authorization: Bearer ${KEY}`, label);
+        t.equal(header, `authorization: Bearer ${KEY}`, label);
       }
   } finally {
     done();
@@ -269,42 +277,59 @@ test('a run stops at its ceiling, and when the usage cannot be read', async t =>
   t.matchString((await reasonsOver(['0.5', undefined, {}], '1'))[2], /could not be read/);
 });
 
+/** Runs `stage` as a program of its own, with `args`, one of the containers' modules before them. */
+const program = (stage, module, args, env = process.env) =>
+  spawnSync(
+    process.execPath,
+    [
+      '-e',
+      `(${stage})(...${JSON.stringify([new URL(`containers/${module}`, import.meta.url).href, ...args])})`
+    ],
+    {encoding: 'utf8', env, timeout: 9_000}
+  );
+
+test('a stage ends as its run must stop, and by itself before that', t => {
+  const stage = async (skillsRun, usage) => {
+    globalThis.fetch = async () => Response.json({data: {usage}});
+    const {holdCeiling} = await import(skillsRun);
+    holdCeiling('made-up', '1');
+    setTimeout(() => console.log('its own end'), 500);
+  };
+  const past = program(stage, 'skills-run.mjs', [1.5]);
+  t.equal(past.status, 3, past.stderr);
+  t.equal(past.stdout.trim(), "== stopped: the key's usage is $1.5000, past the ceiling of $1");
+  const under = program(stage, 'skills-run.mjs', [0.5]);
+  t.equal(under.status, 0, under.stderr);
+  t.equal(under.stdout.trim(), 'its own end');
+});
+
 test("Codex's refreshed sign-in goes back to the volume, however the run ends", LINUX, t => {
+  const stage = async (codexHome, end) => {
+    const {readFileSync, writeFileSync} = process.getBuiltinModule('node:fs');
+    const {signedHome} = await import(codexHome);
+    writeFileSync(`${signedHome('one')}/auth.json`, 'after');
+    if (end === 'a second home')
+      console.log('second:', readFileSync(`${signedHome('two')}/auth.json`, 'utf8'));
+    if (end === 'a throw') throw new Error('a half-written line');
+    if (end === 'a stop') {
+      process.kill(process.pid, 'SIGTERM');
+      await new Promise(resolve => setTimeout(resolve, 5_000));
+    }
+  };
   const home = scratch();
   try {
     const kept = join(home, 'codex-signin', 'auth.json');
     mkdirSync(join(home, 'codex-signin'));
-    const stage = body =>
-      spawnSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          `import {writeFileSync} from 'node:fs';
-           const {signedHome} = await import(${JSON.stringify(new URL('containers/codex-home.mjs', import.meta.url).href)});
-           const refresh = (home, text) => writeFileSync(home + '/auth.json', text);
-           ${body}`
-        ],
-        {encoding: 'utf8', env: {...process.env, HOME: home}, timeout: 30_000}
-      );
-    const ends = {
-      'at its end': '',
-      'by a throw': "throw new Error('a half-written line');",
-      'by a stop':
-        "process.kill(process.pid, 'SIGTERM'); await new Promise(r => setTimeout(r, 20_000));"
-    };
-    for (const [how, end] of Object.entries(ends)) {
+    for (const end of ['nothing more', 'a throw', 'a stop', 'a second home']) {
       writeFileSync(kept, 'before');
-      const {stdout, stderr} = stage(`refresh(signedHome('one'), 'after'); ${end}`);
-      t.equal(readFileSync(kept, 'utf8'), 'after', `${how}: ${stdout}${stderr}`);
+      const {stdout, stderr} = program(stage, 'codex-home.mjs', [end], {
+        ...process.env,
+        HOME: home
+      });
+      t.equal(readFileSync(kept, 'utf8'), 'after', `${end}: ${stdout}${stderr}`);
+      if (end === 'a second home')
+        t.matchString(stdout, /^second: after$/m, 'which starts from it');
     }
-    writeFileSync(kept, 'before');
-    const second = stage(
-      `refresh(signedHome('one'), 'after');
-       const {readFileSync} = await import('node:fs');
-       console.log('second: ' + readFileSync(signedHome('two') + '/auth.json', 'utf8'));`
-    );
-    t.matchString(second.stdout, /^second: after$/m, 'a second home starts from it');
   } finally {
     removeAll(home);
   }

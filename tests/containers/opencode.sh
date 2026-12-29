@@ -6,7 +6,6 @@
 # alone. Needs the image pc-test-base.
 #
 #   tests/containers/opencode.sh [<commit> | --tree]   (HEAD by default; --tree installs the working tree)
-#   STAGE=skills runs skills.sh's measurement in place of the gate's sessions.
 #   STAGE=reflect runs what /pc reflect does over sessions typed in each version's terminal interface,
 #   with a stand-in model: no key, at no cost. STAGE=sweep runs what a whole /sweep does, the same way,
 #   STAGE=screen what a person sees whose session lacks a key or the checkout, the plugin from a Git spec,
@@ -16,8 +15,8 @@
 #   SIGNED=1 with STAGE=reflect, sweep, or wrap runs that command whole on a real model, on the credit of
 #   the OpenRouter key; NOTES=<n> has the sweep summarize that many notes, 3 by default. DeepSeek's pro model
 #   by default.
-#   It ends itself at SPEND_MAX dollars, 1 by default, or at SPEND_UNTIL, the key's usage that several
-#   calls share as one ceiling.
+#   A run on the key ends itself at SPEND_MAX dollars, 1 by default, or at SPEND_UNTIL, the key's usage that
+#   several calls share as one ceiling.
 #   MODEL=openrouter/<provider>/<model> picks another model; deepseek-v4.1-flash by default elsewhere.
 #   VERSIONS=1 or 2 runs one version alone.
 
@@ -28,15 +27,11 @@ repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 if [[ ${SIGNED:-} == 1 ]]; then
   stage_among reflect sweep wrap
 else
-  stage_among '' skills reflect screen sessions sweep
+  stage_among '' reflect screen sessions sweep
 fi
 ref=$(ref_of "$repo" "${1:-}")
-key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" 2> /dev/null | head -n 1 | tr -d "\"'") || key=
-if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|screen|sessions|sweep)$ ) ]]; then
-  echo "no OPENROUTER_API_KEY in ~/.env" >&2
-  exit 1
-fi
-if [[ ${SIGNED:-} == 1 ]]; then set_ceiling "$key"; fi
+# With no real model asked for, each stage but the default is on a stand-in.
+if [[ ${SIGNED:-} == 1 || -z ${STAGE:-} ]]; then use_openrouter; fi
 
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/program-clerk/opencode
 case $(uname -m) in
@@ -84,7 +79,7 @@ read -r -a versions <<< "${VERSIONS:-1 2}"
 for major in "${versions[@]}"; do
   dir=$(opencode_of "$major")
   if [[ ${SIGNED:-} == 1 ]]; then
-    if OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 \
+    if OPENROUTER_API_KEY=$OPENROUTER_KEY docker run --rm --init --label program-clerk.test=1 \
       --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
       -e OPENROUTER_API_KEY -e SPEND_UNTIL="$SPEND_UNTIL" -e OPENCODE_MAJOR="$major" -e STAGE -e PROMPT -e NOTES="${NOTES:-3}" -e LONG -e REF="$ref" \
       -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4-pro-0813}" \
@@ -94,7 +89,7 @@ for major in "${versions[@]}"; do
     fi
     continue
   fi
-  if [[ ${STAGE:-} =~ ^(reflect|screen|sessions|sweep)$ ]]; then
+  if [[ -n ${STAGE:-} ]]; then
     network=(--network none)
     if [[ $major == 1 ]]; then network=(--add-host api.programclerk.dev:127.0.0.1); fi
     if docker run --rm --init --label program-clerk.test=1 --name "pc-test-opencode-$major-$$" \
@@ -105,9 +100,9 @@ for major in "${versions[@]}"; do
     fi
     continue
   fi
-  if OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 \
+  if OPENROUTER_API_KEY=$OPENROUTER_KEY docker run --rm --init --label program-clerk.test=1 \
     --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
-    -e OPENROUTER_API_KEY -e OPENCODE_MAJOR="$major" -e STAGE="${STAGE:-gate}" \
+    -e OPENROUTER_API_KEY -e SPEND_UNTIL="$SPEND_UNTIL" -e OPENCODE_MAJOR="$major" \
     -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4.1-flash-1017}" \
     -v "$dir:/opencode:ro" -e OPENCODE_BIN=/opencode/opencode \
     -v "$repo:/src:ro" -e REF="$ref" \

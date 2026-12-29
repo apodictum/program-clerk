@@ -639,8 +639,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   first.
 - **`tests/test-stages.mjs` holds what a stage may spend,** with stand-ins for `docker` and `curl`.
   A script names its stages to `stage_among` (`lib.sh`), since one it doesn't know would run its
-  default, so a new stage joins that list. A run on the OpenRouter key takes its ceiling from
-  `set_ceiling`.
+  default, so a new stage joins that list. A run on the OpenRouter key takes the key and its ceiling
+  from `use_openrouter`, and what runs inside holds it, by `holdCeiling` or `stopReason`
+  (`skills-run.mjs`).
 - **The stages on the real server are `account.sh`, `agy-account.sh`, and `wrap.sh`,** in the
   throwaway project `pc-test-sandbox`; the others run on a stand-in. They stop before saving the key
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test

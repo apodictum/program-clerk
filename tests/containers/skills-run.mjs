@@ -3,6 +3,7 @@
 
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
 
 const MARKER = `marker-${Date.now().toString(36)}`;
 // OpenRouter counts a call a moment after it ends (a guess, read nowhere); a later read is the cost.
@@ -43,6 +44,18 @@ export const stopReason = (key, until) => {
       ? `the key's usage is $${used.toFixed(4)}, past the ceiling of $${until}`
       : null;
   };
+};
+
+/** Ends the stage, and its container with it, once it must stop; a stage that ends before is not held up. */
+export const holdCeiling = async (key, until) => {
+  const mustStop = stopReason(key, until);
+  let reason = await mustStop();
+  while (reason === null) {
+    await sleep(SPEND_EVERY_MS, null, {ref: false});
+    reason = await mustStop();
+  }
+  console.log(`== stopped: ${reason}`);
+  process.exit(3);
 };
 
 // `ask(prompt)` answers a session's `{code, signal, out}`; `skill(name)` names a skill as the
