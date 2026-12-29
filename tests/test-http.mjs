@@ -48,6 +48,7 @@ test('which answers a call sends again, how often, and the remembered outage', a
       'GET /r-maybe': ['503:databaseUnavailable', '200'],
       'GET /r-gateway': ['502'],
       'GET /r-again': ['502', '200'],
+      'POST /w-between': ['502'],
       'POST /r-query': ['503', '200']
     })
   );
@@ -102,6 +103,8 @@ test('which answers a call sends again, how often, and the remembered outage', a
   t.equal(sent('/r-gateway'), 4, 'while remembered, a call tries once');
   answer = await call(conn, '/r-again', {deadline: deadline(), env});
   t.deepEqual([answer?.status, sent('/r-again')], [502, 1], 'still once on the next path');
+  await call(conn, '/w-between', {method: 'POST', body: {}, deadline: deadline(), env});
+  t.ok(existsSync(marker), "a write's 502 is the outage's own answer, and doesn't end it");
   answer = await call(conn, '/r-again', {deadline: deadline(), env});
   t.equal(answer?.status, 200);
   t.notOk(existsSync(marker), 'an answer ends the outage');
@@ -205,8 +208,77 @@ test('a call stops at its deadline', async t => {
   });
   t.equal(answer?.status, 502, 'the answer it had');
   t.ok(Date.now() - began < 1000, 'without a wait past the deadline');
+  t.ok(existsSync(outageMarker(env)), 'and the outage is remembered');
   await server.close();
   removeAll(home);
+});
+
+test('a server that takes the connection and never answers is remembered as out', async t => {
+  const {conn, asked, close} = await slowServer({});
+  const ask = async (home, more) => {
+    const env = {XDG_CACHE_HOME: join(home, 'cache'), PROGRAM_CLERK_RETRY_DELAYS: '20 5000'};
+    const before = asked.length;
+    const answer = await call(conn, '/silent', {env, ...more});
+    return [answer, asked.length - before, existsSync(outageMarker(env))];
+  };
+  const home = scratch();
+  const other = scratch();
+  try {
+    const budget = () => ({timeout: 100, deadline: Date.now() + 1000});
+    t.deepEqual(await ask(home, budget()), [null, 2, true], 'once its budget has no more tries');
+    t.deepEqual(await ask(home, budget()), [null, 1, true], 'and the next call tries once');
+    t.deepEqual(
+      await ask(other, {timeout: 2000, deadline: Date.now() + 100}),
+      [null, 1, false],
+      'a try that its budget cut short says nothing of the server'
+    );
+  } finally {
+    await close();
+    removeAll(home);
+    removeAll(other);
+  }
+});
+
+test("a hook's call and a script's request send the same things again", async t => {
+  const own = globalThis.fetch;
+  const failed = code => () => {
+    throw Object.assign(new TypeError('fetch failed'), {cause: {code}});
+  };
+  const answers = (status, body) => () => new Response(body, {status});
+  const cases = [
+    ['no connection', failed('ECONNREFUSED'), [true, true]],
+    ['a connection that timed out', failed('UND_ERR_CONNECT_TIMEOUT'), [true, true]],
+    ['no route', failed('ENETUNREACH'), [true, true]],
+    ['a resolver that is out', failed('EAI_AGAIN'), [true, true]],
+    ['a connection dropped', failed('ECONNRESET'), [true, false]],
+    ['an unknown host', failed('ENOTFOUND'), [false, false]],
+    ["a balancer's 503", answers(503, 'Service Unavailable'), [true, true]],
+    ['a 503 that may have applied', answers(503, '{"code":"databaseUnavailable"}'), [true, false]],
+    ['a 502', answers(502, ''), [true, false]],
+    ['a 500', answers(500, ''), [false, false]]
+  ];
+  const conn = {base: 'http://127.0.0.1', key: 'k'};
+  try {
+    for (const [what, first, expected] of cases) {
+      const goesAgain = async (send, method) => {
+        const home = scratch();
+        let sent = 0;
+        globalThis.fetch = async () => (++sent === 1 ? first() : new Response('{}', {status: 200}));
+        const env = {XDG_CACHE_HOME: join(home, 'cache'), PROGRAM_CLERK_RETRY_DELAYS: '1 1'};
+        await send(conn, '/x', {method, env, wait: async () => {}});
+        removeAll(home);
+        return sent === 2;
+      };
+      for (const send of [call, request])
+        t.deepEqual(
+          [await goesAgain(send, 'GET'), await goesAgain(send, 'POST')],
+          expected,
+          `${what}, a read and a write by ${send.name}`
+        );
+    }
+  } finally {
+    globalThis.fetch = own;
+  }
 });
 
 // Answers as the server does a call that runs for minutes: a space every `SPACE_MS` while it works.

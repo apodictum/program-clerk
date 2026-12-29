@@ -17,8 +17,10 @@ import {
   claimOwn,
   dropToken,
   heldNowLine,
+  isResting,
   itemsTaken,
   lookup,
+  markRest,
   markSubordinate,
   readHolder,
   readSession,
@@ -52,11 +54,12 @@ const leaseNews = async (conn, payload, sessionId) => {
   const {resource, role} = session;
   const me = holderOf(sessionId);
   const now = secondsNow();
-  if (now - readStamp(me, resource) < RENEW_EVERY) return '';
+  if (now - readStamp(me, resource) < RENEW_EVERY || isResting(me, resource, now)) return '';
   if (outsideLease(session.top, session.mode)) return '';
   // A claim through MCP leaves no token here, and another session's lookup overwrites the record.
   const held = tokenOf(me, resource) !== '' || readHolder(resource)?.holder === me;
   let seen = await lookup(conn, resource, now, deadline);
+  if (!seen) markRest(me, resource, now);
   if (!seen || seen.refused) return '';
   if (!seen.holder) {
     seen = await claimOwn(conn, resource, me, now, deadline);

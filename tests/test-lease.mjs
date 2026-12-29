@@ -397,6 +397,49 @@ test('the gate and the after-tool hook keep a session lease alive', async t => {
   removeAll(home);
 });
 
+test('an outage costs a hook its budget once, and the tool calls after it one check a minute', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  let out = () => new Promise(() => {});
+  const server = await fakeServer({
+    ...settingsRoute(undefined),
+    'GET /leases': () => out(),
+    'GET /system/notices': () => out()
+  });
+  const env = hookEnv(home, server.base);
+  const lookups = () => server.requests.filter(q => q.path === '/leases').length;
+  const mark = join(home, 'cache', 'program-clerk', 'outage');
+
+  const shipped = {...env};
+  delete shipped.PROGRAM_CLERK_HOOK_BUDGET_MS;
+  delete shipped.PROGRAM_CLERK_RETRY_DELAYS;
+  let r = await runHook('lease-gate.mjs', edit(join(repo, 'a.txt'), S1, repo), shipped);
+  t.deepEqual([r.code, r.stderr], [0, ''], 'an edit goes through when the server never answers');
+  t.ok(existsSync(mark), 'and the outage is remembered within the budget that ships');
+
+  out = () => ({status: 502, body: {}});
+  let before = lookups();
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  t.equal(lookups(), before + 1, 'a tool call checks the lease once');
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  t.equal(lookups(), before + 1, 'the next one within the minute does not');
+  before = lookups();
+  await runHook('lease-gate.mjs', edit(join(repo, 'a.txt'), S1, repo), env);
+  t.equal(lookups(), before + 1, 'an edit always does, so the gate is back with the server');
+
+  for (const name of readdirSync(leaseDir(home)))
+    if (name.endsWith('.unanswered')) writeFileSync(join(leaseDir(home), name), '0');
+  out = () => ({body: {items: [], notices: []}});
+  await runHook('after-tool.mjs', after(repo, S1), env);
+  t.equal(
+    server.holderOf(`${ROLE}@${host}:${repo}`),
+    ME1,
+    'a minute later, a tool call claims the checkout'
+  );
+  await server.close();
+  removeAll(home);
+});
+
 test('a stranded release is finished by the next session, and a lost lease is said once', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));

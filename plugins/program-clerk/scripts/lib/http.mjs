@@ -99,17 +99,40 @@ export const suspendedLine = answer => {
     : `[pc] ${text} Until the account is back, the plugin and its tools do nothing.`;
 };
 
-const failureOf = error => {
-  const code = error?.cause?.code;
-  if (code === 'ECONNREFUSED') return 'refused';
-  if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return 'timeout';
-  return 'dropped';
+// No connection was made, so the request was never sent.
+const NOT_SENT = new Set([
+  'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EHOSTDOWN',
+  'ENETDOWN',
+  'EAI_AGAIN'
+]);
+
+// Sent again: a request never sent, a read whose connection failed, a 502, 503, or 504 whose error says
+// to retry, and, with no step named, a 503 that applied nothing, or any read. A balancer's own 503 has no
+// code, and never reached the server. An unknown host never, nor a suspended account's 503.
+const repeatable = (answer, failure, isRead) => {
+  if (failure !== null) {
+    const code = failure?.cause?.code ?? failure?.code;
+    if (code === 'ENOTFOUND') return false;
+    return NOT_SENT.has(code) || isRead;
+  }
+  const said = saidOf(answer, isRead);
+  if (said !== undefined) return said;
+  if (answer.status === 502 || answer.status === 504) return isRead;
+  if (answer.status !== 503) return false;
+  const code = codeOf(answer.text);
+  return code !== SUSPENDED && (code === undefined || APPLIED_NOTHING.has(code) || isRead);
 };
 
-// Sent again: a connection never made, a 502, 503, or 504 whose error says to retry, and, with no
-// step named, a 503 whose code applied nothing, or any read. A suspended account's 503 never. After
-// the last delay the outage is remembered, and while it is, a call tries once, until any answer
-// ends it. `{status, text}`, or null with no answer.
+/** Whether an answer shows that the server is back. */
+const endsOutage = answer =>
+  answer !== null && (!BETWEEN.has(answer.status) || isSuspended(answer));
+
+// For a hook: a few tries within its deadline. Once they are spent the outage is remembered, and while it
+// is, a call tries once. `{status, text}`, or null with no answer.
 export const call = async (
   conn,
   path,
@@ -130,11 +153,12 @@ export const call = async (
   const marker = outageMarker(env);
   const delays = delaysOf(env);
   const end = deadline ?? Date.now() + timeout * 3;
+  let isOut = false;
   for (let i = 0; ; ++i) {
     const left = end - Date.now();
     if (left <= 0) return null;
     let answer = null;
-    let failure = '';
+    let failure = null;
     try {
       const response = await fetch(conn.base + path, {
         method,
@@ -144,26 +168,20 @@ export const call = async (
       });
       answer = {status: response.status, text: await response.text()};
     } catch (error) {
-      failure = failureOf(error);
+      failure = error;
     }
-    const status = answer?.status ?? 0;
-    const code = status === 503 ? codeOf(answer.text) : undefined;
-    const repeat =
-      saidOf(answer, isRead) ??
-      (code !== SUSPENDED &&
-        (failure === 'refused' ||
-          APPLIED_NOTHING.has(code) ||
-          (isRead && (failure !== '' || status === 502 || status === 503 || status === 504))));
-    if (!repeat) {
-      if (answer) rmSync(marker, {force: true});
+    if (!repeatable(answer, failure, isRead)) {
+      if (endsOutage(answer)) rmSync(marker, {force: true});
       return answer;
     }
+    // A try that the deadline cut short says nothing of the server.
+    isOut ||= left >= timeout || failure?.name !== 'TimeoutError';
+    if (existsSync(marker)) return answer;
     const delay = delays[i];
-    if (delay === undefined) {
-      outageStart(marker, Date.now());
+    if (delay === undefined || Date.now() + delay >= end) {
+      if (isOut) outageStart(marker, Date.now());
       return answer;
     }
-    if (existsSync(marker) || Date.now() + delay >= end) return answer;
     await sleep(delay);
   }
 };
@@ -195,16 +213,6 @@ export const refusalOf = (answer, what) => {
 const RATE_WAIT_MS = 5 * 60_000;
 export const OUTAGE_WAIT_MS = 90_000;
 const STEPS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
-// No connection was made, so the request was never sent.
-const NOT_SENT = new Set([
-  'ECONNREFUSED',
-  'UND_ERR_CONNECT_TIMEOUT',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'EHOSTDOWN',
-  'ENETDOWN',
-  'EAI_AGAIN'
-]);
 
 /** The outage's first failure: the time the mark holds, or `at`, marked now when none stands. */
 const outageStart = (marker, at) => {
@@ -221,20 +229,6 @@ const outageStart = (marker, at) => {
   } catch {
     return at;
   }
-};
-
-const repeatable = (answer, failure, isRead) => {
-  if (failure !== null) {
-    const code = failure?.cause?.code ?? failure?.code;
-    if (code === 'ENOTFOUND') return false;
-    return NOT_SENT.has(code) || isRead;
-  }
-  const said = saidOf(answer, isRead);
-  if (said !== undefined) return said;
-  if (answer.status === 502 || answer.status === 504) return isRead;
-  if (answer.status !== 503) return false;
-  const code = codeOf(answer.text);
-  return code !== SUSPENDED && (code === undefined || APPLIED_NOTHING.has(code) || isRead);
 };
 
 // Under a balancer's usual 60 s, and past two of the spaces the server sends, one every 15 s, while
@@ -328,7 +322,7 @@ export const request = async (
       continue;
     }
     if (!repeatable(answer, failure, isRead)) {
-      if (answer) rmSync(marker, {force: true});
+      if (endsOutage(answer)) rmSync(marker, {force: true});
       const suspended = suspendedLine(answer);
       if (suspended !== null) throw new Error(suspended);
       return !isRead && answer !== null && cutShort(answer) ? null : answer;

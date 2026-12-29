@@ -1,4 +1,4 @@
-import {mkdirSync, writeFileSync, existsSync} from 'node:fs';
+import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {join} from 'node:path';
 import test from 'tape-six';
@@ -98,10 +98,13 @@ test('a write is not sent again after an answer that may have applied it', async
   const s = await serve([[502]]);
   await withHome(async env => {
     const c = clock();
+    mkdirSync(join(env.XDG_CACHE_HOME, 'program-clerk'), {recursive: true});
+    writeFileSync(outageMarker(env), `${new Date(c.at - 30_000).toISOString()}\n`);
     const answer = await request(s.conn, '/x', {method: 'PUT', body: 'text', env, ...c});
     t.equal(answer.status, 502);
     t.equal(s.count(), 1);
     t.deepEqual(c.waits, []);
+    t.ok(existsSync(outageMarker(env)), "a write's 502 doesn't end the outage");
   });
   await s.close();
 });

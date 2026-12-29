@@ -99,10 +99,13 @@ What each harness loads:
 - **A hook reads its folder from the payload alone.** The adapter gives `cwd` as text, `''` for
   none, and `topOf('')` is `''`: Antigravity runs a hook in the plugin's own folder, which
   `process.cwd()` or `git -C ''` would read as the session's checkout.
-- **A hook never waits out an outage; a script does.** The hooks' `call` tries once while another
-  call's outage mark stands; a script's `request` waits until the outage's first failure plus its
-  window. Both send a 502, 503, or 504 again by its error's `next` and `applied`, else by
-  `lib/http.mjs`'s lists of codes. A 500 is final whatever it says.
+- **A hook never waits out an outage; a script does.** The hooks' `call` remembers an outage once
+  its budget has no more tries, and tries once while the mark stands; a script's `request` waits
+  until the outage's first failure plus its window. One rule, `repeatable` in `lib/http.mjs`, says
+  what both send again: a 502, 503, or 504 by its error's `next` and `applied`, else by the lists of
+  codes, a balancer's 503, which has none, included. A 500 is final whatever it says. No 502, 503,
+  or 504 ends the outage, but for a suspended account's. After a lookup with no answer, a tool call
+  checks the lease once a minute, and an edit each time, so the gate is back when the server is.
 - **A script's `request` gives up on silence, however long the answer takes.** On a call that runs
   for minutes the server sends a space every 15 s until its JSON; when the work fails by then, the
   200 ends blank, which `request` gives a write's caller as no answer.

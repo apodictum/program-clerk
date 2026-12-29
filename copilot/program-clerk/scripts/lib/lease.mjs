@@ -36,6 +36,8 @@ export const MODES = ['checkout', 'repository'];
 
 // A lookup is trusted this long, so a burst of edits costs one request.
 export const LOOKUP_TTL = 10;
+// After a lookup with no answer, a tool call's next one waits this long.
+const LOOKUP_REST = 60;
 // The harness says how long a session's lease lives.
 const {name: HARNESS, lease: POLICY} = callerOf();
 export const RENEW_EVERY = POLICY.renewEvery;
@@ -303,6 +305,15 @@ export const readStamp = (holder, resource, env = process.env) => {
 
 export const saveStamp = (holder, resource, seconds, env = process.env) =>
   writeSafely(stampFile(holder, resource, env), String(seconds));
+
+const restFile = (holder, resource, env) => `${ownFile(holder, resource, env)}.unanswered`;
+
+/** Whether this session's last lookup for a tool call got no answer, under a minute ago. */
+export const isResting = (holder, resource, now, env = process.env) =>
+  now - (Number(readText(restFile(holder, resource, env)).trim()) || 0) < LOOKUP_REST;
+
+export const markRest = (holder, resource, seconds, env = process.env) =>
+  writeSafely(restFile(holder, resource, env), String(seconds));
 
 export const forgetLease = (holder, resource, env = process.env) => {
   rmSync(holderFile(resource, env), {force: true});
