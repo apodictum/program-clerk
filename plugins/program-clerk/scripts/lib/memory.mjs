@@ -2,7 +2,6 @@
 // that names its checkout.
 
 import {existsSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {basename, join} from 'node:path';
 import {claudeFolderOf} from './account-rules.mjs';
 import {hashOf, projectsDirOf, readText, stateDir, writePrivate} from './common.mjs';
@@ -202,7 +201,7 @@ const KIRO_EXPORT = /^kiro-memories(?:-\d+)?\.jsonl$/;
 
 /** Kiro's: the newest export, a `Global` memory for every project, and one of a repository by Kiro's name. */
 export const kiroMemory = env => {
-  const folder = join(env.HOME || homedir(), 'Downloads');
+  const folder = join(homeFolderOf(env), 'Downloads');
   const [path] = namesIn(folder)
     .filter(name => KIRO_EXPORT.test(name))
     .map(name => join(folder, name))

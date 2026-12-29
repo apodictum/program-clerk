@@ -14,6 +14,7 @@ import {
   hookEnv,
   host,
   makeRepo,
+  NO_HOME,
   removeAll,
   runHook,
   scratch,
@@ -46,7 +47,7 @@ test("a script's harness is the one whose agent ran it, by the variable its sess
   };
   for (const [name, harness] of Object.entries(names)) {
     t.equal(callerOf([], {[name]: id}).name, harness, name);
-    t.equal(sessionOf({[name]: id}), id, `${name} names the session too`);
+    t.equal(sessionOf({...NO_HOME, [name]: id}), id, `${name} names the session too`);
     const inside = {CLAUDE_CODE_SESSION_ID: 'c', [name]: id};
     t.equal(callerOf([], inside).name, 'claude-code', 'both read the same variable first');
   }

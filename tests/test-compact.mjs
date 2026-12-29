@@ -13,7 +13,7 @@ import {
   planPathFor,
   run
 } from '../plugins/program-clerk/scripts/lib/compact.mjs';
-import {fakeServer, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, NO_HOME, removeAll, scratch, tempAt} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const FOLDER = 'projects/p/logs';
@@ -149,6 +149,7 @@ const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
     CLAUDE_CODE_SESSION_ID: SESSION,
+    ...NO_HOME,
     XDG_CACHE_HOME: join(dir, 'cache'),
     XDG_STATE_HOME: join(dir, 'state')
   };
@@ -642,6 +643,7 @@ test("in OpenCode the summary file is in OpenCode's own folder of the temp folde
   const setup = await setUp();
   delete setup.env.CLAUDE_CODE_SESSION_ID;
   setup.env.OPENCODE_SESSION_ID = 'ses_a';
+  const undo = tempAt(setup.dir);
   try {
     const {sheet} = await planned(setup);
     const made = dirname(sheet.summaryFile);
@@ -649,6 +651,7 @@ test("in OpenCode the summary file is in OpenCode's own folder of the temp folde
     t.equal(await setup.compact(['execute', FOLDER]), 0, 'which the script takes for its own');
     t.notOk(existsSync(made));
   } finally {
+    undo();
     await setup.done();
   }
 });

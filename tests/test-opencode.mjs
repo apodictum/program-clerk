@@ -23,7 +23,16 @@ import {
   SWEEP_TOOLS,
   wholeListAddress
 } from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  fakeServer,
+  hookEnv,
+  host,
+  makeRepo,
+  NO_HOME,
+  removeAll,
+  runHook,
+  scratch
+} from './helpers.mjs';
 
 const ROOT = unixOf(fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url)));
 const S1 = 'ses_aaaa1111beef';
@@ -94,7 +103,7 @@ test("OpenCode's adapter: the payload as the entry sends it, text answers, exit 
 });
 
 test("a script learns OpenCode's session from OPENCODE_SESSION_ID", t => {
-  t.equal(sessionOf({OPENCODE_SESSION_ID: S1}), S1);
+  t.equal(sessionOf({...NO_HOME, OPENCODE_SESSION_ID: S1}), S1);
   t.equal(sessionOf({CLAUDE_CODE_SESSION_ID: 'c', OPENCODE_SESSION_ID: S1}), 'c');
   t.equal(sessionOf({}), '');
 });

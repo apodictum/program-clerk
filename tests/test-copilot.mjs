@@ -8,7 +8,16 @@ import test from 'tape-six';
 import {copilotAgent, copilotFile} from '../copilot-agents.mjs';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  fakeServer,
+  hookEnv,
+  host,
+  makeRepo,
+  NO_HOME,
+  removeAll,
+  runHook,
+  scratch
+} from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PACKAGE = join(ROOT, 'copilot/program-clerk');
@@ -106,7 +115,7 @@ test("Copilot's adapter: an apply_patch's files, an edit's path, and Copilot's o
 });
 
 test("Copilot's sessions: COPILOT_AGENT_SESSION_ID names one to scripts, as its hooks' sessionId", t => {
-  t.equal(sessionOf({COPILOT_AGENT_SESSION_ID: S1}), S1);
+  t.equal(sessionOf({...NO_HOME, COPILOT_AGENT_SESSION_ID: S1}), S1);
   t.equal(sessionTagOf(S1), '685e22c7');
   t.notEqual(holderOf(S1), holderOf(S2));
 });

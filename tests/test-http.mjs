@@ -2,7 +2,7 @@ import test from 'tape-six';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {dirname, join} from 'node:path';
-import {DEAD, fakeServer, removeAll, scratch} from './helpers.mjs';
+import {DEAD, fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
 import {
   call,
   outageMarker,
@@ -278,9 +278,15 @@ test("a write's answer that ends with no JSON is none, since its work failed par
 
 test("the dead address is below each system's range for listen(0), so no test server answers there", async t => {
   t.ok(Number(new URL(DEAD).port) < 32768, 'below Linux 32768, and macOS and Windows 49152');
-  t.equal(
-    await call({base: DEAD, key: 'k'}, '/x', {deadline: Date.now() + 2000}),
-    null,
-    'and answers nothing'
-  );
+  const home = scratch();
+  const env = hookEnv(home, null);
+  try {
+    t.equal(
+      await call({base: DEAD, key: 'k'}, '/x', {deadline: Date.now() + 2000, env}),
+      null,
+      'and answers nothing'
+    );
+  } finally {
+    removeAll(home);
+  }
 });

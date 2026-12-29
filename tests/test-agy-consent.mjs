@@ -120,7 +120,7 @@ test(
     const home = scratch();
     const repo = makeRepo(join(home, 'repo'));
     const {PATH, above} = standInPs(home);
-    const env = {...hookEnv(home, null), HOME: home, PATH};
+    const env = {...hookEnv(home, null), PATH};
     const queue = `node "${script('queue')}" list demo`;
     let calls = 0;
     const call = (session, command = queue, agent = session, more = {}) => ({

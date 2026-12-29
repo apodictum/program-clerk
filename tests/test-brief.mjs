@@ -485,16 +485,23 @@ test('the app the server names: its origin from a 200 with a web address, and no
     [{body: {url: 'mailto:someone@example.com'}}, null],
     [{body: {url: 'http://['}}, null]
   ];
-  for (const [answer, expected] of answers) {
-    const server = await fakeServer({'GET /system/app': answer});
-    try {
-      const app = await appOf({base: server.base, key: ''});
-      t.equal(app, expected === 'self' ? server.base : expected, JSON.stringify(answer));
-    } finally {
-      await server.close();
+  const home = scratch();
+  const env = hookEnv(home, null);
+  try {
+    for (const [answer, expected] of answers) {
+      const server = await fakeServer({'GET /system/app': answer});
+      try {
+        const app = await appOf({base: server.base, key: ''}, {env});
+        t.equal(app, expected === 'self' ? server.base : expected, JSON.stringify(answer));
+      } finally {
+        await server.close();
+      }
     }
+    const deadline = Date.now() + 500;
+    t.equal(await appOf({base: DEAD, key: ''}, {deadline, env}), null, 'no answer');
+  } finally {
+    removeAll(home);
   }
-  t.equal(await appOf({base: DEAD, key: ''}, {deadline: Date.now() + 500}), null, 'no answer');
 });
 
 test('handoffs waiting in other projects, and returned to their filer', t => {

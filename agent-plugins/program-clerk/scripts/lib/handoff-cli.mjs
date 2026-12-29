@@ -227,14 +227,14 @@ const NEXT = {
  * Files a handoff to the checkout at `path` and attaches its patch. The key is made of what is sent, so the
  * same command again finds the handoff it filed, and mends one whose upload failed.
  */
-const send = async ({conn, path, opts, env}) => {
+const send = async ({conn, path, opts, env, cwd}) => {
   const holder = holderFrom(env);
   if (holder === null) throw new Error('this session has no id to sign the handoff with');
   const bytes = patchToSend(opts);
   const body = readFileSync(opts.bodyFile, 'utf8');
   const target = await who({conn, path, env});
   const {kind = 'apply-patch', to = target.to} = opts;
-  const here = topOf(process.cwd());
+  const here = topOf(cwd);
   const repo = here && remoteOf(here);
   const cut = holder.lastIndexOf('/');
   const answer = await request(conn, '/handoffs', {
@@ -333,7 +333,10 @@ const COMMANDS = {
   remove: {words: 1, flags: ['json']}
 };
 
-export const run = async (argv, {env = process.env, out = line => console.log(line)} = {}) => {
+export const run = async (
+  argv,
+  {env = process.env, cwd = process.cwd(), out = line => console.log(line)} = {}
+) => {
   if (asksHelp(argv)) {
     out(USAGE);
     return;
@@ -349,7 +352,7 @@ export const run = async (argv, {env = process.env, out = line => console.log(li
     if (command === 'remove') return removeWorktree(arg);
     const conn = keyedConnection(env);
     if (command === 'who') return who({conn, path: arg ?? '.', env});
-    if (command === 'send') return send({conn, path: arg, opts, env});
+    if (command === 'send') return send({conn, path: arg, opts, env, cwd});
     if (command === 'attach') return attach({conn, id: arg, opts, env});
     if (command === 'verify') return verify({conn, id: arg, opts, env});
     return fetchArtifact({conn, id: arg, file, env});

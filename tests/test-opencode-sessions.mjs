@@ -14,7 +14,7 @@ import {reflectNotice} from '../plugins/program-clerk/scripts/lib/reflect-notice
 import {sessions as opencode} from '../plugins/program-clerk/scripts/lib/sessions/opencode.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
 import {unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
 
 // Node 22 has it without a flag since 22.13.
 const SQLITE = {skip: !hasSqlite()};
@@ -380,6 +380,7 @@ test(
     const lines = [];
     const out = line => lines.push(line);
     const now = at('12:00:00') + DAY;
+    const undo = tempAt(home.home);
     try {
       const quote = 'From: a customer. My order is late.';
       for (const [id, time] of Object.entries({ses_a: '09:00:00', ses_b: '10:00:00'}))
@@ -461,6 +462,7 @@ test(
         'none of it for the team to read'
       );
     } finally {
+      undo();
       await server.close();
       done();
     }

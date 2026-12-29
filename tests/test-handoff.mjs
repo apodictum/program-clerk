@@ -13,7 +13,8 @@ const setup = async (routes = {}) => {
   const server = await fakeServer(routes);
   const env = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: SESSION});
   const lines = [];
-  const handoff = argv => run([...argv, '--json'], {env, out: line => lines.push(line)});
+  const handoff = (argv, cwd = home) =>
+    run([...argv, '--json'], {env, cwd, out: line => lines.push(line)});
   const last = () => JSON.parse(lines.at(-1));
   const done = async () => {
     await server.close();
@@ -213,7 +214,7 @@ test('send: a handoff filed with its patch, whose fields come from the checkouts
       [sent.project, sent.to, sent.kind, sent.body],
       ['demo', 'repo:github.com/example/demo', 'apply-patch', 'Apply this.\n']
     );
-    t.deepEqual([sent.from.host, sent.from.session], [host, SESSION.slice(0, 8)]);
+    t.deepEqual(sent.from, {host, session: SESSION.slice(0, 8)}, 'sent from no checkout');
     t.deepEqual(sent.touches.map(({kind, key, operation}) => [kind, key, operation]).toSorted(), [
       ['file', 'a b.txt', 'add'],
       ['file', 'b.txt', 'modify'],
@@ -231,8 +232,9 @@ test('send: a handoff filed with its patch, whose fields come from the checkouts
     t.notOk('next' in s.last());
     t.deepEqual([...store.filed.keys()], [key]);
     write();
-    await s.handoff([...argv, '--to', 'role:qa', '--kind', 'run-check']);
+    await s.handoff([...argv, '--to', 'role:qa', '--kind', 'run-check'], work);
     const other = [...store.filed.values()].at(-1);
+    t.equal(other.from.repo, 'github.com/example/demo', "the sender's own checkout");
     t.deepEqual([other.project, other.to, other.kind], ['demo', 'role:qa', 'run-check']);
     t.equal(store.filed.size, 2, "another role's is its own");
   } finally {

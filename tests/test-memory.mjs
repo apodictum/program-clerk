@@ -39,7 +39,8 @@ const world = async (routes = {}) => {
     ...hookEnv(home, server.base),
     GOOSE_PATH_ROOT: join(home, 'goose'),
     CODEX_HOME: join(home, 'codex'),
-    HOME: home
+    HOME: home,
+    USERPROFILE: home
   };
   const projects = join(env.CLAUDE_CONFIG_DIR, 'projects');
   const folder = (name, cwd, notes) => {

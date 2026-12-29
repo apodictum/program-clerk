@@ -24,7 +24,7 @@ import {FORGE_KINDS} from '../plugins/program-clerk/scripts/lib/forges/index.mjs
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
 
 // The repositories a declaration names on the forge of `kind`.
 const refsOf = (view, kind) => view.trackers.filter(e => e.kind === kind).map(e => e.ref);
@@ -377,7 +377,7 @@ test('the script files again with the section, the priority, and the blocker the
     XDG_STATE_HOME: join(dir, 'state')
   };
   try {
-    await run(['file', 'p', '--title', 'A.', '--body', 'Why.'], {env, out: () => {}});
+    await run(['file', 'p', '--title', 'A.', '--body', 'Why.'], {env, cwd: dir, out: () => {}});
     const put = server.requests.find(r => r.method === 'PUT');
     t.match(put.json.frontmatter, held);
   } finally {
@@ -665,7 +665,7 @@ test('the script: each command through the API with the key, its output, and no 
   };
   try {
     const lines = [];
-    const queue = argv => run(argv, {env, out: line => lines.push(line)});
+    const queue = argv => run(argv, {env, cwd: dir, out: line => lines.push(line)});
     await queue(['list', 'p']);
     t.deepEqual(lines, ['backlog\t0\tA.', '1 items']);
     lines.length = 0;
@@ -737,7 +737,7 @@ test('an item is named by a title that starts as an option does, in each command
     XDG_STATE_HOME: join(dir, 'state')
   };
   const lines = [];
-  const queue = argv => run(argv, {env, out: line => lines.push(line)});
+  const queue = argv => run(argv, {env, cwd: dir, out: line => lines.push(line)});
   try {
     await queue(['move', 'p', title, '--section', 'watching']);
     t.deepEqual(JSON.parse(lines[0]), {path: 'projects/p/queue/a.md', section: 'watching'});
@@ -934,6 +934,7 @@ test("the script names a blocker by its item's path, and lists an item with what
 test('a spent input goes, with the folder made for it once empty, only under the temp folder', t => {
   const root = scratch();
   const outside = scratch();
+  const undo = tempAt(outside);
   try {
     const one = join(root, 'tmp.q7RkZ2mN4x');
     mkdirSync(one);
@@ -946,11 +947,7 @@ test('a spent input goes, with the folder made for it once empty, only under the
     writeFileSync(join(two, 'other.txt'), 'x');
     t.ok(removeSpent(join(two, 'f.json'), {temp: root}));
     t.ok(existsSync(join(two, 'other.txt')), 'a folder with more in it stays');
-    const ours = workFolder({
-      ...process.env,
-      OPENCODE_SESSION_ID: 'ses_a',
-      CLAUDE_CODE_SESSION_ID: ''
-    });
+    const ours = workFolder({OPENCODE_SESSION_ID: 'ses_a'});
     t.equal(dirname(ours), join(tmpdir(), 'opencode'), 'where that agent writes unasked');
     writeFileSync(join(ours, 'f.json'), '{}');
     t.ok(removeSpent(join(ours, 'f.json')));
@@ -979,6 +976,7 @@ test('a spent input goes, with the folder made for it once empty, only under the
     t.notOk(removeSpent(join(root, 'none.json'), {temp: root}), 'nor one not there');
     t.notOk(removeSpent(undefined), 'nor none named');
   } finally {
+    undo();
     removeAll(root);
     removeAll(outside);
   }

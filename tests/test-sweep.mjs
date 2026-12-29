@@ -7,7 +7,7 @@ import test from 'tape-six';
 import {ALL_KINDS, optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {startOf} from '../plugins/program-clerk/scripts/lib/sweep-prompts.mjs';
-import {fakeServer, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeServer, makeRepo, NO_HOME, removeAll, runHook, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
 
@@ -87,6 +87,7 @@ const setUp = async () => {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
     CLAUDE_CODE_SESSION_ID: SESSION,
+    ...NO_HOME,
     XDG_CACHE_HOME: join(dir, 'cache'),
     XDG_STATE_HOME: join(dir, 'state'),
     CLAUDE_CONFIG_DIR: join(dir, 'claude')

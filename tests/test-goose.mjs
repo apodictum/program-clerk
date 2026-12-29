@@ -9,7 +9,16 @@ import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {markRulesGiven, rulesGiven} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {projectState} from './containers/stand-in.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  fakeServer,
+  hookEnv,
+  host,
+  makeRepo,
+  NO_HOME,
+  removeAll,
+  runHook,
+  scratch
+} from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const GOOSE = ['--harness=goose'];
@@ -62,7 +71,7 @@ test("Goose's adapter: working_dir as the folder, the edit's path, a banner, Cla
 });
 
 test("Goose's sessions: AGENT_SESSION_ID names one to scripts, and a whole id names its holder", t => {
-  t.equal(sessionOf({AGENT_SESSION_ID: S1}), S1);
+  t.equal(sessionOf({...NO_HOME, AGENT_SESSION_ID: S1}), S1);
   t.equal(sessionTagOf(S1), S1, "the day alone would name every session that day's");
   t.notEqual(holderOf(S1), holderOf(S2));
   t.notEqual(holderOf('20261206_1'), holderOf(S1));

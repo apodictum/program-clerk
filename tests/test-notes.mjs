@@ -4,7 +4,7 @@ import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/notes-cli.mjs';
 import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
 
 const PATH = 'projects/shop/decisions.md';
 const ROUTE = `/notes/${PATH}`;
@@ -204,6 +204,7 @@ test("a file made in the plugin's own folder goes once it is saved, and stays wh
 
 test("so does one in OpenCode's own folder of the temp folder", async t => {
   const s = await open({[`PUT ${ROUTE}`]: {body: {etag: '"e1"'}}});
+  const undo = tempAt(s.dir);
   const folder = workFolder({OPENCODE_SESSION_ID: 'ses_a'});
   const made = join(folder, 'part.md');
   try {
@@ -212,7 +213,7 @@ test("so does one in OpenCode's own folder of the temp folder", async t => {
     await s.put(PATH, '--file', made, ...NEW);
     t.notOk(existsSync(folder));
   } finally {
-    removeAll(folder);
+    undo();
     await s.close();
   }
 });

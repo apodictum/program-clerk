@@ -6,8 +6,19 @@ import {fileURLToPath} from 'node:url';
 
 export {DEAD, fakeServer, waitFor} from './fake-server.mjs';
 
-// No test starts the tester's own CLI of a forge or reads their git configuration: every process a test
-// starts inherits these. Windows runs no shell script by its name, so its tests give a stub.
+// What names the tester's settings, their session, or where an agent keeps its files.
+const INHERITED =
+  /^(PROGRAM_CLERK_|XDG_|DEVIN_)|_(SESSION|CONVERSATION)_ID$|^(CLAUDE_CONFIG_DIR|GOOSE_PATH_ROOT|CHISEL_SESSION_DB|OPENCODE_DB)$|^(CODEX|COPILOT|GROK|KIRO)_HOME$/;
+const nowhere = join(tmpdir(), 'pc-test-no-home');
+
+/** A home folder that isn't there, for a call that is given an environment of its own. */
+export const NO_HOME = {HOME: nowhere, USERPROFILE: nowhere};
+
+// No test reads the tester's own files or git configuration, or starts their CLI of a forge: the suite's
+// process and each one it starts have these. Windows runs no shell script by its name, so its tests give
+// a stub.
+for (const name of Object.keys(process.env)) if (INHERITED.test(name)) delete process.env[name];
+Object.assign(process.env, NO_HOME);
 process.env.GIT_CONFIG_GLOBAL = fileURLToPath(new URL('stand-ins/gitconfig', import.meta.url));
 if (process.platform !== 'win32')
   process.env.PATH =
@@ -45,23 +56,32 @@ export const makeRepo = (dir, remote = `git@github.com:example/${basename(dir)}.
   return slashed(realpathSync(git(dir, 'rev-parse', '--show-toplevel')));
 };
 
-/** Environment for a hook: its own state folders, the server, and the key; nothing inherited. */
-export const hookEnv = (home, base, extra = {}) => {
-  const env = {...process.env};
-  for (const name of Object.keys(env))
-    if (/^(PROGRAM_CLERK_|XDG_|DEVIN_)|_(SESSION|CONVERSATION)_ID$/.test(name)) delete env[name];
-  return {
-    ...env,
-    XDG_CACHE_HOME: join(home, 'cache'),
-    XDG_STATE_HOME: join(home, 'state'),
-    // A hook writes the rules above the project there, never in the tester's own folder.
-    CLAUDE_CONFIG_DIR: join(home, 'claude'),
-    PROGRAM_CLERK_RETRY_DELAYS: '20 20',
-    // A slow runner's git takes a hook's whole budget; the tests of an end hook's set it back.
-    PROGRAM_CLERK_HOOK_BUDGET_MS: '30000',
-    PROGRAM_CLERK_END_BUDGET_MS: '10000',
-    ...(base === null ? {} : {PROGRAM_CLERK_URL: base, PROGRAM_CLERK_KEY: 'test-key'}),
-    ...extra
+/** Environment for a hook: its own home and state folders, the server, and the key; nothing of the tester's. */
+export const hookEnv = (home, base, extra = {}) => ({
+  ...process.env,
+  HOME: home,
+  USERPROFILE: home,
+  APPDATA: join(home, 'AppData', 'Roaming'),
+  XDG_CACHE_HOME: join(home, 'cache'),
+  XDG_STATE_HOME: join(home, 'state'),
+  // A hook writes the rules above the project there, never in the tester's own folder.
+  CLAUDE_CONFIG_DIR: join(home, 'claude'),
+  PROGRAM_CLERK_RETRY_DELAYS: '20 20',
+  // A slow runner's git takes a hook's whole budget; the tests of an end hook's set it back.
+  PROGRAM_CLERK_HOOK_BUDGET_MS: '30000',
+  PROGRAM_CLERK_END_BUDGET_MS: '10000',
+  ...(base === null ? {} : {PROGRAM_CLERK_URL: base, PROGRAM_CLERK_KEY: 'test-key'}),
+  ...extra
+});
+
+/** Makes `dir` the temp folder, where the plugin makes folders of its own; what it answers undoes that. */
+export const tempAt = dir => {
+  const name = process.platform === 'win32' ? 'TEMP' : 'TMPDIR';
+  const own = process.env[name];
+  process.env[name] = dir;
+  return () => {
+    if (own === undefined) delete process.env[name];
+    else process.env[name] = own;
   };
 };
 
