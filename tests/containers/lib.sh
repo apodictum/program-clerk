@@ -1,14 +1,33 @@
 # What the container scripts share, sourced by each.
 
-# The usage, in dollars, at which a run on the OpenRouter key $1 ends itself: SPEND_MAX past today's.
-spend_until() {
-  local used
-  used=$(curl -fsS --connect-timeout 20 --max-time 60 --retry 3 \
-    -H "authorization: Bearer $1" https://openrouter.ai/api/v1/key)
-  MAX=${SPEND_MAX:-1} node -e '
-    const {data} = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-    console.log((data.usage + Number(process.env.MAX)).toFixed(4));
-  ' <<< "$used"
+# Ends the script unless STAGE is one of the arguments, an empty one for none: a stage the script doesn't have
+# would run its default one, which can spend an account's usage.
+stage_among() {
+  local stage
+  for stage in "$@"; do
+    if [[ ${STAGE:-} == "$stage" ]]; then return; fi
+  done
+  # shellcheck disable=SC2048,SC2086 # drops the empty one
+  echo "no stage '${STAGE:-}' here: STAGE is one of" $* "(the top of $0 says what each runs)" >&2
+  exit 2
+}
+
+# Sets SPEND_UNTIL, the usage in dollars at which a run on the OpenRouter key $1 ends itself: the caller's own,
+# or SPEND_MAX past today's. Ends the script when there is no such number. The key goes to curl on its input,
+# since any process can read a command line.
+set_ceiling() {
+  if [[ -z ${SPEND_UNTIL:-} ]]; then
+    SPEND_UNTIL=$(curl -fsS --connect-timeout 20 --max-time 60 --retry 3 \
+      -H @- https://openrouter.ai/api/v1/key <<< "authorization: Bearer $1" |
+      MAX=${SPEND_MAX:-1} node -e '
+        const {usage} = JSON.parse(require("node:fs").readFileSync(0, "utf8") || "{}").data ?? {};
+        if (typeof usage === "number") console.log((usage + Number(process.env.MAX)).toFixed(4));
+      ') || SPEND_UNTIL=
+  fi
+  if [[ ! $SPEND_UNTIL =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "no ceiling for the run, so it does not start: the OpenRouter key's usage could not be read, or SPEND_MAX or SPEND_UNTIL is not a number" >&2
+    exit 1
+  fi
 }
 
 # The commit to install: the argument, HEAD by default, or `tree` for the working tree with --tree.

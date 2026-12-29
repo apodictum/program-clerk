@@ -24,14 +24,24 @@ export const usageOf = async key => {
 };
 
 const SPEND_EVERY_MS = 10_000;
-/** Answers the key's usage once it passed `until` dollars, else null; it looks every ten seconds at most. */
-export const pastCeiling = (key, until) => {
+const UNREAD_MAX = 3;
+/**
+ * Why the run must stop, else null: its key's usage passed `until` dollars, or could not be read several
+ * times in a row. It looks every ten seconds at most.
+ */
+export const stopReason = (key, until) => {
   let checkedAt = 0;
+  let unread = 0;
   return async () => {
     if (Date.now() - checkedAt < SPEND_EVERY_MS) return null;
     checkedAt = Date.now();
     const used = await usageOf(key);
-    return used !== null && used >= Number(until) ? used : null;
+    unread = used === null ? unread + 1 : 0;
+    if (unread === UNREAD_MAX)
+      return `the key's usage could not be read ${UNREAD_MAX} times in a row, so nothing holds the ceiling`;
+    return used !== null && used >= Number(until)
+      ? `the key's usage is $${used.toFixed(4)}, past the ceiling of $${until}`
+      : null;
   };
 };
 

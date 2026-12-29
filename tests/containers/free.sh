@@ -8,6 +8,9 @@
 
 set -uo pipefail
 
+# What has a stage run on a real model, or changes what it does: the caller's terminal can export them.
+unset SIGNED MODEL PROMPT NOTES LONG REJECTED
+
 here=$(cd "$(dirname "$0")" && pwd)
 ref=${1:-HEAD}
 lanes=${LANES:-8}

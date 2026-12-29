@@ -11,19 +11,25 @@
 #   shows whose the checkout is between sessions, after one's terminal closes too, the same way.
 #   SIGNED=1 with STAGE=reflect, sweep, or wrap runs that command whole on a real model, a free one by
 #   default, and ends itself at SPEND_MAX dollars, 1 by default, or at SPEND_UNTIL, the key's usage.
-#   NOTES=<n> has the sweep summarize that many notes.
+#   NOTES=<n> has the sweep summarize that many notes, 3 by default.
 #   MODEL=<provider>/<model> picks another OpenRouter model; deepseek-v4.1-flash by default.
 
 set -euo pipefail
 
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
+if [[ ${SIGNED:-} == 1 ]]; then
+  stage_among reflect sweep wrap
+else
+  stage_among '' skills reflect sweep sessions
+fi
 ref=$(ref_of "$repo" "${1:-}")
-key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" | head -n 1 | tr -d "\"'")
+key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" 2> /dev/null | head -n 1 | tr -d "\"'") || key=
 if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|sweep|sessions)$ ) ]]; then
   echo "no OPENROUTER_API_KEY in ~/.env" >&2
   exit 1
 fi
+if [[ ${SIGNED:-} == 1 ]]; then set_ceiling "$key"; fi
 
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/program-clerk/goose
 case $(uname -m) in
@@ -67,8 +73,8 @@ exec 9>&-
 if [[ ${SIGNED:-} == 1 ]]; then
   OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 --name "pc-test-goose-$$" \
     --add-host api.programclerk.dev:127.0.0.1 \
-    -e OPENROUTER_API_KEY -e SPEND_UNTIL="${SPEND_UNTIL:-$(spend_until "$key")}" \
-    -e MODEL="${MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}" -e STAGE -e PROMPT -e NOTES -e LONG \
+    -e OPENROUTER_API_KEY -e SPEND_UNTIL="$SPEND_UNTIL" \
+    -e MODEL="${MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}" -e STAGE -e PROMPT -e NOTES="${NOTES:-3}" -e LONG \
     -e REF="$ref" -v "$dir:/goose:ro" -v "$repo:/src:ro" \
     pc-test-base node /src/tests/containers/in-goose-skills.mjs
   exit

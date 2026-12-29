@@ -16,6 +16,7 @@ set -euo pipefail
 volume=pc-test-copilot-app-home
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
+stage_among '' signin
 mount=(-v "$volume:/home/tester/signed-in:ro")
 inside=in-copilot-app.mjs
 if [[ ${STAGE:-} == signin ]]; then

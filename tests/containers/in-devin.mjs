@@ -41,8 +41,6 @@ const SECOND = 'other.txt';
 const OTHER = 'another-host/0a1b2c3d';
 const ALL_STAGES = ['check', 'recorder', 'session', 'port'];
 const STAGES = process.env.STAGE ? [process.env.STAGE] : ALL_STAGES;
-if (!STAGES.every(stage => ALL_STAGES.includes(stage)))
-  throw new TypeError(`STAGE is one of ${ALL_STAGES.join(', ')}, not ${process.env.STAGE}`);
 const SHOWN = 1500;
 // In this container alone: no daemon, every tool allowed, and the sandbox's folder trusted.
 const RUN_FLAGS = [

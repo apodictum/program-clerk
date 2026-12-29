@@ -637,6 +637,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
   change to a hook, a skill's frontmatter, or a stage. A new stage with no sign-in and no cost joins
   its list. Its stages run side by side, so one that downloads an agent into the cache takes a lock
   first.
+- **`tests/test-stages.mjs` holds what a stage may spend,** with stand-ins for `docker` and `curl`.
+  A script names its stages to `stage_among` (`lib.sh`), since one it doesn't know would run its
+  default, so a new stage joins that list. A run on the OpenRouter key takes its ceiling from
+  `set_ceiling`.
 - **The stages on the real server are `account.sh`, `agy-account.sh`, and `wrap.sh`,** in the
   throwaway project `pc-test-sandbox`; the others run on a stand-in. They stop before saving the key
   when the container has a machine ID (`refuseRenewal`), since a session there would renew the test

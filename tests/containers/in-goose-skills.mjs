@@ -12,7 +12,7 @@ import {gooseRows} from '../../plugins/program-clerk/scripts/lib/goose-home.mjs'
 import {sessions} from '../../plugins/program-clerk/scripts/lib/sessions/goose.mjs';
 import {ASKED, GOOSE, gooseStage} from './goose-stage.mjs';
 import {cut, run} from './setup.mjs';
-import {pastCeiling, skillsRun, usageOf} from './skills-run.mjs';
+import {skillsRun, stopReason, usageOf} from './skills-run.mjs';
 import {FILLER, PROJECT, TALKS, kept, pickOwn, routes, showFiled} from './skills-stand-in.mjs';
 
 const {STAGE, MODEL, OPENROUTER_API_KEY: KEY, SPEND_UNTIL} = process.env;
@@ -114,7 +114,7 @@ const report = ({family, asked, started}) => {
 
 // ── a session ───────────────────────────────────────────────────────────
 
-const spentPast = pastCeiling(KEY, SPEND_UNTIL);
+const mustStop = stopReason(KEY, SPEND_UNTIL);
 
 /** Types `prompt` in a new session, then each of `replies` once the turn before it ended. */
 const ask = async (prompt, replies = []) => {
@@ -131,12 +131,10 @@ const ask = async (prompt, replies = []) => {
   const waiting = [...replies];
   while (!done && Date.now() - started * 1000 < CAP_MS) {
     await sleep(1000);
-    const used = await spentPast();
-    if (used !== null) {
+    const reason = await mustStop();
+    if (reason !== null) {
       report({family, asked, started});
-      say(
-        `== stopped: the key's usage is $${used.toFixed(4)}, past the ceiling of $${SPEND_UNTIL}`
-      );
+      say(`== stopped: ${reason}`);
       tui.stop();
       process.exit(3);
     }

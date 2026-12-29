@@ -19,6 +19,8 @@
 
 set -euo pipefail
 
+. "$(dirname "$0")/lib.sh"
+stage_among '' check recorder session port reflect sweep wrap sessions
 volume=pc-test-devin-home
 data=/home/tester/.local/share/devin
 mount=(-v "$volume:$data")
@@ -39,7 +41,6 @@ inside=in-devin.mjs
 [[ ${STAGE:-} =~ ^(reflect|sweep|wrap)$ ]] && inside=in-devin-skills.mjs
 [[ ${STAGE:-} == sessions ]] && inside=in-devin-sessions.mjs
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-. "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 docker run --rm --init --label program-clerk.test=1 --name "pc-test-devin-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \

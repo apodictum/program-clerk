@@ -44,18 +44,25 @@ export const freshHome = name => {
   return home;
 };
 
-export const signedHome = name => {
-  if (!existsSync(join(SIGNIN, AUTH)))
-    throw new Error(`no sign-in at ${join(SIGNIN, AUTH)}: run codex.sh's sign-in first`);
-  const home = freshHome(name);
-  copyFileSync(join(SIGNIN, AUTH), join(home, AUTH));
-  return home;
-};
-
-/** A refreshed sign-in goes back to the volume, so the next run starts from it. */
-export const keepSignIn = home => {
-  const now = readFileSync(join(home, AUTH), 'utf8');
+// A refreshed sign-in goes back to the volume, so the next home and the next run start from it.
+let signedIn = null;
+const keepSignIn = () => {
+  if (signedIn === null) return;
+  const now = readFileSync(join(signedIn, AUTH), 'utf8');
   if (now === readFileSync(join(SIGNIN, AUTH), 'utf8')) return;
   writeFileSync(join(SIGNIN, AUTH), now, {mode: 0o600});
   console.log('  the sign-in was refreshed, and saved back to the volume');
+};
+process.once('exit', keepSignIn);
+// A signal ends Node with no `exit` event.
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit(1));
+
+/** A home signed in from the volume, which takes the sign-in back at the next one or as the run ends. */
+export const signedHome = name => {
+  if (!existsSync(join(SIGNIN, AUTH)))
+    throw new Error(`no sign-in at ${join(SIGNIN, AUTH)}: run codex.sh's sign-in first`);
+  keepSignIn();
+  signedIn = freshHome(name);
+  copyFileSync(join(SIGNIN, AUTH), join(signedIn, AUTH));
+  return signedIn;
 };

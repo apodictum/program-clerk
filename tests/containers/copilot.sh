@@ -17,6 +17,8 @@
 
 set -euo pipefail
 
+. "$(dirname "$0")/lib.sh"
+stage_among '' node-fails reflect sweep wrap questions sessions
 volume=pc-test-copilot-home
 signin=(-v "$volume:/home/tester/.copilot:ro")
 inside=in-copilot.mjs
@@ -30,7 +32,6 @@ elif ! docker volume inspect "$volume" > /dev/null 2>&1; then
 fi
 [[ ${STAGE:-} =~ ^(reflect|sweep|wrap)$ ]] && inside=in-copilot-skills.mjs
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-. "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 docker run --rm --init --label program-clerk.test=1 --name "pc-test-copilot-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \

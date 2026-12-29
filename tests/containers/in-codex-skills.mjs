@@ -14,7 +14,7 @@ import {
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../fake-server.mjs';
-import {CODEX, TRUST, getCodex, install, keepSignIn, signedHome} from './codex-home.mjs';
+import {CODEX, TRUST, getCodex, install, signedHome} from './codex-home.mjs';
 import {cut, makeSandbox, pluginTree, pointMcpAt, saveKey, session} from './setup.mjs';
 import {skillsRun} from './skills-run.mjs';
 import {FILLER, PROJECT, TALKS, kept, routes, showFiled} from './skills-stand-in.mjs';
@@ -128,5 +128,4 @@ for (const name of started) {
     console.log(`    ${payload.name ?? payload.type} ${cut(what.replace(/\s+/g, ' '), 260)}`);
   }
 }
-keepSignIn(home);
 await api.close();

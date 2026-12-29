@@ -20,11 +20,13 @@
 
 set -euo pipefail
 
+. "$(dirname "$0")/lib.sh"
+stage_among '' routes port limits sessions reflect sweep wrap
 volume=pc-test-codex-home
-signin=()
-if docker volume inspect "$volume" > /dev/null 2>&1; then
-  signin=(-v "$volume:/home/tester/codex-signin")
-elif [[ ! ${STAGE:-} =~ ^(routes|limits|sessions)$ ]]; then
+signin=(-v "$volume:/home/tester/codex-signin")
+if [[ ${STAGE:-} =~ ^(routes|limits|sessions)$ ]]; then
+  signin=()
+elif ! docker volume inspect "$volume" > /dev/null 2>&1; then
   echo "no sign-in volume $volume: turn on device code sign-in in your ChatGPT account's security settings, then sign Codex in once, in a terminal of your own:" >&2
   echo "  docker run -it --rm -v $volume:/home/tester/codex-signin -e CODEX_HOME=/home/tester/codex-signin pc-test-codex bash -c 'npm install -g --prefix ~/.local @openai/codex && codex login -c cli_auth_credentials_store=file --device-auth'" >&2
   echo "then turn device code sign-in off again: the volume keeps its sign-in, and the setting lets anyone who sends you a code ask you to approve their machine." >&2
@@ -32,7 +34,6 @@ elif [[ ! ${STAGE:-} =~ ^(routes|limits|sessions)$ ]]; then
   exit 1
 fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-. "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 inside=in-codex.mjs
 [[ ${STAGE:-} =~ ^(reflect|sweep|wrap)$ ]] && inside=in-codex-skills.mjs

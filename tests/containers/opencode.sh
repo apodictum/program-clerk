@@ -14,7 +14,8 @@
 #   OpenCode again. Version 1 gets a network in each, since it fetches a package of its own from npm
 #   before it loads a plugin.
 #   SIGNED=1 with STAGE=reflect, sweep, or wrap runs that command whole on a real model, on the credit of
-#   the OpenRouter key; NOTES=<n> has the sweep summarize that many notes. DeepSeek's pro model by default.
+#   the OpenRouter key; NOTES=<n> has the sweep summarize that many notes, 3 by default. DeepSeek's pro model
+#   by default.
 #   It ends itself at SPEND_MAX dollars, 1 by default, or at SPEND_UNTIL, the key's usage that several
 #   calls share as one ceiling.
 #   MODEL=openrouter/<provider>/<model> picks another model; deepseek-v4.1-flash by default elsewhere.
@@ -24,12 +25,18 @@ set -euo pipefail
 
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
+if [[ ${SIGNED:-} == 1 ]]; then
+  stage_among reflect sweep wrap
+else
+  stage_among '' skills reflect screen sessions sweep
+fi
 ref=$(ref_of "$repo" "${1:-}")
-key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" | head -n 1 | tr -d "\"'")
+key=$(sed -n -E 's/^(export[[:space:]]+)?OPENROUTER_API_KEY=//p' "$HOME/.env" 2> /dev/null | head -n 1 | tr -d "\"'") || key=
 if [[ -z $key && ( ${SIGNED:-} == 1 || ! ${STAGE:-} =~ ^(reflect|screen|sessions|sweep)$ ) ]]; then
   echo "no OPENROUTER_API_KEY in ~/.env" >&2
   exit 1
 fi
+if [[ ${SIGNED:-} == 1 ]]; then set_ceiling "$key"; fi
 
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/program-clerk/opencode
 case $(uname -m) in
@@ -72,10 +79,6 @@ opencode_of() {
   echo "$dir"
 }
 
-if [[ ${SIGNED:-} == 1 && -z ${SPEND_UNTIL:-} ]]; then
-  SPEND_UNTIL=$(spend_until "$key")
-fi
-
 runs=0
 read -r -a versions <<< "${VERSIONS:-1 2}"
 for major in "${versions[@]}"; do
@@ -83,7 +86,7 @@ for major in "${versions[@]}"; do
   if [[ ${SIGNED:-} == 1 ]]; then
     if OPENROUTER_API_KEY=$key docker run --rm --init --label program-clerk.test=1 \
       --name "pc-test-opencode-$major-$$" --add-host api.programclerk.dev:127.0.0.1 \
-      -e OPENROUTER_API_KEY -e SPEND_UNTIL="$SPEND_UNTIL" -e OPENCODE_MAJOR="$major" -e STAGE -e PROMPT -e NOTES -e LONG -e REF="$ref" \
+      -e OPENROUTER_API_KEY -e SPEND_UNTIL="$SPEND_UNTIL" -e OPENCODE_MAJOR="$major" -e STAGE -e PROMPT -e NOTES="${NOTES:-3}" -e LONG -e REF="$ref" \
       -e MODEL="${MODEL:-openrouter/deepseek/deepseek-v4-pro-0813}" \
       -v "$dir:/opencode:ro" -v "$repo:/src:ro" \
       pc-test-base node /src/tests/containers/in-opencode-skills.mjs; then

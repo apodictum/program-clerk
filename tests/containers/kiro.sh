@@ -14,6 +14,8 @@
 
 set -euo pipefail
 
+. "$(dirname "$0")/lib.sh"
+stage_among '' node-fails questions hold reflect sweep wrap
 volume=pc-test-kiro-home
 if ! docker volume inspect "$volume" > /dev/null 2>&1; then
   echo "no sign-in volume $volume: install kiro-cli in the image once and sign in:" >&2
@@ -21,7 +23,6 @@ if ! docker volume inspect "$volume" > /dev/null 2>&1; then
   exit 1
 fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-. "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 stage=in-kiro
 if [[ ${STAGE:-} =~ ^(reflect|sweep|wrap)$ ]]; then stage=in-kiro-skills; fi

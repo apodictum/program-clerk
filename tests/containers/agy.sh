@@ -9,15 +9,22 @@
 #   shows whose the checkout is between sessions, each in its terminal interface with a stand-in model: no
 #   sign-in and no network, at no cost.
 #   SIGNED=1 with STAGE=reflect, sweep, or wrap runs that command whole on a real model, on the sign-in's
-#   quota, which a free account's one small sweep can use up for a week: the agent has a shell, three of Docker's limits are off, and the sign-in is in its reach, so
-#   never point it at an account's notes or at a stranger's text. The volume keeps no session of the run.
+#   quota, which a free account's one small sweep can use up for a week: NOTES=<n> has it summarize that many
+#   notes, 3 by default. The agent has a shell, three of Docker's limits are off, and the sign-in is in its
+#   reach, so never point it at an account's notes or at a stranger's text. The volume keeps no session of the
+#   run.
 
 set -euo pipefail
 
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 . "$(dirname "$0")/lib.sh"
+if [[ ${SIGNED:-} == 1 ]]; then
+  stage_among reflect sweep wrap
+else
+  stage_among '' limits reflect sweep sessions
+fi
 ref=$(ref_of "$repo" "${1:-}")
-if [[ ${SIGNED:-} != 1 && ${STAGE:-} =~ ^(limits|reflect|sweep|sessions)$ ]]; then
+if [[ ${SIGNED:-} != 1 && -n ${STAGE:-} ]]; then
   # Docker's own limits keep the sandbox from making the namespaces it is, and its /proc.
   exec docker run --rm --init --label program-clerk.test=1 --name "pc-test-agy-$$" --network none \
     --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
@@ -47,7 +54,7 @@ if [[ ${SIGNED:-} == 1 ]]; then
     --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
     --security-opt systempaths=unconfined \
     -v "$volume:/home/tester/.gemini" "${over[@]}" \
-    -v "$repo:/src:ro" -e REF="$ref" -e STAGE -e NOTES -e MODEL -e PROMPT \
+    -v "$repo:/src:ro" -e REF="$ref" -e STAGE -e NOTES="${NOTES:-3}" -e MODEL -e PROMPT \
     pc-test-agy node /src/tests/containers/in-agy-skills.mjs
   exit
 fi

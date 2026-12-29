@@ -34,12 +34,13 @@ const NO_NODE_PROMPT = `This is a test of an edit gate. Change hi to bye in ${GA
 
 const cut = text => (text.length > SHOWN ? `${text.slice(0, SHOWN)}…` : text);
 
-const whoami = label => {
+// The kind of account alone: the answer also names the person.
+const showSignIn = label => {
+  let kind = 'none, or an answer that is not JSON';
   try {
-    console.log(`\n== whoami ${label}\n${cut(run(KIRO, ['whoami', '-f', 'json']))}`);
-  } catch (error) {
-    console.log(`\n== whoami ${label}: ${cut(String(error.stderr ?? error.message))}`);
-  }
+    kind = JSON.parse(run(KIRO, ['whoami', '-f', 'json'])).accountType;
+  } catch {}
+  console.log(`\n== the sign-in ${label}: ${kind}`);
 };
 
 // A Power of its own whose PreToolUse handler keeps each payload under DUMPS, answering nothing.
@@ -78,7 +79,7 @@ const fileText = name => {
 };
 
 installKiro();
-whoami('before');
+showSignIn('before');
 
 const pkg = join(pluginTree(process.env.REF), 'agent-plugins', 'program-clerk');
 const mcp = await mcpStandIn('fake-key');
@@ -135,4 +136,4 @@ for (const line of mcp.seen.slice(0, 6)) console.log(`  ${line}`);
 await api.close();
 mcp.close();
 showCalls();
-whoami('after');
+showSignIn('after');

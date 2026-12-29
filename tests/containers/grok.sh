@@ -10,6 +10,8 @@
 
 set -euo pipefail
 
+. "$(dirname "$0")/lib.sh"
+stage_among '' sessions reflect sweep
 volume=pc-test-grok-home
 image=pc-test-grok
 signin=(-v "$volume:/home/tester/.grok")
@@ -25,7 +27,6 @@ elif ! docker volume inspect "$volume" > /dev/null 2>&1; then
   exit 1
 fi
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-. "$(dirname "$0")/lib.sh"
 ref=$(ref_of "$repo" "${1:-}")
 docker run --rm --init --label program-clerk.test=1 --name "pc-test-grok-$$" \
   --add-host api.programclerk.dev:127.0.0.1 \

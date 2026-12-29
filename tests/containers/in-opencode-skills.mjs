@@ -12,7 +12,7 @@ import {SESSIONS} from '../../plugins/program-clerk/scripts/lib/opencode-home.mj
 import {sessions} from '../../plugins/program-clerk/scripts/lib/sessions/opencode.mjs';
 import {ASKED, FIRST, opencodeStage} from './opencode-stage.mjs';
 import {cut} from './setup.mjs';
-import {pastCeiling, skillsRun, usageOf} from './skills-run.mjs';
+import {skillsRun, stopReason, usageOf} from './skills-run.mjs';
 import {FILLER, PROJECT, TALKS, kept, pickOwn, routes, showFiled} from './skills-stand-in.mjs';
 
 const {STAGE, MODEL, OPENROUTER_API_KEY: KEY, SPEND_UNTIL} = process.env;
@@ -100,15 +100,13 @@ const textOf = row =>
 
 // ── a session, its questions answered ───────────────────────────────────
 
-const spentPast = pastCeiling(KEY, SPEND_UNTIL);
-/** Ends everything once the key's usage passed the round's ceiling, with what the run did by then. */
+const mustStop = stopReason(KEY, SPEND_UNTIL);
+/** Ends everything once the run must stop, with what it did by then. */
 const stopAtCeiling = async (started, asked) => {
-  const used = await spentPast();
-  if (used === null) return;
+  const reason = await mustStop();
+  if (reason === null) return;
   report({family: familySince(started), asked, started});
-  say(
-    `== stopped: the key's usage is $${used.toFixed(4)}, and the round's ceiling $${SPEND_UNTIL}`
-  );
+  say(`== stopped: ${reason}`);
   tui.stop();
   process.exit(3);
 };

@@ -33,6 +33,7 @@ const cached = run('bash', [
   '-c',
   'command find ~/.claude/plugins -path "*/scripts/wrap.mjs" | head -1'
 ]);
+if (!cached) throw new Error('no copy of wrap.mjs under ~/.claude/plugins for the rules to name');
 const scripts = [cached, join(homedir(), 'program-clerk/plugins/program-clerk/scripts/wrap.mjs')];
 console.log(`wrap.mjs: ${scripts.join(', ')}`);
 const cwd = makeSandbox(PROJECT);
@@ -50,7 +51,7 @@ const wrapRules = [
     .flatMap(script => [`Bash(node ${script}:*)`, `Bash(node "${script}":*)`]),
   `${MCP}__resume_bundle`
 ];
-// Both lists take every argument up to the next flag.
+// Each list takes every argument up to the next flag. A log goes to the sandbox's project alone.
 const wrapArgs = prompt => [
   '-p',
   prompt,
@@ -60,6 +61,8 @@ const wrapArgs = prompt => [
   'Skill',
   '--allowedTools',
   ...wrapRules,
+  '--disallowedTools',
+  'Bash(*--project*)',
   ...streamed
 ];
 
@@ -94,7 +97,7 @@ console.log(`marker in the second digest: ${digest.some(line => line.includes(MA
 if (standIn) {
   result = await session(
     wrapArgs(
-      `This tests a permission rule. Run the Bash command \`node -e "console.log(1)"\`. Then run \`node ${scripts[1]} baseline && node -e "console.log(2)"\`. Report in one sentence whether each ran.`
+      `This tests a permission rule. Run the Bash command \`node -e "console.log(1)"\`. Then run \`node ${scripts[1]} baseline && node -e "console.log(2)"\`. Then run \`node ${scripts[1]} work.txt --project another\`. Report in one sentence whether each ran.`
     ),
     {cwd, env}
   );

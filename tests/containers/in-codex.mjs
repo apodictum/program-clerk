@@ -16,16 +16,7 @@ import {
 import {homedir} from 'node:os';
 import {delimiter, dirname, join} from 'node:path';
 import {fakeServer} from '../fake-server.mjs';
-import {
-  CODEX,
-  TRUST,
-  attempt,
-  freshHome,
-  getCodex,
-  install,
-  keepSignIn,
-  signedHome
-} from './codex-home.mjs';
+import {CODEX, TRUST, attempt, freshHome, getCodex, install, signedHome} from './codex-home.mjs';
 import {
   GATE_FILE,
   cut,
@@ -300,7 +291,6 @@ if (!['routes', 'port'].includes(process.env.STAGE ?? '')) {
   await codexSession('the recorder, past the trust check', home, cwd, PROMPT, TRUST);
   console.log(`  ${GATE_FILE}: ${fileText(GATE_FILE)}; ${BLOCKED}: ${fileText(BLOCKED)}`);
   showCalls();
-  keepSignIn(home);
 }
 
 if (process.env.STAGE !== 'routes') {
@@ -339,6 +329,5 @@ if (process.env.STAGE !== 'routes') {
   });
   files();
   showFailingNodeStarts();
-  keepSignIn(home);
 }
 await api.close();
