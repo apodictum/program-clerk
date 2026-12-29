@@ -19,11 +19,10 @@ import {request} from './http.mjs';
 import {
   KEY_NOT_CODE,
   NO_APP,
-  PAIRING_WAIT_MS,
   appForPairing,
+  awaitPairing,
   finishPairing,
   forgetPairing,
-  listen,
   looksLocal,
   openBrowser,
   pairingAddress,
@@ -114,38 +113,23 @@ const pair = async (code, {env, out, stdin, ask, open}) => {
   const app = await appForPairing(env);
   if (!app) throw new Error(NO_APP);
   const pairing = startPairing({env});
-  let settle;
-  const done = new Promise(resolve => (settle = resolve));
-  let taken = false;
-  const take = async typed => {
-    if (taken) return null;
-    taken = true;
-    const result = await finishPairing(typed, {env});
-    settle(result);
-    return result;
-  };
-  const listener = looksLocal({env}) ? await listen(pairing.state, take) : null;
+  const listens = looksLocal({env});
   const typing = Boolean(stdin.isTTY);
+  const waiting = listens || typing ? await awaitPairing(pairing.state, {env, listens}) : null;
   const then = typing
     ? 'type the code it shows'
     : `run \`node "${KEY_SCRIPT}" pair <code>\` with the code it shows`;
-  if (listener) open(pairingAddress(app, {...pairing, port: listener.port}), {env});
-  out(pairingIntro({machine: pairing.machine, opened: Boolean(listener), then}));
+  if (listens) open(pairingAddress(app, {...pairing, port: waiting.port}), {env});
+  out(pairingIntro({machine: pairing.machine, opened: listens, then}));
   out(`  ${pairingAddress(app, pairing)}`);
-  if (!listener && !typing) return;
-  const reader = typing ? readCode(stdin, ask, take) : null;
-  const timer = setTimeout(() => {
-    if (taken) return;
-    taken = true;
-    settle({ok: false, lines: ['The pairing waited 30 minutes for the Keys page: pair again.']});
-  }, PAIRING_WAIT_MS);
+  if (waiting === null) return;
+  const reader = typing ? readCode(stdin, ask, waiting.take) : null;
   try {
-    const result = await done;
+    const result = await waiting.ended;
     if (reader) ask('\n');
-    finished(result, out);
+    if (result === null) out('Another command finished this pairing, or started a new one.');
+    else finished(result, out);
   } finally {
-    clearTimeout(timer);
-    listener?.close();
     reader?.close();
   }
 };

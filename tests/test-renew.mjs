@@ -3,6 +3,7 @@
 import test from 'tape-six';
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {
   connectionOf,
   connectionTag,
@@ -30,6 +31,9 @@ const keyWith = secret => {
   return body + checksumOf(body);
 };
 const FIRST = keyWith('23456789ABCDEFGHJKLMNPQR');
+
+// Past the 2 s that a hook's call gives one try.
+const SLOW_MS = 2300;
 
 const RENEWED = {
   body: {id: 'AbCdEfGh', name: 'laptop', expiresAt: '2027-01-05T00:00:00Z', renewsUntil: null}
@@ -145,6 +149,22 @@ test('a lost answer sends the same pair again at the next start', async t => {
     const [one, two] = s.renewals();
     t.equal(two.json.next, one.json.next, 'the same next secret, so no recall');
     t.equal(s.keyNow(), one.json.next);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a renewal waits for its answer as long as its deadline lets it', async t => {
+  const s = await setup({
+    'POST /keys/renew': async () => {
+      await sleep(SLOW_MS);
+      return RENEWED;
+    }
+  });
+  try {
+    t.equal(await s.renew({deadline: Date.now() + 15_000}), 'renewed');
+    t.equal(s.renewals().length, 1, 'sent once');
+    t.equal(s.keyNow(), s.renewals()[0].json.next, 'the key file has the live secret');
   } finally {
     await s.done();
   }

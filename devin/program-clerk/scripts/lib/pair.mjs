@@ -21,17 +21,19 @@ import {renewedHere, takeNext} from './renew.mjs';
 
 // A cap on a forgotten terminal: a sign-in, the click, and the code's own 10 minutes. The server
 // says when a code has lapsed.
-export const PAIRING_WAIT_MS = 30 * 60_000;
+const PAIRING_WAIT_MS = 30 * 60_000;
 
 // The server waits 15 s for the account system, after the 5 s of its own first try.
 const CLAIM_TIMEOUT_MS = 30_000;
 const RECALL_BUDGET_MS = 10_000;
 const APP_BUDGET_MS = 10_000;
 const MACHINE_MAX = 64;
-// The listener `/pc pair` leaves running checks this often whether its pairing still stands.
+// A command that waits for a pairing checks this often whether it still stands.
 const WATCH_MS = 1000;
 const LISTENER_START_MS = 5000;
 const LISTENER = fileURLToPath(new URL('../pair-listener.mjs', import.meta.url));
+
+const LOCAL = 'http://127.0.0.1';
 
 const pairingFileOf = env => join(stateDir(env), 'pairing.json');
 
@@ -126,12 +128,13 @@ const page = (res, status, text) => {
 
 // `take` finishes the pairing and answers {ok, lines}, or null when it has finished already; the
 // browser's tab shows what it says.
-export const listen = (state, take) =>
+const listen = (state, take) =>
   new Promise((resolve, reject) => {
     const server = createServer(async (req, res) => {
-      const url = new URL(req.url, 'http://127.0.0.1');
-      const code = url.searchParams.get('code');
-      if (req.method !== 'GET' || url.pathname !== '/' || !code) {
+      // Any program here can send a target that is no address, such as `//`.
+      const url = URL.canParse(req.url, LOCAL) ? new URL(req.url, LOCAL) : null;
+      const code = url?.searchParams.get('code');
+      if (req.method !== 'GET' || url?.pathname !== '/' || !code) {
         res.writeHead(404);
         res.end();
         return;
@@ -176,6 +179,8 @@ export const KEY_NOT_CODE =
 const LEFT =
   'The key this machine held before stays: this machine never renewed it, so another may hold it too. Once none uses it, recall it on the Keys page.';
 
+const LATE = 'The pairing waited 30 minutes for the Keys page: pair again.';
+
 const UNANSWERED =
   'Program Clerk did not answer the claim, so its code may be used up and its key made: if a mail names a new key, recall it on the Keys page, then pair again.';
 
@@ -188,6 +193,7 @@ const recallLine = async (old, env) => {
       method: 'POST',
       body: {key},
       deadline,
+      timeout: RECALL_BUDGET_MS,
       env
     });
   const next = takeNext(old, env);
@@ -218,41 +224,67 @@ export const finishPairing = async (code, {env = process.env} = {}) => {
     return {ok: false, lines: [`The pairing failed: ${why}`]};
   }
   const old = readText(personKeyFileOf(env)).trim();
-  saveKey(body.key, env);
+  try {
+    saveKey(body.key, env);
+  } catch (error) {
+    return {
+      ok: false,
+      lines: [
+        `Program Clerk made the key "${body.name}", but this machine could not save it (${error.message}). Recall it on the Keys page, and pair again once that file can be written.`
+      ]
+    };
+  }
   const lines = [`This machine is paired: its key "${body.name}" is saved.`];
   if (old && old !== body.key) lines.push(await recallLine(old, env));
   return {ok: true, lines};
 };
 
-// Ends at the hand-over, when its pairing is replaced or finished elsewhere, or after
-// `PAIRING_WAIT_MS`. Writes its port to `out`.
+/**
+ * Waits for the code of this machine's pairing `state`: handed over by the browser, where it `listens`, or to
+ * `take`. `ended` gives what finishing it said, or null once another command finished or replaced it.
+ */
+export const awaitPairing = async (state, {env = process.env, listens} = {}) => {
+  let taken = false;
+  let settle;
+  const settled = new Promise(resolve => (settle = resolve));
+  const take = async code => {
+    if (taken) return null;
+    taken = true;
+    const result = await finishPairing(code, {env}).catch(error => ({
+      ok: false,
+      lines: [`The pairing failed: ${error.message}`]
+    }));
+    settle(result);
+    return result;
+  };
+  const giveUp = result => {
+    if (taken) return;
+    taken = true;
+    settle(result);
+  };
+  const listener = listens ? await listen(state, take) : null;
+  const watch = setInterval(() => {
+    if (jsonOf(readText(pairingFileOf(env)))?.state !== state) giveUp(null);
+  }, WATCH_MS);
+  const timer = setTimeout(giveUp, PAIRING_WAIT_MS, {ok: false, lines: [LATE]});
+  const ended = settled.finally(() => {
+    clearInterval(watch);
+    clearTimeout(timer);
+    listener?.close();
+  });
+  return {port: listener?.port ?? null, take, ended};
+};
+
+// Writes its port to `out`.
 export const servePairing = async ({
   env = process.env,
   out = text => process.stdout.write(text)
 } = {}) => {
-  const file = pairingFileOf(env);
-  const state = jsonOf(readText(file))?.state;
+  const state = jsonOf(readText(pairingFileOf(env)))?.state;
   if (typeof state !== 'string') return;
-  let taken = false;
-  let end;
-  const ended = new Promise(resolve => (end = resolve));
-  const take = async code => {
-    if (taken) return null;
-    taken = true;
-    const result = await finishPairing(code, {env});
-    end();
-    return result;
-  };
-  const listener = await listen(state, take);
-  out(`${listener.port}\n`);
-  const watch = setInterval(() => {
-    if (!taken && jsonOf(readText(file))?.state !== state) end();
-  }, WATCH_MS);
-  const timer = setTimeout(end, PAIRING_WAIT_MS);
+  const {port, ended} = await awaitPairing(state, {env, listens: true});
+  out(`${port}\n`);
   await ended;
-  clearInterval(watch);
-  clearTimeout(timer);
-  listener.close();
 };
 
 // The listener in a process of its own, which outlives the hook that starts it: its port, or null.

@@ -219,6 +219,8 @@ export const renewKey = async (
       ...(system && {system})
     },
     deadline,
+    // A try cut short may have landed, which leaves the key file on the replaced secret.
+    timeout: deadline && deadline - Date.now(),
     env
   });
   if (answer === null) return 'waits';

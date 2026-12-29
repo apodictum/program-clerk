@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {Readable} from 'node:stream';
+import {setTimeout as sleep} from 'node:timers/promises';
 import test from 'tape-six';
 import {personKeyFileOf, shortHost} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/key-cli.mjs';
@@ -46,17 +47,23 @@ const setup = async (routes = {}, where = LOCAL) => {
   const pages = [];
   const opened = [];
   let browser = Promise.resolve();
-  // The browser: the page hands the code over, first with a state that is not this pairing's.
+  // The browser: the page hands the code over, after a program that looks what the port is, and a page
+  // whose state is not this pairing's.
   const open = url => {
     opened.push(url);
     const address = new URL(url);
     const port = address.searchParams.get('port');
     const state = address.searchParams.get('state');
+    const probe = async () => {
+      const response = await fetch(`http://127.0.0.1:${port}//`);
+      pages.push({status: response.status, text: await response.text()});
+    };
     const hand = async (code, given) => {
       const response = await fetch(`http://127.0.0.1:${port}/?code=${code}&state=${given}`);
       pages.push({status: response.status, text: await response.text()});
     };
     browser = (async () => {
+      await probe();
       await hand('WRONGSTATE', 'not-the-state');
       await hand('BCDFG-HJKLM', state);
     })();
@@ -121,10 +128,10 @@ test('a machine with a browser pairs through the page, and its old key is recall
     const pages = await s.tabs();
     t.deepEqual(
       pages.map(p => p.status),
-      [400, 200],
-      "a state not this pairing's is refused, then the page's is taken"
+      [404, 400, 200],
+      "a request that is no hand-over and a state not this pairing's are refused, then the page's is taken"
     );
-    t.ok(pages[1].text.includes('This machine is paired'), "the browser's tab says so");
+    t.ok(pages[2].text.includes('This machine is paired'), "the browser's tab says so");
     const claims = s.sent('/pairings/claim');
     t.equal(claims.length, 1);
     t.equal(claims[0].json.code, 'BCDFG-HJKLM');
@@ -162,6 +169,78 @@ test('over SSH the address is printed, and the code the page shows finishes the 
     );
     t.equal(s.keyNow(), NEW);
     t.equal(s.sent('/keys/recall').length, 0, 'no key before, so none to recall');
+  } finally {
+    await s.done();
+  }
+});
+
+test('a pairing that another command finishes ends the one that waits for the page', async t => {
+  const s = await setup();
+  const said = [];
+  const waits = () =>
+    run(['pair'], {
+      env: s.env,
+      out: line => said.push(line),
+      stdin: Readable.from([]),
+      ask: () => {},
+      open: () => {}
+    }).then(
+      () => 'ended',
+      error => error.message
+    );
+  try {
+    const first = waits();
+    await waitFor(() => existsSync(pairingFile(s.env)));
+    await s.pair(['BCDFG-HJKLM']);
+    t.equal(s.keyNow(), NEW);
+    t.equal(await Promise.race([first, sleep(5000, 'still waiting', {ref: false})]), 'ended');
+    t.matchString(said.at(-1), /^Another command finished this pairing/);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a key that the machine cannot save is said, in the terminal and in the tab', async t => {
+  const s = await setup();
+  try {
+    mkdirSync(personKeyFileOf(s.env), {recursive: true});
+    const error = await Promise.race([
+      s.pair().then(
+        () => null,
+        error => error
+      ),
+      sleep(5000, null, {ref: false})
+    ]);
+    t.matchString(
+      error?.message ?? '',
+      /made the key "laptop", but this machine could not save it/
+    );
+    t.matchString(error?.message ?? '', /Recall it on the Keys page/);
+    t.notOk(error?.message.includes(NEW), 'the key itself is never shown');
+    const tab = (await s.tabs()).at(-1);
+    t.equal(tab.status, 400);
+    t.matchString(tab.text, /could not save it/);
+  } finally {
+    await s.done();
+  }
+});
+
+test('a recall waits for its answer as long as its budget lets it', async t => {
+  const s = await setup(
+    {
+      'POST /keys/recall': async () => {
+        await sleep(2300);
+        return {status: 204};
+      }
+    },
+    REMOTE
+  );
+  try {
+    s.saveOld();
+    await s.pair();
+    await s.pair(['BCDFG-HJKLM']);
+    t.equal(s.lines.at(-1), 'Recalled the key this machine held before.');
+    t.equal(s.sent('/keys/recall').length, 1);
   } finally {
     await s.done();
   }
