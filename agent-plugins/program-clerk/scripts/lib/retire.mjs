@@ -66,12 +66,17 @@ export const stackOf = ({notes = [], text = ''} = {}) => {
   };
 };
 
+const numberOf = digits => `D${Number(digits)}`;
+
+/** The decisions that `texts` cite by number, with no leading zero, as `decisionNumber` gives them. */
 export const citedOf = texts =>
-  new Set(texts.flatMap(text => String(text).match(/\bD\d+\b/g) ?? []));
+  new Set(
+    texts.flatMap(text => [...String(text).matchAll(/\bD(\d+)\b/g)].map(([, n]) => numberOf(n)))
+  );
 
 export const decisionNumber = path => {
   const found = /(?:^|\/)d(\d+)-[^/]*\.md$/.exec(path);
-  return found === null ? null : `D${Number(found[1])}`;
+  return found === null ? null : numberOf(found[1]);
 };
 
 // A stable spread over the first SPREAD_DAYS active days for a lesson with no day of its own.
@@ -143,7 +148,8 @@ export const planOf = ({
     const clock = [dated, mark].filter(Boolean).sort().at(-1) ?? begin;
     const offset = dated === null && mark === null ? spreadOf(key) : 0;
     const since = staled.get(key) ?? null;
-    if (since !== null && since >= clock) {
+    // A use of the same day came after the mark, since a lesson used that day is not marked.
+    if (since !== null && since > clock) {
       if (after(since) >= ARCHIVE_DAYS) due.push({note, heading, staleSince: since});
     } else if (after(clock) - offset >= STALE_DAYS) {
       stale.push({note, heading, since: clock});
@@ -466,7 +472,6 @@ const COMMANDS = {
 // The account's sweep lease: a retirement pass runs as a sweep does, one at a time.
 const SWEEP_LEASE = 'sweep:account';
 const SWEEP_LEASE_S = 3600;
-const POOL = 4;
 
 const localDay = date =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()]
@@ -512,16 +517,18 @@ export const retireAll = async ({
   try {
     const {files} = await api('GET', `/notes/projects/`);
     const names = files.filter(file => file.endsWith('/')).map(file => file.slice(0, -1));
-    const read = project => async () => {
+    const rows = [];
+    // One project at a time, which also spreads the reads out: an account with many holds more than the
+    // server takes at once.
+    for (const project of names) {
       try {
         const isOwn = project === own?.project;
         const agents = isOwn ? own.agents : '';
         const found = await gather({api, text, project, today, agents, links: isOwn});
-        if (!found.lessons.length && !found.decisions.length && !found.stack.notes.length)
-          return null;
+        if (!found.lessons.length && !found.decisions.length && !found.stack.notes.length) continue;
         const plan = planOf(found);
         const report = await apply({api, plan, holder, now: now(), decisions: isOwn, room});
-        return {
+        rows.push({
           project,
           first: plan.first,
           activeDays: plan.activeDays,
@@ -539,12 +546,11 @@ export const retireAll = async ({
           stack: plan.stack.dated,
           stackLog: plan.stack.log,
           marks: report.marks
-        };
+        });
       } catch (error) {
-        return {project, error: error.message};
+        rows.push({project, error: error.message});
       }
-    };
-    const rows = (await pool(names.map(read), POOL)).filter(Boolean);
+    }
     return rows.sort((a, b) => (a.project < b.project ? -1 : a.project > b.project ? 1 : 0));
   } finally {
     await api('POST', '/leases/release', {resource: SWEEP_LEASE, holder, claimToken: token}).catch(

@@ -81,6 +81,11 @@ test("month files: their lines, the active days, the decisions cited, and a deci
   t.equal(lines.length, 3, 'a line that is no object is left out');
   t.deepEqual(activeDaysOf(lines), ['2026-11-30', '2026-12-01']);
   t.deepEqual([...citedOf(['see D745 and D12', 'nothing', 'D7x'])], ['D745', 'D12']);
+  t.deepEqual(
+    [...citedOf(['per D0745, not D000'])],
+    ['D745', 'D0'],
+    "a citation as the file's name has it"
+  );
   t.equal(decisionNumber('projects/p/decisions/d0745-a-cut.md'), 'D745');
   t.equal(decisionNumber('projects/p/decisions/_about.md'), null);
 });
@@ -94,7 +99,8 @@ test('a lesson goes stale past its window of active days, then comes due; a use 
     {note, heading: '## Recent (2026-12-01)', dated: '2026-12-01'},
     {note, heading: '## Used lately', dated: null},
     {note, heading: '## Stale and unused', dated: null},
-    {note, heading: '## Stale, then used', dated: null}
+    {note, heading: '## Stale, then used', dated: null},
+    {note, heading: '## Stale, used that day', dated: null}
   ];
   const staleDay = dayOf(TODAY, -(ARCHIVE_DAYS + 5));
   const marks = [
@@ -102,7 +108,9 @@ test('a lesson goes stale past its window of active days, then comes due; a use 
     {kind: 'used', note, heading: '## Used lately', day: dayOf(TODAY, -3)},
     {kind: 'stale', note, heading: '## Stale and unused', day: staleDay},
     {kind: 'stale', note, heading: '## Stale, then used', day: staleDay},
-    {kind: 'used', note, heading: '## Stale, then used', day: dayOf(TODAY, -2)}
+    {kind: 'used', note, heading: '## Stale, then used', day: dayOf(TODAY, -2)},
+    {kind: 'stale', note, heading: '## Stale, used that day', day: staleDay},
+    {kind: 'used', note, heading: '## Stale, used that day', day: staleDay}
   ];
   const plan = planOf({
     project: 'p',
@@ -670,6 +678,48 @@ test('the whole retirement waits while a bucket is at its live reserve, taking n
     await server.close();
     removeAll(dir);
   }
+});
+
+test('the whole retirement asks for a few things at a time, however many projects there are', async t => {
+  const names = Array.from({length: 8}, (_, i) => `p${i}/`);
+  const rowsIn = folder =>
+    Array.from({length: 40}, (_, i) => ({
+      recordId: `r${i}`,
+      filePath: `${folder}n${i}.md`,
+      created: `${TODAY}T00:00:00Z`
+    }));
+  let open = 0;
+  let most = 0;
+  const answering = async answer => {
+    most = Math.max(most, ++open);
+    await new Promise(resolve => setTimeout(resolve, 1));
+    --open;
+    return answer;
+  };
+  const api = (_, path) => {
+    const {pathname, searchParams} = new URL(path, 'http://h');
+    if (pathname === '/notes/projects/') return answering({files: names});
+    if (pathname === '/data') {
+      const folder = searchParams.get('prefix');
+      return answering({
+        items: Array.from({length: 40}, (_, i) => ({path: `${folder}${1980 + i}-01.jsonl`}))
+      });
+    }
+    if (pathname !== '/sections') return answering({items: []});
+    const items = Number(searchParams.get('offset')) ? [] : rowsIn(searchParams.get('filePrefix'));
+    return answering({items, total: 40});
+  };
+  const rows = await retireAll({
+    api,
+    text: path => answering(path.endsWith('.jsonl') ? '' : '## One\n'),
+    holder: 'h/s',
+    today: TODAY
+  });
+  t.deepEqual(
+    rows.map(({project, error}) => [project, error]),
+    names.map(name => [name.slice(0, -1), undefined])
+  );
+  t.ok(most > 1 && most <= 12, `at most ${most} at once`);
 });
 
 test("every project's pass runs under the sweep's lease, skipping a project with no lessons or decisions", async t => {

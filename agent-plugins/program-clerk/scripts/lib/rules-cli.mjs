@@ -28,6 +28,7 @@ import {
   readRecord
 } from './memory.mjs';
 import {projectAt} from './project.mjs';
+import {stopInSandbox} from './sandbox.mjs';
 import {ownFilesOf, readerOf} from './sessions/index.mjs';
 import {lastTypedSince, pickedIn, sessionHere} from './turns.mjs';
 
@@ -404,8 +405,8 @@ const memory = async (conn, api, picks, env, now, out) => {
     const {folder, notes} = place;
     out(`${labelOf(place)}: ${plural(notes.length, 'note')} in ${folder}`);
     for (const note of notes) {
-      const {kind, day, about, file} = note;
-      const name = file.slice(folder.length + 1).replace(/#entry-[0-9a-f]{8}$/, '');
+      const {kind, day, about, file, from = file} = note;
+      const name = from.slice(folder.length + 1).replace(/#entry-[0-9a-f]{8}$/, '');
       const mark = markOf(note, became[file], stands.get(file));
       out(`  ${++n}. ${kind || 'no kind'}, ${day}: ${oneLine(about)} (${name})${mark}`);
     }
@@ -645,6 +646,8 @@ export const run = async (
     return 0;
   }
   const pick = optionsOf(argv, env);
+  // Some of these send nothing, or write before they send.
+  stopInSandbox(env);
   const conn = keyedConnection(env);
   const api = (path, o = {}) => request(conn, path, {...o, env});
   if (pick.command === 'show') return show(api, out);

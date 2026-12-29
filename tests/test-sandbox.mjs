@@ -1,11 +1,20 @@
 // Codex runs the agent's commands in a sandbox: no server, and no file written outside the checkout and
-// the temp folder. A state folder that takes no write stands in for it here; the real one is
+// the temp folder. State and cache folders that take no write stand in for it here; the real one is
 // tests/containers/codex.sh's STAGE=limits.
 
 import test from 'tape-six';
 import {spawn} from 'node:child_process';
-import {chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
+import {runIn, runsDir} from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {
   fakeServer,
   git,
@@ -56,6 +65,13 @@ const queueOf = {
   }
 };
 
+const foldersIn = dir => [
+  dir,
+  ...readdirSync(dir, {recursive: true, withFileTypes: true})
+    .filter(entry => entry.isDirectory())
+    .map(entry => join(entry.parentPath, entry.name))
+];
+
 /** A Codex session open in a checkout, its start hook run. */
 const open = async ({in: folder = '.', routes = {}} = {}) => {
   const home = scratch();
@@ -69,11 +85,12 @@ const open = async ({in: folder = '.', routes = {}} = {}) => {
   await start();
   server.requests.length = 0;
   const locked = async fn => {
-    chmodSync(stateIn(home), 0o500);
+    const kept = [stateIn(home), join(home, 'cache')].flatMap(foldersIn);
+    for (const dir of kept) chmodSync(dir, 0o500);
     try {
       return await fn();
     } finally {
-      chmodSync(stateIn(home), 0o700);
+      for (const dir of kept) chmodSync(dir, 0o700);
     }
   };
   const close = async () => {
@@ -93,6 +110,13 @@ test(
     const log = join(s.home, 'log.md');
     writeFileSync(sheet, JSON.stringify({mode: 'backfill', holder: 'h', items: []}));
     writeFileSync(log, '---\ntitle: A log\n---\nText.\n');
+    const run = join(runsDir(s.env), '0123456789ab');
+    mkdirSync(run, {recursive: true});
+    const about = {session: S1, project: 'repo', started: new Date().toISOString(), readers: []};
+    writeFileSync(join(run, 'run.json'), JSON.stringify(about));
+    const memory = join(s.env.CLAUDE_CONFIG_DIR, 'projects', '-repo', 'memory', 'a.md');
+    mkdirSync(dirname(memory), {recursive: true});
+    writeFileSync(memory, 'A fact.\n');
     try {
       await s.locked(async () => {
         for (const [name, ...args] of [
@@ -101,9 +125,17 @@ test(
           ['handoff', 'who'],
           ['handoff', 'verify', 'id-1', `--file=${log}`, '--check=lint', '--exit=0'],
           ['lint'],
+          ['notes', 'put', 'topics/a.md', '--file', memory, '--title', 'A', '--type', 'permanent'],
           ['queue', 'list', 'repo'],
+          ['queue', 'take', 'repo', 'one.md'],
           ['reflect', 'start'],
+          ['reflect', 'file', run],
           ['rules', 'show'],
+          ['rules', 'memory', '1'],
+          ['rules', 'memory-file', memory, '--as', 'stale'],
+          ['rules-review', 'start'],
+          ['rules-review', 'list', run],
+          ['rules-review', 'file', run, 'none'],
           ['wrap', log, '--slug', 'a'],
           ['wrap', 'baseline'],
           ['sweep/compact', 'plan', 'queries'],
@@ -126,6 +158,7 @@ test(
         [],
         'nothing was sent'
       );
+      t.equal(runIn(run).found, undefined, 'and a run that filed nothing is as open as it was');
     } finally {
       await s.close();
     }

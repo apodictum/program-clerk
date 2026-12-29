@@ -223,7 +223,9 @@ export const kiroMemory = env => {
           ...place,
           agent: KIRO,
           folder,
-          file: `${path}#entry-${hashOf(record.id).slice(0, 8)}`,
+          // By no export's name, since each new one has another.
+          file: `${join(folder, 'kiro-memories.jsonl')}#entry-${hashOf(record.id).slice(0, 8)}`,
+          from: path,
           text: [`# ${record.title ?? ''}`, record.summary ?? '', '', record.content]
             .join('\n')
             .trim(),

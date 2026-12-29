@@ -375,8 +375,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
   many reads or writes, it reads `GET /system/status`'s `allowance` (`lib/allowance.mjs`), and stops
   when a bucket's `available` is at or under `liveReserve` of its `capacity`. A skill that runs such
   a pass through the tools says the same with `status`. It reads a list through `pool`
-  (`lib/pool.mjs`), never with a `Promise.all` over it: past a burst, the server refuses calls of
-  the whole account.
+  (`lib/pool.mjs`), never with a `Promise.all` over it, and one project after another: past a burst,
+  the server refuses calls of the whole account.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`); any
   other answer leaves the page named with no link, never an address guessed from the API's.
 - **Every folder the plugin keeps on the machine has a bound.** A folder that gains a file a
@@ -585,12 +585,12 @@ holds the harness's side: the question, whether someone can answer it, and the a
     Code folder's project comes from the `cwd` that a transcript beside it records, never from its
     name. A Goose note is an entry of a category's file, named by the file and a hash of its text,
     and a Codex note a `# ` block of its `MEMORY.md` or a `## ` section of `memory_summary.md`; a
-    Kiro note a line of the newest `kiro-memories*.jsonl` in Downloads, the export Kiro documents;
-    only Claude Code's files are the plugin's to delete. What each note taken became is kept in the
-    state folder's `memory.json`, an entry while its file or entry is there, with a hash of its
-    words: one that changed since is never cut (`isChanged`). An agent can file a note, or list them
-    all, with no word of the person's, as `/wrap` does, so only the reading of the notes they picked
-    counts as an import (`keepImports`).
+    Kiro note a line of the newest `kiro-memories*.jsonl` in Downloads, the export Kiro documents,
+    named by its own id, since each export has a new name; only Claude Code's files are the plugin's
+    to delete. What each note taken became is kept in the state folder's `memory.json`, an entry
+    while its file or entry is there, with a hash of its words: one that changed since is never cut
+    (`isChanged`). An agent can file a note, or list them all, with no word of the person's, as
+    `/wrap` does, so only the reading of the notes they picked counts as an import (`keepImports`).
   - `/pc reflect` files a repeated rule of the project's, the team's, or a file of the checkout. One
     of the person's note, or of a file under their home folder in any agent, is printed for them, as
     is each finding whose words `quotes.mjs` finds in those.

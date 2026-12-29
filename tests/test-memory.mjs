@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {memoryUpkeep} from '../plugins/program-clerk/scripts/lib/memory.mjs';
@@ -825,7 +825,7 @@ test("memory reads Kiro's newest export in Downloads, Global for every project a
     w.lines.length = 0;
     await w.cli(['memory', '2']);
     const [, id] = /^2\. Kiro, no project found, .*: (.*)$/.exec(w.lines[0]) ?? [];
-    t.matchString(id, /kiro-memories-2\.jsonl#entry-[0-9a-f]{8}$/);
+    t.matchString(id, /kiro-memories\.jsonl#entry-[0-9a-f]{8}$/);
     t.matchString(w.lines.slice(1).join('\n'), /This repository deploys with make ship\./);
     t.equal(await w.cli(['memory-file', id, '--as', 'stale']), 0);
     w.lines.length = 0;
@@ -833,6 +833,17 @@ test("memory reads Kiro's newest export in Downloads, Global for every project a
     t.deepEqual(w.lines, [
       'in Kiro, remove this one under /memories, which the account now holds: Deploys with make ship'
     ]);
+
+    cpSync(join(downloads, 'kiro-memories-2.jsonl'), join(downloads, 'kiro-memories-3.jsonl'));
+    const later = new Date(Date.now() + 60_000);
+    utimesSync(join(downloads, 'kiro-memories-3.jsonl'), later, later);
+    w.lines.length = 0;
+    await w.cli(['memory']);
+    t.equal(
+      w.lines.at(-1),
+      '  2. semantic, 2026-12-06: Deploys with make ship (kiro-memories-3.jsonl); settled as stale: ready to remove in Kiro',
+      'the next export keeps what each became'
+    );
   } finally {
     await w.done();
   }

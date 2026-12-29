@@ -617,6 +617,7 @@ const nearestRules = async ({api, wishes, name, out}) => {
 };
 
 const file = async ({folder, same, env, cwd, now, out}) => {
+  stopInSandbox(env);
   const run = runAt(folder, env);
   const {readers} = run;
   const held = jsonOf(readText(join(folder, HELD)));
