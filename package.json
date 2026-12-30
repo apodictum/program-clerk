@@ -18,6 +18,7 @@
     "test:seq": "tape6-seq --flags FO",
     "test:crlf": "tests/crlf.sh",
     "test:decoys": "tests/decoys.sh",
+    "test:clock": "tests/clock.sh",
     "lint": "prettier --check . && oxlint",
     "lint:fix": "prettier --write .",
     "packages": "node copy-packages.mjs"

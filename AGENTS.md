@@ -649,6 +649,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
   stub, and a home by `hookEnv` or `NO_HOME`. It fails too when a test sees the agent: `helpers.mjs`
   drops the variables that `INHERITED` matches, to which a port adds its own, and a test that asks
   what process stands above gives one (`standInPs`).
+- `npm run test:clock [-- <days>...]`: the same with Node's clock moved ahead, once for each number
+  of days, 5, 37, 400, and 3,000 by default. Run it at a release's prep: it fails where a test
+  passes in this month or year alone, so a test pins the date that its data has. CI doesn't run it.
+  A program that is not Node, such as git, keeps the real clock (`tests/shift-clock.mjs`).
 - `npm run lint`: Prettier, then oxlint for a name that nothing binds, such as a missing import's,
   or that only CommonJS has (`.oxlintrc.json`). `npm run lint:fix`: Prettier alone.
 - `npm run packages`: the packages' copies of the plugin's scripts and skills.
