@@ -326,6 +326,17 @@ test('no permission rule a document offers has a wildcard in the path of a scrip
   t.deepEqual(found, []);
 });
 
+test('a test that runs a program it wrote has `writeProgram` write it', t => {
+  const found = readdirSync(join(ROOT, 'tests'))
+    .filter(name => name.endsWith('.mjs'))
+    .flatMap(name =>
+      readFileSync(join(ROOT, 'tests', name), 'utf8')
+        .split(/\r?\n/)
+        .flatMap((line, i) => (/0o7[0-7]5/.test(line) ? [`${name}:${i + 1}`] : []))
+    );
+  t.deepEqual(found, []);
+});
+
 // Claude Code drops a skill's whole frontmatter when it does not parse, silently: a `: ` inside an
 // unquoted value's continuation lines reads as a new key.
 test("a skill's or an agent's frontmatter has no `: ` in an unquoted value's continuation lines", t => {

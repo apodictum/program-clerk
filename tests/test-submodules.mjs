@@ -14,7 +14,8 @@ import {
   removeAll,
   runHook,
   runScript,
-  scratch
+  scratch,
+  writeProgram
 } from './helpers.mjs';
 
 // Windows runs no planted shell script.
@@ -39,7 +40,7 @@ const commit = (dir, message) => git(dir, 'commit', '-q', '--allow-empty', '-m',
 const plant = ({home, wiki}) => {
   const ran = join(home, 'ran');
   const program = join(home, 'program.sh');
-  writeFileSync(program, `#!/bin/sh\necho ran >> '${ran}'\nexit 1\n`, {mode: 0o755});
+  writeProgram(program, `#!/bin/sh\necho ran >> '${ran}'\nexit 1\n`);
   const own = makeRepo(join(home, 'own'), null);
   commit(own, 'another');
   git(own, 'config', 'core.fsmonitor', program);

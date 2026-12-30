@@ -16,7 +16,8 @@ import {
   NO_HOME,
   removeAll,
   runHook,
-  scratch
+  scratch,
+  writeProgram
 } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -175,7 +176,7 @@ test(
     const dir = scratch();
     const withNode = (name, body) => {
       mkdirSync(join(dir, name));
-      writeFileSync(join(dir, name, 'node'), `#!/bin/sh\n${body}\n`, {mode: 0o755});
+      writeProgram(join(dir, name, 'node'), `#!/bin/sh\n${body}\n`);
       return join(dir, name);
     };
     const refusal = '{"permissionDecision":"deny","permissionDecisionReason":"held"}';

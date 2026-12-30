@@ -2,20 +2,12 @@
 // keep what they were called with.
 
 import {spawnSync} from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {stopReason} from './containers/skills-run.mjs';
-import {makeRepo, removeAll, scratch} from './helpers.mjs';
+import {makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
 
 const FOLDER = fileURLToPath(new URL('containers/', import.meta.url));
 // free.sh takes a lock by flock, which macOS lacks.
@@ -37,10 +29,6 @@ if [[ $* == *@-* ]]; then cat > "$CALLS/header"; fi
 [[ -n $USAGE ]] || exit 22
 echo "{\\"data\\": {\\"usage\\": $USAGE}}"
 `;
-const executable = (file, text) => {
-  writeFileSync(file, text);
-  chmodSync(file, 0o755);
-};
 
 /** The scripts in a repository of their own, and `run`, which answers what one did. */
 const stages = () => {
@@ -49,9 +37,12 @@ const stages = () => {
   const [bin, calls] = [join(home, 'bin'), join(home, 'calls')];
   for (const dir of [folder, bin, calls]) mkdirSync(dir, {recursive: true});
   for (const name of readdirSync(FOLDER).filter(name => name.endsWith('.sh')))
-    executable(join(folder, name), readFileSync(join(FOLDER, name), 'utf8').replace(/\r\n/g, '\n'));
-  executable(join(bin, 'docker'), DOCKER);
-  executable(join(bin, 'curl'), CURL);
+    writeProgram(
+      join(folder, name),
+      readFileSync(join(FOLDER, name), 'utf8').replace(/\r\n/g, '\n')
+    );
+  writeProgram(join(bin, 'docker'), DOCKER);
+  writeProgram(join(bin, 'curl'), CURL);
   writeFileSync(join(home, '.env'), `OPENROUTER_API_KEY=${KEY}\n`);
   // Each agent's release is in the cache already.
   const goose = ['aarch64', 'x86_64'].map(arch => ({
@@ -65,7 +56,7 @@ const stages = () => {
   ]) {
     const dir = join(home, '.cache', 'program-clerk', agent, tag);
     mkdirSync(dir, {recursive: true});
-    executable(join(dir, agent), '');
+    writeProgram(join(dir, agent), '');
   }
   const linesOf = name => {
     const file = join(calls, name);
@@ -162,7 +153,7 @@ test("free.sh gives no stage what the caller's terminal exports", LINUX, t => {
   try {
     const seen = join(home, 'seen');
     for (const name of readdirSync(folder).filter(name => name !== 'free.sh'))
-      executable(join(folder, name), `#!/usr/bin/env bash\nenv >> "${seen}"\n`);
+      writeProgram(join(folder, name), `#!/usr/bin/env bash\nenv >> "${seen}"\n`);
     const given = {SIGNED: '1', MODEL: 'm', PROMPT: 'p', NOTES: '9', LONG: '9', REJECTED: 'r'};
     const {status, stdout} = run('free.sh', given);
     t.equal(status, 0, stdout);

@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {Readable} from 'node:stream';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -8,7 +8,15 @@ import {personKeyFileOf, shortHost} from '../plugins/program-clerk/scripts/lib/c
 import {run} from '../plugins/program-clerk/scripts/lib/key-cli.mjs';
 import {challengeOf, looksLocal} from '../plugins/program-clerk/scripts/lib/pair.mjs';
 import {checksumOf} from '../plugins/program-clerk/scripts/lib/renew.mjs';
-import {fakeServer, hookEnv, removeAll, runHook, scratch, waitFor} from './helpers.mjs';
+import {
+  fakeServer,
+  hookEnv,
+  removeAll,
+  runHook,
+  scratch,
+  waitFor,
+  writeProgram
+} from './helpers.mjs';
 
 const APP = 'https://app.example.test';
 // Built here, so no file holds a key-shaped text for a secret scan to stop.
@@ -490,10 +498,8 @@ const fakeBrowser = (env, home) => {
   const bin = join(home, 'bin');
   const opened = join(home, 'opened.txt');
   mkdirSync(bin, {recursive: true});
-  for (const name of ['xdg-open', 'open']) {
-    writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$1" > "${opened}"\n`);
-    chmodSync(join(bin, name), 0o755);
-  }
+  for (const name of ['xdg-open', 'open'])
+    writeProgram(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$1" > "${opened}"\n`);
   env.PATH = `${bin}${delimiter}${env.PATH}`;
   return async () => {
     const text = await waitFor(() => existsSync(opened) && readFileSync(opened, 'utf8').trim());

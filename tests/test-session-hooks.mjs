@@ -14,7 +14,8 @@ import {
   makeRepo,
   removeAll,
   runHook,
-  scratch
+  scratch,
+  writeProgram
 } from './helpers.mjs';
 import {
   SESSION_END_BUDGET_MS,
@@ -563,10 +564,9 @@ const lateGit = (home, command, wait = 'sleep 0.4') => {
   const bin = join(home, `late-${command}`);
   mkdirSync(bin, {recursive: true});
   const path = process.env.PATH.replaceAll("'", "'\\''");
-  writeFileSync(
+  writeProgram(
     join(bin, 'git'),
-    `#!/bin/sh\ncase " $* " in *" ${command} "*) ${wait} ;; esac\nPATH='${path}' exec git "$@"\n`,
-    {mode: 0o755}
+    `#!/bin/sh\ncase " $* " in *" ${command} "*) ${wait} ;; esac\nPATH='${path}' exec git "$@"\n`
   );
   return bin;
 };
@@ -732,7 +732,7 @@ test('with no transcript path, the session record reads the transcript where Cla
       `exec "${realGit}" "$@"`,
       ''
     ].join('\n');
-    writeFileSync(join(bin, 'git'), script, {mode: 0o755});
+    writeProgram(join(bin, 'git'), script);
     const month = new Date().toISOString().slice(0, 7);
     const server = await fakeServer({
       [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: {body: {}}

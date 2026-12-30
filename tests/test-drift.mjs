@@ -12,7 +12,7 @@ import {
   reconcileLines,
   refreshBaseline
 } from '../plugins/program-clerk/scripts/lib/drift.mjs';
-import {git, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {git, makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
 
 const noVersions = async () => [];
 const noteOf = snapshot =>
@@ -489,10 +489,9 @@ test(
       const ended = join(dir, 'ended');
       const real = execFileSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
       mkdirSync(bin);
-      writeFileSync(
+      writeProgram(
         join(bin, 'git'),
-        `#!/bin/sh\ncase "$*" in *--format=%s) sleep 0.3; : > '${ended}' ;; esac\nexec '${real}' "$@"\n`,
-        {mode: 0o755}
+        `#!/bin/sh\ncase "$*" in *--format=%s) sleep 0.3; : > '${ended}' ;; esac\nexec '${real}' "$@"\n`
       );
       process.env.PATH = `${bin}${delimiter}${PATH}`;
       await t.rejects(currentOf({top, project: 'p', versionsOf: noVersions}), /git exited/);

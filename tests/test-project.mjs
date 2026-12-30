@@ -1,5 +1,5 @@
 import test from 'tape-six';
-import {chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
 import {
   DEAD,
@@ -9,7 +9,8 @@ import {
   removeAll,
   runHook,
   runScript,
-  scratch
+  scratch,
+  writeProgram
 } from './helpers.mjs';
 import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {call} from '../plugins/program-clerk/scripts/lib/call.mjs';
@@ -300,11 +301,10 @@ if (process.platform !== 'win32') {
     using(async ({home, server, env}) => {
       const bin = join(home, 'bin');
       mkdirSync(bin);
-      writeFileSync(
+      writeProgram(
         join(bin, 'ssh'),
         '#!/bin/sh\n[ "$1" = -G ] && [ "$2" = github-work ] && echo "user git" && echo "hostname github.com"\n'
       );
-      chmodSync(join(bin, 'ssh'), 0o755);
       const repo = makeRepo(join(home, 'x'), 'git@github-work:acme/shop.git');
       const path = `${bin}${delimiter}${process.env.PATH}`;
       const r = await runHook('rules.mjs', {cwd: repo}, {...env, PATH: path});

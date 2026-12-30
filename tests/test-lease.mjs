@@ -23,7 +23,8 @@ import {
   runHook,
   scratch,
   slashed,
-  startOf
+  startOf,
+  writeProgram
 } from './helpers.mjs';
 import {
   connectionOf,
@@ -345,10 +346,9 @@ test(
     const log = join(home, 'git.log');
     mkdirSync(bin);
     const path = process.env.PATH.replaceAll("'", "'\\''");
-    writeFileSync(
+    writeProgram(
       join(bin, 'git'),
-      `#!/bin/sh\necho "$*" >> '${log}'\nPATH='${path}' exec git "$@"\n`,
-      {mode: 0o755}
+      `#!/bin/sh\necho "$*" >> '${log}'\nPATH='${path}' exec git "$@"\n`
     );
     const env = {...hookEnv(home, server.base), PATH: `${bin}${delimiter}${process.env.PATH}`};
     const runs = async (file, session) => {

@@ -94,6 +94,16 @@ export const tempAt = dir => {
 };
 
 /**
+ * Writes a program for the test to run, by another process: what another test file's thread starts can
+ * keep a file that is open in this one, and Linux runs no file that is open for writing.
+ */
+export const writeProgram = (file, text) => {
+  // Windows runs no shell script by its name, and may have no `sh`.
+  if (process.platform === 'win32') return writeFileSync(file, text);
+  execFileSync('sh', ['-c', 'printf %s "$1" > "$2" && chmod 755 "$2"', 'sh', text, file]);
+};
+
+/**
  * A `PATH` whose `ps` says what stands right above the hook: `above` gives its command line, and, in a
  * terminal's foreground unless told otherwise, its state.
  */
@@ -103,7 +113,7 @@ export const standInPs = home => {
   return {
     PATH: bin + delimiter + process.env.PATH,
     above: (args, stat = 'Ssl+') =>
-      writeFileSync(join(bin, 'ps'), `#!/bin/sh\necho "    1 ${stat} ${args}"\n`, {mode: 0o755})
+      writeProgram(join(bin, 'ps'), `#!/bin/sh\necho "    1 ${stat} ${args}"\n`)
   };
 };
 
