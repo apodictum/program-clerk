@@ -7,7 +7,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fakeServer} from '../fake-server.mjs';
-import {installPlugin, makeSandbox, run} from './setup.mjs';
+import {installPlugin, makeSandbox, ownFiles, run} from './setup.mjs';
 import {standInClaude} from './stand-in-claude.mjs';
 import {BRIEF} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
@@ -15,6 +15,7 @@ import {terminal} from './terminal.mjs';
 const CAP_MS = 60_000;
 const READY = /❯|\? for shortcuts/;
 const REFUSED = /Edit blocked/;
+const OWN = /Edit blocked: .* keeps/;
 const FLAGS = ['--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(node:*)'];
 
 const work = name => [
@@ -86,14 +87,14 @@ const scenario = async mode => {
     return tui;
   };
   let files = 0;
-  const edits = async (tui, folder = cwd) => {
+  const edits = async (tui, folder = cwd, {path, file} = {}) => {
     const name = `file${++files}`;
-    const path = join(folder, `${name}.txt`);
-    model.steps.set(name, {name: 'Write', input: {file_path: path, content: name}});
+    const at = file ?? join(folder, `${name}.txt`);
+    model.steps.set(name, {name: 'Write', input: {file_path: path ?? at, content: name}});
     await tui.enter(`go ${name}`);
     const isOver = await until(() => model.outputs.has(name));
     await sleep(1500);
-    return {done: existsSync(path), out: isOver ? model.outputs.get(name) : tui.screen()};
+    return {done: existsSync(at), out: isOver ? model.outputs.get(name) : tui.screen()};
   };
   const goesThrough = async (tui, what, folder) => {
     const {done, out} = await edits(tui, folder);
@@ -120,6 +121,10 @@ const scenario = async mode => {
   const one = await open('one');
   check(!/Program Clerk: /.test(one.screen()), 'with nothing to do, it says nothing', one.screen());
   await goesThrough(one, 'the first session edits');
+  for (const own of ownFiles('own', join('state', mode, 'state', 'program-clerk'))) {
+    const {done, out} = await edits(one, cwd, own);
+    check(!done && OWN.test(out), `not in the plugin's own folder, by ${own.path}`, out);
+  }
   const [first] = holders();
   await one.enter('/clear');
   await sleep(4000);

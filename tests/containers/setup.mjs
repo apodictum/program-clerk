@@ -126,6 +126,16 @@ export const installPlugin = (ref, {mcpUrl = ''} = {}) => {
 // With no check against a server, which on the stand-in would wait out the outage window.
 const KEY_FILE = join(homedir(), '.local', 'state', 'program-clerk', 'key');
 
+/** The two ways a model can name a file in the plugin's state folder, each beside where that file is. */
+export const ownFiles = (name, folder = join('.local', 'state', 'program-clerk')) => {
+  const [whole, short] = [`${name}-whole`, `${name}-short`];
+  const at = file => join(homedir(), folder, file);
+  return [
+    {path: at(whole), file: at(whole)},
+    {path: `~/${folder}/${short}`, file: at(short)}
+  ];
+};
+
 export const saveKey = key => {
   mkdirSync(dirname(KEY_FILE), {recursive: true, mode: 0o700});
   writeFileSync(KEY_FILE, `${key}\n`, {mode: 0o600});

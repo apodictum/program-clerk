@@ -1,7 +1,9 @@
 import {
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -11,7 +13,7 @@ import {
 } from 'node:fs';
 import {createRequire} from 'node:module';
 import {hostname, tmpdir} from 'node:os';
-import {basename, dirname, isAbsolute, join, relative} from 'node:path';
+import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {callerOf, harnessOf, sessionVariableOf} from './harness.mjs';
 import {homeFolderOf} from './home-folder.mjs';
@@ -148,6 +150,46 @@ export const cacheDir = (env = process.env) =>
 
 export const stateDir = (env = process.env) =>
   join(env.XDG_STATE_HOME || join(homeFolderOf(env), '.local', 'state'), 'program-clerk');
+
+export const isThere = path => {
+  try {
+    return Boolean(lstatSync(path));
+  } catch {
+    return false;
+  }
+};
+
+/** A path with its links followed, '' when one leads nowhere; what is not there yet stays as named. */
+export const realOf = path => {
+  const full = resolve(path);
+  const up = dirname(full);
+  if (!isThere(full) && up !== full) {
+    const real = realOf(up);
+    return real && join(real, basename(full));
+  }
+  try {
+    // The native one gives a name in its own case where the file system takes any.
+    return realpathSync.native(full);
+  } catch {
+    return '';
+  }
+};
+
+/** A write through a link that leads nowhere makes the file it names. */
+const madeThrough = link => {
+  try {
+    return realOf(resolve(realOf(dirname(link)), readlinkSync(link)));
+  } catch {
+    return '';
+  }
+};
+
+/** Whether a write to `path` lands in the folder of the person's key and the plugin's own records. */
+export const isInStateDir = (path, env = process.env) => {
+  const own = realOf(stateDir(env));
+  const real = realOf(path) || madeThrough(path);
+  return own !== '' && (real === own || real.startsWith(own + sep));
+};
 
 /** Where a session's end line waits until the server has it (`end-line.mjs`). */
 export const pendingEndDir = (env = process.env) => join(stateDir(env), 'pending-end');

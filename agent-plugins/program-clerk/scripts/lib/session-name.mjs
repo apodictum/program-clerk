@@ -3,8 +3,7 @@
 
 import {resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {traceFileOf} from './common.mjs';
-import {realOf} from './sandbox.mjs';
+import {realOf, traceFileOf} from './common.mjs';
 
 const SCRIPTS = realOf(fileURLToPath(new URL('../', import.meta.url)));
 

@@ -13,9 +13,17 @@ import {tmpdir} from 'node:os';
 import {join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gitFolderOf} from './checkout.mjs';
-import {SESSION_ID, cacheDir, readText, stateDir, writePrivate} from './common.mjs';
+import {
+  SESSION_ID,
+  cacheDir,
+  isThere,
+  readText,
+  realOf,
+  stateDir,
+  writePrivate
+} from './common.mjs';
 import {runsDir} from './reflect-hold.mjs';
-import {isInAgentFolder, isLaunched, isThere, realOf, scriptOf} from './sandbox.mjs';
+import {isInAgentFolder, isLaunched, scriptOf} from './sandbox.mjs';
 
 // ── the command ─────────────────────────────────────────────────────────
 

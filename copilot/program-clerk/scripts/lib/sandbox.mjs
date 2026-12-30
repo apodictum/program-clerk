@@ -6,15 +6,7 @@
 // file.
 
 import {randomBytes} from 'node:crypto';
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve, sep} from 'node:path';
 import {gitFolderOf} from './checkout.mjs';
@@ -22,8 +14,10 @@ import {
   MADE,
   SESSION_ID,
   cacheDir,
+  isThere,
   pruneOlder,
   readText,
+  realOf,
   sessionOf,
   stateDir,
   writePrivate
@@ -133,29 +127,6 @@ export const dropAgentFolder = folder => {
   const up = dirname(folder);
   if ((up === tmpdir() || dirname(up) === tmpdir()) && basename(folder).startsWith(MADE))
     rmSync(folder, {recursive: true, force: true});
-};
-
-export const isThere = path => {
-  try {
-    return Boolean(lstatSync(path));
-  } catch {
-    return false;
-  }
-};
-
-/** A path with its links followed, '' when one leads nowhere; what is not there yet stays as named. */
-export const realOf = path => {
-  const full = resolve(path);
-  const up = dirname(full);
-  if (!isThere(full) && up !== full) {
-    const real = realOf(up);
-    return real && join(real, basename(full));
-  }
-  try {
-    return realpathSync(full);
-  } catch {
-    return '';
-  }
 };
 
 /**

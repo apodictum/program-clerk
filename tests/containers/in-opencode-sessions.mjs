@@ -6,6 +6,7 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {FIRST, helper, opencodeStage, shell, writes} from './opencode-stage.mjs';
+import {ownFiles} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 import {scripted} from './stand-in-model.mjs';
 
@@ -17,12 +18,12 @@ const {cwd, model, tui, api, check, open, go, finish} = await opencodeStage('pc-
 
 let files = 0;
 /** Has the session on screen write a file; its tool's answer, and whether the file is there. */
-const edits = async () => {
+const edits = async ({path, file} = {}) => {
   const name = `file${++files}`;
-  const path = join(cwd, `${name}.txt`);
-  model.steps.set(name, writes(path, name));
+  const at = file ?? join(cwd, `${name}.txt`);
+  model.steps.set(name, writes(path ?? at, name));
   const {out} = await go(name);
-  return {out, done: existsSync(path)};
+  return {out, done: existsSync(at)};
 };
 const holders = () => [...api.leases.values()].map(({holder}) => holder).join(', ');
 const another = async () => {
@@ -35,6 +36,11 @@ await open();
 console.log('\n== one session after another');
 let r = await edits();
 check(r.done, 'the first session edits', r.out);
+for (const own of ownFiles('own')) {
+  r = await edits(own);
+  check(!r.done && r.out, `not in the plugin's own folder, by ${own.path}`, r.out);
+  if (own.path === own.file) check(/Edit blocked: .* keeps/.test(r.out), 'and is told why', r.out);
+}
 const first = holders();
 await another();
 r = await edits();

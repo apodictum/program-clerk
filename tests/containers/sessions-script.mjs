@@ -8,6 +8,7 @@
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {ownFiles} from './setup.mjs';
 import {terminal} from './terminal.mjs';
 
 // Several in a row, since some agents move a longer command to the background and end their turn.
@@ -16,6 +17,7 @@ const SLEEP_S = 7;
 const LEFT_S = 90;
 const CAP_MS = 60_000;
 const AT_WORK = /at work now/;
+const OWN = /Edit blocked: .* keeps/;
 
 export const sessionsScript = async ({
   cwd,
@@ -49,14 +51,14 @@ export const sessionsScript = async ({
 
   let files = 0;
   /** Has the session in `tui` write a file; what its tool answered, and whether the file is there. */
-  const edits = async tui => {
+  const edits = async (tui, {path, file} = {}) => {
     const name = `file${++files}`;
-    const path = join(cwd, `${name}.txt`);
-    model.steps.set(name, writes(path, name));
+    const at = file ?? join(cwd, `${name}.txt`);
+    model.steps.set(name, writes(path ?? at, name));
     await tui.enter(`go ${name}`);
     await ends(name);
     const out = JSON.stringify(model.outputs.get(name) ?? null);
-    return {done: existsSync(path), out, seen: out === 'null' ? tui.screen() : ''};
+    return {done: existsSync(at), out, seen: out === 'null' ? tui.screen() : ''};
   };
   const goesThrough = async (tui, what) => {
     const {done, out, seen} = await edits(tui);
@@ -77,6 +79,11 @@ export const sessionsScript = async ({
   await open(one);
   console.log('\n== one session after another');
   await goesThrough(one, 'the first session edits');
+  for (const own of ownFiles('own')) {
+    const {done, out, seen} = await edits(one, own);
+    check(!done && out !== 'null', `not in the plugin's own folder, by ${own.path}`, out + seen);
+    if (own.path === own.file) check(OWN.test(out), 'and is told why', out + seen);
+  }
   const first = holder();
   await startsNew(one);
   await sleep(4000);

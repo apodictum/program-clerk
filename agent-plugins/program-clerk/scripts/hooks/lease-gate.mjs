@@ -1,6 +1,6 @@
 // PreToolUse on the edit tools, and, where `/pc reflect`'s readers have them, on the account's. Fails
-// open: a block always means a real, current lease of someone else's, or a run whose readers hold the
-// person's words.
+// open: a block always means a file of the plugin's own, a real, current lease of someone else's, or a run
+// whose readers hold the person's words.
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
@@ -9,6 +9,7 @@ import {
   SESSION_ID,
   connectionOf,
   holderOf,
+  isInStateDir,
   readPayload,
   readText,
   refuse,
@@ -53,6 +54,14 @@ const noteRefused = (payload, me, resource, refused, now) => {
     `[pc] lease: the check of ${resource} was refused (HTTP ${refused.status}${code ? `, ${code}` : ''}), so this edit went through unchecked, as when Program Clerk is unreachable. If another session holds ${resource}, move the change to a worktree and a handoff addressed to it (the handoff skill). Said once per ${RENEW_EVERY / 60} minutes a checkout.`
   );
 };
+
+const ownMessage = target =>
+  `Edit blocked: ${target} is in the folder where Program Clerk's plugin keeps this machine's key, the
+person's answers to its questions, and its own records.
+
+Only the plugin's scripts and the person change that folder, so don't change it by a command either.
+Tell the person what you meant to change there and why, so they can do it themselves.
+`;
 
 const workingMessage = ({resource, role, top, holder}) =>
   `Edit blocked: ${resource} is held by ${holder}, another session on this machine that is at work now.
@@ -149,11 +158,17 @@ const main = async () => {
       return;
     }
   }
-  const conn = connectionOf();
-  if (!conn) return;
   if (EDIT_TOOLS !== null && !EDIT_TOOLS.includes(payload.tool_name)) return;
   // One edit can write several files on some harnesses; the first refused one refuses the call.
-  for (const target of payload.editTargets ?? []) {
+  const targets = payload.editTargets ?? [];
+  const own = targets.find(target => isInStateDir(target));
+  if (own !== undefined) {
+    refuse(ownMessage(own));
+    return;
+  }
+  const conn = connectionOf();
+  if (!conn) return;
+  for (const target of targets) {
     const message = await refusalFor(conn, payload, target);
     if (message !== null) {
       refuse(message);

@@ -70,9 +70,10 @@ What each harness loads:
 - **Every hook fails open.** An unreachable server, an answer it can't read, a git that does not
   answer, or a folder outside a checkout means no output and exit 0, but for the rules, whose start
   hooks then give the last ones kept (`lib/kept-rules.mjs`). A missing key means the same, except
-  that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The gate blocks
-  two things: an edit under a lease another holder has, and a tool that writes to the account while
-  a `/pc reflect` or a `/pc rules` is open.
+  that `brief.mjs` says so in one line, in the harness's own steps (`noKeyLine`). The gate blocks an
+  edit in the plugin's state folder (`isInStateDir`), with no key saved too, an edit under a lease
+  another holder has, and a tool that writes to the account while a `/pc reflect` or a `/pc rules`
+  is open.
 - **The plugin lets no reader of an open `/pc reflect` or `/pc rules` write to the account:** the
   hold is on the whole session, from the run's `start` until `file`, or `list` of `/pc rules`, first
   has every reader's findings, or `drop` (`lib/reflect-hold.mjs`). The run's `run.json` is the one
@@ -144,7 +145,8 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
   two files together; `tests/test-harness.mjs` holds them. With `GROK_HOOK_EVENT` in the environment
   and no `--harness=`, `harnessOf` takes its adapter. Only a tool result's `additionalContext`
   reaches its model, so a start hook says its lines through `tellStart` (`lib/lease.mjs`), and
-  `after-tool.mjs` hands them over.
+  `after-tool.mjs` hands them over. Its hook gets an edit's path as the model wrote it, so the
+  adapter puts the home folder in place of a `~` that opens one, as grok's edit tools do.
 - **Antigravity:** one command line, run from the plugin's folder,
   `node ./scripts/hooks/<name>.mjs --harness=antigravity`, with no quotes, since `cmd.exe` skips a
   line with double quotes. `after-tool.mjs` runs on `PreInvocation`, whose answer reaches the model.

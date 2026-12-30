@@ -5,8 +5,9 @@
 // have the account's tools: the one a call names (`reflect-hold.mjs`). `readersHaveShell`: those readers
 // can run the plugin's scripts.
 
-import {isAbsolute, posix, resolve} from 'node:path';
+import {isAbsolute, join, posix, resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
+import {homeFolderOf} from './home-folder.mjs';
 import {named} from './on-screen.mjs';
 import {patchedPaths} from './patch.mjs';
 
@@ -215,6 +216,10 @@ const ANTIGRAVITY = {
 const GROK_ACCOUNT_TOOL = /^(?:mcp__)?program-clerk(?:-bridge)?__(\w+)$/;
 const AGENT_TRANSCRIPT = /\/([^/]+)\/subagents\//;
 
+// Its edit tools write such a path in the home folder, and the hook gets it as the model wrote it.
+const fromHome = path =>
+  /^~[\\/]/.test(path) ? join(homeFolderOf(process.env), path.slice(2)) : path;
+
 const GROK = {
   ...CLAUDE_CODE,
   name: 'grok',
@@ -237,7 +242,12 @@ const GROK = {
   editTools: ['write', 'search_replace'],
   payload: raw => {
     const account = GROK_ACCOUNT_TOOL.exec(raw.tool_name)?.[1];
-    const payload = {...CLAUDE_CODE.payload(raw), ...(account ? {account_tool: account} : {})};
+    const {editTargets, ...rest} = CLAUDE_CODE.payload(raw);
+    const payload = {
+      ...rest,
+      ...(account ? {account_tool: account} : {}),
+      editTargets: editTargets.map(fromHome)
+    };
     const session =
       raw.subagentType && AGENT_TRANSCRIPT.exec(unixOf(textOf(raw.transcript_path)))?.[1];
     return session ? {...payload, session_id: session, agent_id: raw.session_id} : payload;

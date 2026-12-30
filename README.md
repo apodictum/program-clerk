@@ -1378,6 +1378,9 @@ The plugin changes a few calls in other ways:
 
 - It can refuse an edit, as [Leases](#leases) describes, and a tool that writes notes while
   `/pc reflect` reads your messages, or `/pc rules` your rules.
+- It refuses your agent's edit of any file in `~/.local/state/program-clerk/`, where your key and
+  each yes are. To change a file there, use a terminal of your own. A command that your agent runs
+  can still reach the folder: your agent's own rules decide on commands.
 - It gives its own scripts more time: up to ten minutes in OpenCode 1, and 280 seconds in Devin.
 - In OpenCode, the agents of a sweep get only the tools their work needs, and your own session
   doesn't get the tools that those agents alone use. Your own rules win here too.

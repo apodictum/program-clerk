@@ -2,67 +2,71 @@
 // agent's calls its own way: the payloads are cut to what a real run of each sent, 2026-12-13.
 
 import test from 'tape-six';
-import {mkdirSync} from 'node:fs';
+import {existsSync, mkdirSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
-import {sessionOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {
+  personKeyFileOf,
+  sessionOf,
+  stateDir
+} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {HARNESSES, callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {fakeServer, hookEnv, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const sqlite = process.getBuiltinModule?.('node:sqlite');
 
-const patch = '*** Begin Patch\n*** Add File: a.md\n+hi\n*** End Patch';
+const patchOf = path => `*** Begin Patch\n*** Add File: ${path}\n+hi\n*** End Patch`;
 const IDS = {
   session: '43b2b0b0-92ae-4553-ac4a-bbf0f05b7d3f',
   other: '9bb5a89e-f983-46cc-8164-4b9e4a3ac56b',
   agent: '7c002199-f402-4079-b542-88c6c8650225'
 };
 
-const claudeForm = ({session, agent}, cwd) => ({
+const claudeForm = ({session, agent}, cwd, path = join(cwd, 'a.md')) => ({
   session_id: session,
   ...(agent ? {agent_id: agent, agent_type: 'general-purpose'} : {}),
   cwd,
   tool_name: 'Write',
-  tool_input: {file_path: join(cwd, 'a.md')}
+  tool_input: {file_path: path}
 });
 
-// `edit` is the gate's payload for a session's own call, or its agent's; `seen` writes what the harness
+// `edit` is the gate's payload for a session's own call, or its agent's, on a file; `seen` writes what the harness
 // keeps on disk of an agent by then. `start`, where the harness runs a session's start hooks for an agent
 // too, is their payload.
 const FORMS = {
   'claude-code': {edit: claudeForm},
   codex: {
-    edit: ({session, agent}, cwd) => ({
+    edit: ({session, agent}, cwd, path = 'a.md') => ({
       ...claudeForm({session, agent}, cwd),
       tool_name: 'apply_patch',
-      tool_input: {command: patch}
+      tool_input: {command: patchOf(path)}
     })
   },
   devin: {
-    edit: ({session}, cwd) => ({...claudeForm({session}, cwd), tool_name: 'write'})
+    edit: ({session}, cwd, path) => ({...claudeForm({session}, cwd, path), tool_name: 'write'})
   },
   'agent-plugins': {
-    edit: ({session}, cwd) => ({
+    edit: ({session}, cwd, path = join(cwd, 'a.md')) => ({
       session_id: `sess_${session}`,
       cwd,
       tool_name: 'fs_write',
-      tool_profile: {name: 'file.modify', input: {operations: [{path: join(cwd, 'a.md')}]}}
+      tool_profile: {name: 'file.modify', input: {operations: [{path}]}}
     })
   },
   opencode: {
-    edit: ({session, agent}, cwd) => ({
+    edit: ({session, agent}, cwd, path = join(cwd, 'a.md')) => ({
       session_id: session,
       ...(agent ? {agent_id: agent} : {}),
       cwd,
       tool_name: 'write',
-      editTargets: [join(cwd, 'a.md')]
+      editTargets: [path]
     })
   },
   antigravity: {
-    edit: ({session, agent}, cwd) => ({
+    edit: ({session, agent}, cwd, path = join(cwd, 'a.md')) => ({
       conversationId: agent ?? session,
       rootConversationId: session,
       workspacePaths: [cwd],
-      toolCall: {name: 'write_file', args: {Path: join(cwd, 'a.md')}}
+      toolCall: {name: 'write_file', args: {Path: path}}
     }),
     start: ({session, agent}, cwd) => ({
       conversationId: agent ?? session,
@@ -72,8 +76,8 @@ const FORMS = {
   },
   grok: {
     env: {GROK_HOOK_EVENT: 'PreToolUse'},
-    edit: ({session, agent}, cwd) => ({
-      ...claudeForm({session: agent ?? session}, cwd),
+    edit: ({session, agent}, cwd, path) => ({
+      ...claudeForm({session: agent ?? session}, cwd, path),
       sessionId: agent ?? session,
       ...(agent ? {subagentType: 'general-purpose'} : {}),
       tool_name: 'write',
@@ -83,22 +87,22 @@ const FORMS = {
     })
   },
   copilot: {
-    edit: ({session, agent}, cwd) => ({
+    edit: ({session, agent}, cwd, path = 'a.md') => ({
       sessionId: agent ?? session,
       cwd,
       toolName: 'apply_patch',
-      toolArgs: patch,
+      toolArgs: patchOf(path),
       ...(agent ? {agentId: agent, agentType: 'general-purpose', parentAgentId: session} : {})
     })
   },
   goose: {
     ids: {session: '20261213_1', other: '20261213_3', agent: '20261213_2'},
     skip: !sqlite,
-    edit: ({session, agent}, cwd) => ({
+    edit: ({session, agent}, cwd, path = 'a.md') => ({
       event: 'PreToolUse',
       session_id: agent ?? session,
       tool_name: 'write',
-      tool_input: {path: 'a.md', content: 'hi'},
+      tool_input: {path, content: 'hi'},
       working_dir: cwd
     }),
     start: ({session, agent}, cwd) => ({
@@ -156,6 +160,71 @@ for (const [name, {ids = IDS, env: own = {}, skip = false, edit, seen}] of Objec
     }
   );
 }
+
+for (const [name, {ids = IDS, env: own = {}, edit}] of Object.entries(FORMS))
+  test(`${name}: no edit goes through in the plugin's own folder, with no key saved too`, async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'repo'));
+    const env = hookEnv(home, null, {...own, GOOSE_PATH_ROOT: join(home, 'goose')});
+    const harness = own.GROK_HOOK_EVENT ? [] : [`--harness=${name}`];
+    const gate = async path => {
+      const r = await runHook('lease-gate.mjs', edit(ids, repo, path), env, harness);
+      return /Edit blocked: .* keeps/.test(r.stdout + r.stderr) ? 'refused' : 'let through';
+    };
+    try {
+      const key = personKeyFileOf(env);
+      t.equal(await gate(key), 'refused', 'the key, on a machine with none yet');
+      mkdirSync(stateDir(env), {recursive: true});
+      writeFileSync(key, 'pck_person\n');
+      for (const path of [
+        key,
+        join(stateDir(env), 'renewing', 'next'),
+        [repo, '..', 'state', 'program-clerk', 'kiro-allowed'].join('/')
+      ])
+        t.equal(await gate(path), 'refused', path);
+      const shouted = join(home, 'STATE', 'Program-Clerk', 'KEY');
+      // Where the file system takes a name in any case, as on macOS and Windows.
+      if (existsSync(shouted)) t.equal(await gate(shouted), 'refused', shouted);
+      symlinkSync(key, join(repo, 'link.md'));
+      symlinkSync(join(stateDir(env), 'kiro-allowed'), join(repo, 'early.md'));
+      symlinkSync(stateDir(env), join(repo, 'linked'));
+      for (const link of ['link.md', 'early.md', 'linked/key'])
+        t.equal(await gate(join(repo, link)), 'refused', `by a link in the checkout, ${link}`);
+      symlinkSync(join(home, 'gone'), join(repo, 'broken.md'));
+      for (const path of [
+        join(repo, 'a.md'),
+        join(repo, 'broken.md'),
+        join(home, 'state', 'other', 'key'),
+        `${stateDir(env)}-notes/a.md`
+      ])
+        t.equal(await gate(path), 'let through', path);
+    } finally {
+      removeAll(home);
+    }
+  });
+
+test('the gate reads a path that opens with ~/ where grok writes it, in the home folder', async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  const elsewhere = join(home, 'elsewhere');
+  mkdirSync(elsewhere);
+  const server = await fakeServer();
+  const {edit, env: own} = FORMS.grok;
+  const env = hookEnv(home, server.base, own);
+  const gate = (session, cwd, path) =>
+    runHook('lease-gate.mjs', edit({session}, cwd, path), env).then(r => [r.code, r.stderr]);
+  try {
+    const [code, said] = await gate(IDS.session, elsewhere, '~/state/program-clerk/key');
+    t.equal(code, 2, "the plugin's own folder");
+    t.ok(said.includes(personKeyFileOf(env)), 'the refusal names the file');
+    t.equal((await gate(IDS.session, repo))[0], 0, 'the session claims its checkout');
+    t.equal((await gate(IDS.other, elsewhere, '~/repo/a.md'))[0], 2, 'which another is refused');
+    t.equal((await gate(IDS.other, elsewhere, '~/elsewhere/a.md'))[0], 0);
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
 
 for (const [name, {ids = IDS, skip = false, start, seen}] of Object.entries(FORMS).filter(
   ([, {start}]) => start
