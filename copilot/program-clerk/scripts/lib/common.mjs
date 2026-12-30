@@ -1,4 +1,3 @@
-import {createHash, randomBytes} from 'node:crypto';
 import {
   mkdirSync,
   readFileSync,
@@ -10,11 +9,15 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs';
+import {createRequire} from 'node:module';
 import {hostname, tmpdir} from 'node:os';
 import {basename, dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {callerOf, harnessOf, sessionVariableOf} from './harness.mjs';
 import {homeFolderOf} from './home-folder.mjs';
+
+// Loaded where it is first used: it costs a hook about 5 ms, and a tool call's seldom needs it.
+const crypto = () => createRequire(import.meta.url)('node:crypto');
 
 export const DEFAULT_URL = 'https://api.programclerk.dev';
 
@@ -66,7 +69,7 @@ export const personKeyFileOf = (env = process.env) => join(stateDir(env), 'key')
 
 /** A secret's file: written whole beside it, then moved over it, mode 600 in a folder of 700. */
 export const writePrivate = (file, text) => {
-  const temp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  const temp = `${file}.${process.pid}.${crypto().randomBytes(6).toString('hex')}.tmp`;
   mkdirSync(dirname(file), {recursive: true, mode: 0o700});
   try {
     writeFileSync(temp, text, {mode: 0o600});
@@ -146,7 +149,10 @@ export const cacheDir = (env = process.env) =>
 export const stateDir = (env = process.env) =>
   join(env.XDG_STATE_HOME || join(homeFolderOf(env), '.local', 'state'), 'program-clerk');
 
-export const hashOf = text => createHash('sha1').update(text).digest('hex');
+/** Where a session's end line waits until the server has it (`end-line.mjs`). */
+export const pendingEndDir = (env = process.env) => join(stateDir(env), 'pending-end');
+
+export const hashOf = text => crypto().createHash('sha1').update(text).digest('hex');
 
 export const fileSafe = text => text.replace(/[^A-Za-z0-9._-]/g, '_');
 
@@ -188,10 +194,10 @@ export const pruneOlder = (dir, keepMs, {now = Date.now(), match = () => true} =
 
 // Every hook reads its payload before it calls out, so a harness no adapter names (the hooks file and
 // the plugin disagree) stops the hook here, having done nothing.
-export const readPayload = (harness = harnessOf()) => {
+export const readPayload = (harness = harnessOf(), text) => {
   if (harness === null) process.exit(0);
   try {
-    const raw = JSON.parse(readFileSync(0, 'utf8'));
+    const raw = JSON.parse(text ?? readFileSync(0, 'utf8'));
     const payload = harness.payload(raw && typeof raw === 'object' ? raw : {});
     const {sessionOfId, agentsUnmarked} = harness;
     if (!sessionOfId || !(payload.agent_id || agentsUnmarked)) return payload;

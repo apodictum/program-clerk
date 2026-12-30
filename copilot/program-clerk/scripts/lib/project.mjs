@@ -6,7 +6,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {PROJECT, identityOf, projectNameOf} from './checkout.mjs';
 import {cacheDir, connectionTag, hashOf, pruneOlder, readText} from './common.mjs';
-import {jsonOf} from './http.mjs';
+import {jsonOf} from './call.mjs';
 import {editDistance, tokenDistance} from './tag-distance.mjs';
 
 const KEPT_MS = 90 * 864e5;

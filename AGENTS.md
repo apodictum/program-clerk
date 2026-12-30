@@ -93,6 +93,10 @@ What each harness loads:
   `key-renew.mjs` in the background at 30 s. A forge's collection stops at `COLLECT_CAP_MS`; a
   busier repository is read with `/pc collect`. `digest.mjs` and `pair.mjs` leave every other prompt
   before their modules load.
+- **Each of the plugin's files that a hook loads costs about a millisecond, at every tool call or
+  prompt.** So a hook that runs that often imports only what its common path uses, and the rest with
+  `import()` where it is used: `call.mjs`, never `http.mjs`, and no reader of a harness's files, of
+  which `harness.mjs` loads the process's own (`loadHomes`). `tests/test-hook-loads.mjs` holds it.
 - **Claude Code cuts every SessionEnd hook at 1.5 seconds,** whatever its `timeout`. An end hook's
   calls stop by `SESSION_END_BUDGET_MS`, and it keeps what it must deliver on the machine
   (`pending-release/`, `pending-end/`), for a session start to send, before it calls or opens a
@@ -102,7 +106,7 @@ What each harness loads:
   `process.cwd()` or `git -C ''` would read as the session's checkout.
 - **A hook never waits out an outage; a script does.** The hooks' `call` remembers an outage once
   its budget has no more tries, and tries once while the mark stands; a script's `request` waits
-  until the outage's first failure plus its window. One rule, `repeatable` in `lib/http.mjs`, says
+  until the outage's first failure plus its window. One rule, `repeatable` in `lib/call.mjs`, says
   what both send again: a 502, 503, or 504 by its error's `next` and `applied`, else by the lists of
   codes, a balancer's 503, which has none, included. A 500 is final whatever it says. No 502, 503,
   or 504 ends the outage, but for a suspended account's. After a lookup with no answer, a tool call
@@ -562,7 +566,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
     `homedir()` for it, but for `agy-home.mjs`, whose callers can name the folder: a test gives a
     home of its own.
   - `common.mjs`: settings, paths, the holder id, a hook's payload and answers. `harness.mjs`: one
-    adapter a harness. `http.mjs`: a hook's `call` and a script's `request`.
+    adapter a harness. `call.mjs`: a hook's `call`. `http.mjs`: a script's `request`, and what it
+    alone loads.
   - `digest-run.mjs` gathers `/pickup`'s parts and `digest.mjs` writes its text. `wrap.mjs` makes
     `/wrap`'s writes, and `retire.mjs` the data model's retirement; `lessons.mjs` says for both
     which lesson a `used` mark names; the model is `skills/wrap/references/data-model.md`.

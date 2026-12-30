@@ -3,6 +3,7 @@ import {mkdirSync, mkdtempSync, rmSync, realpathSync, writeFileSync} from 'node:
 import {hostname, tmpdir} from 'node:os';
 import {basename, delimiter, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {HARNESSES, loadHomes} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 
 export {DEAD, fakeServer, waitFor} from './fake-server.mjs';
 
@@ -27,6 +28,9 @@ process.env.GIT_CONFIG_GLOBAL = fileURLToPath(new URL('stand-ins/gitconfig', imp
 if (process.platform !== 'win32')
   process.env.PATH =
     fileURLToPath(new URL('stand-ins/bin', import.meta.url)) + delimiter + process.env.PATH;
+
+// A process loads its own harness's reader alone, and a test asks the adapter of any.
+await loadHomes(HARNESSES);
 
 export const HOOKS = new URL('../plugins/program-clerk/scripts/hooks/', import.meta.url);
 

@@ -3,7 +3,7 @@
 
 import {HOOK_BUDGET_MS, SESSION_ID, baseOf, connectionOf, readPayload} from './common.mjs';
 import {harnessOf} from './harness.mjs';
-import {appOf, call, jsonOf, suspendedLine, suspensionOf} from './http.mjs';
+import {appOf, call, jsonOf, suspendedLine, suspensionOf} from './call.mjs';
 import {identityOf, topOf} from './checkout.mjs';
 import {
   TRAILER,

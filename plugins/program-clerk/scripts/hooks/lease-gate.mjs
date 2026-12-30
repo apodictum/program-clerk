@@ -15,8 +15,7 @@ import {
   secondsNow
 } from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
-import {jsonOf} from '../lib/http.mjs';
-import {heldMessage} from '../lib/reflect-hold.mjs';
+import {jsonOf} from '../lib/call.mjs';
 import {keysOf, outsideLease, remoteOf, topOf, topOfPath} from '../lib/checkout.mjs';
 import {
   LEASE_TTL,
@@ -95,13 +94,15 @@ freely, and send edits through the worktree and handoff above. Taking the lease 
 
 /** The refusal for an edit into `target`, or null to let it through. */
 const refusalFor = async (conn, payload, target) => {
-  const top = topOfPath(target, deadline);
-  if (!top) return null;
   const sessionId = typeof payload.session_id === 'string' ? payload.session_id : '';
   const session = SESSION_ID.test(sessionId) ? readSession(sessionId) : null;
+  // The session's file has its checkout's top and lease, which git would take two processes to say.
+  const known = session?.resource ? session : null;
+  const top = topOfPath(target, deadline, known?.top);
+  if (!top) return null;
   const mode = sessionMode(session, conn);
   if (outsideLease(top, mode)) return null;
-  const {resource, role} = keysOf(top, mode, remoteOf(top, deadline));
+  const {resource, role} = top === known?.top ? known : keysOf(top, mode, remoteOf(top, deadline));
   const me = holderOf(sessionId);
   const now = secondsNow();
   const isOwn = () => top === (session?.top ?? topOf(payload.cwd, deadline));
@@ -140,10 +141,13 @@ const refusalFor = async (conn, payload, target) => {
 
 const main = async () => {
   const payload = readPayload();
-  const held = heldMessage(payload);
-  if (held !== null) {
-    refuse(held);
-    return;
+  if (payload.account_tool) {
+    const {heldMessage} = await import('../lib/reflect-hold.mjs');
+    const held = heldMessage(payload);
+    if (held !== null) {
+      refuse(held);
+      return;
+    }
   }
   const conn = connectionOf();
   if (!conn) return;

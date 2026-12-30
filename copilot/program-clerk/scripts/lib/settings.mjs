@@ -2,7 +2,7 @@
 // key could write would let one member's agent change how every member's sessions work.
 
 import {addressOf} from './checkout.mjs';
-import {jsonOf} from './http.mjs';
+import {jsonOf} from './call.mjs';
 
 const SETTINGS_FOLDER = '_admin';
 export const SETTINGS_PATH = `${SETTINGS_FOLDER}/settings.md`;

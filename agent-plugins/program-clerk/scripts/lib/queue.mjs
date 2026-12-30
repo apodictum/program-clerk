@@ -3,7 +3,7 @@
 
 import {createHash} from 'node:crypto';
 import {FRAME_FILES} from './common.mjs';
-import {jsonOf} from './http.mjs';
+import {jsonOf} from './call.mjs';
 
 export const SECTIONS = ['inbox', 'active', 'backlog', 'watching'];
 export const CLOSE_REASONS = ['shipped', 'rejected', 'parked', 'deferred'];

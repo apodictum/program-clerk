@@ -11,7 +11,7 @@ import {
   tell
 } from '../lib/common.mjs';
 import {keysOf, outsideLease, remoteOf, topOf} from '../lib/checkout.mjs';
-import {appOf} from '../lib/http.mjs';
+import {appOf} from '../lib/call.mjs';
 import {
   RENEW_EVERY,
   claimOwn,
@@ -34,7 +34,6 @@ import {
 } from '../lib/lease.mjs';
 import {harnessOf} from '../lib/harness.mjs';
 import {newNotices} from '../lib/notices.mjs';
-import {skillLines} from '../lib/skill-folder.mjs';
 
 const deadline = Date.now() + HOOK_BUDGET_MS;
 
@@ -89,9 +88,11 @@ const renewItems = async (conn, sessionId) => {
   for (const resource of itemsTaken(sessionId)) await renewIfDue(conn, resource, me, now, deadline);
 };
 
-const skillNews = payload => {
+const skillNews = async payload => {
   const harness = harnessOf();
-  return harness.skills?.afterTool ? skillLines(payload, harness).trimEnd() : '';
+  if (!harness.skills?.afterTool) return '';
+  const {skillLines} = await import('../lib/skill-folder.mjs');
+  return skillLines(payload, harness).trimEnd();
 };
 
 const main = async () => {
@@ -99,7 +100,7 @@ const main = async () => {
   const sessionId = payload.session_id;
   if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return;
   const conn = connectionOf();
-  const skill = skillNews(payload);
+  const skill = await skillNews(payload);
   // Where the start's lines wait for a tool, the one saying there is no key does too.
   if (!conn) {
     const waiting = [takeNotes(sessionId, payload.agent_id), skill].filter(Boolean).join('\n');

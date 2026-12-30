@@ -3,12 +3,8 @@ import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {dirname, join} from 'node:path';
 import {DEAD, fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
-import {
-  call,
-  outageMarker,
-  request,
-  suspensionOf
-} from '../plugins/program-clerk/scripts/lib/http.mjs';
+import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/call.mjs';
+import {request} from '../plugins/program-clerk/scripts/lib/http.mjs';
 
 // Each path answers its script in turn, the last answer repeated: '503:tenantUnavailable' is a 503
 // whose body names that code, '503:dataBusy:retry:none' also its next step and what it applied,

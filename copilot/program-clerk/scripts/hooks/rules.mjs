@@ -3,7 +3,7 @@
 
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
 import {harnessOf} from '../lib/harness.mjs';
-import {call, jsonOf} from '../lib/http.mjs';
+import {call, jsonOf} from '../lib/call.mjs';
 import {identityOf, topOf} from '../lib/checkout.mjs';
 import {keepRules, keptRules, watched} from '../lib/kept-rules.mjs';
 import {markRulesGiven, tellStart} from '../lib/lease.mjs';

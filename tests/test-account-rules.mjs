@@ -1,7 +1,11 @@
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
-import {FULL_RULES_MAX, rulesFileOf} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
+import {
+  FULL_RULES_MAX,
+  addressesAt,
+  rulesFileOf
+} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {rulesGiven} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
@@ -155,6 +159,18 @@ test('Codex gets the rules in full in its start context, and every other harness
     await server.close();
     removeAll(home);
   }
+});
+
+test('a checkout goes by its origin, and by its naming file beside it', t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'repo'));
+  t.deepEqual(addressesAt(repo), ['github.com/example/repo']);
+  mkdirSync(join(repo, '.program-clerk'));
+  writeFileSync(join(repo, '.program-clerk', 'project'), 'named\n');
+  t.deepEqual(addressesAt(repo), ['named', 'github.com/example/repo']);
+  const local = makeRepo(join(home, 'local'), null);
+  t.deepEqual(addressesAt(local), ['local', ''], 'with no origin, by its folder');
+  removeAll(home);
 });
 
 test("the team's rules reach a listed repository alone, in full where the hook's context takes them", async t => {

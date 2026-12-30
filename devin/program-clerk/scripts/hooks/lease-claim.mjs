@@ -9,7 +9,7 @@ import {
   readPayload,
   secondsNow
 } from '../lib/common.mjs';
-import {appOf, call, jsonOf} from '../lib/http.mjs';
+import {appOf, call, jsonOf} from '../lib/call.mjs';
 import {keysOf, outsideLease, remoteOf, topOf} from '../lib/checkout.mjs';
 import {
   besideAs,

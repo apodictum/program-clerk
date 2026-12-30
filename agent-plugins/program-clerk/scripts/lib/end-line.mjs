@@ -3,12 +3,10 @@
 
 import {mkdirSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {connectionTag, fileSafe, readText, stateDir} from './common.mjs';
-import {call, jsonOf} from './http.mjs';
+import {connectionTag, fileSafe, pendingEndDir, readText} from './common.mjs';
+import {call, jsonOf} from './call.mjs';
 import {PROJECT} from './checkout.mjs';
 import {findProject} from './project.mjs';
-
-export const pendingEndDir = (env = process.env) => join(stateDir(env), 'pending-end');
 
 const monthPath = (project, line) =>
   `/data/projects/${project}/data/sessions/${line.ended.slice(0, 7)}.jsonl`;

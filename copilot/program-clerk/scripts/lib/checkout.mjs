@@ -92,15 +92,16 @@ export const topOf = (dir, until) => {
   return '';
 };
 
-// A Write may create a file whose folders do not exist yet.
-export const topOfPath = (path, until) => {
+// A Write may create a file whose folders do not exist yet. git is not asked about a path in `known`, a
+// checkout's top it gave before.
+export const topOfPath = (path, until, known) => {
   let dir = path;
   while (!isDirectory(dir)) {
     const up = dirname(dir);
     if (up === dir) return '';
     dir = up;
   }
-  return topOf(dir, until);
+  return known && gitFolderOf(realOf(dir)) === known ? known : topOf(dir, until);
 };
 
 // Past this much `git status` output a checkout gets no mark, and its session is judged without one.

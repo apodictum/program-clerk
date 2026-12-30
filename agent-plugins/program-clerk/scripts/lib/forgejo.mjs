@@ -16,7 +16,7 @@ import {
   latestComment,
   runGh
 } from './github.mjs';
-import {USER_AGENT} from './http.mjs';
+import {USER_AGENT} from './call.mjs';
 
 export const CODEBERG = 'codeberg.org';
 

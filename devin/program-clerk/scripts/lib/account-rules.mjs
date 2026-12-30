@@ -7,7 +7,7 @@ import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {readText, writePrivate} from './common.mjs';
 import {harnessOf} from './harness.mjs';
 import {homeFolderOf} from './home-folder.mjs';
-import {call, jsonOf} from './http.mjs';
+import {call, jsonOf} from './call.mjs';
 import {keepRules, keptRules, watched} from './kept-rules.mjs';
 import {SETTINGS_PATH, isTeams, readSettings, teamRepositoriesOf} from './settings.mjs';
 
@@ -49,10 +49,10 @@ const digestFrom = answer => {
   return typeof digest?.text === 'string' ? digest : null;
 };
 
-export const addressesAt = (top, deadline) => [
-  identityOf(top, deadline).identity,
-  remoteOf(top, deadline)
-];
+export const addressesAt = (top, deadline) => {
+  const {identity, from} = identityOf(top, deadline);
+  return from === 'origin' ? [identity] : [identity, remoteOf(top, deadline)];
+};
 
 // `{given, digest, text}`: `digest` is null when no identity is listed, and `given` false when the
 // rules are not this repository's or could not be read.

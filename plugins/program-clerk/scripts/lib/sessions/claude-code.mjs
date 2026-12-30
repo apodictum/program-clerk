@@ -5,7 +5,7 @@ import {existsSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {claudeFolderOf} from '../account-rules.mjs';
 import {SESSION_ID, projectsDirOf, readText, sessionOf, transcriptsDirOf} from '../common.mjs';
-import {jsonOf} from '../http.mjs';
+import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
 import {filed, headOf, rowsIn, rowsOf} from './rows.mjs';
 

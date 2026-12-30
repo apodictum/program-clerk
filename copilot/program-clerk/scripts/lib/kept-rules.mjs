@@ -4,7 +4,7 @@
 import {rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {connectionTag, hashOf, pruneOlder, readText, stateDir, writePrivate} from './common.mjs';
-import {isSuspended, jsonOf} from './http.mjs';
+import {isSuspended, jsonOf} from './call.mjs';
 
 // As long as a project's name is kept: rules from before that say little of how the work goes now.
 export const KEPT_RULES_MS = 90 * 864e5;

@@ -16,7 +16,7 @@ import {
   shortHost,
   stateDir
 } from './common.mjs';
-import {USER_AGENT, appOf, call, jsonOf} from './http.mjs';
+import {USER_AGENT, appOf, call, jsonOf} from './call.mjs';
 import {renewedHere, takeNext} from './renew.mjs';
 
 // A cap on a forgotten terminal: a sign-in, the click, and the code's own 10 minutes. The server

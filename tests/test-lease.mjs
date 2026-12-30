@@ -6,10 +6,11 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs';
-import {dirname, join} from 'node:path';
+import {delimiter, dirname, join} from 'node:path';
 import {
   DEAD,
   contextOf,
@@ -29,7 +30,12 @@ import {
   hashOf,
   personKeyFileOf
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
-import {readMode} from '../plugins/program-clerk/scripts/lib/lease.mjs';
+import {
+  readMode,
+  readSession,
+  saveSession,
+  stampFile
+} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {ON_SCREEN} from '../plugins/program-clerk/scripts/lib/on-screen.mjs';
 
 const S1 = 'aaaa1111beef';
@@ -323,6 +329,64 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   t.notOk(existsSync(markerOf(home, ME1)), 'a release that finishes leaves no marker');
 
   await server.close();
+  removeAll(home);
+});
+
+// A git that names each of its runs in a file. Windows runs no sh script as git.
+test(
+  "an edit in the session's own checkout asks git nothing, and one that leads elsewhere does",
+  {skip: process.platform === 'win32'},
+  async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'repo'));
+    const other = makeRepo(join(home, 'other'));
+    const server = await fakeServer(settingsRoute(undefined));
+    const bin = join(home, 'bin');
+    const log = join(home, 'git.log');
+    mkdirSync(bin);
+    const path = process.env.PATH.replaceAll("'", "'\\''");
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh\necho "$*" >> '${log}'\nPATH='${path}' exec git "$@"\n`,
+      {mode: 0o755}
+    );
+    const env = {...hookEnv(home, server.base), PATH: `${bin}${delimiter}${process.env.PATH}`};
+    const runs = async (file, session) => {
+      writeFileSync(log, '');
+      const r = await runHook('lease-gate.mjs', edit(file, session, repo), env);
+      return [r.code, readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean).length];
+    };
+    try {
+      await runHook('lease-claim.mjs', start(repo, S1), env);
+      t.deepEqual(await runs(join(repo, 'a.txt'), S1), [0, 0], 'a file of its checkout');
+      t.deepEqual(await runs(join(repo, 'new', 'deep', 'a.txt'), S1), [0, 0], 'in a new folder');
+      const [code, asked] = await runs(join(other, 'a.txt'), S1);
+      t.deepEqual([code, asked > 0], [0, true], "another checkout's file");
+
+      await runHook('lease-claim.mjs', start(other, S2), env);
+      symlinkSync(other, join(repo, 'link'));
+      const [linked, more] = await runs(join(repo, 'link', 'a.txt'), S1);
+      t.deepEqual([linked, more > 0], [2, true], 'a link to a checkout that another session holds');
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  }
+);
+
+test("a session's record names its stamp's file by a hash alone", t => {
+  const home = scratch();
+  const env = {XDG_CACHE_HOME: join(home, 'cache')};
+  const session = 'cccc3333beef';
+  const own = [`${host}/cccc3333`, 'repo:github.com/example/named', env];
+  const file = join(home, 'cache', 'program-clerk', 'sessions', `${session}.json`);
+  const hashed = stampFile(...own);
+  saveSession(session, {mode: 'repository', resource: own[1]}, env);
+  t.equal(readSession(session, env).own, hashOf(`${own[0]}\t${own[1]}`), 'the record has it');
+  t.equal(stampFile(...own), hashed, 'and it names the same file');
+  writeFileSync(file, JSON.stringify({resource: own[1], own: '../../../elsewhere'}));
+  readSession(session, env);
+  t.equal(stampFile(...own), hashed, 'a path in its place names nothing');
   removeAll(home);
 });
 

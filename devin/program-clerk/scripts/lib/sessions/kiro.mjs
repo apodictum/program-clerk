@@ -5,7 +5,7 @@
 import {existsSync, readdirSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
-import {jsonOf} from '../http.mjs';
+import {jsonOf} from '../call.mjs';
 import {
   entryOf,
   folderOf,

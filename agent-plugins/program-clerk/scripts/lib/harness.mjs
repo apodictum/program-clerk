@@ -7,15 +7,22 @@
 
 import {isAbsolute, posix, resolve} from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {canAskInAgy, yieldsInAgy} from './agy-home.mjs';
-import {canAsk, copilotSessionOf, yieldsInCopilot} from './copilot-home.mjs';
-import {canAskInDevin} from './devin-home.mjs';
-import {gooseSessionOf} from './goose-home.mjs';
-import {grokSessionOf} from './grok-home.mjs';
-import {answerInKiro, canAskInKiro, yieldsInKiro} from './kiro-home.mjs';
 import {named} from './on-screen.mjs';
-import {opencodeSessionOf} from './opencode-home.mjs';
 import {patchedPaths} from './patch.mjs';
+
+// What reads a harness's own files, by the adapter's name. Each file loaded costs every hook about a
+// millisecond, so a process loads its own harness's alone (`loadHomes`). One that imported this module
+// would wait for itself.
+const HOMES = {
+  antigravity: () => import('./agy-home.mjs'),
+  grok: () => import('./grok-home.mjs'),
+  opencode: () => import('./opencode-home.mjs'),
+  goose: () => import('./goose-home.mjs'),
+  'agent-plugins': () => import('./kiro-home.mjs'),
+  copilot: () => import('./copilot-home.mjs'),
+  devin: () => import('./devin-home.mjs')
+};
+const homes = {};
 
 const flagOf = (argv, name) => {
   const prefix = `--${name}=`;
@@ -160,8 +167,8 @@ const ANTIGRAVITY = {
   consent: {
     kept: 'antigravity-allowed-2',
     // Where an agent's call asks, the person sees its command alone, so a Yes there is none to ours.
-    canAsk: ({agent_id}) => agent_id === undefined && canAskInAgy(),
-    yields: () => yieldsInAgy(),
+    canAsk: ({agent_id}) => agent_id === undefined && homes.antigravity.canAskInAgy(),
+    yields: () => homes.antigravity.yieldsInAgy(),
     answer: decision => ({
       ...(decision === 'ask'
         ? {
@@ -220,7 +227,7 @@ const GROK = {
   startWaitsForTool: true,
   rulesFolder: false,
   contextMax: 0,
-  sessionOfId: grokSessionOf,
+  sessionOfId: (id, env) => homes.grok.grokSessionOf(id, env),
   lease: {renewEvery: 900, end: handedOver('is released at session end')},
   // /sweep runs there, its agents on the tools the bridge gives, beside one of the account's that writes a note.
   sweeps: true,
@@ -246,7 +253,7 @@ const GROK = {
 // agent read and write unasked. It shows an agent 50 KB of a command's output.
 const OPENCODE = {
   name: 'opencode',
-  sessionOfId: opencodeSessionOf,
+  sessionOfId: (id, env) => homes.opencode.opencodeSessionOf(id, env),
   readsInTemp: true,
   tempFolder: 'opencode',
   pageBytes: 24_000,
@@ -297,7 +304,7 @@ const unixOf = path => path.replace(/\\/g, '/');
 const GOOSE = {
   name: 'goose',
   // `agentsUnmarked`: its payload doesn't say that a session is an agent's.
-  sessionOfId: gooseSessionOf,
+  sessionOfId: (id, env) => homes.goose.gooseSessionOf(id, env),
   agentsUnmarked: true,
   toolsReadKeyFile: true,
   toolsWithoutKey: 'have no key',
@@ -367,7 +374,7 @@ const KIRO_QUESTION =
   "Let Program Clerk's scripts run, and its agents read and write their working files, without asking, on this machine? The scripts read and write your account's notes. After a yes, Kiro asks about none of these; after a no, it asks about each. Type yes or no.";
 
 const kiroAnswer = ({session_id, prompt}) =>
-  answerInKiro(session_id, textOf(prompt), KIRO_QUESTION);
+  homes['agent-plugins'].answerInKiro(session_id, textOf(prompt), KIRO_QUESTION);
 const KIRO_GOES_ON = {
   yes: '[pc] The person said yes, and is asked no more. Now run the command that waited, the same one again, and go on with their task.',
   no: "[pc] The person said no to that question alone, not to the task. Don't ask it again. Now run the command that waited, the same one again: Kiro itself asks them about it. Then go on with their task."
@@ -419,8 +426,9 @@ const AGENT_PLUGINS = {
   lease: SHORT_LEASE,
   consent: {
     kept: 'kiro-allowed',
-    canAsk: ({session_id, call_id}, env) => canAskInKiro(session_id, call_id, env),
-    yields: ({session_id, cwd}, env) => yieldsInKiro(session_id, cwd, env),
+    canAsk: ({session_id, call_id}, env) =>
+      homes['agent-plugins'].canAskInKiro(session_id, call_id, env),
+    yields: ({session_id, cwd}, env) => homes['agent-plugins'].yieldsInKiro(session_id, cwd, env),
     answer: decision =>
       decision === 'ask'
         ? {
@@ -494,7 +502,7 @@ const copilotCommand = input => {
 // (`pageBytes`).
 const COPILOT = {
   name: 'copilot',
-  sessionOfId: copilotSessionOf,
+  sessionOfId: (id, env) => homes.copilot.copilotSessionOf(id, env),
   toolsReadKeyFile: true,
   toolsWithoutKey: 'have no key',
   toolsSignIn: '',
@@ -513,8 +521,8 @@ const COPILOT = {
   // hook prints.
   consent: {
     kept: 'copilot-allowed',
-    canAsk: ({session_id}, env) => canAsk(session_id, env),
-    yields: () => yieldsInCopilot(),
+    canAsk: ({session_id}, env) => homes.copilot.canAsk(session_id, env),
+    yields: () => homes.copilot.yieldsInCopilot(),
     answer: decision => ({
       permissionDecision: decision,
       ...(decision === 'ask'
@@ -706,7 +714,8 @@ const DEVIN = {
     kept: 'devin-allowed',
     // Devin asks no hook about a call that it lets through, or refuses, by itself.
     canAsk: ({hook_event_name, session_id, call_id}, env) =>
-      hook_event_name === 'PermissionRequest' && canAskInDevin(session_id, call_id, env),
+      hook_event_name === 'PermissionRequest' &&
+      homes.devin.canAskInDevin(session_id, call_id, env),
     answer: decision =>
       decision === 'ask'
         ? {
@@ -775,3 +784,11 @@ export const callerOf = (argv = process.argv.slice(2), env = process.env) => {
   if (name) return SESSION_VARIABLES[name];
   return env.DEVIN_TRACEPARENT ? DEVIN : CLAUDE_CODE;
 };
+
+/** Loads what the named harnesses' adapters read their own files with. */
+export const loadHomes = async names => {
+  for (const name of names) if (HOMES[name]) homes[name] ??= await HOMES[name]();
+};
+
+// A hook's flag names its harness, and a script goes by the environment, which can name another.
+await loadHomes([callerOf().name, callerOf([]).name]);

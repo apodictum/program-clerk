@@ -5,7 +5,7 @@ import {existsSync, readdirSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {copilotHomeOf, sessionsDirOf, typedIn} from '../copilot-home.mjs';
-import {jsonOf} from '../http.mjs';
+import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
 import {filed, headOf, rowsIn, rowsOf} from './rows.mjs';
 

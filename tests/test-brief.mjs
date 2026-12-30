@@ -29,7 +29,7 @@ import {
   personKeyFileOf
 } from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
-import {appOf, suspendedLine} from '../plugins/program-clerk/scripts/lib/http.mjs';
+import {appOf, suspendedLine} from '../plugins/program-clerk/scripts/lib/call.mjs';
 import {claimLine} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {checksumOf} from '../plugins/program-clerk/scripts/lib/renew.mjs';
 

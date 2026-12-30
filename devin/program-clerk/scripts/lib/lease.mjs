@@ -18,6 +18,7 @@ import {
   hashOf,
   holderOf,
   pageAt,
+  pendingEndDir,
   pruneOlder,
   readText,
   sessionKeysDirOf,
@@ -25,11 +26,10 @@ import {
   tell,
   traceFileOf
 } from './common.mjs';
-import {pendingEndDir} from './end-line.mjs';
 import {missingGit} from './needs.mjs';
 import {ON_SCREEN} from './on-screen.mjs';
 import {callerOf, harnessOf} from './harness.mjs';
-import {call, jsonOf} from './http.mjs';
+import {call, jsonOf} from './call.mjs';
 import {SETTINGS_PATH, readSettings} from './settings.mjs';
 
 export const MODES = ['checkout', 'repository'];
@@ -61,11 +61,31 @@ export const leaseCache = (env = process.env) => join(cacheDir(env), 'lease');
 
 const sessionFile = (sessionId, env) => join(cacheDir(env), 'sessions', `${sessionId}.json`);
 
-export const readSession = (sessionId, env = process.env) =>
-  jsonOf(readText(sessionFile(sessionId, env)));
+// The hash that names a session's own files for its checkout's lease, by what it is of: the session's
+// record has it, so a tool call's hook hashes nothing.
+const ownHashes = new Map();
+const ownHashOf = (holder, resource) => {
+  const own = `${holder}\t${resource}`;
+  return ownHashes.get(own) ?? hashOf(own);
+};
+
+export const readSession = (sessionId, env = process.env) => {
+  const session = jsonOf(readText(sessionFile(sessionId, env)));
+  // It names a file, and an agent in a sandbox can write in the cache.
+  if (/^[0-9a-f]{40}$/.test(session?.own))
+    ownHashes.set(`${holderOf(sessionId)}\t${session.resource}`, session.own);
+  return session;
+};
 
 export const saveSession = (sessionId, state, env = process.env) =>
-  writeSafely(sessionFile(sessionId, env), JSON.stringify({...state, harness: HARNESS}));
+  writeSafely(
+    sessionFile(sessionId, env),
+    JSON.stringify({
+      ...state,
+      ...(state.resource && {own: ownHashOf(holderOf(sessionId), state.resource)}),
+      harness: HARNESS
+    })
+  );
 
 export const dropSession = (sessionId, env = process.env) =>
   rmSync(sessionFile(sessionId, env), {force: true});
@@ -288,7 +308,7 @@ export const releaseItems = async (conn, sessionId, holder, deadline, env = proc
 // ── what the machine's last lookup saw, and when each session last renewed ──
 
 const holderFile = (resource, env) => join(leaseCache(env), hashOf(resource));
-const ownFile = (holder, resource, env) => join(leaseCache(env), hashOf(`${holder}\t${resource}`));
+const ownFile = (holder, resource, env) => join(leaseCache(env), ownHashOf(holder, resource));
 export const stampFile = (holder, resource, env = process.env) =>
   `${ownFile(holder, resource, env)}.renew`;
 
@@ -323,7 +343,7 @@ export const forgetLease = (holder, resource, env = process.env) => {
 // ── notes for the next PostToolUse of this session or sub-agent ──────────
 
 export const notesFile = (sessionId, agentId, env = process.env) =>
-  join(leaseCache(env), `pending-${hashOf(`${sessionId}\t${agentId ?? ''}`)}`);
+  join(leaseCache(env), ['pending', sessionId, agentId ?? ''].map(fileSafe).join('-'));
 
 // Appended, since a session's start hooks run at once.
 export const addNote = (sessionId, agentId, text, env = process.env) => {

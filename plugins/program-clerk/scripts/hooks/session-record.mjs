@@ -12,7 +12,7 @@ import {
   sessionEndBudgetOf,
   transcriptsDirOf
 } from '../lib/common.mjs';
-import {call} from '../lib/http.mjs';
+import {call} from '../lib/call.mjs';
 import {changedSinceMark, git, identityOf, topOf} from '../lib/checkout.mjs';
 import {keepEnd, sendEnd} from '../lib/end-line.mjs';
 import {findProject, keptProject} from '../lib/project.mjs';

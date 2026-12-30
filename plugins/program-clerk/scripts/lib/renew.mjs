@@ -8,7 +8,7 @@ import {linkSync, mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import * as zlib from 'node:zlib';
 import {keyIdOf, readText, saveKey, savedKeyOf, stateDir} from './common.mjs';
-import {call, jsonOf} from './http.mjs';
+import {call, jsonOf} from './call.mjs';
 
 export const RENEW_EVERY_MS = 7 * 86400000;
 
@@ -185,18 +185,28 @@ export const forgetRenewals = (env = process.env) => {
 const DEFECTS = new Set(['badNext', 'badComputer', 'badSystem']);
 const PASSED_ON = new Set(['otherMachine', 'keyRecalled', 'termsNotAccepted', 'notIncluded']);
 
+const isWaiting = (key, env) => nextOf(pendingFileOf(key, env)) !== null;
+
+/** Why a connection's key needs no renewal now, from this machine's files alone, or null when it does. */
+export const nothingDue = (conn, {env = process.env, now = Date.now()} = {}) => {
+  if (conn?.source !== 'file') return 'not the key file';
+  if (!keyIdOf(conn.key)) return 'not a renewable key';
+  return isWaiting(conn.key, env) || isDue(conn.key, {env, now}) ? null : 'not due';
+};
+
 // `renewed`, `refused`, `waits` (try again at the next start), or the reason nothing was sent.
 export const renewKey = async (
   conn,
-  {env = process.env, deadline, now = Date.now(), machineId = machineIdOf()} = {}
+  {env = process.env, deadline, now = Date.now(), machineId: given} = {}
 ) => {
-  if (conn?.source !== 'file') return 'not the key file';
+  const why = nothingDue(conn, {env, now});
+  if (why !== null) return why;
+  // A process on macOS and Windows, so only for a renewal that is due.
+  const machineId = given === undefined ? machineIdOf() : given;
+  if (!machineId) return 'no machine ID';
   const {key} = conn;
   const keyId = keyIdOf(key);
-  if (!keyId) return 'not a renewable key';
-  if (!machineId) return 'no machine ID';
-  const waiting = nextOf(pendingFileOf(key, env)) !== null;
-  if (!waiting && !isDue(key, {env, now})) return 'not due';
+  const waiting = isWaiting(key, env);
   // A dead key's renewal spends the address's tries, so only a live one goes, or one whose next
   // secret may already have replaced it.
   const check = await call(conn, '/keys/me', {deadline, env});

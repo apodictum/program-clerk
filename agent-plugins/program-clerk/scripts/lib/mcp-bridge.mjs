@@ -4,7 +4,7 @@
 // every 15 s. No message is sent twice, since the bridge cannot tell a read from a write.
 
 import {KEY_SCRIPT, savedKeyOf} from './common.mjs';
-import {USER_AGENT} from './http.mjs';
+import {USER_AGENT} from './call.mjs';
 
 // Past the endpoint's caps: 20 MiB a request, and a 10 MiB artifact sent back as base64.
 export const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;

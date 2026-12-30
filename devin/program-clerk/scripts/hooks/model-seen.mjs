@@ -2,7 +2,7 @@
 
 import {existsSync} from 'node:fs';
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
-import {call} from '../lib/http.mjs';
+import {call} from '../lib/call.mjs';
 import {identityOf, topOf} from '../lib/checkout.mjs';
 import {findProject} from '../lib/project.mjs';
 import {recordModel} from '../lib/models.mjs';

@@ -6,7 +6,7 @@ import {closeSync, openSync, readSync, readdirSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {homeFolderOf} from '../home-folder.mjs';
-import {jsonOf} from '../http.mjs';
+import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
 import {allEnded, filed, lastEnded, rowsOf} from './rows.mjs';
 

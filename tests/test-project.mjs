@@ -12,7 +12,7 @@ import {
   scratch
 } from './helpers.mjs';
 import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
-import {call} from '../plugins/program-clerk/scripts/lib/http.mjs';
+import {call} from '../plugins/program-clerk/scripts/lib/call.mjs';
 import {
   findProject,
   isUndecided,

@@ -16,9 +16,12 @@ import {
   runHook,
   scratch
 } from './helpers.mjs';
-import {SESSION_END_BUDGET_MS} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {
+  SESSION_END_BUDGET_MS,
+  pendingEndDir
+} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {markOf, remoteOf} from '../plugins/program-clerk/scripts/lib/checkout.mjs';
-import {keepEnd, pendingEndDir} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
+import {keepEnd} from '../plugins/program-clerk/scripts/lib/end-line.mjs';
 import {ADVICE, noticeLines} from '../plugins/program-clerk/scripts/lib/notices.mjs';
 import {startedIn, wroteIn} from '../plugins/program-clerk/scripts/lib/transcript.mjs';
 

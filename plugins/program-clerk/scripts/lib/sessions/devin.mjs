@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {sessionOf} from '../common.mjs';
 import {TYPED, devinRows, of} from '../devin-home.mjs';
 import {homeFolderOf} from '../home-folder.mjs';
-import {jsonOf} from '../http.mjs';
+import {jsonOf} from '../call.mjs';
 import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
 import {allEnded} from './rows.mjs';

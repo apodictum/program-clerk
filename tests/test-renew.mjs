@@ -4,6 +4,7 @@ import test from 'tape-six';
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {pathToFileURL} from 'node:url';
 import {
   connectionOf,
   connectionTag,
@@ -311,6 +312,38 @@ test('a session whose key file moved on sends nothing, and drops the secret it m
     }
   }
 );
+
+// Each Node.js process that starts adds a line to a file.
+test('a start with nothing to renew, and an agent, start no second process', async t => {
+  const s = await setup({'POST /keys/renew': RENEWED});
+  try {
+    const log = join(s.home, 'started');
+    const counter = join(s.home, 'counter.mjs');
+    writeFileSync(
+      counter,
+      `import {appendFileSync} from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, '+');\n`
+    );
+    const env = hookEnv(s.home, s.server.base, {
+      NODE_OPTIONS: `--import=${pathToFileURL(counter).href}`
+    });
+    const start = async agent => {
+      writeFileSync(log, '');
+      const payload = {conversationId: agent ?? 'aaaa1111', rootConversationId: 'aaaa1111'};
+      await runHook('key-renew.mjs', payload, env, ['--harness=antigravity']);
+      // Longer than a detached process takes to start.
+      await sleep(1000);
+      return readFileSync(log, 'utf8').length;
+    };
+    t.equal(await start('bbbb2222'), 1, "an agent's start, though the key is due");
+    t.equal(await s.renew(), 'renewed');
+    t.equal(await s.renew({machineId: null}), 'not due', "and the machine's ID is not read");
+    s.server.requests.length = 0;
+    t.equal(await start(), 1, 'a start once the key is renewed');
+    t.equal(s.server.requests.length, 0);
+  } finally {
+    await s.done();
+  }
+});
 
 test("the brief says the last renewal's refusal", async t => {
   const s = await setup({

@@ -1,7 +1,7 @@
 import {appendFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {SESSION_FILES_KEPT_MS, cacheDir, pruneOlder, readText} from './common.mjs';
-import {call, jsonOf} from './http.mjs';
+import {call, jsonOf} from './call.mjs';
 
 export const CHECK_EVERY = 60;
 

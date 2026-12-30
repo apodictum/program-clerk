@@ -3,7 +3,7 @@
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {cacheDir, fileSafe, pruneOlder, readText, sessionOf} from './common.mjs';
-import {jsonOf} from './http.mjs';
+import {jsonOf} from './call.mjs';
 
 const KEEP_MS = 7 * 864e5;
 

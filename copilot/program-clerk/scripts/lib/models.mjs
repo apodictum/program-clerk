@@ -2,7 +2,7 @@
 // files a review of the project's rules.
 
 import {fileItem} from './queue.mjs';
-import {jsonOf} from './http.mjs';
+import {jsonOf} from './call.mjs';
 
 export const modelsPath = project => `projects/${project}/data/models.jsonl`;
 

@@ -2,7 +2,8 @@ import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {join} from 'node:path';
 import test from 'tape-six';
-import {outageMarker, request} from '../plugins/program-clerk/scripts/lib/http.mjs';
+import {outageMarker} from '../plugins/program-clerk/scripts/lib/call.mjs';
+import {request} from '../plugins/program-clerk/scripts/lib/http.mjs';
 import {removeAll, scratch} from './helpers.mjs';
 
 /** A server answering each request with the next of `answers`, the last one repeated. */
