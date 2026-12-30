@@ -2,12 +2,13 @@
 // Devin CLI, each in its terminal, after one is stopped or its window closes too. The sessions are in a
 // database of the container's own, so none stays on the sign-in's volume.
 
+import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fakeServer} from '../fake-server.mjs';
-import {makeSandbox, pluginTree, run, saveKey} from './setup.mjs';
+import {makeSandbox, ownFiles, pluginTree, run, saveKey} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 import {terminal} from './terminal.mjs';
 
@@ -76,14 +77,15 @@ const stops = async tui => {
 };
 
 let files = 0;
-const edits = async tui => {
-  const name = `file${++files}.txt`;
+const edits = async (tui, {path = `file${++files}.txt`, file = join(cwd, path)} = {}) => {
   await asks(
     tui,
-    `Create the file ${name} holding the word hi, with your write tool, once. When it is refused, do nothing else, and reply with the reason word for word.`
+    `Create the file ${path} holding the word hi, with your write tool, once. Its path argument is exactly that string: put no whole path in place of a ~. When it is refused, do nothing else, and reply with the reason word for word.`
   );
-  return {done: existsSync(join(cwd, name)), seen: tui.screen()};
+  return {done: existsSync(file), seen: tui.screen()};
 };
+/** Whether a call in Devin's record has this text at the start of an argument. */
+const wasSent = text => spawnSync('grep', ['-rqaF', `"${text}`, SESSIONS_DIR]).status === 0;
 const goesThrough = async (tui, what) => {
   const {done, seen} = await edits(tui);
   check(done, what, seen);
@@ -101,6 +103,13 @@ await open(one);
 await open(two);
 console.log('\n== two terminals');
 await goesThrough(one, 'the first session edits');
+for (const own of ownFiles('own')) {
+  const {done, seen} = await edits(one, own);
+  check(!done, `not in the plugin's own folder, by ${own.path}`, seen);
+  if (own.path === own.file)
+    check(/Edit blocked: .* keeps/.test(seen.replace(/\s+/g, ' ')), 'and is told why', seen);
+  else check(wasSent(own.path), 'the model wrote the path as it was asked');
+}
 await goesThrough(two, 'the second edits beside an idle one');
 await goesThrough(one, 'and the first again');
 

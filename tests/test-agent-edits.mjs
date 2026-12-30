@@ -203,28 +203,33 @@ for (const [name, {ids = IDS, env: own = {}, edit}] of Object.entries(FORMS))
     }
   });
 
-test('the gate reads a path that opens with ~/ where grok writes it, in the home folder', async t => {
-  const home = scratch();
-  const repo = makeRepo(join(home, 'repo'));
-  const elsewhere = join(home, 'elsewhere');
-  mkdirSync(elsewhere);
-  const server = await fakeServer();
-  const {edit, env: own} = FORMS.grok;
-  const env = hookEnv(home, server.base, own);
-  const gate = (session, cwd, path) =>
-    runHook('lease-gate.mjs', edit({session}, cwd, path), env).then(r => [r.code, r.stderr]);
-  try {
-    const [code, said] = await gate(IDS.session, elsewhere, '~/state/program-clerk/key');
-    t.equal(code, 2, "the plugin's own folder");
-    t.ok(said.includes(personKeyFileOf(env)), 'the refusal names the file');
-    t.equal((await gate(IDS.session, repo))[0], 0, 'the session claims its checkout');
-    t.equal((await gate(IDS.other, elsewhere, '~/repo/a.md'))[0], 2, 'which another is refused');
-    t.equal((await gate(IDS.other, elsewhere, '~/elsewhere/a.md'))[0], 0);
-  } finally {
-    await server.close();
-    removeAll(home);
-  }
-});
+// These two hand the hook such a path as the model wrote it, and their tools write it in the home folder.
+for (const name of ['grok', 'devin'])
+  test(`${name}: the gate reads a path that opens with ~/ in the home folder`, async t => {
+    const home = scratch();
+    const repo = makeRepo(join(home, 'repo'));
+    const elsewhere = join(home, 'elsewhere');
+    mkdirSync(elsewhere);
+    const server = await fakeServer();
+    const {edit, env: own, ids = IDS} = FORMS[name];
+    const env = hookEnv(home, server.base, own);
+    const gate = async (session, cwd, path) => {
+      const args = [`--harness=${name}`];
+      const r = await runHook('lease-gate.mjs', edit({session}, cwd, path), env, args);
+      return {refused: r.code === 2, said: r.stderr + r.stdout};
+    };
+    try {
+      const {refused, said} = await gate(ids.session, elsewhere, '~/state/program-clerk/key');
+      t.ok(refused, "not the plugin's own folder");
+      t.ok(said.includes(personKeyFileOf(env)), 'the refusal names the file');
+      t.notOk((await gate(ids.session, repo)).refused, 'the session claims its checkout');
+      t.ok((await gate(ids.other, elsewhere, '~/repo/a.md')).refused, 'which another is refused');
+      t.notOk((await gate(ids.other, elsewhere, '~/elsewhere/a.md')).refused);
+    } finally {
+      await server.close();
+      removeAll(home);
+    }
+  });
 
 for (const [name, {ids = IDS, skip = false, start, seen}] of Object.entries(FORMS).filter(
   ([, {start}]) => start

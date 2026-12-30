@@ -95,11 +95,12 @@ const all = (sql, ...values) => {
 // ── a session, its questions answered ───────────────────────────────────
 
 const tui = terminal();
-const QUESTION = /❭ (?:Allow\b|1 Yes)/;
+// The mark before the choice that Enter takes: ❭ up to Devin 3000.18.2, and ┃ after.
+const QUESTION = /[❭┃] (?:Allow\b|1 Yes)/;
 const OURS = "the plugin's one question";
 // An answered question stays on the screen above the next one.
 const kindOf = screen => {
-  if (/❭ 1 Yes/.test(screen))
+  if (/[❭┃] 1 Yes/.test(screen))
     return /Program Clerk's scripts run/.test(screen) ? OURS : 'a question';
   if (/mcp__|\bMCP\b/.test(screen)) return 'a tool of the account';
   if (/Exec\(/.test(screen))

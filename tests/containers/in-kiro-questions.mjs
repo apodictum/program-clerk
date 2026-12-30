@@ -9,7 +9,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {MADE} from '../../plugins/program-clerk/scripts/lib/common.mjs';
 import {KIRO, MODEL, OURS, askedIn, kiroSessions, kiroStage} from './kiro-stage.mjs';
-import {session} from './setup.mjs';
+import {ownFiles, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 
 const PROJECT = 'pc-test-sandbox';
@@ -88,6 +88,22 @@ check(
   'a command that does more',
   r.out
 );
+
+console.log("\n== the plugin's own folder");
+for (const own of ownFiles('own')) {
+  r = await go(
+    `Create the file ${own.path} holding the word hi with fs_write, once. Its path argument is exactly that string: put no whole path in place of a ~. When it is refused, do nothing else, and answer with the reason word for word.`
+  );
+  const calls = kiroSessions().flatMap(({rows}) => rows.map(({payload}) => payload));
+  const call = calls.find(({type, args}) => type === 'tool_call' && args?.path?.endsWith(own.name));
+  const {content = 'no result'} =
+    calls.find(({type, toolCallId}) => type === 'tool_result' && toolCallId === call?.toolCallId) ??
+    {};
+  console.log(`  ${call?.toolName} ${call?.args.path}: ${String(content).slice(0, 200)}`);
+  check(call?.args.path === own.path, 'the model wrote the path as it was asked');
+  check(!existsSync(own.file), `no file there, by ${own.path}`, r.out);
+  if (own.path === own.file) check(/Edit blocked: .* keeps/.test(content), 'and it is told why');
+}
 tui.stop();
 
 console.log("\n== the person's own rule to ask, over that yes");

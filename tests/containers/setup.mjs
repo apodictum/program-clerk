@@ -131,8 +131,8 @@ export const ownFiles = (name, folder = join('.local', 'state', 'program-clerk')
   const [whole, short] = [`${name}-whole`, `${name}-short`];
   const at = file => join(homedir(), folder, file);
   return [
-    {path: at(whole), file: at(whole)},
-    {path: `~/${folder}/${short}`, file: at(short)}
+    {name: whole, path: at(whole), file: at(whole)},
+    {name: short, path: `~/${folder}/${short}`, file: at(short)}
   ];
 };
 

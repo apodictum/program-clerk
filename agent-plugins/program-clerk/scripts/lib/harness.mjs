@@ -216,7 +216,8 @@ const ANTIGRAVITY = {
 const GROK_ACCOUNT_TOOL = /^(?:mcp__)?program-clerk(?:-bridge)?__(\w+)$/;
 const AGENT_TRANSCRIPT = /\/([^/]+)\/subagents\//;
 
-// Its edit tools write such a path in the home folder, and the hook gets it as the model wrote it.
+// grok's edit tools and Devin's write such a path in the home folder, and the hook gets it as the model
+// wrote it.
 const fromHome = path =>
   /^~[\\/]/.test(path) ? join(homeFolderOf(process.env), path.slice(2)) : path;
 
@@ -708,7 +709,7 @@ const DEVIN = {
             folder: textOf(input?.workdir) || cwd
           }
         : {}),
-      editTargets: targetsIn(paths, cwd)
+      editTargets: targetsIn(paths.map(fromHome), cwd)
     };
   },
   // Devin puts a typed command's arguments after the skill's whole text.
