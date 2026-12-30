@@ -2,7 +2,7 @@ import test from 'tape-six';
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {dirname, join} from 'node:path';
-import {DEAD, fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
+import {DEAD, fakeServer, hookEnv, listen, removeAll, scratch} from './helpers.mjs';
 import {call, outageMarker, suspensionOf} from '../plugins/program-clerk/scripts/lib/call.mjs';
 import {request} from '../plugins/program-clerk/scripts/lib/http.mjs';
 
@@ -297,10 +297,10 @@ const slowServer = async endings => {
       res.end(end);
     }, SPACE_MS);
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = await listen(server);
   server.unref();
   return {
-    conn: {base: `http://127.0.0.1:${server.address().port}`, key: 'k'},
+    conn: {base, key: 'k'},
     asked,
     close: () => {
       server.closeAllConnections();

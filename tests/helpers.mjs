@@ -5,7 +5,7 @@ import {basename, delimiter, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {HARNESSES, loadHomes} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 
-export {DEAD, fakeServer, waitFor} from './fake-server.mjs';
+export {DEAD, fakeServer, listen, waitFor} from './fake-server.mjs';
 
 // What names the tester's settings, their session, or where an agent keeps its files.
 const INHERITED =

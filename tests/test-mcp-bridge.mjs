@@ -11,7 +11,7 @@ import {
   wholeListAddress
 } from '../plugins/program-clerk/scripts/lib/skill-tools.mjs';
 import {VERSION_KEY, answerAsMcp} from './containers/stand-in.mjs';
-import {DEAD, hookEnv, removeAll, scratch} from './helpers.mjs';
+import {DEAD, hookEnv, listen, removeAll, scratch} from './helpers.mjs';
 
 const SCRIPT = fileURLToPath(
   new URL('../plugins/program-clerk/scripts/mcp-bridge.mjs', import.meta.url)
@@ -84,9 +84,9 @@ const endpoint = async (handler = asServer) => {
     arrivals.changed();
     handler(entry.message, res);
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = await listen(server);
   return {
-    url: `http://127.0.0.1:${server.address().port}/mcp`,
+    url: `${base}/mcp`,
     seen,
     arrived: arrivals.until,
     sent: id => seen.find(entry => entry.message?.id === id),

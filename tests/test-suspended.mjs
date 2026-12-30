@@ -7,7 +7,7 @@ import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {personKeyFileOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
-import {hookEnv, makeRepo, removeAll, runScript, scratch} from './helpers.mjs';
+import {hookEnv, listen, makeRepo, removeAll, runScript, scratch} from './helpers.mjs';
 
 const TEXT = 'This account is paused for maintenance. Write to support@example.com to resume it.';
 const LINE = `[pc] ${TEXT} Until the account is back, the plugin and its tools do nothing.`;
@@ -25,10 +25,10 @@ const suspendedServer = async () => {
       res.end(body);
     });
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = await listen(server);
   server.unref();
   return {
-    base: `http://127.0.0.1:${server.address().port}`,
+    base,
     calls: () => calls,
     close: () =>
       new Promise(resolve => {

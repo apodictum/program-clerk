@@ -137,6 +137,23 @@ const routeOf = (routes, key) => {
   return best ? routes[best] : undefined;
 };
 
+// The system can hand a closed server's port out again. The new server would meet what a test kept by the
+// old one's address, and `fetch` the connections it still holds to it.
+const usedPorts = new Set();
+
+/** Has `server` listen on a port that no server of this process had, and gives its address. */
+export const listen = async server => {
+  for (;;) {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const {port} = server.address();
+    if (!usedPorts.has(port)) {
+      usedPorts.add(port);
+      return `http://127.0.0.1:${port}`;
+    }
+    await new Promise(resolve => server.close(resolve));
+  }
+};
+
 // `routes` ('METHOD /path' or 'METHOD /path/*' → handler or answer) go over the lease and project
 // routes, 404 elsewhere. Records every request.
 export const fakeServer = async (routes = {}) => {
@@ -179,11 +196,11 @@ export const fakeServer = async (routes = {}) => {
     res.writeHead(status, {'content-type': 'application/json', ...(answer?.headers ?? {})});
     res.end(typeof out === 'string' || Buffer.isBuffer(out) ? out : JSON.stringify(out));
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = await listen(server);
   // A test that fails before its close() still ends.
   server.unref();
   return {
-    base: `http://127.0.0.1:${server.address().port}`,
+    base,
     requests,
     leases,
     projects,

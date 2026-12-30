@@ -4,7 +4,7 @@ import {join} from 'node:path';
 import test from 'tape-six';
 import {outageMarker} from '../plugins/program-clerk/scripts/lib/call.mjs';
 import {request} from '../plugins/program-clerk/scripts/lib/http.mjs';
-import {removeAll, scratch} from './helpers.mjs';
+import {listen, removeAll, scratch} from './helpers.mjs';
 
 /** A server answering each request with the next of `answers`, the last one repeated. */
 const serve = async answers => {
@@ -14,9 +14,9 @@ const serve = async answers => {
     res.writeHead(status, {'content-type': 'application/json', ...headers});
     res.end(JSON.stringify(body));
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = await listen(server);
   return {
-    conn: {base: `http://127.0.0.1:${server.address().port}`, key: 'k'},
+    conn: {base, key: 'k'},
     count: () => count,
     close: () => new Promise(resolve => server.close(resolve))
   };
@@ -187,9 +187,9 @@ test("a request's own headers go out beside the key, and the answer carries the 
     res.writeHead(200, {'content-type': 'application/json', etag: '"abc"'});
     res.end('{}');
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = await listen(server);
   await withHome(async env => {
-    const conn = {base: `http://127.0.0.1:${server.address().port}`, key: 'k'};
+    const conn = {base, key: 'k'};
     const answer = await request(conn, '/x', {
       method: 'PUT',
       body: {},
