@@ -484,6 +484,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   tool adds it to `SKILL_TOOLS`, and one that only a sweep's agents call goes in `SWEEP_TOOLS`,
   which the bridge asks for where an adapter says `sweeps`, and OpenCode 1's address always.
   `tests/test-skill-tools.mjs` holds both lists to the text.
+  - `.mcp.json` keeps the bare address, though Claude Code searches its tools: Codex reads that file
+    too and names its OAuth client by a hash of the address, and the account's sign-in takes the
+    bare one's client alone.
 - **A key renews itself, and a renewal never sends two next secrets for one key,** which would
   recall it. `lib/renew.mjs` saves the next secret in `renewing/` before it sends it, and every
   session holding that key sends the one saved. Only a key from the key file is renewed, on a

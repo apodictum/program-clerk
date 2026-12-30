@@ -247,7 +247,9 @@ test("a rule of the person's that could name the scripts leaves them to Copilot"
     ' --deny-tool shell(git push) shell(rm) -p list'
   ])
     t.notOk(yields(args), args || 'no flag');
-  t.ok(yieldsInCopilot({pid: 9, processOf: () => [1, 'S', '/opt/code/code']}), 'another client');
+  const runtime = '/opt/code/resources/app/copilot-sdk-linux-x64/copilot-runtime --headless';
+  for (const args of ['/opt/code/code', runtime])
+    t.ok(yieldsInCopilot({pid: 9, processOf: () => [1, 'S', args]}), `another client: ${args}`);
   const noPs = () => {
     throw new Error('no ps');
   };

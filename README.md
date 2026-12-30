@@ -64,6 +64,10 @@ To set up Claude Code by hand:
    checkout, shows on your screen as it opens. The agent gets the rest in lines that start with
    `[pc]`: ask it what they say, such as whether the session holds the checkout's lease.
 
+If you added the account's MCP server to Claude Code yourself, remove your entry with
+`claude mcp remove <its name>`. Claude Code uses your entry in place of the plugin's, and a key
+written in it stops working once the plugin renews that key.
+
 In [Orca](https://github.com/stablyai/orca), a bot or a worker that runs on Claude Code has the
 plugin once Claude Code does, with nothing to turn on in Orca. A worker finds its project by the
 repository it works in. A bot works in a folder of its own, also when you link it to a project in
@@ -107,7 +111,8 @@ there:
 
 OpenCode installs the plugin from this repository, and updates it from its `main` branch: at each
 start in OpenCode 1, and in OpenCode 2 at the start after a change, while that session runs. You
-need Node.js 22 or later and git on your `PATH`, as in Claude Code.
+need OpenCode 1.18 or later, or OpenCode 2.5 or later, and Node.js 22 or later and git on your
+`PATH`.
 
 1. Add the plugin:
    - In OpenCode 2, run `opencode plugin add 'github:apodictum/program-clerk#main'` in a terminal.
@@ -394,6 +399,8 @@ To update the plugin, run **Chat: Update Plugins** in the Command Palette, then 
 What differs there:
 
 - We tested `/pc reflect` and `/sweep` in Copilot CLI alone.
+- The one question about the plugin's scripts, which Copilot CLI asks, doesn't come there, and a yes
+  you gave it in Copilot CLI doesn't count: VS Code asks about each script by its own settings.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In Codex
@@ -574,8 +581,8 @@ What differs there:
 - **Before an edit** through the Edit, Write, MultiEdit, or NotebookEdit tool, it checks the lease
   of the checkout that holds the file. An edit into a checkout that another session holds is
   blocked, with the steps to do the work in a worktree and hand it over instead.
-- **Before a tool of the account writes**, in Codex, Antigravity, and Kiro, it checks that no
-  `/pc reflect` is reading your messages in the session, as
+- **Before a tool of the account writes**, in Codex, Antigravity, Kiro, and Grok Build, it checks
+  that no `/pc reflect` is reading your messages in the session, and no `/pc rules` your rules, as
   [What you keep telling your agents](#what-you-keep-telling-your-agents) describes.
 - **After each tool call**, it renews the session's lease every 15 minutes and passes on new service
   notices.
@@ -587,9 +594,9 @@ What differs there:
   then its records wait on your machine, for 30 days at most.
 - **On `/pickup`** (or `/program-clerk:pickup`), it shows a digest of the project: how the last
   session finished, what is upcoming and open, drift in the checkout since its recorded baseline,
-  the project's GitHub threads, and the notes changed since the last session. At a fresh start it
-  collects the checkout's GitHub repository in the background, so the digest arrives in about a
-  second.
+  the project's threads on GitHub, GitLab, Forgejo, or Gitea, and the notes changed since the last
+  session. At a fresh start it collects the checkout's repository there in the background, so the
+  digest arrives in about a second.
 - **On `/wrap`** (or `/program-clerk:wrap`), the agent saves what the session learned to the
   project's notes, writes the session's log, and records the checkout's state for the next
   `/pickup`.
@@ -773,6 +780,14 @@ tracker list names the host: `{kind: gitlab, ref: group/sub/shop, host: gitlab.e
 has no security advisories, discussions, or watchers, and the digest says so; it does not read
 GitLab's vulnerability counts.
 
+If you turn on Claude Code's sandbox, `glab` can't save the sign-in it renews there, so after a
+`/pc collect` or a `/pc trackers` it can ask you to sign in again. To prevent that, add the folder
+that `glab config path --dir` prints to `sandbox.filesystem.allowWrite` in
+`~/.claude/settings.json`, and on macOS the login keychain too, as
+[GitLab describes](https://docs.gitlab.com/cli/authentication/#claude-code-sandboxing). Every
+command in the sandbox can then write there. GitLab's other option, `glab` in `excludedCommands`,
+doesn't help `/pc collect`, where a script of the plugin's starts `glab`.
+
 On Forgejo, Codeberg or an instance of your own, the digest reads the repository with a token you
 make on the instance's **Settings > Applications** page, with the scopes `read:repository`,
 `read:issue`, `read:organization`, and `read:user`. Save it in a terminal of your own, where it is
@@ -787,15 +802,18 @@ line names the whole command. The token is kept on your machine, mode 600, and s
 address you saved it for. `token show` lists the hosts with a saved token, and `token remove <host>`
 deletes one. A Codeberg repository is known from its address, and one on your own instance once its
 token is saved, or once the project's tracker list names the host:
-`{kind: forgejo, ref: team/app, host: git.example.com}`. Forgejo has no security advisories,
-discussions, or alerts, and the digest does not read its reactions, since its lists carry no counts.
+`{kind: forgejo, ref: team/app, host: git.example.com}`. A person's new threads are filed on the
+queue as GitHub's are; one opened by anyone but the owner, a collaborator, or a member of the
+organization goes to the Inbox. Forgejo has no security advisories, discussions, or alerts, and the
+digest does not read its reactions, since its lists carry no counts.
 
 On Gitea 28 or later, gitea.com or an instance of your own, the digest reads the repository through
 the [`gt` command](https://gitea.com/gitea/cli), signed in with
 `gt auth login --host <your instance>` in a terminal of your own. A gitea.com repository is known
 from its address, and one on your own instance once your `gt` is signed in to it, or once the
-project's tracker list names the host: `{kind: gitea, ref: team/app, host: git.example.com}`. Gitea
-has no security advisories, discussions, or alerts, and the digest does not read its reactions.
+project's tracker list names the host: `{kind: gitea, ref: team/app, host: git.example.com}`. New
+threads are filed as Forgejo's are. Gitea has no security advisories, discussions, or alerts, and
+the digest does not read its reactions.
 
 A company's repository on GitHub Enterprise, GitLab, Forgejo, or Gitea is usually private, internal
 on GitLab, or, on Forgejo and Gitea, in an organization that not everyone can see. The first
@@ -957,15 +975,15 @@ pick, and you accept them on the account's proposed rules page. Your team can re
 leave in the file a section with something private, such as a client's name. In Claude Code, type
 `/pc import` again in a later session: it offers to cut from the file the sections that this machine
 now loads from your note, so no rule is loaded twice. If another machine shares the file, pair it
-and update its plugin before you cut. Devin reads this file too, and so does OpenCode where it has
-none of its own: after a cut, they get those rules from the server alone. In Codex, it offers the
-cut too, and says what it costs: each session gets your whole note as it starts, so a session whose
-hooks you haven't approved would have none of those rules. It numbers the sections, and cuts the
-ones you answer with: `all`, `none`, or numbers, such as `1, 3`. Any other answer cuts nothing. In
-the other agents, your file keeps its text, and the agent reads a moved rule twice, since they get a
-short form of each rule, which gets shorter as your note grows. A file that opens with settings,
-such as Kiro's for some files alone, is proposed only by the headings you name, since a rule of
-yours applies everywhere.
+and update its plugin before you cut. Devin and Grok Build read this file too, and so does OpenCode
+where it has none of its own: after a cut, they get those rules from the server alone. In Codex, it
+offers the cut too, and says what it costs: each session gets your whole note as it starts, so a
+session whose hooks you haven't approved would have none of those rules. It numbers the sections,
+and cuts the ones you answer with: `all`, `none`, or numbers, such as `1, 3`. Any other answer cuts
+nothing. In the other agents, your file keeps its text, and the agent reads a moved rule twice,
+since they get a short form of each rule, which gets shorter as your note grows. A file that opens
+with settings, such as Kiro's for some files alone, is proposed only by the headings you name, since
+a rule of yours applies everywhere.
 
 Claude Code also keeps notes of its own for each project, outside the repository, in
 `~/.claude/projects/`, and so do Goose's Memory extension, Codex's memories, and Kiro's Memory,
@@ -1025,8 +1043,9 @@ In Claude Code, the plugin writes the file with your rules again when the note c
 change you make to it. Claude Code loads the file in every session on the machine, even with the
 plugin turned off. To remove it, run `node "<the plugin's folder>/scripts/key.mjs" remove`, which
 also removes your key and the rules kept for an outage, or delete `~/.claude/rules/program-clerk/`
-after you uninstall the plugin. A version of Claude Code earlier than 2.1.345 loads a changed file
-from the next session on, and the session that wrote it gets the short form.
+after you uninstall the plugin. The session that writes the file gets the short form of your rules
+too, since a version of Claude Code earlier than 2.1.345 loads a changed file only from the next
+session on.
 
 Program Clerk carries rules alone. Keep your own settings, skills, and hooks in a private Git
 repository or a dotfiles manager. Share a team's skills and hooks in the project's repository or as
@@ -1084,10 +1103,13 @@ back.
   among the last 1,000 entries of that history. It doesn't read the sessions of Kiro's other apps.
 - **In Goose,** it reads what you typed in the CLI's terminal. Goose doesn't note who is there after
   a `/new` or a `/clear`, so from then on a run takes a message for yours when it is among the last
-  100 entries of the CLI's prompt history. What a `goose run --resume` adds to a session you opened
-  reads as yours. It doesn't read the sessions of Goose Desktop, and doesn't run there.
+  100 entries of the CLI's prompt history. It doesn't read the sessions of Goose Desktop, and
+  doesn't run there.
 - **In Grok Build,** it reads what you typed in the terminal, by `grok`'s own history of your
   prompts. It can't say what its readers used: `grok` counts no agent's tokens.
+- **A program's message in a session you opened** reads as yours in Codex, Goose, Grok Build, and
+  OpenCode 1, such as one that a script adds with `codex exec resume`, `goose run --resume`,
+  `grok --continue -p`, or `opencode run --continue`. A session that a program started is left out.
 
 With more than one agent, run it in each: a run reads the sessions of the agent you type it in, and
 sends them to that agent's model alone.
@@ -1355,6 +1377,7 @@ after a yes its hook answers for its own scripts.
 | ---------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code, Grok Build      | The agent, by its own settings                                   | No change                                                                                                                     |
 | The GitHub Copilot app       | The app, until you trust the repository                          | No change                                                                                                                     |
+| VS Code                      | VS Code, by its own settings                                     | No change                                                                                                                     |
 | OpenCode, Goose              | Nobody, unless you set the agent to ask                          | No change                                                                                                                     |
 | Codex                        | Codex, with a rule for you to save                               | No change: the rule is yours                                                                                                  |
 | Antigravity                  | The plugin, once                                                 | Approves its scripts, and runs them outside the sandbox, where they reach your account                                        |

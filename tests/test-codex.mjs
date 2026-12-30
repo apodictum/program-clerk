@@ -105,6 +105,12 @@ test("Codex's sessions: CODEX_SESSION_ID names one to scripts, and a UUID v7 by 
   );
 });
 
+test("Codex's sign-in: .mcp.json, which it reads too, holds the account's bare address", t => {
+  const {mcpServers} = JSON.parse(readFileSync(join(PLUGIN, '.mcp.json'), 'utf8'));
+  // Codex names its OAuth client by a hash of the address, and the account takes this one's alone.
+  t.equal(mcpServers['program-clerk'].url, 'https://api.programclerk.dev/mcp');
+});
+
 test("Codex's manifest names its hooks file, whose commands are one string each", t => {
   const manifest = JSON.parse(readFileSync(join(PLUGIN, '.codex-plugin/plugin.json'), 'utf8'));
   t.equal(manifest.hooks, './hooks/codex.json');
