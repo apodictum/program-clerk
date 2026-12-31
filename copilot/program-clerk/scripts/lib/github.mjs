@@ -554,6 +554,11 @@ export const closeCollection = (
   };
 };
 
+export const ALERT_NAMES = {dependabot: 'Dependabot alert', codeScanning: 'code scanning alert'};
+// GitHub's words where a repository has no such list, for anyone; it words a refusal of this login otherwise.
+const IS_OFF =
+  /\b(?:disabled|not enabled|must be enabled|for archived repositories|no analysis found)\b/i;
+
 const readRepo = async ({
   owner,
   name,
@@ -810,22 +815,31 @@ const readRepo = async ({
     Object.fromEntries((await api(`${R}/releases?per_page=30`)).map(r => [r.id, releaseOf(r)]))
   );
 
-  const alertSet = async (route, severity) => {
+  // A count that this login can't read, or this look didn't get, stands as another left it, with its date.
+  const alertSet = async (kind, route, severity) => {
     try {
       const {list, complete} = await cursor(`${route}&per_page=100`);
       const set = {open: list.length, bySeverity: countBy(list, severity)};
       if (!complete) set.truncated = true;
       return set;
     } catch (err) {
-      return {unavailable: err.message, status: err.status ?? null};
+      const held = baseline?.alerts?.[kind];
+      return held?.open === undefined || IS_OFF.test(err.message)
+        ? {unavailable: err.message, status: err.status ?? null}
+        : {...held, asOf: held.asOf ?? baseline.collectedAt};
     }
   };
   const alerts = {
     dependabot: await alertSet(
+      'dependabot',
       `${R}/dependabot/alerts?state=open`,
       a => a.security_advisory?.severity
     ),
-    codeScanning: await alertSet(`${R}/code-scanning/alerts?state=open`, a => a.rule?.severity)
+    codeScanning: await alertSet(
+      'codeScanning',
+      `${R}/code-scanning/alerts?state=open`,
+      a => a.rule?.severity
+    )
   };
 
   // The branch's newest commit answers by its own runs: the list of a branch's runs can come back
@@ -910,6 +924,7 @@ const readRepo = async ({
   );
 
   const withCve = unpublished.filter(a => a.cve_id).length;
+  const noAlerts = Object.keys(alerts).filter(kind => alerts[kind].unavailable !== undefined);
   return closeCollection(opened, {
     repo,
     project,
@@ -929,7 +944,7 @@ const readRepo = async ({
     ci,
     named: host === GITHUB_HOST ? {} : {host},
     extra: {
-      ...(server ? {absent: ['advisories']} : {}),
+      ...(server ? {absent: ['advisories', ...noAlerts]} : {}),
       ...(unpublished.length > 0
         ? {
             withheld: {

@@ -1,7 +1,7 @@
 // github.com, `*.ghe.com`, and Enterprise Server, read through `gh` with the host named on every
 // call, signed in by the person's own `gh auth login`, so no key sits in the agent's shell.
 
-import {GITHUB_HOST, collectRepo, ghLogin, runGh} from '../github.mjs';
+import {ALERT_NAMES, GITHUB_HOST, collectRepo, ghLogin, runGh} from '../github.mjs';
 import {ownerRepoOf, remoteOf} from './remote.mjs';
 
 const CLOUD = /\.ghe\.com$/i;
@@ -45,10 +45,12 @@ export const forge = {
 
   loginLine: cliLoginLine({name: 'GitHub', cli: 'gh'}),
 
-  absentLine: absent =>
-    absent?.includes('advisories')
-      ? 'Enterprise Server has no security advisories, so none are read.'
-      : null,
+  absentLine: absent => {
+    if (!absent?.includes('advisories')) return null;
+    const lists = absent.filter(kind => kind in ALERT_NAMES).map(kind => `${ALERT_NAMES[kind]}s`);
+    const gave = lists.length > 0 ? `, and gave no ${lists.join(' or ')}` : '';
+    return `Enterprise Server has no security advisories${gave}, so none are read.`;
+  },
 
   collect: ({
     host,

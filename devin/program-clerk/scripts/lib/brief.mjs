@@ -291,7 +291,10 @@ export const githubLine = (block, now = Date.now()) => {
   ).length;
   const alerts = Object.entries(block.alerts ?? {})
     .filter(([, value]) => (value?.open ?? 0) > 0)
-    .map(([name, value]) => `${name.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)} ${value.open}`);
+    .map(([name, value]) => {
+      const kept = value.asOf ? ` on ${String(value.asOf).slice(0, 10)}` : '';
+      return `${name.replace(/[A-Z]/g, c => ` ${c.toLowerCase()}`)} ${value.open}${kept}`;
+    });
   const changes = block.forge === 'gitlab' ? 'MRs' : 'PRs';
   return `[pc] ${block.forge ?? 'github'} ${block.repo}: ${present([
     `${open.length} open (${open.filter(i => !i.isPr).length} issues, ${open.filter(i => i.isPr).length} ${changes})`,

@@ -541,11 +541,9 @@ export const githubOf = async ({
   const {name} = forgeOf(kind);
   if (collected.skipped) {
     if (!collected.private) return null;
-    return {
-      problem: collected.unread
-        ? unreadLine(collected.private, project, kind, collected.unread)
-        : privateLine(collected.private, project, kind, collected.host)
-    };
+    return collected.unread
+      ? storedForge(context, unreadLine(collected.private, project, kind, collected.unread), kind)
+      : {problem: privateLine(collected.private, project, kind, collected.host)};
   }
   if (collected.stopped) return storedForge(context, stoppedLine(name), kind);
   if (collected.problem !== undefined) {

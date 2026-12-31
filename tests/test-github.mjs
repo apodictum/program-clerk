@@ -1263,6 +1263,48 @@ test('a partial failure is listed and the read goes on', async t => {
   });
 });
 
+test("an alert count that one member can read stands through another's look, with its date", async t => {
+  const DEPENDABOT = `${R}/dependabot/alerts?state=open`;
+  const alerts = n => Array.from({length: n}, () => ({security_advisory: {severity: 'high'}}));
+  const routes = {...quietRoutes(), [DEPENDABOT]: alerts(3)};
+  const look = (answer, baseline, extra = {}) =>
+    collect(ghStub({...routes, [DEPENDABOT]: answer}).gh, {baseline, ...extra});
+  const refused = (status, message) => () => {
+    const {out, err} = httpError(status, message);
+    return {code: 1, out: `HTTP/2.0 ${status}\r\n\r\n${out}`, err};
+  };
+  const NO_ACCESS = refused(403, 'You are not authorized to perform this operation.');
+
+  const ann = await look(alerts(3), null, {now: Date.parse(BASE_TIME)});
+  const kept = {open: 3, bySeverity: {high: 3}, asOf: BASE_TIME};
+  const bo = await look(NO_ACCESS, ann.snapshot);
+  t.deepEqual(bo.snapshot.alerts.dependabot, kept);
+  t.deepEqual(bo.events, []);
+  const down = await look(refused(502, 'Bad Gateway'), bo.snapshot, {now: NOW + 1000});
+  t.deepEqual(down.snapshot.alerts.dependabot, kept, 'the date of the read, through a second look');
+  const later = await look(alerts(5), down.snapshot);
+  t.deepEqual(
+    later.events.map(({kind, from, to}) => [kind, from, to]),
+    [['alerts.dependabot', 3, 5]],
+    'the next who can read it compares with the last count'
+  );
+  t.equal(later.snapshot.alerts.dependabot.asOf, undefined);
+
+  for (const [status, message] of [
+    [403, 'Dependabot alerts are disabled for this repository.'],
+    [403, 'Advanced Security must be enabled for this repository to use code scanning.'],
+    [403, 'Code scanning is not enabled for this repository.'],
+    [403, 'Dependabot alerts are not available for archived repositories.'],
+    [404, 'no analysis found']
+  ])
+    t.deepEqual(
+      (await look(refused(status, message), ann.snapshot)).snapshot.alerts.dependabot,
+      {unavailable: message, status},
+      'a feature that is off has no count'
+    );
+  t.equal((await look(NO_ACCESS, null)).snapshot.alerts.dependabot.open, undefined, 'none to keep');
+});
+
 test('an Enterprise Server repository is read at its host, with no advisories asked', async t => {
   const SERVER = 'github.example.com';
   const page2 = `${R}/dependabot/alerts?state=open&per_page=100&page=2`;
@@ -1290,6 +1332,9 @@ test('an Enterprise Server repository is read at its host, with no advisories as
   );
   t.deepEqual([entry.host, entry.snapshot.host], [SERVER, SERVER], 'the stored view names it too');
   t.deepEqual(entry.absent, ['advisories']);
+  routes[`${R}/code-scanning/alerts?state=open`] = () => httpError(403, 'must be enabled');
+  const unscanned = await collect(ghStub(routes).gh, {host: SERVER, server: true});
+  t.deepEqual(unscanned.absent, ['advisories', 'codeScanning'], 'and a scan it has no license for');
   t.equal(entry.snapshot.alerts.dependabot.open, 2, "the next page from the server's own link");
   const signIn = ghStub({user: {login: 'me'}});
   t.deepEqual(await ghLogin(signIn.gh, SERVER), {login: 'me'});

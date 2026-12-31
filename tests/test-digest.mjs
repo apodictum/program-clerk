@@ -808,6 +808,30 @@ test('an Enterprise repository is named with its host, and what its server lacks
   t.ok(text.includes('Enterprise Server has no security advisories, so none are read.'));
 });
 
+test('a forge that gave no alerts is said, and a count it kept has its date', t => {
+  const textOf = github => digestOf(inputs({github: {repo: 'o/r', filed: [], ...github}}));
+  const absent = ['advisories', 'dependabot', 'codeScanning'];
+  t.ok(
+    textOf({host: 'github.example.com', absent, snapshot: {}}).includes(
+      'Enterprise Server has no security advisories, and gave no Dependabot alerts or code scanning alerts, so none are read.'
+    )
+  );
+  const asOf = '2026-11-10T00:00:00.000Z';
+  const alerts = {
+    dependabot: {open: 3, bySeverity: {}, asOf},
+    codeScanning: {open: 1, bySeverity: {}, asOf: '2026-11-12T00:00:00.000Z'}
+  };
+  t.ok(
+    textOf({snapshot: {alerts}}).includes(
+      'The last look could not read the alerts. Open when last read: 3 Dependabot alerts on 2026-11-10, 1 code scanning alert on 2026-11-12.'
+    )
+  );
+  const said = /could not read the alerts/;
+  t.notOk(said.test(textOf({snapshot: {alerts: {dependabot: {open: 3, bySeverity: {}}}}})), 'read');
+  t.notOk(said.test(textOf({snapshot: {alerts: {dependabot: {open: 0, asOf}}}})), 'none was open');
+  t.notOk(said.test(textOf({snapshot: {}})));
+});
+
 test('a GitLab project is named with its forge, its merge requests as MR !n, and what it lacks', t => {
   const text = digestOf(
     inputs({

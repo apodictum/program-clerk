@@ -569,6 +569,8 @@ test('the GitHub line from the stored baseline', t => {
     `[pc] github example/p: 2 open (1 issues, 1 PRs); 1 advisories without CVE; alerts code scanning 2; CI success; collected ${hoursAgo(3).slice(0, 16).replace('T', ' ')} (3h ago)`
   );
   t.matchString(githubLine({...block, collectedAt: hoursAgo(50)}, NOW), /\(2d ago\)$/);
+  const alerts = {dependabot: {open: 3, bySeverity: {}, asOf: '2026-11-01T00:00:00.000Z'}};
+  t.matchString(githubLine({...block, alerts}, NOW), /; alerts dependabot 3 on 2026-11-01; /);
   const merged = {
     conclusion: 'failure',
     pullRequest: {number: 7, mergedAt: '2026-11-15T10:00:00Z'}

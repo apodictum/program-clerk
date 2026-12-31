@@ -935,17 +935,18 @@ const shopOf = async ({
   trackers = NO_TRACKERS,
   admin = null,
   about = PRIVATE_SHOP,
-  lists = {}
+  lists = {},
+  stored = {status: 404, text: '{}'}
 } = {}) => {
   const dir = scratch();
   try {
     const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
     const {api, writes} = fakeApi();
     const bodies = [];
-    const base = noGitlabBaseline((path, opts = {}) => {
+    const base = async (path, opts = {}) => {
       if (typeof opts.body === 'string') bodies.push(opts.body);
-      return api(path, opts);
-    });
+      return path.endsWith('/gitlab.json') && !opts.method ? stored : api(path, opts);
+    };
     const result = await githubOf({
       top,
       project: 'p',
@@ -993,6 +994,22 @@ test('an _admin settings read that fails is said for a private repository, and a
     result.problem,
     /^GitLab group\/shop is private, and projects\/p\/_admin\/settings\.md, where an admin opts it in, could not be read just now \(.+\), so \/pickup reads nothing from it this time\.$/
   );
+  t.equal(result.repo, undefined, 'with nothing stored, the line alone');
+
+  const stored = {
+    status: 200,
+    text: JSON.stringify({
+      ...snapshotWith({7: {state: 'open', title: 'A fix', author: 'ann'}}),
+      repo: 'group/shop',
+      collectedAt: STORED.collectedAt
+    })
+  };
+  const kept = (await shopOf({admin: broken, stored})).result;
+  t.equal(kept.problem, result.problem);
+  t.deepEqual([kept.stored, kept.repo, kept.forge], [true, 'group/shop', 'gitlab']);
+  const {result: out} = await shopOf({admin: listing([]), stored});
+  t.deepEqual(out, {problem: privateLine('group/shop', 'p', 'gitlab')}, 'read, and not opted in');
+
   const open = await shopOf({admin: broken, about: SHOP});
   t.deepEqual([open.result.repo, open.result.problem], ['group/shop', undefined]);
   t.ok(open.collected);

@@ -1,7 +1,7 @@
 // Pure: the run gathers, this writes.
 
 import {ciText} from './brief.mjs';
-import {itemRef, keyRef} from './github.mjs';
+import {ALERT_NAMES, itemRef, keyRef} from './github.mjs';
 import {forgeOf} from './forges/index.mjs';
 import {BULLET, withoutControls} from './style.mjs';
 
@@ -481,6 +481,16 @@ const ciClause = ({snapshot, ciError}) => {
     : `: CI unknown (${ciError})`;
 };
 
+// A count the last look could not refresh, as someone who may read it left it.
+const keptAlertsLine = ({alerts = {}}) => {
+  const kept = Object.entries(alerts)
+    .filter(([, set]) => set.asOf && set.open > 0)
+    .map(([kind, set]) => `${counted(set.open, ALERT_NAMES[kind])} on ${day(set.asOf)}`);
+  return kept.length > 0
+    ? `The last look could not read the alerts. Open when last read: ${kept.join(', ')}.`
+    : null;
+};
+
 const externalLines = ({project: p, github}) => {
   const lines = trackerLines(p.trackers);
   if (github === null) return lines;
@@ -496,6 +506,8 @@ const externalLines = ({project: p, github}) => {
   );
   const absent = forge.absentLine(github.absent);
   if (absent !== null) lines.push(absent);
+  const keptAlerts = keptAlertsLine(snapshot);
+  if (keptAlerts !== null) lines.push(keptAlerts);
   const threads = threadLines(snapshot);
   if (github.brief || threads.length > 0 || github.filed.length > 0) lines.push(FROM_OUTSIDE);
   if (github.firstRun) lines.push('First collection, so no movement to report.');
