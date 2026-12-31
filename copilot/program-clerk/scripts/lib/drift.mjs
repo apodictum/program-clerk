@@ -64,7 +64,8 @@ const npmNameOf = top => {
   }
 };
 
-// [] only when the registry has no such package; any other answer, or none, rejects.
+// `{versions, latest}`, with the version npm tags `latest`; no versions only when the registry has no such
+// package. Any other answer, or none, rejects.
 export const npmVersions = async (name, fetchImpl = fetch) => {
   let response;
   try {
@@ -75,19 +76,26 @@ export const npmVersions = async (name, fetchImpl = fetch) => {
   } catch (err) {
     throw new Error(`npm's registry did not answer for ${name}`, {cause: err});
   }
-  if (response.status === 404) return [];
+  if (response.status === 404) return {versions: [], latest: null};
   if (!response.ok) throw new Error(`npm's registry answered ${response.status} for ${name}`);
-  return Object.keys((await response.json()).versions ?? {});
+  const {versions = {}, 'dist-tags': tags} = await response.json();
+  return {versions: Object.keys(versions), latest: tags?.latest ?? null};
 };
 
-// A submodule on another commit is in git's own answer already.
+const UNMERGED = /^(?:U.|.U|AA|DD)$/;
+
+// A code's first column is the index's change, and its second the working tree's. A submodule on another
+// commit is in git's own answer already.
 const statusOf = (porcelain, submodules) => {
-  const tree = {modified: [], staged: [], untracked: []};
+  const tree = {'in conflict': [], modified: [], staged: [], untracked: []};
   for (const line of linesOf(porcelain)) {
-    const [x, y, path] = [line[0], line[1], line.slice(3)];
-    if (x === '?' && y === '?') tree.untracked.push(path);
-    if (x === 'M' || y === 'M') tree.modified.push(path);
-    if ('ADR'.includes(x) || (x === ' ' && y === 'D')) tree.staged.push(path);
+    const [code, path] = [line.slice(0, 2), line.slice(3)];
+    if (code === '??') tree.untracked.push(path);
+    else if (UNMERGED.test(code)) tree['in conflict'].push(path);
+    else {
+      if (code[0] !== ' ') tree.staged.push(path);
+      if (code[1] !== ' ') tree.modified.push(path);
+    }
   }
   tree.modified.push(...submodules.filter(path => !tree.modified.includes(path)));
   return tree;
@@ -129,8 +137,8 @@ const readSubmodules = async (top, git, submodules) => {
 // caller to say, never read as no versions.
 const npmOf = (name, versionsOf) =>
   versionsOf(name).then(
-    versions => ({versions, failure: null}),
-    failure => ({versions: null, failure})
+    published => ({...published, failure: null}),
+    failure => ({versions: null, latest: null, failure})
   );
 
 // Waits for every read before it throws: Windows refuses to remove a folder that a live git works
@@ -177,10 +185,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
       },
       submodules: inside.heads,
       publishable: {
-        npm:
-          npm === null
-            ? null
-            : {name: npmName, latest: npm.versions?.at(-1) ?? null, versions: npm.versions}
+        npm: npm && {name: npmName, latest: npm.latest, versions: npm.versions}
       }
     },
     npmFailure: npm?.failure ?? null,

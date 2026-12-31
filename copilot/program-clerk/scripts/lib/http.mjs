@@ -69,6 +69,19 @@ export const keyedConnection = (env = process.env) => {
   throw new Error(NO_KEY);
 };
 
+/**
+ * `ask`, for reads: rejects what is neither a success nor a 404, so that no failure reads as "none". The error
+ * opens with `what` when it is given.
+ */
+export const strictly = (ask, what) => async (path, options) => {
+  const answer = await ask(path, options);
+  if (answer === null || (answer.status >= 300 && answer.status !== 404)) {
+    const failure = `${answer?.status ?? 'no answer'} on ${options?.method ?? 'GET'} ${path}`;
+    throw new Error(what ? `${what} could not be read: ${failure}` : failure);
+  }
+  return answer;
+};
+
 // For a script a person waits on, not a hook. A 429 is sent again after its Retry-After, for
 // `RATE_WAIT_MS` in all; an outage is waited out until its first failure, which the mark holds for
 // every process, plus `outageMs`. `{status, text, bytes, headers}`, or null with no answer; rejects with

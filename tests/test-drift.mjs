@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
 import test from 'tape-six';
 import {
@@ -14,7 +14,11 @@ import {
 } from '../plugins/program-clerk/scripts/lib/drift.mjs';
 import {git, makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
 
-const noVersions = async () => [];
+// What npm answers for a package that published `versions`, the last one tagged `latest`.
+const published =
+  (...versions) =>
+  async () => ({versions, latest: versions.at(-1) ?? null});
+const noVersions = published();
 const noteOf = snapshot =>
   `---\ntitle: p\n---\n\n## Baseline snapshot\n\n\`\`\`json\n${JSON.stringify(snapshot, null, 2)}\n\`\`\`\n`;
 
@@ -115,7 +119,7 @@ test('commits, a tag, a publish, and the working tree since the baseline', async
       top,
       project: 'p',
       baselineText: noteOf(snapshot),
-      versionsOf: async name => (name === 'zz-pkg' ? ['0.9.0', '1.0.0', '1.1.0'] : [])
+      versionsOf: published('0.9.0', '1.0.0', '1.1.0')
     });
     t.equal(drifted, true);
     const lines = report.split(/\r?\n/);
@@ -127,6 +131,55 @@ test('commits, a tag, a publish, and the working tree since the baseline', async
     t.ok(lines.includes('  untracked (2): new.txt, package.json'));
     t.ok(lines.includes('RECONCILE tags ↔ npm:'));
     t.ok(lines.includes('  npm 1.1.0: no matching git tag'));
+  } finally {
+    removeAll(dir);
+  }
+});
+
+test('a conflict, a staged change, and an unstaged one are each listed as what they are', async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'));
+    const write = (name, text) => writeFileSync(join(top, name), text);
+    const commit = (text, message) => {
+      write('both.txt', text);
+      git(top, 'add', '.');
+      git(top, 'commit', '-q', '-m', message);
+    };
+    for (const name of ['edited', 'staged', 'gone', 'twice', 'kind'])
+      write(`${name}.txt`, `${name}\n`);
+    commit('base\n', 'base');
+    git(top, 'checkout', '-q', '-b', 'side');
+    commit('side\n', 'side');
+    git(top, 'checkout', '-q', '-');
+    commit('main\n', 'main');
+    t.throws(() => git(top, 'merge', '-q', 'side'));
+
+    const read = async () => {
+      const {snapshot} = await currentOf({top, project: 'p', versionsOf: noVersions});
+      const baselineText = noteOf(snapshot);
+      return driftReport({top, project: 'p', baselineText, versionsOf: noVersions});
+    };
+    t.equal(git(top, 'status', '--porcelain'), 'UU both.txt');
+    t.match(await read(), {drifted: true, report: 'WORKING TREE:\n  in conflict (1): both.txt'});
+
+    write('edited.txt', 'new\n');
+    write('staged.txt', 'new\n');
+    write('twice.txt', 'new\n');
+    git(top, 'add', 'staged.txt', 'twice.txt');
+    write('twice.txt', 'newer\n');
+    rmSync(join(top, 'gone.txt'));
+    const blob = git(top, 'rev-parse', 'HEAD:kind.txt');
+    git(top, 'update-index', '--cacheinfo', `120000,${blob},kind.txt`);
+    const {report} = await read();
+    const [, ...lines] = report.split(/\r?\n/);
+    const listed = Object.fromEntries(
+      lines.map(line => /^ {2}(.+) \(\d+\): (.+)$/.exec(line).slice(1)).map(([k, v]) => [k, v])
+    );
+    t.equal(listed['in conflict'], 'both.txt');
+    t.equal(listed.staged, 'kind.txt, staged.txt, twice.txt');
+    // Where the file system has symlinks, the file left in place of one is a change of its own.
+    t.matchString(listed.modified, /^edited\.txt, gone\.txt, (?:kind\.txt, )?twice\.txt$/);
   } finally {
     removeAll(dir);
   }
@@ -323,16 +376,22 @@ test('a snapshot with a field git failed to give fails whole, and no baseline is
   }
 });
 
-test("npm's versions: a 404 is none; another answer, or none, is a failure", async t => {
+test("npm's versions, with the one it tags latest; a 404 is none; another answer, or none, is a failure", async t => {
   const answer =
     (status, body = {}) =>
     async () =>
       new Response(JSON.stringify(body), {status});
-  t.deepEqual(await npmVersions('zz-pkg', answer(200, {versions: {'1.0.0': {}, '1.1.0': {}}})), [
-    '1.0.0',
-    '1.1.0'
-  ]);
-  t.deepEqual(await npmVersions('zz-pkg', answer(404)), [], 'never published');
+  // In the order of publishing, so a patch of an old line comes last.
+  const body = {'dist-tags': {latest: '2.0.0'}, versions: {'2.0.0': {}, '1.9.5': {}}};
+  t.deepEqual(await npmVersions('zz-pkg', answer(200, body)), {
+    versions: ['2.0.0', '1.9.5'],
+    latest: '2.0.0'
+  });
+  t.deepEqual(
+    await npmVersions('zz-pkg', answer(404)),
+    {versions: [], latest: null},
+    'never published'
+  );
   await t.rejects(npmVersions('zz-pkg', answer(503)), /npm's registry answered 503 for zz-pkg/);
   await t.rejects(
     npmVersions('zz-pkg', async () => {
@@ -354,12 +413,27 @@ const publicPackage = dir => {
   return top;
 };
 
+test('the baseline records as latest the version npm tags so', async t => {
+  const dir = scratch();
+  try {
+    const versionsOf = async () => ({versions: ['2.0.0', '1.9.5'], latest: '2.0.0'});
+    const {snapshot} = await currentOf({top: publicPackage(dir), project: 'p', versionsOf});
+    t.deepEqual(snapshot.publishable.npm, {
+      name: 'zz-pkg',
+      latest: '2.0.0',
+      versions: ['2.0.0', '1.9.5']
+    });
+  } finally {
+    removeAll(dir);
+  }
+});
+
 test("npm's registry down: the report says so, names what the baseline recorded, and compares no versions", async t => {
   const dir = scratch();
   try {
     const top = publicPackage(dir);
     git(top, 'tag', '1.1.0');
-    const recorded = await currentOf({top, project: 'p', versionsOf: async () => ['1.0.0']});
+    const recorded = await currentOf({top, project: 'p', versionsOf: published('1.0.0')});
     const {drifted, report, warning} = await driftReport({
       top,
       project: 'p',
@@ -390,7 +464,7 @@ test("npm's registry down: the report says so, names what the baseline recorded,
       top,
       project: 'p',
       baselineText: noteOf(recorded.snapshot),
-      versionsOf: async () => ['1.0.0', '1.1.0']
+      versionsOf: published('1.0.0', '1.1.0')
     });
     t.equal(up.warning, null, 'the registry answers: no line');
   } finally {
@@ -402,7 +476,7 @@ test("npm's registry down: the baseline keeps what it recorded, and a baseline i
   const dir = scratch();
   try {
     const top = publicPackage(dir);
-    const recorded = (await currentOf({top, project: 'p', versionsOf: async () => ['1.0.0']}))
+    const recorded = (await currentOf({top, project: 'p', versionsOf: published('1.0.0')}))
       .snapshot;
     const apiOf = answer => {
       const gets = [];
@@ -447,7 +521,7 @@ test("npm's registry down: the baseline keeps what it recorded, and a baseline i
       api,
       top,
       project: 'p',
-      versionsOf: async () => ['1.0.0', '1.1.0']
+      versionsOf: published('1.0.0', '1.1.0')
     });
     t.equal(up.warning, null);
     t.deepEqual(gets, [], 'the registry answers: the stored baseline is not read');
@@ -466,7 +540,7 @@ test('a baseline that recorded no npm versions compares none, and says so', asyn
       top,
       project: 'p',
       baselineText: noteOf(snapshot),
-      versionsOf: async () => ['1.0.0']
+      versionsOf: published('1.0.0')
     });
     t.notOk(report.includes('npm: +'), 'no version listed as new');
     t.equal(warning, 'npm: the baseline recorded no versions, so none can be compared');

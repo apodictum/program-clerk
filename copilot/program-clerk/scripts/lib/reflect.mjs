@@ -12,7 +12,7 @@ import {asksHelp, commandOf} from './args.mjs';
 import {fileSafe, pruneOlder, readText, sessionOf, writePrivate} from './common.mjs';
 import {identityOf, remoteOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
-import {appOf, jsonOf, refusalOf, keyedConnection, request} from './http.mjs';
+import {appOf, jsonOf, refusalOf, keyedConnection, request, strictly} from './http.mjs';
 import {isUndecided, personOf, projectAt, questionOf, recordedOf} from './project.mjs';
 import {fileItem, listItems} from './queue.mjs';
 import {isSentence, repeats} from './quotes.mjs';
@@ -130,7 +130,10 @@ const rulesInForce = async ({reader, api, project, top, env}) => {
   if (own.status !== 200 && own.status !== 404)
     throw refusalOf(own, "the project's rules could not be read");
   const person = await noteOf(api, 'me');
-  const team = await teamRulesFor(api, () => [identityOf(top).identity, remoteOf(top)]);
+  const team = await teamRulesFor(strictly(api, "the team's rules"), () => [
+    identityOf(top).identity,
+    remoteOf(top)
+  ]);
   const notes = [
     {whose: 'project', path, rules: own.status === 200 ? sectionsOf(own.text) : []},
     {whose: 'person', ...person},

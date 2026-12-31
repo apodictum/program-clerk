@@ -334,13 +334,19 @@ export const withoutSecret = url =>
     .replace(/^(https?:\/\/)[^/]*@/i, '$1')
     .replace(/^([a-z][a-z0-9+.-]*:\/\/[^/@:]*):[^/]*@/i, '$1@');
 
-// '' with no origin; throws when git does not answer by `until`, or fails where the config names an
-// origin. The URL is git's, with its `insteadOf` rewrites.
-export const remoteOf = (top, until) => {
+// `{url, address}`, each '' with no origin; throws when git does not answer by `until`, or fails where the
+// config names an origin. The URL is git's, with its `insteadOf` rewrites and any secret in it.
+export const originOf = (top, until) => {
   const named = originInConfig(top);
-  if (named === false) return '';
+  if (named === false) return {url: '', address: ''};
   const url = git(top, ['remote', 'get-url', 'origin'], {until, none: named === undefined});
-  return addressOf(url, /^https?:/i.test(url) ? undefined : sshHostOf) || withoutSecret(url);
+  return {url, address: addressOf(url, /^https?:/i.test(url) ? undefined : sshHostOf)};
+};
+
+/** The origin's address, or its URL when that is none, such as a path on this machine; '' with no origin. */
+export const remoteOf = (top, until) => {
+  const {url, address} = originOf(top, until);
+  return address || withoutSecret(url);
 };
 
 // A repository with no remote cannot be shared, so its key names the host and the path in either

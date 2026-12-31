@@ -232,6 +232,18 @@ const exchange = (day, words) => [
   reply(`${day}T09:02:00Z`, 'Looking.')
 ];
 
+test("start stops when the team's rules can't be read, since a rule they hold would be proposed again", async t => {
+  const s = await setup();
+  try {
+    s.session('a', exchange('2026-12-10', 'what do others do?'));
+    s.session('b', exchange('2026-12-11', 'and what do others do here?'));
+    s.server.routes['GET /rules/team'] = {status: 500, body: {code: 'broken'}};
+    await t.rejects(s.start(), /the team's rules could not be read: 500 on GET \/rules\/team/);
+  } finally {
+    await s.close();
+  }
+});
+
 test('start: the unread messages in pages, the rules beside them, and one line on what will be read', async t => {
   const s = await setup({settings: {models: {'claude-code': {reflect: 'opus'}}}});
   try {

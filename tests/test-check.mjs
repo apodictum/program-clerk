@@ -7,7 +7,7 @@ import {run} from '../plugins/program-clerk/scripts/lib/check.mjs';
 import {baselineNote, baselineOf, currentOf} from '../plugins/program-clerk/scripts/lib/drift.mjs';
 import {fakeServer, git, makeRepo, removeAll, scratch} from './helpers.mjs';
 
-const noVersions = async () => [];
+const noVersions = async () => ({versions: [], latest: null});
 
 const setUp = async (routes = {}) => {
   const dir = scratch();
@@ -134,7 +134,8 @@ test("npm's registry down: the check says so after the report, and exits as git 
     writeFileSync(join(top, 'package.json'), '{"name": "zz-pkg"}');
     git(top, 'add', 'package.json');
     git(top, 'commit', '-q', '-m', 'package');
-    const {snapshot} = await currentOf({top, project: 'proj', versionsOf: async () => ['1.0.0']});
+    const versionsOf = async () => ({versions: ['1.0.0'], latest: '1.0.0'});
+    const {snapshot} = await currentOf({top, project: 'proj', versionsOf});
     server.routes['GET /notes/projects/proj/state.md'] = {
       body: noteText(baselineNote('proj', snapshot))
     };

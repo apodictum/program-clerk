@@ -1,5 +1,6 @@
 // It reports and never fixes.
 
+import {allowanceOf, lowLine} from './allowance.mjs';
 import {argsOf, asksHelp} from './args.mjs';
 import {keyedConnection, request} from './http.mjs';
 import {SECTIONS} from './queue.mjs';
@@ -419,6 +420,9 @@ export const run = async (
       throw new Error(`failed to load ${path}: ${answer.status} ${answer.text.slice(0, 200)}`);
     return answer.text;
   };
+  const allowance = allowanceOf(JSON.parse(await api('/system/status')));
+  if (allowance?.low.length) throw new Error(`Not now: ${lowLine(allowance)}. Run it again later.`);
+
   // A page may hold fewer items than asked for, so the offset moves by what came.
   const everything = async pageAt => {
     const items = [];

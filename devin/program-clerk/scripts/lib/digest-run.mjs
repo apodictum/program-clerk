@@ -1,13 +1,12 @@
 // Its only writes: a person's new threads and CVEs filed on the queue, and the forge's baseline
 // advanced.
 
-import {execFile} from 'node:child_process';
 import {closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync} from 'node:fs';
 import {readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {refusedKeyLine} from './brief.mjs';
-import {addressOf, projectNameOf, topOf} from './checkout.mjs';
+import {addressOf, originOf, projectNameOf, topOf} from './checkout.mjs';
 import {
   SESSION_ID,
   cacheDir,
@@ -42,9 +41,10 @@ import {runGlab} from './gitlab.mjs';
 import {runGt} from './forgejo.mjs';
 import {keepShown, mergeEvents, newRuns, shownRuns} from './forge-runs.mjs';
 import {FORGE_KINDS, forgeOf, forgeOfRemote, placeRemote} from './forges/index.mjs';
+import {remoteOf} from './forges/remote.mjs';
 import {addressesAt, teamRulesFor} from './account-rules.mjs';
 import {callerOf} from './harness.mjs';
-import {appOf, jsonOf, keyedConnection, request} from './http.mjs';
+import {appOf, jsonOf, keyedConnection, request, strictly} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
 import {markReflectTold, reflectNotice} from './reflect-notice.mjs';
 import {
@@ -130,16 +130,13 @@ export const digestToPrint = (whole, env = process.env) =>
     env
   }).digest;
 
-// An exit status is git's "none"; a stall, a signal, or no git is no answer, and never reads as none.
-const gitConfig = (top, key) =>
-  new Promise((resolve, reject) => {
-    const args = ['-C', top, 'config', '--get', key];
-    execFile('git', args, {encoding: 'utf8', timeout: 5_000, windowsHide: true}, (err, stdout) => {
-      if (!err) resolve(stdout.trim());
-      else if (Number.isInteger(err.code) && !err.killed) resolve('');
-      else reject(new Error(`git did not answer: git ${args.join(' ')}`, {cause: err}));
-    });
-  });
+// The origin as a forge knows it: on the host its address has, which an SSH alias stands for, and with the
+// path in its own case, as queue items name a repository.
+const forgeUrlOf = top => {
+  const {url, address} = originOf(top);
+  const path = remoteOf(url)?.path;
+  return address && path ? `https://${address.split('/')[0]}/${path}` : '';
+};
 
 // By address, from `_admin/settings.md`, which only an admin writes.
 const optedInOf = async (api, project) => {
@@ -157,7 +154,7 @@ const optedInOf = async (api, project) => {
 
 // `{skipped}` with no remote a forge reads, `{problem}` when the forge's CLI is missing or signed
 // out, else `{run}`. `found` learns the forge and its host as soon as they are known, for a
-// collection the cap stops.
+// collection the cap stops. `comparedWith` is when the baseline was collected, null for none.
 export const collectCheckout = async ({
   top,
   project,
@@ -172,8 +169,7 @@ export const collectCheckout = async ({
   found = {}
 }) => {
   const cli = {gh, glab, gt, http, env};
-  const remote = top ? await gitConfig(top, 'remote.origin.url') : '';
-  const target = remote ? await placeRemote(remote, trackers, cli) : null;
+  const target = top ? await placeRemote(forgeUrlOf(top), trackers, cli) : null;
   if (target === null) return {skipped: true};
   const {forge, host, path: repo, server} = target;
   const where = {kind: forge.kind, ...(host === forge.host ? {} : {host})};
@@ -189,9 +185,11 @@ export const collectCheckout = async ({
     unread = err.message.split(/\r?\n/)[0];
   }
   const isOptedIn = path => optedIn.includes(addressOf(`${host}/${path}`));
+  let comparedWith = null;
   let entry;
   try {
     const baseline = await github.readBaseline(api, project, forge.kind);
+    comparedWith = baseline?.collectedAt ?? null;
     entry = await forge.collect({
       host,
       path: repo,
@@ -222,6 +220,7 @@ export const collectCheckout = async ({
   const {withheld, ...read} = entry;
   return {
     ...where,
+    comparedWith,
     run: github.digestOf([read], {mode: 'cwd', ghUser: login.login}),
     ...(withheld ? {withheld: {...withheld, ...(unread ? {unread} : {})}} : {})
   };
@@ -461,6 +460,18 @@ const withheldLine = ({what, url, unread}, repo, project, kind, host) => {
 const unreadLine = (repo, project, kind, why) =>
   `${forgeOf(kind).name} ${repo} is private, and projects/${project}/_admin/settings.md, where an admin opts it in, could not be read just now (${why}), so /pickup reads nothing from it this time.`;
 
+// Whether the baseline that a prepared collection was compared with is still the one stored: another
+// /pickup that moved it has shown the same events.
+const stillStands = async ({api, project}, {run, kind, comparedWith}) => {
+  if (run === undefined) return true;
+  try {
+    const stored = await github.readBaseline(api, project, kind);
+    return (stored?.collectedAt ?? null) === comparedWith;
+  } catch {
+    return false;
+  }
+};
+
 // Whatever fails here becomes a line beside the stored view, never a lost digest.
 export const githubOf = async ({
   top,
@@ -486,21 +497,22 @@ export const githubOf = async ({
   let collected;
   try {
     collected =
-      prepared ??
-      (await collectCapped({
-        top,
-        project,
-        trackers,
-        api,
-        gh,
-        glab,
-        gt,
-        http,
-        env,
-        capMs,
-        fresh,
-        found
-      }));
+      prepared && (await stillStands(context, prepared))
+        ? prepared
+        : await collectCapped({
+            top,
+            project,
+            trackers,
+            api,
+            gh,
+            glab,
+            gt,
+            http,
+            env,
+            capMs,
+            fresh,
+            found
+          });
   } catch (err) {
     const {name} = forgeOf(found.kind);
     return storedForge(context, `${name} could not be read just now: ${err.message}`, found.kind);
@@ -542,12 +554,19 @@ export const githubOf = async ({
           kind
         );
   let failure = problem;
+  let unstored;
   if (failure === undefined) {
     try {
       await github.commitBaseline(api, entry);
-      await github.appendRuns(api, run);
     } catch {
       failure = notAdvanced(kind);
+    }
+  }
+  if (failure === undefined) {
+    try {
+      await github.appendRuns(api, run);
+    } catch {
+      unstored = `What moved on ${name} could not be stored, so another machine's /pickup may not show it.`;
     }
   }
   const since = others.events.length > 0 ? others.since : null;
@@ -571,6 +590,7 @@ export const githubOf = async ({
     filed,
     problem: sentences([
       failure,
+      unstored,
       others.problem,
       collected.withheld &&
         withheldLine(
@@ -706,6 +726,16 @@ export const digestRun = async ({
 } = {}) => {
   const conn = keyedConnection(env);
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
+  const sure = strictly(api);
+  // '' for a note or a file that is not there.
+  const raw = async path => {
+    const {status, text} = await sure(path);
+    return status === 404 ? '' : text;
+  };
+  const jsonAt = async path => {
+    const text = await raw(path);
+    return text ? JSON.parse(text) : null;
+  };
   const here = topOf(cwd);
   const own = here
     ? await projectAt(conn, here, api, env).catch(error => {
@@ -740,19 +770,17 @@ export const digestRun = async ({
   // here, before anything is read or written under it.
   if (found === null) {
     const {project: held} = await statePromise;
-    const missing =
-      held && holdsAnything(held)
-        ? null
-        : missingProject(project, await projectNames(api), named !== undefined);
+    const missing = holdsAnything(held)
+      ? null
+      : missingProject(project, await projectNames(api), named !== undefined);
     if (missing !== null) throw new Error(missing);
   }
   const queuePromise = orElse(queueOf(api, project), null, 'The queue');
   // Who holds each of the queue's items now, by the lease named after it.
   const takenPromise = orElse(
-    api(`/leases?prefix=${encodeURIComponent(`item:${project}/`)}`).then(answer => {
-      const leases = answer?.status === 200 ? jsonOf(answer.text)?.items : null;
-      return new Map((Array.isArray(leases) ? leases : []).map(l => [l.resource, l.holder]));
-    }),
+    jsonAt(`/leases?prefix=${encodeURIComponent(`item:${project}/`)}`).then(
+      leases => new Map((leases?.items ?? []).map(l => [l.resource, l.holder]))
+    ),
     new Map(),
     'Who holds the queue items'
   );
@@ -766,9 +794,7 @@ export const digestRun = async ({
     had
       ? Promise.resolve('')
       : orElse(
-          api(path).then(answer =>
-            answer?.status === 200 ? (jsonOf(answer.text)?.text ?? '') : ''
-          ),
+          jsonAt(path).then(digest => digest?.text ?? ''),
           '',
           label
         );
@@ -782,7 +808,7 @@ export const digestRun = async ({
     given('team')
       ? ''
       : orElse(
-          teamRulesFor(api, identitiesOf).then(({text}) => text),
+          teamRulesFor(sure, identitiesOf).then(({text}) => text),
           '',
           "The team's rules"
         ),
@@ -799,7 +825,7 @@ export const digestRun = async ({
       : takePrepared(session, project, {dir: preparedDir(env)}).catch(() => null);
   const shownOf = kind => shownRuns(conn, project, kind, env);
   const lastEnded = statePromise.then(
-    state => state.project?.changes?.since?.ended ?? null,
+    state => state.project.changes?.since?.ended ?? null,
     () => null
   );
   const githubPromise = Promise.all([queuePromise, preparedPromise]).then(([queue, prepared]) =>
@@ -843,22 +869,13 @@ export const digestRun = async ({
             identitiesOf
           })
   );
-  // The data model's retirement plan, read-only: the JSON reads throw past 299, the text reads
-  // answer '' for a note or a month with no file.
+  // The data model's retirement plan, read-only: its JSON reads throw past 299.
   const json = async (method, path) => {
     const answer = await api(path, {method});
     if (answer === null || answer.status >= 300) {
       throw new Error(`${answer?.status ?? 'no answer'} on ${method} ${path}`);
     }
     return jsonOf(answer.text);
-  };
-  const raw = async path => {
-    const answer = await api(path);
-    if (answer?.status === 404) return '';
-    if (answer === null || answer.status >= 300) {
-      throw new Error(`${answer?.status ?? 'no answer'} on GET ${path}`);
-    }
-    return answer.text;
   };
   const now = new Date();
   const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
@@ -873,21 +890,13 @@ export const digestRun = async ({
     await Promise.all([
       statePromise,
       queuePromise,
-      orElse(
-        api(`/notes/projects/${project}/plans/`).then(answer =>
-          answer?.status === 200 ? JSON.parse(answer.text) : {files: []}
-        ),
-        {files: []},
-        'The plans'
-      ),
+      orElse(jsonAt(`/notes/projects/${project}/plans/`), null, 'The plans'),
       driftOf(api, top, project, named !== undefined),
       githubPromise,
       orElse(api(`/draws?limit=${DRAWS_READ}`).then(drawsOf), null, 'The draws'),
       // A server with no notices answers none.
       orElse(
-        api('/system/notices').then(answer =>
-          answer?.status === 200 ? (jsonOf(answer.text)?.notices ?? null) : null
-        ),
+        jsonAt('/system/notices').then(answer => answer?.notices ?? null),
         null,
         'The notices'
       ),
@@ -897,33 +906,20 @@ export const digestRun = async ({
     ]);
   const p = state.project;
   const trackers = queue?.trackers ?? {trackers: [], problems: []};
-  const bundle = {...state, project: p === null ? null : {...p, trackers}};
-  const owedItems = owedFrom(queue?.notes ?? [], p?.changes?.since.ended ?? null);
-  const logBody = p?.logs?.[0]?.dataPath
-    ? await orElse(
-        api(`/data/${p.logs[0].dataPath}`).then(answer =>
-          answer?.status === 200 ? answer.text : null
-        ),
-        null,
-        'The last log'
-      )
+  const bundle = {...state, project: {...p, trackers}};
+  const owedItems = owedFrom(queue?.notes ?? [], p.changes?.since.ended ?? null);
+  const logBody = p.logs[0]?.dataPath
+    ? await orElse(raw(`/data/${p.logs[0].dataPath}`), null, 'The last log')
     : null;
-  const hidden = p?.logs?.[0]?.dataPath
+  const hidden = p.logs[0]?.dataPath
     ? await orElse(hiddenLogs(raw, project, p.logs[0]), undefined, 'The logs beside the last one')
     : undefined;
-  const plans = (plansFolder.files ?? [])
+  const plans = (plansFolder?.files ?? [])
     .filter(f => f !== 'archive/' && !f.startsWith('.'))
     .map(f => `projects/${project}/plans/${f.replace(/\/$/, '')}`);
   // One kept as a folder of pieces is read whole, by the name its note would have.
-  const planTexts = await orElse(
-    Promise.all(
-      plans.map(async path => {
-        const answer = await api(`/notes/${path.replace(/\.md$/, '')}.md`);
-        return answer?.status === 200 ? answer.text : null;
-      })
-    ),
-    [],
-    'The plan'
+  const planTexts = await Promise.all(
+    plans.map(path => orElse(raw(`/notes/${path.replace(/\.md$/, '')}.md`), '', 'The plan'))
   );
   const taken = await takenPromise;
   const listed = queue === null ? null : itemsFrom(queue.notes);
@@ -942,11 +938,8 @@ export const digestRun = async ({
             harness: callerOf(undefined, env),
             tops: [top, cwd],
             project,
-            hasRules: async () => {
-              if (rules.own) return true;
-              const answer = await api(`/projects/${project}/rules`);
-              return answer?.status === 200 && Boolean(jsonOf(answer.text)?.text);
-            },
+            hasRules: async () =>
+              Boolean(rules.own || (await jsonAt(`/projects/${project}/rules`))?.text),
             env
           }),
           null,
@@ -964,11 +957,12 @@ export const digestRun = async ({
     items,
     owed: owedOf(bundle, owedItems, draws),
     plans,
+    isOrdered: planTexts.some(Boolean),
     ready: items === null ? [] : readyIn(items, planTexts),
     unplaced: items === null ? [] : unplacedIn(items, planTexts),
     logBody,
     hidden,
-    lastMessage: p && holdsAnything(p) ? lastMessageOfUnlogged(p, cwd, env) : null,
+    lastMessage: holdsAnything(p) ? lastMessageOfUnlogged(p, cwd, env) : null,
     drift,
     github: githubPart,
     problems: [...problems],

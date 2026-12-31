@@ -1,7 +1,8 @@
 import {existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {delimiter, join} from 'node:path';
 import test from 'tape-six';
 import {
+  collectCheckout,
   digestRun,
   githubOf,
   prepareCollection,
@@ -11,7 +12,7 @@ import {
 } from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {NO_KEY} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {projectState} from './containers/stand-in.mjs';
-import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, git, hookEnv, makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
 
 test('/pickup with no key anywhere says where to make one, not to type /pickup again', async t => {
   const home = scratch();
@@ -79,7 +80,11 @@ const runOf = entry => ({
   repos: [entry],
   totals: {repos: 1, events: entry.events.length}
 });
-const preparedOf = (extra = {}) => ({project: 'p', run: runOf(entryOf(extra))});
+const preparedOf = (extra = {}) => ({
+  project: 'p',
+  comparedWith: STORED.collectedAt,
+  run: runOf(entryOf(extra))
+});
 
 /** An API answering what a brief's GitHub step asks, each write recorded; `fail` names a path's start. */
 const fakeApi = ({fail = null, stored = STORED, down = false} = {}) => {
@@ -431,6 +436,54 @@ test('GitHub refusing the repository falls back to the stored view, with a line'
   t.deepEqual(writes, [], 'nothing filed or committed');
 });
 
+test('a prepared collection is not used once another has moved the baseline it was compared with', async t => {
+  const moved = {...STORED, collectedAt: '2026-11-17T09:59:00.000Z'};
+  for (const [what, options] of [
+    ['moved', {stored: moved}],
+    ['gone', {stored: null}],
+    ['unread', {fail: '/data/projects/p/data/github.json'}]
+  ]) {
+    const {api, writes} = fakeApi(options);
+    const context = {project: 'p', trackers: NO_TRACKERS, items: [], api};
+    // With no checkout given, a collection made now finds no forge.
+    t.equal(await githubOf({...context, prepared: preparedOf()}), null, what);
+    t.deepEqual(writes, [], `${what}: nothing filed or stored`);
+  }
+});
+
+test('a run not stored after the baseline moved is said as that', async t => {
+  const {api, writes} = fakeApi({fail: '/data/projects/p/data/github-runs'});
+  const result = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [],
+    api,
+    prepared: preparedOf()
+  });
+  t.ok(writes.includes('PUT /data/projects/p/data/github.json'), 'the baseline was written');
+  t.equal(
+    result.problem,
+    "What moved on GitHub could not be stored, so another machine's /pickup may not show it."
+  );
+
+  const refused = fakeApi();
+  const unmoved = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [],
+    api: async (path, opts = {}) =>
+      opts.method === 'PUT' && path.startsWith('/data/')
+        ? {status: 500, text: '{}'}
+        : refused.api(path, opts),
+    prepared: preparedOf()
+  });
+  t.equal(unmoved.problem, 'The GitHub baseline did not advance.');
+  t.notOk(
+    refused.writes.some(w => w.includes('github-runs')),
+    'and no run is stored of what the next one finds again'
+  );
+});
+
 const ghStub = answers => async args => answers[args.join(' ')] ?? {code: 1, out: '', err: 'no'};
 
 test('gh missing or signed out: a line naming the fix, beside the stored view', async t => {
@@ -478,6 +531,73 @@ test('gh missing or signed out: a line naming the fix, beside the stored view', 
     removeAll(dir);
   }
 });
+
+// What a checkout with this origin is told where `gh` is missing: only a GitHub remote asks for it.
+const toldAt = async (origin, configure = () => {}) => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), origin);
+    configure(top);
+    const none = ghStub({});
+    const result = await githubOf({
+      top,
+      project: 'p',
+      trackers: NO_TRACKERS,
+      items: [],
+      api: fakeApi({stored: null}).api,
+      gh: ghStub({
+        'auth status --hostname github.com': {code: null, out: '', err: 'x', missing: true}
+      }),
+      glab: none,
+      gt: none,
+      env: hookEnv(dir, null)
+    });
+    return result?.problem;
+  } finally {
+    removeAll(dir);
+  }
+};
+const GH_MISSING = 'GitHub was not read: the gh command is not installed on this machine.';
+
+test("an origin in git's short form, or on GitHub's host for port 443, is read as the forge it leads to", async t => {
+  const shorten = top => git(top, 'config', 'url.https://github.com/.insteadOf', 'gh:');
+  t.equal(await toldAt('gh:o/r', shorten), GH_MISSING);
+  t.equal(await toldAt('ssh://git@ssh.github.com:443/o/r.git'), GH_MISSING);
+  t.equal(await toldAt('/srv/git/r.git'), undefined, 'a path on this machine has no forge');
+});
+
+if (process.platform !== 'win32') {
+  test('an origin on an SSH alias is read as the forge it stands for, its path as written', async t => {
+    const dir = scratch();
+    const {PATH} = process.env;
+    try {
+      const bin = join(dir, 'bin');
+      mkdirSync(bin);
+      writeProgram(
+        join(bin, 'ssh'),
+        '#!/bin/sh\n[ "$1" = -G ] && [ "$2" = github-work ] && echo "hostname github.com"\n'
+      );
+      process.env.PATH = `${bin}${delimiter}${PATH}`;
+      const asked = [];
+      const gh = async args => {
+        asked.push(args.join(' '));
+        return {code: 0, out: '{"login":"me"}', err: ''};
+      };
+      await githubOf({
+        top: makeRepo(join(dir, 'r'), 'git@github-work:Owner/Repo.git'),
+        project: 'p',
+        trackers: NO_TRACKERS,
+        items: [],
+        api: fakeApi().api,
+        gh
+      });
+      t.ok(asked.includes('api --hostname github.com repos/Owner/Repo'), asked.join('\n'));
+    } finally {
+      process.env.PATH = PATH;
+      removeAll(dir);
+    }
+  });
+}
 
 test('a checkout with no GitHub remote has no GitHub part', async t => {
   const dir = scratch();
@@ -570,6 +690,39 @@ const noGitlabBaseline =
     path.endsWith('/gitlab.json') && (opts.method ?? 'GET') === 'GET'
       ? {status: 404, text: '{}'}
       : base(path, opts);
+
+test('a collection prepared against the stored baseline, or against none, is used with no second one', async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@gitlab.com:group/shop.git');
+    const context = {top, project: 'p', trackers: NO_TRACKERS};
+    for (const [stored, comparedWith] of [
+      [{status: 404, text: '{}'}, null],
+      [{status: 200, text: JSON.stringify({...STORED, repo: 'group/shop'})}, STORED.collectedAt]
+    ]) {
+      const base = fakeApi().api;
+      const api = async (path, opts = {}) =>
+        path.endsWith('/gitlab.json') && !opts.method ? stored : base(path, opts);
+      const {glab} = glabFor(SHOP);
+      const made = await collectCheckout({...context, api, gh: ghStub({}), glab});
+      t.equal(made.comparedWith, comparedWith);
+      const unasked = glabFor(SHOP);
+      const prepared = JSON.parse(JSON.stringify({project: 'p', ...made}));
+      const result = await githubOf({
+        ...context,
+        items: [],
+        api,
+        prepared,
+        gh: ghStub({}),
+        glab: unasked.glab
+      });
+      t.deepEqual([result.repo, result.problem], ['group/shop', undefined]);
+      t.deepEqual(unasked.calls, [], 'glab is not asked again');
+    }
+  } finally {
+    removeAll(dir);
+  }
+});
 
 test("a GitLab checkout is read through glab, and its baseline kept as GitLab's", async t => {
   const dir = scratch();
@@ -1111,6 +1264,65 @@ test('/pickup shows what a log left open when the newest one was written by a se
   }
 });
 
+test('a read of the digest that fails is said, never taken for none', async t => {
+  const home = scratch();
+  const cwd = makeRepo(join(home, 'shop'), null);
+  const log = 'projects/shop/data/sessions/logs/x.markdown';
+  const broken = {status: 500, body: {code: 'broken'}};
+  const {project} = projectState('shop');
+  const logs = [{title: 't', summary: 's', at: '2026-12-01T11:00:00Z', dataPath: log}];
+  const server = await fakeServer({
+    'POST /system/resume-project': {body: {project: {...project, found: true, logs}}},
+    'POST /notes/query': ({json}) => ({
+      body: {
+        items:
+          json.folder === 'projects/shop/queue'
+            ? [{path: 'projects/shop/queue/a.md', title: 'a', frontmatter: {section: 'backlog'}}]
+            : []
+      }
+    }),
+    'GET /system/notices': broken,
+    'GET /leases': broken,
+    'GET /rules/me': broken,
+    'GET /rules/team': broken,
+    'GET /projects/shop/rules': broken,
+    [`GET /data/${log}`]: broken,
+    'GET /notes/projects/shop/plans/': {body: {files: ['order.md', 'other.md']}},
+    'GET /notes/projects/shop/plans/order.md': broken,
+    'GET /notes/projects/shop/plans/other.md': broken
+  });
+  const pickup = async () =>
+    (await digestRun({cwd, env: hookEnv(home, server.base), outageMs: 0})).digest;
+  try {
+    const digest = await pickup();
+    for (const [what, route] of [
+      ['The notices', '/system/notices'],
+      ['Who holds the queue items', '/leases?prefix=item%3Ashop%2F'],
+      ["The person's rules", '/rules/me'],
+      ["The team's rules", '/rules/team'],
+      ["The project's rules", '/projects/shop/rules'],
+      ['The last log', `/data/${log}`],
+      ['The plan', '/notes/projects/shop/plans/order.md'],
+      ['The plan', '/notes/projects/shop/plans/other.md']
+    ])
+      t.ok(digest.includes(`${what} could not be read: 500 on GET ${route}`), `${what}: ${route}`);
+    t.ok(digest.includes('Ready to start, by priority and order:\n- a\n'), digest);
+
+    server.routes['GET /notes/projects/shop/plans/order.md'] = {body: 'Do a.\n'};
+    t.ok((await pickup()).includes("Ready to start, in the plan's order:\n- a\n"), 'one was read');
+
+    server.routes['GET /notes/projects/shop/plans/'] = broken;
+    t.ok(
+      (await pickup()).includes(
+        'The plans could not be read: 500 on GET /notes/projects/shop/plans/'
+      )
+    );
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
 test("/pickup lists what is ready to start, in the plan's order, with what waits left out", async t => {
   const home = scratch();
   const cwd = makeRepo(join(home, 'here'));
@@ -1186,6 +1398,7 @@ test('/pickup shows what another collection recorded once on a machine, and its 
   const collected = number => ({
     project: 'here',
     kind: 'github',
+    comparedWith: null,
     run: {
       ...runOf({
         ...entryOf({

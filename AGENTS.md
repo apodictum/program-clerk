@@ -378,6 +378,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   is there, such as another user's (`topOf`); any other failure gets one more run with twice the
   time, and then a throw. A hook then fails open, and a script stops and says what git did. One
   failed git read fails `drift.mjs`'s whole snapshot, so no report shows and no baseline is written.
+- **A script's read that fails never reads as "none" either.** Only a 404 means that there is no
+  such note, file, or list. A script reads what may be missing through `strictly` (`lib/http.mjs`),
+  which rejects any other failure, and says what could not be read; a hook fails open.
 - **A service outside the machine that does not answer is said, and its last record kept.** With
   npm's registry down, `drift.mjs` compares no npm versions, the baseline keeps those it recorded,
   and a line says so. Only a 404 means a package has no versions.

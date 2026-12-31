@@ -38,7 +38,11 @@ const sectionsRoute =
 
 const setUp = async (notes, routes = {}, pageMax = Infinity) => {
   const dir = scratch();
-  const server = await fakeServer({'GET /sections': sectionsRoute(notes, pageMax), ...routes});
+  const server = await fakeServer({
+    'GET /system/status': {body: {}},
+    'GET /sections': sectionsRoute(notes, pageMax),
+    ...routes
+  });
   const env = {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
@@ -378,6 +382,27 @@ const runEntry = (args, env) =>
     child.on('error', reject);
     child.on('close', code => resolve({code, stdout, stderr}));
   });
+
+test('a lint of an account at its live reserve stops before its reads, and says why', async t => {
+  const bucket = available => ({available, capacity: 1000});
+  const allowance = {liveReserve: 0.2, requests: bucket(10), writes: bucket(900)};
+  const {server, lint, lines, done} = await setUp([note('topics/a.md')], {
+    'GET /system/status': {body: {allowance}}
+  });
+  try {
+    await t.rejects(
+      lint(['--quiet']),
+      /^Not now: requests 10 of 1,000 left, at or under the 20% this account keeps for live work\. Run it again later\.$/
+    );
+    t.deepEqual(
+      server.requests.map(({path}) => path),
+      ['/system/status']
+    );
+    t.deepEqual(lines, [], 'no line that reads as a finding');
+  } finally {
+    await done();
+  }
+});
 
 test('the script runs as a process: exit 0, 1, and 2', async t => {
   const {env, server, done} = await setUp([

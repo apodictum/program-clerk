@@ -3,7 +3,7 @@ import {userInfo} from 'node:os';
 import {asksHelp, commandOf} from './args.mjs';
 import {SESSION_ID, holderOf, removeSpent, secondsNow, sessionOf, shortHost} from './common.mjs';
 import {topOf} from './checkout.mjs';
-import {jsonOf, keyedConnection, request} from './http.mjs';
+import {jsonOf, keyedConnection, request, strictly} from './http.mjs';
 import {
   claimBody,
   dropToken,
@@ -85,8 +85,9 @@ const letGo = async (api, resource, env) => {
 
 // Who holds each of the project's items now, by its lease's name.
 const takenIn = async (api, project) => {
-  const answer = await api(`/leases?prefix=${encodeURIComponent(`item:${project}/`)}`);
-  const leases = answer?.status === 200 ? jsonOf(answer.text)?.items : null;
+  const read = strictly(api, 'Who holds the items');
+  const {text} = await read(`/leases?prefix=${encodeURIComponent(`item:${project}/`)}`);
+  const leases = jsonOf(text)?.items;
   return new Map((Array.isArray(leases) ? leases : []).map(l => [l.resource, l.holder]));
 };
 

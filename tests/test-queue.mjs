@@ -818,6 +818,14 @@ test('the script: each command through the API with the key, its output, and no 
     await queue(['list', 'p']);
     t.deepEqual(lines, ['backlog\t0\tA.', '1 items']);
     lines.length = 0;
+    const {'GET /leases': leases} = server.routes;
+    server.routes['GET /leases'] = {status: 500, body: {code: 'broken'}};
+    await t.rejects(
+      queue(['list', 'p']),
+      /^Who holds the items could not be read: 500 on GET \/leases\?/
+    );
+    server.routes['GET /leases'] = leases;
+    t.deepEqual(lines, [], 'no list that shows a taken item as free');
     const folder = join(dir, 'tmp.q7RkZ2mN4x');
     mkdirSync(folder);
     const body = join(folder, 'body.txt');

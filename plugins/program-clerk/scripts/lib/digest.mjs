@@ -225,7 +225,7 @@ export const readyIn = (items, plans) => {
     .map(({title}) => title);
 };
 
-const backlogLines = ({backlog, plans, ready}) => {
+const backlogLines = ({backlog, plans, isOrdered, ready}) => {
   if (plans.length === 0 && backlog.length === 0) return [];
   const isPlanned = plans.length > 0;
   const held = backlog.filter(item => item.blocked_by?.length > 0).length;
@@ -236,14 +236,14 @@ const backlogLines = ({backlog, plans, ready}) => {
   lines.push(`Backlog: ${counted(backlog.length, 'item')}${order}${waits}.`);
   if (ready.length > 0) {
     lines.push(
-      `Ready to start, ${isPlanned ? "in the plan's order" : 'by priority and order'}:`,
+      `Ready to start, ${isOrdered ? "in the plan's order" : 'by priority and order'}:`,
       ...bullets(capped(ready, isPlanned ? PLANNED_SHOWN : BACKLOG_SHOWN, n => `and ${n} more`))
     );
   } else if (backlog.length > 0) lines.push('Nothing in it is ready to start.');
   return lines;
 };
 
-const upcomingLines = ({items, owed, plans, ready, unplaced, next, hidden}) => {
+const upcomingLines = ({items, owed, plans, isOrdered, ready, unplaced, next, hidden}) => {
   const lines = [];
   if (next !== null) lines.push('Next, from the last log:', next);
   lines.push(...hiddenLines(hidden.logs, 'next', 'Next, from', itemsIn(next)));
@@ -254,7 +254,12 @@ const upcomingLines = ({items, owed, plans, ready, unplaced, next, hidden}) => {
   const taken = items.filter(item => item.takenBy).map(i => `${i.title}, by ${i.takenBy}`);
   if (taken.length > 0) lines.push('Taken now:', ...bullets(taken));
   lines.push(
-    ...backlogLines({backlog: items.filter(item => item.section === 'backlog'), plans, ready})
+    ...backlogLines({
+      backlog: items.filter(item => item.section === 'backlog'),
+      plans,
+      isOrdered,
+      ready
+    })
   );
   const fresh = owed.filter(entry => entry.kind === 'place');
   if (fresh.length > 0) {
@@ -334,7 +339,6 @@ const wrongsOf = draws => {
 
 export const owedOf = (bundle, items = [], draws = null) => {
   const p = bundle.project;
-  if (p === null) return [];
   const owed = [];
   for (const h of p.handoffs.open) {
     owed.push({
@@ -621,6 +625,8 @@ const digestText = ({
   items,
   owed,
   plans,
+  // Whether the text of a plan was read, which `ready` then follows.
+  isOrdered = plans.length > 0,
   ready = [],
   unplaced = [],
   logBody,
@@ -641,7 +647,7 @@ const digestText = ({
   now = new Date()
 }) => {
   const p = bundle.project;
-  const also = peopleLine(p?.people, now);
+  const also = peopleLine(p.people, now);
   const ruled = (title, text) => titled(title, text ? text.trimEnd().split(/\r?\n/) : []);
   // The rules come first, where the session's start gave its model none.
   const here = [
@@ -672,7 +678,7 @@ const digestText = ({
     ...titled('How we finished', finished),
     ...titled(
       'Upcoming',
-      upcomingLines({items: items ?? [], owed, plans, ready, unplaced, next, hidden})
+      upcomingLines({items: items ?? [], owed, plans, isOrdered, ready, unplaced, next, hidden})
     ),
     ...titled('Open', [
       ...problems,

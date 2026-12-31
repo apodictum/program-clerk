@@ -20,7 +20,7 @@ import {
 
 // Windows runs no planted shell script.
 const POSIX = {skip: process.platform === 'win32'};
-const noVersions = async () => [];
+const noVersions = async () => ({versions: [], latest: null});
 
 const LOCAL = ['-c', 'protocol.file.allow=always'];
 

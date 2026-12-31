@@ -8,7 +8,7 @@ import {fakeServer, host, makeRepo, removeAll, runScript, scratch} from './helpe
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const LOG =
   'title: Built the thing\nsummary: The thing is built. One question is open.\n---\nDid it.\n\n## Open\n\n- Is it right?\n';
-const noVersions = async () => [];
+const noVersions = async () => ({versions: [], latest: null});
 // Late in the person's day, which in UTC may be the next one; the log is named by theirs.
 const NOW = new Date(2026, 10, 17, 23, 30, 5);
 const DAY = '2026-11-17';
