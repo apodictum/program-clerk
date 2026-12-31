@@ -1,28 +1,29 @@
 // The agent writes only the judgment, a decisions map over the worksheet `prepare` prints.
 
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {STATUS_CODES} from 'node:http';
-import {dirname} from 'node:path';
+import {readFileSync} from 'node:fs';
 import {asksHelp, commandOf} from './args.mjs';
 import {removeSpent} from './common.mjs';
-import {jsonOf, keyedConnection, request} from './http.mjs';
+import {keyedConnection} from './http.mjs';
 import {pool} from './pool.mjs';
+import {
+  ApiError,
+  EDGE_TYPES,
+  apiOf,
+  bodyOf,
+  failureOf,
+  refused,
+  thrownFor,
+  today,
+  writeJson
+} from './sweep-api.mjs';
 import {endedPass, reportPathFor, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
 import {renderTriageIndex, renderTriageItem} from './triage-view.mjs';
 import {showPage} from './worksheet-view.mjs';
 
 export const KINDS = ['newTag', 'tagSuggestion', 'edgeType', 'duplicate'];
-const EDGE_TYPES = [
-  'supersedes',
-  'revises',
-  'derived-from',
-  // an alias the server stores as derived-from with the edge flipped
-  'basis-for',
-  'applies-to',
-  'contradicts',
-  'related-to'
-];
+// `cites` is what a `reject` leaves, so no suggestion is accepted as one.
+const DECIDED_TYPES = EDGE_TYPES.filter(type => type !== 'cites');
 
 export const USAGE = `usage:
   triage.mjs prepare <kind> [--limit=N] [--claim] [--holder=H] [--ttl=S] [--scan[=DIST]] [--out=FILE]
@@ -30,18 +31,6 @@ export const USAGE = `usage:
   triage.mjs release <kind> --holder=H | --worksheet=FILE
   triage.mjs show --worksheet=FILE [--page=P]
 kinds: ${KINDS.join(' | ')}`;
-
-export class ApiError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-// Exit 3: refused before the first write, so the queue is as it was.
-const refused = message => Object.assign(new Error(message), {exitCode: 3});
 
 const COMMANDS = {
   prepare: {
@@ -129,13 +118,6 @@ const COMPANION_PAGE_CAP = 40;
 const isSkip = decision =>
   decision === null || decision === undefined || decision === 'skip' || decision === 'defer';
 
-const writeJson = (path, value) => {
-  mkdirSync(dirname(path), {recursive: true, mode: 0o700});
-  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
-};
-
-const today = () => new Date().toISOString().slice(0, 10);
-
 // A row filed before the server stamped evidence carries none, and reads as an agent's judgment.
 const AGENT_JUDGED = {source: 'agent', asserted: false};
 const evidenceOf = item => item.payload?.evidence ?? AGENT_JUDGED;
@@ -168,26 +150,12 @@ export const run = async (
   }
   const conn = keyedConnection(env);
 
-  const api = async (method, path, body) => {
-    const answer = await request(conn, path, {method, body, env});
-    if (answer === null) throw new Error(`no answer on ${method} ${path}`);
-    const json = jsonOf(answer.text);
-    if (answer.status < 200 || answer.status > 299) {
-      throw new ApiError(
-        answer.status,
-        json?.code ?? 'httpError',
-        json?.error ?? `${answer.status} ${STATUS_CODES[answer.status] ?? ''} on ${method} ${path}`
-      );
-    }
-    return json ?? answer.text;
-  };
+  const ask = apiOf(conn, env);
+  const api = async (...call) => (await ask(...call)).data;
 
   const bodyHead = async path => {
     try {
-      const text = await api('GET', `/notes/${path}`);
-      const start =
-        typeof text === 'string' && text.startsWith('---\n') ? text.indexOf('\n---\n', 4) + 5 : 0;
-      const head = String(text).slice(start).trimStart();
+      const head = bodyOf(await api('GET', `/notes/${path}`)).trimStart();
       const lines = head.split(/\r?\n/).slice(0, 30).join('\n');
       return lines.length > 1500 ? lines.slice(0, 1500) + '…' : lines;
     } catch (error) {
@@ -297,7 +265,7 @@ export const run = async (
         groups.get(tag).records.push({
           suggestionId: item.id,
           ...record,
-          ...(record.filePath ? {pathMoved: moved(item.payload.filePath, record)} : {})
+          pathMoved: moved(item.payload.filePath, record)
         });
       }
       const prefixNeighbors = async group => {
@@ -357,10 +325,7 @@ export const run = async (
           inTaxonomy: item.context?.tag?.inTaxonomy ?? null,
           canonical: item.context?.tag?.canonical,
           tagDescription: item.context?.tag?.description,
-          record: {
-            ...record,
-            ...(record.filePath ? {pathMoved: moved(item.payload.filePath, record)} : {})
-          }
+          record: {...record, pathMoved: moved(item.payload.filePath, record)}
         };
       });
       const {rows: companions, truncated} = await companionNewTags(
@@ -385,11 +350,8 @@ export const run = async (
           id: item.id,
           evidence: evidenceOf(item),
           snippet: item.payload.context,
-          from: {
-            ...from,
-            ...(from.filePath ? {pathMoved: moved(item.payload.fromPath, from)} : {})
-          },
-          to: {...to, ...(to.filePath ? {pathMoved: moved(item.payload.toPath, to)} : {})},
+          from: {...from, pathMoved: moved(item.payload.fromPath, from)},
+          to: {...to, pathMoved: moved(item.payload.toPath, to)},
           toPath: item.payload.toPath
         };
       });
@@ -475,10 +437,9 @@ export const run = async (
     const decisions = readDecisions();
     const label = worksheet.holder ?? opts.label ?? `triage-${today()}`;
 
-    const keys =
-      kind === 'newTag'
-        ? new Map(worksheet.items.map(item => [item.tag, item]))
-        : new Map(worksheet.items.map(item => [item.id, item]));
+    const keys = new Map(
+      worksheet.items.map(item => [kind === 'newTag' ? item.tag : item.id, item])
+    );
     const unknown = Object.keys(decisions).filter(key => !keys.has(key));
     if (unknown.length) {
       throw refused(`decisions reference keys not in the worksheet: ${unknown.join(', ')}`);
@@ -534,81 +495,42 @@ export const run = async (
       }
     };
 
-    if (kind === 'newTag') {
-      for (const [tag, item] of keys) {
-        const decision = decisions[tag];
-        if (isSkip(decision)) {
-          skipItem(item);
-          continue;
-        }
-        const action = decision.action;
-        if (action === 'taxonomy') {
-          plan.tagOps.push({kind: 'taxonomy', tag, description: decision.description, item});
-        } else if (action === 'alias') {
-          if (!decision.canonical) throw refused(`alias decision for "${tag}" needs a canonical`);
-          plan.tagOps.push({
-            kind: 'alias',
-            tag,
-            canonical: decision.canonical,
-            description: decision.description,
-            item
-          });
+    const blocked = [];
+    // What each kind makes of an answer that is no skip.
+    const judge = {
+      newTag: (tag, item, {action, canonical, description}) => {
+        if (action === 'taxonomy') plan.tagOps.push({kind: 'taxonomy', tag, description, item});
+        else if (action === 'alias') {
+          if (!canonical) throw refused(`alias decision for "${tag}" needs a canonical`);
+          plan.tagOps.push({kind: 'alias', tag, canonical, description, item});
         } else if (action === 'reject') plan.tagOps.push({kind: 'reject', tag, item});
         else throw refused(`unknown action "${action}" for tag "${tag}"`);
-      }
-    } else if (kind === 'tagSuggestion') {
-      const blocked = [];
-      for (const [id, item] of keys) {
-        const decision = decisions[id];
-        if (isSkip(decision)) {
-          skipItem(item);
-          continue;
-        }
+      },
+      tagSuggestion: (id, item, decision) => {
         if (decision === 'accept') {
           if (item.inTaxonomy === false && !item.canonical) blocked.push(`${id} (${item.tag})`);
           plan.batch.push({id, decision: 'accept'});
           changeOf.set(id, ['tagsAdded', {tag: item.tag, record: item.record.filePath}]);
         } else if (decision === 'reject') plan.batch.push({id, decision: 'reject'});
         else throw refused(`unknown decision "${decision}" for ${id}`);
-      }
-      if (blocked.length) {
-        throw refused(
-          `accepting tags not in the taxonomy — add via the newTag flow first, or defer:\n  ${blocked.join('\n  ')}`
-        );
-      }
-    } else if (kind === 'edgeType') {
-      for (const [id, item] of keys) {
-        const decision = decisions[id];
-        if (isSkip(decision)) {
-          skipItem(item);
-          continue;
-        }
+      },
+      edgeType: (id, item, decision) => {
         if (decision === 'reject' || decision === 'cites') {
           plan.batch.push({id, decision: 'reject'});
-        } else if (EDGE_TYPES.includes(decision)) {
+        } else if (DECIDED_TYPES.includes(decision)) {
           plan.batch.push({id, decision: 'accept', edgeType: decision});
           const [from, to] = [item.from.filePath, item.to.filePath ?? item.toPath];
           changeOf.set(id, ['linksTyped', {from, to, edgeType: decision}]);
         } else {
           throw refused(
-            `unknown edge decision "${decision}" for ${id} (valid: ${EDGE_TYPES.join(', ')}, reject, cites, skip)`
+            `unknown edge decision "${decision}" for ${id} (valid: ${DECIDED_TYPES.join(', ')}, reject, cites, skip)`
           );
         }
-      }
-    } else {
-      for (const [id, item] of keys) {
-        const decision = decisions[id];
-        if (isSkip(decision)) {
-          skipItem(item);
-          continue;
-        }
+      },
+      duplicate: (id, item, decision) => {
+        const pair = {a: item.a.filePath, b: item.b.filePath};
         if (decision === 'merge-candidate') {
-          plan.report.mergeCandidates.push({
-            id,
-            a: item.a.filePath,
-            b: item.b.filePath,
-            distance: item.distance
-          });
+          plan.report.mergeCandidates.push({id, ...pair, distance: item.distance});
           skipItem(item);
           --plan.report.skipped;
         } else if (decision === 'reject') plan.batch.push({id, decision: 'reject'});
@@ -616,30 +538,33 @@ export const run = async (
           if (item.a.recordMissing || item.b.recordMissing) {
             throw refused(`related decision for ${id}: a record no longer exists`);
           }
-          plan.fmPatches.push({
-            record: item.a.recordId,
-            value: `[[${pathKey(item.b.filePath)}]]`,
-            id
-          });
-          plan.fmPatches.push({
-            record: item.b.recordId,
-            value: `[[${pathKey(item.a.filePath)}]]`,
-            id
-          });
+          for (const [note, other] of [
+            [item.a, item.b],
+            [item.b, item.a]
+          ])
+            plan.fmPatches.push({
+              record: note.recordId,
+              value: `[[${pathKey(other.filePath)}]]`,
+              id
+            });
           plan.batch.push({id, decision: 'accept'});
-          const pair = {a: item.a.filePath, b: item.b.filePath};
           relatedOf.set(id, pair);
           plan.report.relatedAdded.push(pair);
         } else if (decision?.action === 'contradiction') {
           plan.batch.push({id, decision: 'reject'});
-          plan.report.contradictions.push({
-            id,
-            a: item.a.filePath,
-            b: item.b.filePath,
-            note: decision.note ?? ''
-          });
+          plan.report.contradictions.push({id, ...pair, note: decision.note ?? ''});
         } else throw refused(`unknown decision ${JSON.stringify(decision)} for ${id}`);
       }
+    }[kind];
+    for (const [key, item] of keys) {
+      const decision = decisions[key];
+      if (isSkip(decision)) skipItem(item);
+      else judge(key, item, decision);
+    }
+    if (blocked.length) {
+      throw refused(
+        `accepting tags not in the taxonomy — add via the newTag flow first, or defer:\n  ${blocked.join('\n  ')}`
+      );
     }
 
     if (opts.dryRun) {
@@ -647,13 +572,7 @@ export const run = async (
       return 0;
     }
 
-    const failure = (where, error) =>
-      plan.report.failures.push({
-        where,
-        status: error.status,
-        code: error.code,
-        message: error.message
-      });
+    const failure = (where, error) => plan.report.failures.push({where, ...failureOf(error)});
 
     for (const op of plan.tagOps) {
       const ids = op.item.records.map(r => r.suggestionId);
@@ -812,9 +731,6 @@ export const run = async (
     }
     return await release();
   } catch (error) {
-    if (error instanceof ApiError) {
-      throw new Error(`${error.status} ${error.code} — ${error.message}`, {cause: error});
-    }
-    throw error;
+    throw thrownFor(error);
   }
 };

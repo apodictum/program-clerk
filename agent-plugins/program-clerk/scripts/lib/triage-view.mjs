@@ -1,5 +1,7 @@
 // Every field whole, in pages, so an agent never judges from a cut of its own.
 
+import {section} from './worksheet-view.mjs';
+
 const evidenceText = ({source, asserted} = {}) =>
   `${source}, ${asserted ? 'asserted' : 'unasserted'}`;
 
@@ -17,8 +19,6 @@ export const renderTriageIndex = worksheet =>
   (worksheet.items ?? [])
     .map((item, i) => `${i + 1}. ${ABOUT[worksheet.kind](item)} · ${evidenceText(item.evidence)}`)
     .join('\n');
-
-const section = (heading, text) => `--- ${heading} ---\n${text}`;
 
 export const renderTriageItem = (kind, item, n, total) => {
   const out = [

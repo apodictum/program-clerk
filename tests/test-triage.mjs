@@ -4,7 +4,8 @@ import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {ApiError, USAGE, run} from '../plugins/program-clerk/scripts/lib/triage.mjs';
+import {ApiError} from '../plugins/program-clerk/scripts/lib/sweep-api.mjs';
+import {USAGE, run} from '../plugins/program-clerk/scripts/lib/triage.mjs';
 import {
   renderTriageIndex,
   renderTriageItem

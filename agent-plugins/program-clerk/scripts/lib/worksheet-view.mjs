@@ -47,7 +47,7 @@ export const holdsRefusal = item => {
   return null;
 };
 
-const section = (heading, text) => `--- ${heading} ---\n${text}`;
+export const section = (heading, text) => `--- ${heading} ---\n${text}`;
 
 export const renderItem = (item, n, total) => {
   const out = [

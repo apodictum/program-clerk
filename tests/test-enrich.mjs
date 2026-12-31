@@ -3,7 +3,8 @@ import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {ApiError, USAGE, run} from '../plugins/program-clerk/scripts/lib/enrich.mjs';
+import {USAGE, run} from '../plugins/program-clerk/scripts/lib/enrich.mjs';
+import {ApiError} from '../plugins/program-clerk/scripts/lib/sweep-api.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {PAGE_CHARS, renderItem} from '../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';

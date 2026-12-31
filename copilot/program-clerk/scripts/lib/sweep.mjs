@@ -22,7 +22,7 @@ import {isKeptFolder} from './compact.mjs';
 import {piecesSince} from './folder-pieces.mjs';
 import {identityOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
-import {keyedConnection, request} from './http.mjs';
+import {jsonOf, keyedConnection, request} from './http.mjs';
 import {findProject, isUndecided} from './project.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {agentFolder, dropAgentFolder, isFromAgentFolder} from './sandbox.mjs';
@@ -128,14 +128,6 @@ export const optionsOf = argv => {
       answered: opts.answered ?? false
     }
   };
-};
-
-const jsonOf = text => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
 };
 
 export const run = async (

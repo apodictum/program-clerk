@@ -3,15 +3,26 @@
 
 import {randomBytes} from 'node:crypto';
 import {appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {STATUS_CODES} from 'node:http';
 import {hostname} from 'node:os';
 import {join} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
 import {fileSafe, readText, removeSpent} from './common.mjs';
 import {piecesSince} from './folder-pieces.mjs';
-import {jsonOf, keyedConnection, request} from './http.mjs';
+import {keyedConnection} from './http.mjs';
 import {pool} from './pool.mjs';
 import {stopInSandbox} from './sandbox.mjs';
+import {
+  ApiError,
+  EDGE_TYPES,
+  NOTE,
+  apiOf,
+  bodyOf,
+  failureOf,
+  refused,
+  releaseWork,
+  thrownFor,
+  writeJson
+} from './sweep-api.mjs';
 import {endedPass, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {linksIn} from './wikilinks.mjs';
 import {
@@ -34,35 +45,11 @@ const COMMANDS = {
   show: {values: ['worksheet', 'page']}
 };
 const COMPLEXITY = ['prose', 'code-heavy', 'tabular', 'mixed', 'hub', 'log-entry'];
-const EDGE_TYPES = [
-  'cites',
-  'supersedes',
-  'revises',
-  'derived-from',
-  // an alias the server stores as derived-from with the edge flipped
-  'basis-for',
-  'applies-to',
-  'contradicts',
-  'related-to'
-];
-
 export const USAGE = `usage:
   enrich.mjs prepare [--limit=N] [--stale | --refresh [--outline]] [--full-threshold=F] [--type=T] [--records=FILE] [--holder=H] [--out=FILE]
   enrich.mjs apply --worksheet=FILE --enrichments=FILE [--dry-run]
   enrich.mjs release --worksheet=FILE
   enrich.mjs show --worksheet=FILE [--page=P]`;
-
-export class ApiError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-// Exit 3: refused before the first write, so every note is as it was.
-const refused = message => Object.assign(new Error(message), {exitCode: 3});
 
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 200;
@@ -110,12 +97,6 @@ const optionsOf = argv => {
   return {command, opts};
 };
 
-const splitDoc = text => {
-  if (typeof text !== 'string' || !text.startsWith('---\n')) return {body: String(text)};
-  const end = text.indexOf('\n---\n', 4);
-  return end < 0 ? {body: text} : {body: text.slice(end + 5)};
-};
-
 const emptyBody = body => {
   const stripped = body.replace(/\s/g, '').toLowerCase();
   return stripped.length === 0 || stripped === 'null';
@@ -134,7 +115,6 @@ const outlineOf = body => ({
 });
 
 const CLAIM_TTL = {base: 600, perItem: 120, min: 1800, max: 14400};
-const NOTE = 'note:';
 // Past `OUTLINE_PAST` a body is read by its headings, so a shard's notes fit one agent's context.
 const OUTLINE_PAST = 5 * PAGE_CHARS;
 // A delta gives the text that went as a size alone, so past this share of the note its reader can't tell
@@ -260,23 +240,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   if (limit > MAX_LIMIT) throw new TypeError(LIMIT_RANGE);
   const conn = keyedConnection(env);
 
-  const api = async (method, path, body, headers) => {
-    const answer = await request(conn, path, {method, body, headers, env});
-    if (answer === null) throw new Error(`no answer on ${method} ${path}`);
-    const json = jsonOf(answer.text);
-    if (answer.status < 200 || answer.status > 299) {
-      throw new ApiError(
-        answer.status,
-        json?.code ?? 'httpError',
-        json?.error ?? `${answer.status} ${STATUS_CODES[answer.status] ?? ''} on ${method} ${path}`
-      );
-    }
-    return {
-      data: json ?? answer.text,
-      etag: answer.headers.get('etag'),
-      composed: answer.headers.get('x-program-clerk-composed') === 'true'
-    };
-  };
+  const api = apiOf(conn, env);
 
   // Partial by design: a note another lease covers comes back `held` and is left out.
   const claimWork = async (holder, paths) => {
@@ -299,19 +263,6 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     };
   };
 
-  // A lapsed batch (404) is already free; anything else is reported, never thrown.
-  const releaseWork = async claim => {
-    try {
-      await api('POST', '/leases/release', {holder: claim.holder, claimToken: claim.claimToken});
-      return 'released';
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      return error.status === 404
-        ? 'lapsed'
-        : {status: error.status, code: error.code, message: error.message};
-    }
-  };
-
   /** The pieces directly in a folder written on or after `since` (a date): its new entries. */
   const changedPieces = async (folder, since) =>
     (await piecesSince(async path => (await api('GET', path)).data, folder.folder, since)).map(
@@ -326,7 +277,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   // The composed note's body, or, for a stale summary, the pieces written since it when they are at
   // most the threshold of the note. With none written since, pieces have left, which only the body shows.
   const folderItem = async (folder, record, frontmatter, candidate) => {
-    const {body} = splitDoc((await api('GET', `/notes/${folder.folder}`)).data);
+    const body = bodyOf((await api('GET', `/notes/${folder.folder}`)).data);
     const agent = frontmatter.agent ?? null;
     let pieces = null;
     if (opts.stale && agent?.summary && typeof agent.derived_at === 'string') {
@@ -554,14 +505,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       items
     };
     // Sub-agents share the session's folder, so the default file is named by the holder.
-    let file = opts.out;
-    if (!file) {
-      const dir = sweepDir(env);
-      mkdirSync(dir, {recursive: true, mode: 0o700});
-      file = join(dir, `enrich-${fileSafe(holder)}.json`);
-    }
+    const file = opts.out || join(sweepDir(env), `enrich-${fileSafe(holder)}.json`);
     rmSync(shownFileOf(file), {force: true});
-    writeFileSync(file, JSON.stringify(worksheet, null, 2) + '\n');
+    writeJson(file, worksheet);
     out(
       `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}${outlines ? `, ${outlines} read as an outline` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`
     );
@@ -605,13 +551,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       return 0;
     }
 
-    const failure = (path, error) =>
-      report.failures.push({
-        filePath: path,
-        status: error.status,
-        code: error.code,
-        message: error.message
-      });
+    const failure = (path, error) => report.failures.push({filePath: path, ...failureOf(error)});
 
     const confirmOne = async item => {
       try {
@@ -641,7 +581,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         if (doc.composed || doc.etag?.startsWith('W/')) {
           throw new ApiError(409, 'composedView', `${record.filePath} is a composed folder view`);
         }
-        const {body} = splitDoc(doc.data);
+        const body = bodyOf(doc.data);
         if (emptyBody(body)) {
           report.needsABody.push(record.filePath);
           return false;
@@ -699,28 +639,20 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
     report.written.sort();
     report.confirmed.sort();
-    if (worksheet.claim) report.claim = await releaseWork(worksheet.claim);
+    if (worksheet.claim) report.claim = await releaseWork(api, worksheet.claim);
     // A sweep's driver reads it, hands the notes left unjudged to no later pass, and names the rest in its
     // report.
     if (worksheet.holder) {
-      mkdirSync(sweepDir(env), {recursive: true, mode: 0o700});
-      writeFileSync(
-        reportPathFor(worksheet.holder, env),
-        JSON.stringify(
-          {
-            kind: 'enrich',
-            holder: worksheet.holder,
-            resolvedAt: new Date().toISOString(),
-            written: report.written,
-            confirmed: report.confirmed,
-            skipped: unjudged.map(({recordId, filePath}) => ({recordId, filePath})),
-            needsABody: report.needsABody,
-            failures: report.failures
-          },
-          null,
-          2
-        ) + '\n'
-      );
+      writeJson(reportPathFor(worksheet.holder, env), {
+        kind: 'enrich',
+        holder: worksheet.holder,
+        resolvedAt: new Date().toISOString(),
+        written: report.written,
+        confirmed: report.confirmed,
+        skipped: unjudged.map(({recordId, filePath}) => ({recordId, filePath})),
+        needsABody: report.needsABody,
+        failures: report.failures
+      });
     }
     out(JSON.stringify(report, null, 2));
     return report.failures.length ? 1 : 0;
@@ -728,7 +660,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
   const release = async () => {
     const {claim} = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
-    out(JSON.stringify({claim: claim ? await releaseWork(claim) : 'none'}, null, 2));
+    out(JSON.stringify({claim: claim ? await releaseWork(api, claim) : 'none'}, null, 2));
     return 0;
   };
 
@@ -742,11 +674,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     }
     return await release();
   } catch (error) {
-    if (error instanceof ApiError) {
-      throw new Error(`${error.status} ${error.code} — ${error.message}`, {cause: error});
-    }
     // Every usage error is thrown before this point, so a TypeError here is a defect's: exit 1.
     if (error instanceof TypeError) throw new Error(error.message, {cause: error});
-    throw error;
+    throw thrownFor(error);
   }
 };

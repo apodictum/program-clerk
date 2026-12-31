@@ -1,21 +1,31 @@
 // The agent writes only the summary.
 
 import {randomBytes} from 'node:crypto';
-import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {STATUS_CODES} from 'node:http';
+import {readFileSync} from 'node:fs';
 import {hostname} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import {asksHelp, commandOf} from './args.mjs';
 import {FRAME_FILES, fileSafe} from './common.mjs';
-import {jsonOf, keyedConnection, request} from './http.mjs';
+import {keyedConnection} from './http.mjs';
 import {pool} from './pool.mjs';
 import {agentFolder, dropAgentFolder, isFromAgentFolder} from './sandbox.mjs';
+import {
+  ApiError,
+  NOTE,
+  apiOf,
+  bodyOf,
+  failureOf,
+  refused,
+  releaseWork,
+  thrownFor,
+  today,
+  writeJson
+} from './sweep-api.mjs';
 import {sweepDir, sweepRoot} from './sweep-files.mjs';
 
 // Repeated passes read better than one summary of everything.
 const PASS_CAP = 20;
 const CLAIM_TTL_S = 3600;
-const NOTE = 'note:';
 // As the server's scan counts a piece as cold: the days since its last edit, by its type.
 const HOT_DAYS = {query: 90, project: 180, permanent: 365};
 const HOT_DAYS_ELSE = 180;
@@ -31,18 +41,6 @@ export const USAGE = `usage:
   compact.mjs plan <folder> [--keep=N | --before=YYYY-MM-DD] [--holder=H] [--out=FILE]
   compact.mjs execute (<folder> | --plan=FILE) [--summary=FILE] [--related=[[a]],[[b]]] [--dry-run]
   compact.mjs release (<folder> | --plan=FILE)`;
-
-class ApiError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-// Exit 3: refused before the first write.
-const refused = message => Object.assign(new Error(message), {exitCode: 3});
 
 export const planPathFor = (folder, env = process.env) =>
   join(sweepDir(env), `compact-${fileSafe(folder)}.json`);
@@ -125,18 +123,6 @@ const groupsOf = selected => {
   return groups;
 };
 
-const bodyOf = doc => {
-  const text = String(doc);
-  return text.startsWith('---\n') ? text.slice(text.indexOf('\n---\n', 4) + 5) : text;
-};
-
-const writeJson = (path, value) => {
-  mkdirSync(dirname(path), {recursive: true, mode: 0o700});
-  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
-};
-
-const today = () => new Date().toISOString().slice(0, 10);
-
 export const run = async (
   argv,
   {env = process.env, out = text => console.log(text), now = () => new Date()} = {}
@@ -153,31 +139,8 @@ export const run = async (
   }
   const conn = keyedConnection(env);
 
-  const api = async (method, path, body) => {
-    const answer = await request(conn, path, {method, body, env});
-    if (answer === null) throw new Error(`no answer on ${method} ${path}`);
-    const json = jsonOf(answer.text);
-    if (answer.status < 200 || answer.status > 299) {
-      throw new ApiError(
-        answer.status,
-        json?.code ?? 'httpError',
-        json?.error ?? `${answer.status} ${STATUS_CODES[answer.status] ?? ''} on ${method} ${path}`
-      );
-    }
-    return json ?? answer.text;
-  };
-
-  const releaseWork = async claim => {
-    try {
-      await api('POST', '/leases/release', {holder: claim.holder, claimToken: claim.claimToken});
-      return 'released';
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      return error.status === 404
-        ? 'lapsed'
-        : {status: error.status, code: error.code, message: error.message};
-    }
-  };
+  const ask = apiOf(conn, env);
+  const api = async (...call) => (await ask(...call)).data;
 
   // The whole selection or nothing, so the summary's range has no hole.
   const claimSelection = async paths => {
@@ -191,7 +154,7 @@ export const run = async (
       ? {holder, claimToken: answer.claimToken, expiresAt: answer.expiresAt}
       : null;
     if (answer.held.length) {
-      if (claim) await releaseWork(claim);
+      if (claim) await releaseWork(api, claim);
       const held = answer.held.map(
         h => `${h.resource.slice(NOTE.length)} (${h.holder}, until ${h.expiresAt ?? 'released'})`
       );
@@ -324,7 +287,7 @@ export const run = async (
       writeJson(outPath, {...sheet, claim});
     } catch (error) {
       // No file holds the batch's token yet, so it would stay held until it lapses.
-      if (claim) await releaseWork(claim).catch(() => null);
+      if (claim) await releaseWork(api, claim).catch(() => null);
       throw error;
     }
     out(
@@ -384,25 +347,20 @@ export const run = async (
         report.archived.push(`${move.from} → ${move.to}`);
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
-        report.failures.push({
-          ...move,
-          status: error.status,
-          code: error.code,
-          message: error.message
-        });
+        report.failures.push({...move, ...failureOf(error)});
       }
     }
-    if (sheet.claim) report.claim = await releaseWork(sheet.claim);
+    if (sheet.claim) report.claim = await releaseWork(api, sheet.claim);
     // Nothing else runs the scan again, so the folder's compactionCandidate would stay pending.
     try {
       const {qualifying, autoResolved} = await api(
         'POST',
         '/maintenance/find-compaction-candidates'
       );
-      report.rescan = {qualifying, autoResolved: autoResolved};
+      report.rescan = {qualifying, autoResolved};
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      report.rescan = {status: error.status, code: error.code, message: error.message};
+      report.rescan = failureOf(error);
     }
     dropAgentFolder(dirname(sheet.summaryFile));
     out(JSON.stringify(report, null, 2));
@@ -414,7 +372,7 @@ export const run = async (
       readFileSync(opts.plan ?? planPathFor(opts.folder, env), 'utf8')
     );
     dropAgentFolder(dirname(summaryFile));
-    out(JSON.stringify({claim: claim ? await releaseWork(claim) : 'none'}, null, 2));
+    out(JSON.stringify({claim: claim ? await releaseWork(api, claim) : 'none'}, null, 2));
     return 0;
   };
 
@@ -423,9 +381,6 @@ export const run = async (
     if (command === 'execute') return await execute();
     return await release();
   } catch (error) {
-    if (error instanceof ApiError) {
-      throw new Error(`${error.status} ${error.code} — ${error.message}`, {cause: error});
-    }
-    throw error;
+    throw thrownFor(error);
   }
 };
