@@ -2,7 +2,7 @@
 // call, signed in by the person's own `gh auth login`, so no key sits in the agent's shell.
 
 import {GITHUB_HOST, collectRepo, ghLogin, repoOfRemote, runGh} from '../github.mjs';
-import {remoteOf} from './remote.mjs';
+import {ownerRepoOf, remoteOf} from './remote.mjs';
 
 const CLOUD = /\.ghe\.com$/i;
 
@@ -16,7 +16,6 @@ export const cliLoginLine =
     const at = host ? ` ${flag} ${host}` : '';
     return `${cli} has no valid login${host ? ` for ${host}` : ''} on this machine: run \`${cli} auth login${at}\`.`;
   };
-const OWNER_NAME = /^[^/]+\/[^/]+$/;
 
 export const hostOfRemote = remoteUrl => remoteOf(remoteUrl)?.host ?? null;
 
@@ -33,8 +32,8 @@ export const forge = {
   repoOf: (remoteUrl, {servers = new Set()} = {}) => {
     const dotcom = repoOfRemote(remoteUrl);
     if (dotcom) return {host: GITHUB_HOST, path: `${dotcom.owner}/${dotcom.name}`};
-    const remote = remoteOf(remoteUrl);
-    if (remote === null || !OWNER_NAME.test(remote.path)) return null;
+    const remote = ownerRepoOf(remoteUrl);
+    if (remote === null) return null;
     const {host, path} = remote;
     const server = servers.has(host);
     if (!server && !CLOUD.test(host)) return null;

@@ -2,16 +2,16 @@
 // a read that names its host: glab otherwise takes it from the folder's remote.
 
 import {
-  DAY_MS,
   cliLogin,
-  countBy,
-  diff,
+  closeCollection,
+  commentScan,
   excerptOf,
+  failedEntry,
   keepClosed,
-  keepConclusion,
   keepOpen,
-  LEAN_SCAN_CAP,
   latestComment,
+  openCollection,
+  privateEntry,
   readerOf,
   runGh,
   withUnrun
@@ -73,8 +73,6 @@ const FEATURES = {
 const listOf = names =>
   names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`;
 
-const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
-
 const isInternal = note => Boolean(note.internal || note.confidential);
 
 const asComment = note => ({
@@ -88,7 +86,7 @@ const readProject = async ({
   project,
   isOptedIn = () => false,
   baseline: stored = null,
-  sinceDays = 30,
+  sinceDays,
   login,
   fresh = false,
   host = GITLAB_HOST,
@@ -96,19 +94,8 @@ const readProject = async ({
   now = Date.now()
 }) => {
   const {api} = readerOf(glab, host, 'glab');
-  // A diff across projects would report every difference, so another project's baseline is none.
-  const baseline = stored && !sameRepo(stored.repo, path) ? null : stored;
-  const errors = [];
-  const guard = async (where, fn, fallback) => {
-    try {
-      return await fn();
-    } catch (err) {
-      errors.push({where, status: err.status ?? null, message: err.message});
-      return fallback;
-    }
-  };
-  const collectedAt = new Date(now).toISOString();
-  const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  const opened = openCollection({stored, repo: path, sinceDays, now});
+  const {baseline, guard, since} = opened;
   // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
   // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
   const readOpen = !baseline || fresh;
@@ -118,14 +105,7 @@ const readProject = async ({
   // By the address GitLab answers with: a project that moved is no longer the one an admin listed.
   const isOpted = isOptedIn(about.path_with_namespace);
   if (about.visibility !== 'public' && !isOpted)
-    return {
-      repo: about.path_with_namespace,
-      project,
-      skipped: true,
-      reason: 'private',
-      events: [],
-      summary: {events: 0}
-    };
+    return privateEntry(about.path_with_namespace, project);
   // The id from here on: a proxy that decodes `%2F` breaks a path in every later route.
   const P = `projects/${about.id}`;
   // A public project can keep a feature for its members, and an issue or a note for some of them.
@@ -215,9 +195,8 @@ const readProject = async ({
   const scanOrder = [...raw.entries()].sort(
     ([, a], [, b]) => (b.it.user_notes_count ?? 0) - (a.it.user_notes_count ?? 0)
   );
-  let scanned = 0;
+  const scan = commentScan(opened);
   for (const [key, {it, mr}] of scanOrder) {
-    const old = carried.items[key];
     const route = `${P}/${mr ? 'merge_requests' : 'issues'}/${it.iid}`;
     const record = {
       isPr: mr,
@@ -242,28 +221,16 @@ const readProject = async ({
       htmlUrl: it.web_url
     };
     if (mr) record.draft = Boolean(it.draft);
-    // An item that has not moved keeps what was read of it, so a run reads only what moved, and a
-    // first collection, which reports no movement, reads none.
-    if (record.comments === 0) record.ownerCommented = false;
-    else if (old && old.updatedAt === it.updated_at) {
-      record.lastComment = old.lastComment ?? null;
-      record.ownerCommented = old.ownerCommented ?? null;
-    } else if (baseline && scanned < LEAN_SCAN_CAP) {
-      ++scanned;
-      const notes = await guard(
-        `notes:${key}`,
-        () => api(`${route}/notes`, {paginate: true}),
-        null
-      );
-      if (notes) {
-        const own = notes.filter(n => !n.system);
-        // An older comment isn't what moved, so none stands in for an internal note.
-        const last = latestComment(own.map(asComment));
-        record.lastComment =
-          !isOpted && own.some(n => isInternal(n) && n.updated_at === last.at) ? null : last;
-        record.ownerCommented = own.some(n => n.author?.username === login);
-      }
-    }
+    await scan.fill(record, carried.items[key], `notes:${key}`, async () => {
+      const own = (await api(`${route}/notes`, {paginate: true})).filter(n => !n.system);
+      // An older comment isn't what moved, so none stands in for an internal note.
+      const last = latestComment(own.map(asComment));
+      return {
+        lastComment:
+          !isOpted && own.some(n => isInternal(n) && n.updated_at === last.at) ? null : last,
+        ownerCommented: own.some(n => n.author?.username === login)
+      };
+    });
     items[key] = record;
   }
   if (!readOpen) keepOpen(items, carried);
@@ -316,59 +283,26 @@ const readProject = async ({
     null
   );
 
-  const snapshot = {
-    repo: path,
-    forge: 'gitlab',
-    ...(host === GITLAB_HOST ? {} : {host}),
-    htmlUrl: about.web_url,
-    ghUser: login,
-    collectedAt: collectedAt,
-    ...(publicOnly ? {publicOnly} : {}),
-    window: {
-      since,
-      firstRun: !baseline,
-      openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
-    },
-    meta,
-    advisories: {},
-    items,
-    discussions: {},
-    // Forks are counted, never named: their list is read whole, which /pickup's time can't afford.
-    forks: null,
-    watchers: null,
-    stars: null,
-    releases,
-    alerts: {},
-    ci: keepConclusion(ci, baseline)
-  };
-  const events = diff(baseline, snapshot, path);
   const what = listOf([
     ...(waiting ? [`${waiting} confidential issue${waiting === 1 ? '' : 's'}`] : []),
     ...Object.entries(FEATURES).flatMap(([feature, name]) => (isShown(feature) ? [] : [name]))
   ]);
-  return {
+  return closeCollection(opened, {
     repo: path,
-    forge: 'gitlab',
-    ...(host === GITLAB_HOST ? {} : {host}),
     project,
-    absent: GITLAB_ABSENT,
-    ...(what ? {withheld: {what, url: about.web_url}} : {}),
-    firstRun: !baseline,
-    ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
-    collectedAt: collectedAt,
-    events,
-    summary: {
-      events: events.length,
-      byKind: countBy(events, e => e.kind),
-      openItems: Object.values(items).filter(i => i.state === 'open').length,
-      advisoriesWithoutCve: 0,
-      stars: meta.stars,
-      forks: meta.forks,
-      commentScan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
-    },
-    errors,
-    snapshot
-  };
+    ghUser: login,
+    named: {forge: 'gitlab', ...(host === GITLAB_HOST ? {} : {host})},
+    readOpen,
+    isCapped: scan.isCapped(),
+    htmlUrl: about.web_url,
+    publicOnly,
+    meta,
+    items,
+    // Forks are counted, never named: their list is read whole, which /pickup's time can't afford.
+    releases,
+    ci,
+    extra: {absent: GITLAB_ABSENT, ...(what ? {withheld: {what, url: about.web_url}} : {})}
+  });
 };
 
 // A project that isn't public is read only when `isOptedIn` takes its address, and so is what a public
@@ -377,13 +311,6 @@ export const collectProject = async options => {
   try {
     return await readProject(options);
   } catch (err) {
-    return {
-      repo: options.path,
-      forge: 'gitlab',
-      project: options.project,
-      error: {status: err.status ?? null, message: err.message},
-      events: [],
-      summary: {events: 0}
-    };
+    return failedEntry({repo: options.path, forge: 'gitlab', project: options.project}, err);
   }
 };

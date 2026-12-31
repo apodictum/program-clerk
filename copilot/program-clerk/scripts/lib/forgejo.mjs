@@ -3,17 +3,18 @@
 
 import {forgeTokenOf} from './forge-tokens.mjs';
 import {
-  DAY_MS,
   cliError,
   cliLogin,
-  countBy,
-  diff,
+  closeCollection,
+  commentScan,
   excerptOf,
+  failedEntry,
   keepClosed,
-  keepConclusion,
   keepOpen,
-  LEAN_SCAN_CAP,
   latestComment,
+  openCollection,
+  privateEntry,
+  releaseOf,
   runGh
 } from './github.mjs';
 import {USER_AGENT} from './call.mjs';
@@ -93,8 +94,6 @@ export const forgejoLogin = async (host, {http = fetch, env = process.env} = {})
 
 const BOT_NAME = /[-_]bot$|\[bot\]$/i;
 
-const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
-
 // A commit's statuses read as one: GitHub's words for a finished state, so `ci.conclusion` reads alike.
 const CONCLUSION = {success: 'success', failure: 'failure', error: 'failure', warning: 'success'};
 
@@ -126,26 +125,15 @@ const readRepo = async ({
   project,
   isOptedIn = () => false,
   baseline: stored = null,
-  sinceDays = 30,
+  sinceDays,
   login,
   fresh = false,
   now = Date.now()
 }) => {
   const [owner, name] = path.split('/');
   const R = `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-  // A diff across repositories would report every difference, so another repository's baseline is none.
-  const baseline = stored && !sameRepo(stored.repo, path) ? null : stored;
-  const errors = [];
-  const guard = async (where, fn, fallback) => {
-    try {
-      return await fn();
-    } catch (err) {
-      errors.push({where, status: err.status ?? null, message: err.message});
-      return fallback;
-    }
-  };
-  const collectedAt = new Date(now).toISOString();
-  const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  const opened = openCollection({stored, repo: path, sinceDays, now});
+  const {baseline, guard, since} = opened;
   // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
   // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
   const readOpen = !baseline || fresh;
@@ -154,15 +142,7 @@ const readRepo = async ({
   // An owner that not everyone can see hides a repository that isn't marked private. The address is
   // the one the instance answers with: a repository that moved is no longer the one an admin listed.
   const isPublic = !about.private && about.owner.visibility === 'public';
-  if (!isPublic && !isOptedIn(about.full_name))
-    return {
-      repo: about.full_name,
-      project,
-      skipped: true,
-      reason: 'private',
-      events: [],
-      summary: {events: 0}
-    };
+  if (!isPublic && !isOptedIn(about.full_name)) return privateEntry(about.full_name, project);
   const meta = {
     stars: about.stars_count,
     forks: about.forks_count,
@@ -214,9 +194,8 @@ const readRepo = async ({
     raw.set(String(it.number), it);
 
   const items = {};
-  let scanned = 0;
+  const scan = commentScan(opened);
   for (const [key, it] of raw) {
-    const old = baseline?.items?.[key];
     const pr = it.pull_request ?? null;
     const record = {
       isPr: pr !== null,
@@ -240,24 +219,13 @@ const readRepo = async ({
       htmlUrl: it.html_url
     };
     if (pr) record.draft = Boolean(pr.draft);
-    // A comment moves its item's time; an item that has not moved keeps what was read of it, and a
-    // first collection, which reports no movement, reads none.
-    if (record.comments === 0) record.ownerCommented = false;
-    else if (old && old.updatedAt === it.updated_at) {
-      record.lastComment = old.lastComment ?? null;
-      record.ownerCommented = old.ownerCommented ?? null;
-    } else if (baseline && scanned < LEAN_SCAN_CAP) {
-      ++scanned;
-      const comments = await guard(
-        `comments:#${key}`,
-        () => api(`${R}/issues/${key}/comments`, {paginate: true}),
-        null
-      );
-      if (comments) {
-        record.lastComment = latestComment(comments);
-        record.ownerCommented = comments.some(c => c.user?.login === login);
-      }
-    }
+    await scan.fill(record, baseline?.items?.[key], `comments:#${key}`, async () => {
+      const comments = await api(`${R}/issues/${key}/comments`, {paginate: true});
+      return {
+        lastComment: latestComment(comments),
+        ownerCommented: comments.some(c => c.user?.login === login)
+      };
+    });
     items[key] = record;
   }
   if (!readOpen) keepOpen(items, baseline);
@@ -265,14 +233,7 @@ const readRepo = async ({
 
   const releases = {};
   for (const r of await guard('releases', () => api(`${R}/releases?limit=30`), []))
-    releases[r.id] = {
-      tagName: r.tag_name,
-      name: r.name,
-      draft: Boolean(r.draft),
-      prerelease: Boolean(r.prerelease),
-      publishedAt: r.published_at ?? null,
-      htmlUrl: r.html_url
-    };
+    releases[r.id] = releaseOf(r);
 
   // The combined status of the default branch's head carries Forgejo Actions and any other CI alike.
   const ci = await guard(
@@ -281,65 +242,25 @@ const readRepo = async ({
     null
   );
 
-  const snapshot = {
+  return closeCollection(opened, {
     repo: path,
-    forge: kind,
-    host,
-    htmlUrl: about.html_url,
+    project,
     ghUser: login,
-    collectedAt: collectedAt,
-    window: {
-      since,
-      firstRun: !baseline,
-      openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
-    },
+    named: {forge: kind, host},
+    readOpen,
+    isCapped: scan.isCapped(),
+    htmlUrl: about.html_url,
     meta,
-    advisories: {},
     items,
-    discussions: {},
     // Forks and watchers are counted, never named: their lists are read whole, which /pickup's time
     // can't afford.
-    forks: null,
-    watchers: null,
-    stars: null,
     releases,
-    alerts: {},
-    ci: keepConclusion(ci, baseline)
-  };
-  const events = diff(baseline, snapshot, path);
-  return {
-    repo: path,
-    forge: kind,
-    host,
-    project,
-    absent: FORGEJO_ABSENT,
-    firstRun: !baseline,
-    ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
-    collectedAt: collectedAt,
-    events,
-    summary: {
-      events: events.length,
-      byKind: countBy(events, e => e.kind),
-      openItems: Object.values(items).filter(i => i.state === 'open').length,
-      advisoriesWithoutCve: 0,
-      stars: meta.stars,
-      forks: meta.forks,
-      commentScan: scanned >= LEAN_SCAN_CAP ? 'capped' : 'full'
-    },
-    errors,
-    snapshot
-  };
+    ci,
+    extra: {absent: FORGEJO_ABSENT}
+  });
 };
 
-const failedEntry = (kind, {path, host, project}, err) => ({
-  repo: path,
-  forge: kind,
-  host,
-  project,
-  error: {status: err.status ?? null, message: err.message},
-  events: [],
-  summary: {events: 0}
-});
+const namedOf = (kind, {path, host, project}) => ({repo: path, forge: kind, host, project});
 
 // One that not everyone can see is read only when `isOptedIn` takes its address. Resolves as `collectRepo` does.
 export const collectForgejo = async ({http = fetch, env = process.env, ...options}) => {
@@ -348,7 +269,7 @@ export const collectForgejo = async ({http = fetch, env = process.env, ...option
     if (saved === null) throw failure(`no token is saved for ${options.host}`, null);
     return await readRepo({...options, api: readerOf(saved, http).api, kind: 'forgejo'});
   } catch (err) {
-    return failedEntry('forgejo', options, err);
+    return failedEntry(namedOf('forgejo', options), err);
   }
 };
 
@@ -406,6 +327,6 @@ export const collectGitea = async ({gt = runGt, ...options}) => {
     const url = (await gtInstanceOf(options.host, gt)) ?? `https://${options.host}`;
     return await readRepo({...options, api: gtReaderOf(gt, url).api, kind: 'gitea'});
   } catch (err) {
-    return failedEntry('gitea', options, err);
+    return failedEntry(namedOf('gitea', options), err);
   }
 };

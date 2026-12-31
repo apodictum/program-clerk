@@ -224,7 +224,7 @@ export const readBaseline = async (api, project, kind = 'github') =>
 
 const sameRepo = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 
-export const countBy = (list, key) =>
+const countBy = (list, key) =>
   list.reduce((m, x) => {
     const k = key(x) ?? 'unknown';
     m[k] = (m[k] ?? 0) + 1;
@@ -309,8 +309,8 @@ export const latestComment = comments => {
 const COMMENT_SCAN_CAP = 60;
 // A lean collection, /pickup's, reads comments for this many moved items, the most-commented first:
 // a busy repository moves hundreds a day, at a call or two each, past /pickup's time.
-export const LEAN_SCAN_CAP = 15;
-export const DAY_MS = 864e5;
+const LEAN_SCAN_CAP = 15;
+const DAY_MS = 864e5;
 
 // Every change but a reaction moves an item's time, so an open item this collection did not read is
 // carried as stored.
@@ -365,31 +365,16 @@ export const withUnrun = (ci, unrun) =>
 const concluded = ci => ci?.conclusion ?? ci?.lastConclusion ?? null;
 
 // A run with no conclusion carries the last one, which the next is compared with.
-export const keepConclusion = (ci, baseline) => {
+const keepConclusion = (ci, baseline) => {
   const last = concluded(baseline?.ci);
   return ci && !ci.conclusion && last !== null ? {...ci, lastConclusion: last} : ci;
 };
 
-const readRepo = async ({
-  owner,
-  name,
-  project,
-  tracked = false,
-  isOptedIn = () => tracked,
-  baseline: stored = null,
-  sinceDays = 30,
-  starLogins = false,
-  ghUser,
-  host = GITHUB_HOST,
-  server = false,
-  lean = false,
-  fresh = false,
-  gh = runGh,
-  now = Date.now()
-}) => {
-  const {api, cursor, graphql} = readerOf(gh, host);
-  const repo = `${owner}/${name}`,
-    R = `repos/${owner}/${name}`;
+/**
+ * What a collection of any forge opens with: the baseline it is compared with, its times, and `guard`, which
+ * lists a part that failed in `errors` and answers its fallback.
+ */
+export const openCollection = ({stored, repo, sinceDays = 30, now}) => {
   // A diff across repositories would report every difference, so another repository's baseline is none.
   const baseline = stored && !sameRepo(stored.repo, repo) ? null : stored;
   const errors = [];
@@ -403,19 +388,162 @@ const readRepo = async ({
   };
   const collectedAt = new Date(now).toISOString();
   const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
+  return {stored, baseline, errors, guard, collectedAt, since};
+};
+
+/** The entry of a repository that only some people see, and no admin opted in. */
+export const privateEntry = (repo, project) => ({
+  repo,
+  project,
+  skipped: true,
+  reason: 'private',
+  events: [],
+  summary: {events: 0}
+});
+
+/** The entry of a repository that could not be read. */
+export const failedEntry = (named, err) => ({
+  ...named,
+  error: {status: err.status ?? null, message: err.message},
+  events: [],
+  summary: {events: 0}
+});
+
+// Beside GitHub, a forge's collection reads the comments of what moved alone. An item that has not moved
+// keeps what was read of it, and a first collection, which reports no movement, reads none.
+export const commentScan = ({baseline, guard}) => {
+  let scanned = 0;
+  return {
+    // `read` answers what it fills in of the record.
+    fill: async (record, old, where, read) => {
+      if (record.comments === 0) record.ownerCommented = false;
+      else if (old && old.updatedAt === record.updatedAt) {
+        record.lastComment = old.lastComment ?? null;
+        record.ownerCommented = old.ownerCommented ?? null;
+      } else if (baseline && scanned < LEAN_SCAN_CAP) {
+        ++scanned;
+        Object.assign(record, await guard(where, read, {}));
+      }
+    },
+    isCapped: () => scanned >= LEAN_SCAN_CAP
+  };
+};
+
+/** A release as GitHub's API, and Forgejo's and Gitea's, give one. */
+export const releaseOf = r => ({
+  tagName: r.tag_name,
+  name: r.name,
+  draft: Boolean(r.draft),
+  prerelease: Boolean(r.prerelease),
+  publishedAt: r.published_at ?? null,
+  htmlUrl: r.html_url
+});
+
+/**
+ * The entry of a collection, with the snapshot to store, from what it opened with and what its forge read.
+ * `named` tells both the forge and its host, and `extra` is the entry's own; a part with a default is one
+ * that a forge lacks or a collection of it does not read.
+ */
+export const closeCollection = (
+  {stored, baseline, errors, collectedAt, since},
+  {
+    repo,
+    project,
+    named = {},
+    extra = {},
+    ghUser,
+    readOpen,
+    isCapped,
+    htmlUrl,
+    publicOnly = false,
+    meta,
+    advisories = {},
+    items,
+    discussions = {},
+    forks = null,
+    watchers = null,
+    stars = null,
+    releases,
+    alerts = {},
+    ci
+  }
+) => {
+  const snapshot = {
+    repo,
+    ...named,
+    htmlUrl,
+    ghUser,
+    collectedAt,
+    ...(publicOnly ? {publicOnly} : {}),
+    window: {
+      since,
+      firstRun: !baseline,
+      openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
+    },
+    meta,
+    advisories,
+    items,
+    discussions,
+    forks,
+    watchers,
+    stars,
+    releases,
+    alerts,
+    ci: keepConclusion(ci, baseline)
+  };
+  const events = diff(baseline, snapshot, repo);
+  return {
+    repo,
+    ...named,
+    project,
+    ...extra,
+    firstRun: !baseline,
+    ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
+    collectedAt,
+    events,
+    summary: {
+      events: events.length,
+      byKind: countBy(events, e => e.kind),
+      openItems: Object.values(items).filter(i => i.state === 'open').length,
+      advisoriesWithoutCve: Object.values(advisories).filter(
+        a => a.state === 'published' && !a.cveId
+      ).length,
+      stars: meta.stars,
+      forks: meta.forks,
+      commentScan: isCapped ? 'capped' : 'full'
+    },
+    errors,
+    snapshot
+  };
+};
+
+const readRepo = async ({
+  owner,
+  name,
+  project,
+  tracked = false,
+  isOptedIn = () => tracked,
+  baseline: stored = null,
+  sinceDays,
+  starLogins = false,
+  ghUser,
+  host = GITHUB_HOST,
+  server = false,
+  lean = false,
+  fresh = false,
+  gh = runGh,
+  now = Date.now()
+}) => {
+  const {api, cursor, graphql} = readerOf(gh, host);
+  const repo = `${owner}/${name}`,
+    R = `repos/${owner}/${name}`;
+  const opened = openCollection({stored, repo, sinceDays, now});
+  const {baseline, guard, since} = opened;
 
   const repoMeta = await api(R);
   // By the address GitHub answers with: a repository that moved is no longer the one an admin listed.
   const isOpted = isOptedIn(repoMeta.full_name);
-  if (repoMeta.private && !isOpted)
-    return {
-      repo: repoMeta.full_name,
-      project,
-      skipped: true,
-      reason: 'private',
-      events: [],
-      summary: {events: 0}
-    };
+  if (repoMeta.private && !isOpted) return privateEntry(repoMeta.full_name, project);
   const meta = {
     stars: repoMeta.stargazers_count,
     forks: repoMeta.forks_count,
@@ -647,14 +775,7 @@ const readRepo = async ({
 
   const releases = {};
   for (const r of await guard('releases', () => api(`${R}/releases?per_page=30`), []))
-    releases[r.id] = {
-      tagName: r.tag_name,
-      name: r.name,
-      draft: Boolean(r.draft),
-      prerelease: Boolean(r.prerelease),
-      publishedAt: r.published_at ?? null,
-      htmlUrl: r.html_url
-    };
+    releases[r.id] = releaseOf(r);
 
   const alertSet = async (route, severity) => {
     try {
@@ -753,16 +874,14 @@ const readRepo = async ({
     null
   );
 
-  const snapshot = {
+  const withCve = unpublished.filter(a => a.cve_id).length;
+  return closeCollection(opened, {
     repo,
+    project,
+    ghUser,
+    readOpen,
+    isCapped: scanned >= scanCap,
     htmlUrl: repoMeta.html_url,
-    ghUser: ghUser,
-    collectedAt: collectedAt,
-    window: {
-      since,
-      firstRun: !baseline,
-      openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
-    },
     meta,
     advisories,
     items,
@@ -772,41 +891,20 @@ const readRepo = async ({
     stars,
     releases,
     alerts,
-    ci: keepConclusion(ci, baseline)
-  };
-  const events = diff(baseline, snapshot, repo);
-  const withCve = unpublished.filter(a => a.cve_id).length;
-  return {
-    repo,
-    ...(host === GITHUB_HOST ? {} : {host}),
-    project,
-    ...(server ? {absent: ['advisories']} : {}),
-    ...(unpublished.length > 0
-      ? {
-          withheld: {
-            what: `${plural(unpublished.length, 'unpublished security advisory', 'unpublished security advisories')}${withCve > 0 ? ` (${withCve} with a CVE)` : ''}`,
-            url: `${repoMeta.html_url}/security/advisories`
+    ci,
+    extra: {
+      ...(host === GITHUB_HOST ? {} : {host}),
+      ...(server ? {absent: ['advisories']} : {}),
+      ...(unpublished.length > 0
+        ? {
+            withheld: {
+              what: `${plural(unpublished.length, 'unpublished security advisory', 'unpublished security advisories')}${withCve > 0 ? ` (${withCve} with a CVE)` : ''}`,
+              url: `${repoMeta.html_url}/security/advisories`
+            }
           }
-        }
-      : {}),
-    firstRun: !baseline,
-    ...(baseline !== stored ? {replacedBaseline: stored.repo} : {}),
-    collectedAt: collectedAt,
-    events,
-    summary: {
-      events: events.length,
-      byKind: countBy(events, e => e.kind),
-      openItems: Object.values(items).filter(i => i.state === 'open').length,
-      advisoriesWithoutCve: Object.values(advisories).filter(
-        a => a.state === 'published' && !a.cveId
-      ).length,
-      stars: meta.stars,
-      forks: meta.forks,
-      commentScan: scanned >= scanCap ? 'capped' : 'full'
-    },
-    errors,
-    snapshot
-  };
+        : {})
+    }
+  });
 };
 
 // A private repository is read only when `isOptedIn` takes its address, or `tracked`. Resolves to the
@@ -816,13 +914,7 @@ export const collectRepo = async options => {
   try {
     return await readRepo(options);
   } catch (err) {
-    return {
-      repo: `${options.owner}/${options.name}`,
-      project: options.project,
-      error: {status: err.status ?? null, message: err.message},
-      events: [],
-      summary: {events: 0}
-    };
+    return failedEntry({repo: `${options.owner}/${options.name}`, project: options.project}, err);
   }
 };
 
