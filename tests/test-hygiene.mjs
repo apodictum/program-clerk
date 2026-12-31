@@ -1,6 +1,3 @@
-import {spawn} from 'node:child_process';
-import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {
   USAGE,
@@ -10,7 +7,7 @@ import {
   run
 } from '../plugins/program-clerk/scripts/lib/hygiene.mjs';
 import {editDistance} from '../plugins/program-clerk/scripts/lib/tag-distance.mjs';
-import {fakeServer, removeAll, scratch} from './helpers.mjs';
+import {fakeAccount, runScript} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const DAY_MS = 86_400_000;
@@ -39,26 +36,17 @@ const sectionsRoute =
   };
 
 const setUp = async (notes, routes = {}, pageMax = Infinity) => {
-  const dir = scratch();
-  const server = await fakeServer({
-    'GET /system/status': {body: {}},
-    'GET /sections': sectionsRoute(notes, pageMax),
-    ...routes
-  });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    CLAUDE_CODE_SESSION_ID: SESSION,
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
+  const {dir, server, env, done} = await fakeAccount(
+    {
+      'GET /system/status': {body: {}},
+      'GET /sections': sectionsRoute(notes, pageMax),
+      ...routes
+    },
+    {CLAUDE_CODE_SESSION_ID: SESSION}
+  );
   const lines = [];
   const lint = (argv, extra = {}) =>
     run(argv, {env: {...env, ...extra}, out: line => lines.push(line), now: () => NOW});
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
-  };
   return {dir, env, server, lint, lines, done};
 };
 
@@ -443,22 +431,7 @@ test('usage errors are TypeErrors, sent before any call; no key and a failed cal
   }
 });
 
-const ENTRY = fileURLToPath(new URL('../plugins/program-clerk/scripts/lint.mjs', import.meta.url));
-
-const runEntry = (args, env) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [ENTRY, ...args], {
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    child.on('error', reject);
-    child.on('close', code => resolve({code, stdout, stderr}));
-  });
+const runEntry = (args, env) => runScript('lint.mjs', args, {env});
 
 test('a lint of an account at its live reserve stops before its reads, and says why', async t => {
   const bucket = available => ({available, capacity: 1000});
@@ -486,27 +459,26 @@ test('the script runs as a process: exit 0, 1, and 2', async t => {
     note('topics/a.md', {body: '[[b]]'}),
     note('topics/b.md', {body: '[[c]]'})
   ]);
-  const all = {...process.env, ...env};
   try {
-    let r = await runEntry(['--quiet', '--category=wikilinks'], all);
+    let r = await runEntry(['--quiet', '--category=wikilinks'], env);
     t.deepEqual(
       [r.code, r.stdout.split(/\r?\n/), r.stderr],
       [1, ['wikilinks\ttopics/b.md\t[[c]]', ''], '']
     );
 
-    r = await runEntry(['--quiet', '--category=body'], all);
+    r = await runEntry(['--quiet', '--category=body'], env);
     t.deepEqual([r.code, r.stdout, r.stderr], [0, '', '']);
 
-    r = await runEntry(['--nope'], all);
+    r = await runEntry(['--nope'], env);
     t.equal(r.code, 2);
     t.matchString(r.stderr, /^unknown option: --nope\r?\nusage:/);
 
-    r = await runEntry([], {...all, PROGRAM_CLERK_KEY: ''});
+    r = await runEntry([], {...env, PROGRAM_CLERK_KEY: ''});
     t.equal(r.code, 2);
     t.matchString(r.stderr, /^no key/);
 
     server.routes['GET /sections'] = {status: 500, body: {code: 'boom'}};
-    r = await runEntry([], all);
+    r = await runEntry([], env);
     t.deepEqual([r.code, r.stdout], [2, '']);
     t.matchString(r.stderr, /^failed to load \/sections/);
   } finally {

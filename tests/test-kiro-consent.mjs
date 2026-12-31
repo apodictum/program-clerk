@@ -15,21 +15,21 @@ import {
 import {runsDir} from '../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {
-  SCRIPTS,
   hookEnv,
+  LINUX,
   makeRepo,
   removeAll,
   runHook,
   scratch,
-  slashed,
+  scriptPath,
+  SCRIPTS,
   standInPs
 } from './helpers.mjs';
 
 const S1 = 'sess_5ba7553f-1f0d-4f5e-9d3a-0c8f6f2f7b11';
 const S2 = 'sess_9219e63d-c26c-4375-840a-44e839450a1f';
 const AGENT = 'sess_007d10dc-0f07-4c63-9a66-0fb735ccfefc';
-const script = name => slashed(fileURLToPath(new URL(`${name}.mjs`, SCRIPTS)));
-const QUEUE = `node "${script('queue')}" list demo`;
+const QUEUE = `node "${scriptPath('queue')}" list demo`;
 
 // Kiro's own process, right above, as a person starts it.
 const CLI = 'kiro-cli chat';
@@ -71,8 +71,6 @@ const calls = toolCallId => ({
   status: 'pending'
 });
 const replies = content => ({type: 'assistant', content, operationType: 'Say'});
-
-const LINUX = {skip: process.platform !== 'linux'};
 
 test('someone can answer only for a call of a session whose turn was typed', t => {
   const {env, says, put, typed, done} = homeOf();
@@ -303,7 +301,7 @@ test("one question in the agent's reply, then the plugin's own scripts run unask
     const evil = makeRepo(join(home, 'evil'));
     for (const [command, more] of [
       [`${QUEUE} > x`],
-      [`node "${script('key')}" show`],
+      [`node "${scriptPath('key')}" show`],
       [QUEUE, {cwd: evil}],
       [QUEUE, {env: {NODE_OPTIONS: '--import=/tmp/x.mjs'}}]
     ])

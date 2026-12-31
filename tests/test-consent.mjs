@@ -4,27 +4,24 @@
 import test from 'tape-six';
 import {existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative, sep} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {isOwnCommand, wordsOf} from '../plugins/program-clerk/scripts/lib/consent.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {canAsk, yieldsInCopilot} from '../plugins/program-clerk/scripts/lib/copilot-home.mjs';
 import {
-  SCRIPTS,
   hookEnv,
   makeRepo,
+  POSIX,
   removeAll,
   runHook,
   scratch,
-  slashed,
+  scriptPath,
   standInPs
 } from './helpers.mjs';
 
 // Copilot's shell on Windows is PowerShell, whose commands the hook leaves to Copilot.
-const POSIX = {skip: process.platform === 'win32'};
 const COPILOT = ['--harness=copilot'];
 const S1 = '685e22c7-01ad-4185-953e-191688d8d2cc';
 const S2 = 'e8e158ab-f23e-466c-9faf-16bd7d45a304';
-const script = name => slashed(fileURLToPath(new URL(`${name}.mjs`, SCRIPTS)));
 
 /** A hook's environment under a Copilot CLI started with `args`. */
 const copilotEnv = (home, args = 'copilot') => {
@@ -123,20 +120,20 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
   symlinkSync(join(outside, 'gone'), join(temp, 'broken.md'));
   const env = {XDG_CACHE_HOME: join(home, 'cache')};
   const own = (command, cwd = repo) => isOwnCommand(command, {cwd, env, temp: [temp]});
-  const queue = `node "${script('queue')}"`;
+  const queue = `node "${scriptPath('queue')}"`;
   for (const command of [
-    `node "${script('digest')}"`,
+    `node "${scriptPath('digest')}"`,
     `${queue} list demo`,
     `${queue} file demo --title "A thing: one, two" --body-file ${temp}/body.md`,
     `${queue} file demo --title x --body-file=${temp}/body.md`,
     `${queue} file demo --title x --body-file in.md`,
-    `node ${script('wrap')} ${temp}/body.md --slug a`,
-    `node ${script('notes')} put topics/a.md --file in.md --title "A" --type permanent`,
-    `node ${script('handoff')} who`,
-    `node ${script('handoff')} verify h1 --file ${temp}/body.md --check "npm test" --exit 0`,
-    `node ${script('sweep/triage')} show --worksheet=${sheets}/w.json`,
-    `node ${script('sweep/triage')} show --worksheet=../cache/program-clerk/sweep/${S1}/w.json`,
-    `node ${script('sweep/compact')} execute --plan=${sheets}/w.json`
+    `node ${scriptPath('wrap')} ${temp}/body.md --slug a`,
+    `node ${scriptPath('notes')} put topics/a.md --file in.md --title "A" --type permanent`,
+    `node ${scriptPath('handoff')} who`,
+    `node ${scriptPath('handoff')} verify h1 --file ${temp}/body.md --check "npm test" --exit 0`,
+    `node ${scriptPath('sweep/triage')} show --worksheet=${sheets}/w.json`,
+    `node ${scriptPath('sweep/triage')} show --worksheet=../cache/program-clerk/sweep/${S1}/w.json`,
+    `node ${scriptPath('sweep/compact')} execute --plan=${sheets}/w.json`
   ])
     t.ok(own(command), command);
   for (const command of [
@@ -146,29 +143,29 @@ test("the plugin's own scripts, alone, on files the agent may read", POSIX, t =>
     `${queue} file demo --title x --body-file ../outside/secret`,
     `${queue} file demo --title x --body-file ${temp}/link.md`,
     `${queue} file demo --title x --body-file ${temp}/broken.md`,
-    `node ${script('wrap')} /etc/passwd`,
-    `node ${script('notes')} put topics/a.md --file ${outside}/secret --title A --type permanent`,
-    `node ${script('key')} show`,
-    `node ${script('mcp-headers')}`,
-    `node ${script('hooks/brief')}`,
-    `node ${script('handoff')} remove ${repo}`,
-    `node ${script('handoff')} verify h1 --from ${repo} --check "npm test" --exit 0`,
-    `node ${script('handoff')} verify h1 --file ${outside}/secret --check "npm test" --exit 0`,
-    `node ${script('sweep/sweep')} next --state=${temp}/body.md`,
-    `node ${script('sweep/compact')} execute projects/x/logs --plan=plan.json`,
-    `node ${script('sweep/compact')} release --plan ${temp}/body.md`,
+    `node ${scriptPath('wrap')} /etc/passwd`,
+    `node ${scriptPath('notes')} put topics/a.md --file ${outside}/secret --title A --type permanent`,
+    `node ${scriptPath('key')} show`,
+    `node ${scriptPath('mcp-headers')}`,
+    `node ${scriptPath('hooks/brief')}`,
+    `node ${scriptPath('handoff')} remove ${repo}`,
+    `node ${scriptPath('handoff')} verify h1 --from ${repo} --check "npm test" --exit 0`,
+    `node ${scriptPath('handoff')} verify h1 --file ${outside}/secret --check "npm test" --exit 0`,
+    `node ${scriptPath('sweep/sweep')} next --state=${temp}/body.md`,
+    `node ${scriptPath('sweep/compact')} execute projects/x/logs --plan=plan.json`,
+    `node ${scriptPath('sweep/compact')} release --plan ${temp}/body.md`,
     `node ${temp}/scripts/queue.mjs list demo`,
-    `node --require ${temp}/body.md ${script('queue')} list demo`,
+    `node --require ${temp}/body.md ${scriptPath('queue')} list demo`,
     `X=1 ${queue} list demo`,
     `env ${queue} list demo`,
-    `nodejs ${script('queue')} list demo`,
+    `nodejs ${scriptPath('queue')} list demo`,
     'node',
     ''
   ])
     t.notOk(own(command), command);
   t.notOk(own(`${queue} list demo`, outside), 'in no checkout');
   t.notOk(
-    own(`node ${script('sweep/triage')} show --worksheet=${text}`, deep),
+    own(`node ${scriptPath('sweep/triage')} show --worksheet=${text}`, deep),
     "a sheet's path is read from the command's folder"
   );
   removeAll(home);
@@ -263,7 +260,7 @@ test(
     const home = scratch();
     const repo = makeRepo(join(home, 'repo'));
     const env = copilotEnv(home);
-    const command = `node "${script('queue')}" list demo`;
+    const command = `node "${scriptPath('queue')}" list demo`;
     let calls = 0;
     const call = (sessionId, more = {}) => ({
       sessionId,
@@ -356,7 +353,7 @@ test('a headless run is never asked, and takes the Yes given before', POSIX, asy
     cwd: repo,
     toolCallId: 'c1',
     toolName: 'bash',
-    toolArgs: {command: `node ${script('digest')}`}
+    toolArgs: {command: `node ${scriptPath('digest')}`}
   };
   logOf(home, S1, [SENT, HEADLESS]);
   let r = await runHook('own-scripts.mjs', payload, env, COPILOT);

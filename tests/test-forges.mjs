@@ -8,7 +8,7 @@ import {
 } from '../plugins/program-clerk/scripts/lib/forges/index.mjs';
 import {remoteOf} from '../plugins/program-clerk/scripts/lib/forges/remote.mjs';
 import {instanceOf, saveForgeToken} from '../plugins/program-clerk/scripts/lib/forge-tokens.mjs';
-import {removeAll, scratch} from './helpers.mjs';
+import {withStateHome} from './forge-helpers.mjs';
 
 const SERVER = 'github.example.com';
 const SELF = 'gitlab.example.com';
@@ -98,14 +98,13 @@ test('gitlab.com is known from the address with its groups, a self-managed host 
 });
 
 test("a self-hosted host is placed by the trackers, then by the person's CLI logins", async t => {
-  const home = scratch();
-  try {
+  await withStateHome(async env => {
     const asked = [];
     const cli = (gh, glab) => ({
       gh: async args => (asked.push(`gh ${args.join(' ')}`), {code: gh}),
       glab: async args => (asked.push(`glab ${args.join(' ')}`), {code: glab}),
       gt: async args => (asked.push(`gt ${args.join(' ')}`), {code: 1, out: '', err: ''}),
-      env: {XDG_STATE_HOME: home}
+      env
     });
     const none = {trackers: []};
     t.equal((await placeRemote('git@github.com:o/r.git', none, cli(0, 0))).forge.kind, 'github');
@@ -141,17 +140,13 @@ test("a self-hosted host is placed by the trackers, then by the person's CLI log
       'once each CLI has said so'
     );
     t.equal(await placeRemote('', none, cli(0, 0)), null, 'no remote');
-  } finally {
-    removeAll(home);
-  }
+  });
 });
 
 test('Codeberg is known from its address, a Forgejo host by its saved token before any CLI', async t => {
   t.equal(forgeOfRemote('https://codeberg.org/o/r.git').forge.kind, 'forgejo');
   t.equal(forgeOfRemote('git@codeberg.org:group/sub/r.git'), null, 'Forgejo has no nested groups');
-  const home = scratch();
-  try {
-    const env = {XDG_STATE_HOME: home};
+  await withStateHome(async env => {
     const asked = [];
     const cli = {
       gh: async args => (asked.push(args.join(' ')), {code: 1}),
@@ -181,9 +176,7 @@ test('Codeberg is known from its address, a Forgejo host by its saved token befo
       forgeOf('forgejo').loginLine('signed-out', 'h'),
       /^h refused the token saved for it/
     );
-  } finally {
-    removeAll(home);
-  }
+  });
 });
 
 test('gitea.com is known from its address, a Gitea host by the instance gt keeps', async t => {

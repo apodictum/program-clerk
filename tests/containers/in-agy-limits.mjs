@@ -23,7 +23,7 @@ const PROJECT = 'pc-test-sandbox';
 const mcp = await mcpStandIn(null, {tools: ['write_file', 'read_file']});
 const {model, tui, check, open, go, headless, finish} = await agyStage(
   PROJECT,
-  {'GET /system/resume-brief': BRIEF, 'POST /notes/query': {body: {items: [], total: 0}}},
+  {'GET /system/resume-brief': BRIEF},
   {server: {serverUrl: mcp.url}}
 );
 

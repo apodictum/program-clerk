@@ -1,12 +1,21 @@
 // With the payloads Kiro CLI 3.10.0 sent a probe Power.
 
-import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
-import {join} from 'node:path';
+import {existsSync, readFileSync} from 'node:fs';
+import {join, relative} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test from 'tape-six';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {
+  checkTwoSessions,
+  differing,
+  fakeServer,
+  hookEnv,
+  removeAll,
+  runHook,
+  scratch,
+  slashed
+} from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PLUGIN = join(ROOT, 'plugins/program-clerk');
@@ -140,85 +149,44 @@ test("the package's manifest, hooks, and MCP server, each on Agent Plugins 1.1",
   });
 });
 
-const filesOf = dir =>
-  readdirSync(dir, {recursive: true})
-    .filter(name => statSync(join(dir, name)).isFile())
-    .map(name => name.replace(/\\/g, '/'))
-    .sort();
-
 test("this package's copies, and Copilot's, are the plugin's, byte for byte", t => {
   for (const [target, folders] of [
     // Kiro takes no agent from a package: the sweep's read their rules in these.
     [PACKAGE, ['scripts', 'skills', 'agents']],
     [join(ROOT, 'copilot/program-clerk'), ['scripts', 'skills']]
   ])
-    for (const folder of folders) {
-      const source = filesOf(join(PLUGIN, folder));
-      t.deepEqual(filesOf(join(target, folder)), source, `${folder}: run npm run packages`);
-      const differ = source.filter(
-        name =>
-          existsSync(join(target, folder, name)) &&
-          !readFileSync(join(PLUGIN, folder, name)).equals(readFileSync(join(target, folder, name)))
+    for (const folder of folders)
+      t.deepEqual(
+        differing(join(PLUGIN, folder), join(target, folder)),
+        [],
+        `${slashed(relative(ROOT, target))}/${folder}: run npm run packages`
       );
-      t.deepEqual(differ, [], `${folder}: run npm run packages`);
-    }
 });
 
 const fromPackage = name => pathToFileURL(join(PACKAGE, 'scripts/hooks', name)).href;
 
-const settingsRoute = {
-  'POST /notes/query': ({json}) =>
-    json?.folder === 'program-clerk'
-      ? {body: {folder: 'program-clerk', items: [], total: 0}}
-      : {body: {items: []}}
-};
-
 test("the package's hooks with Kiro's payloads: the start's context, a second session refused", async t => {
-  const home = scratch();
-  const repo = makeRepo(join(home, 'repo'));
-  const key = `repo:github.com/example/repo@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute);
-  try {
-    const env = hookEnv(home, server.base);
-    const start = {hook_event_name: 'SessionStart', session_id: S1, cwd: repo};
-    let r = await runHook(fromPackage('lease-claim.mjs'), start, env, AP);
-    t.equal(server.holderOf(key), `${host}/5ba7553f`, 'the first session claims its checkout');
-    t.matchString(JSON.parse(r.stdout).additional_context, /^\[pc\] lease: .*claimed \(cwd\)/);
-    const claim = server.requests.find(q => q.path === '/leases/claim');
-    t.equal(claim?.json.ttlSeconds, 1200, 'a lease that lapses with no session end');
-    t.matchString(
-      claim?.agent,
-      /^program-clerk-plugin\/\d+\.\d+\.\d+ \(agent-plugins\)$/,
-      "the package's version, from its own plugin.json"
-    );
-
-    const target = join(repo, 'a.md');
-    const write = (session, profile) =>
-      toolCall(session, repo, 'fs_write', {path: target, text: 'hi'}, profile);
-    r = await runHook(
-      fromPackage('lease-gate.mjs'),
-      write(S2, modify({kind: 'write', path: target})),
-      env,
-      AP
-    );
-    t.deepEqual([r.code, r.stderr], [0, ''], 'refused by its answer, exit 0');
-    const answer = JSON.parse(r.stdout);
-    t.equal(answer.decision, 'deny');
-    t.matchString(answer.reason, new RegExp(`^Edit blocked: .* is held by ${host}/5ba7553f\\.`));
-
-    r = await runHook(fromPackage('lease-gate.mjs'), write(S2), env, AP);
-    t.deepEqual([r.code, r.stdout], [0, ''], 'a call with no file.modify profile goes through');
-    r = await runHook(
-      fromPackage('lease-gate.mjs'),
-      write(S1, modify({kind: 'write', path: target})),
-      env,
-      AP
-    );
-    t.deepEqual([r.code, r.stdout], [0, ''], "the holder's own edit: no opinion");
-  } finally {
-    await server.close();
-    removeAll(home);
-  }
+  const write = (session, repo, profile) =>
+    toolCall(session, repo, 'fs_write', {path: join(repo, 'a.md'), text: 'hi'}, profile);
+  await checkTwoSessions(
+    t,
+    {
+      harness: 'agent-plugins',
+      hookOf: fromPackage,
+      sessions: [S1, S2],
+      holder: '5ba7553f',
+      ttlSeconds: 1200,
+      start: repo => ({hook_event_name: 'SessionStart', session_id: S1, cwd: repo}),
+      edit: (session, repo) =>
+        write(session, repo, modify({kind: 'write', path: join(repo, 'a.md')})),
+      lineOf: answer => answer.additional_context,
+      refusalOf: answer => [answer.decision, answer.reason]
+    },
+    async ({repo, run}) => {
+      const r = await run('lease-gate.mjs', write(S2, repo));
+      t.deepEqual([r.code, r.stdout], [0, ''], 'a call with no file.modify profile goes through');
+    }
+  );
 });
 
 test("Kiro's agent is told the skill a typed command names, and the plugin's folder", async t => {

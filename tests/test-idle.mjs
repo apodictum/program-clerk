@@ -326,8 +326,6 @@ const FORMS = {
   }
 };
 
-const settings = {'POST /notes/query': {body: {items: [], total: 0}}};
-
 for (const [name, form] of Object.entries(FORMS))
   test(
     `${name}: an idle session hands its checkout over, and one at work keeps it`,
@@ -337,7 +335,7 @@ for (const [name, form] of Object.entries(FORMS))
       const home = scratch();
       const repo = makeRepo(join(home, 'repo'));
       const key = `repo:github.com/example/repo@${host}:${repo}`;
-      const server = await fakeServer(settings);
+      const server = await fakeServer();
       const env = hookEnv(home, server.base, form.env(home));
       const run = async (hook, payload) => {
         const {code, stdout, stderr} = await runHook(`${hook}.mjs`, payload, env, [
@@ -396,7 +394,7 @@ test('an edit in the checkout of an idle session goes through, and the session k
   const [repo, other] = ['repo', 'other'].map(name => makeRepo(join(home, name)));
   const key = `repo:github.com/example/repo@${host}:${repo}`;
   const {env: envOf, start, edit, says} = FORMS.codex;
-  const server = await fakeServer(settings);
+  const server = await fakeServer();
   const env = hookEnv(home, server.base, envOf(home));
   const run = (hook, payload) => runHook(`${hook}.mjs`, payload, env, ['--harness=codex']);
   // From B's own checkout, into A's.
@@ -601,7 +599,7 @@ test('an end with no start before it says nothing, as where an update renamed th
 test("another agent's session keeps its checkout, idle or not", async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer(settings);
+  const server = await fakeServer();
   const {codex, copilot} = FORMS;
   const env = hookEnv(home, server.base, {...codex.env(home), ...copilot.env(home)});
   try {

@@ -5,8 +5,7 @@ import {sessionsScript} from './sessions-script.mjs';
 import {BRIEF} from './stand-in.mjs';
 
 const stage = await grokStage('pc-test-sandbox', {
-  'GET /system/resume-brief': BRIEF,
-  'POST /notes/query': {body: {items: [], total: 0}}
+  'GET /system/resume-brief': BRIEF
 });
 const {model} = stage;
 

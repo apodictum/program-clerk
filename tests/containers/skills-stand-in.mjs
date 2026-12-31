@@ -94,7 +94,6 @@ const reflectRoutes = {
     sent.push(json);
     return {status: 201, body: {id: `p-${sent.length}`}};
   },
-  'POST /notes/query': {body: {items: []}},
   'POST /resolve': {body: {items: [{filePath: `projects/${PROJECT}/queue/_about.md`}]}},
   [`PUT /notes/projects/${PROJECT}/queue/*`]: ({json}) => {
     sent.push({inbox: json.frontmatter.title, body: json.body});
@@ -330,7 +329,6 @@ const sweepRoutes = {
   ),
   'GET /system/status': {body: {ok: true}},
   'GET /suggestions/summary': () => ({body: {byKind: pendingByKind()}}),
-  'POST /notes/query': {body: {items: []}},
   'GET /notes/projects/': {body: {files: [`${PROJECT}/`]}},
   'POST /maintenance/cleanup-lint': {body: {removed: 0}},
   'POST /maintenance/embed-pending': {body: {embedded: 0}},

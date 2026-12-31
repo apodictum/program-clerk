@@ -29,8 +29,7 @@ try {
 } catch {}
 mkdirSync(SESSIONS_DIR);
 const api = await fakeServer({
-  'GET /system/resume-brief': BRIEF,
-  'POST /notes/query': {body: {items: [], total: 0}}
+  'GET /system/resume-brief': BRIEF
 });
 const env = {DEVIN_SESSIONS_DIR: SESSIONS_DIR, PROGRAM_CLERK_URL: api.base, TERM: 'xterm-256color'};
 const devin = args => run(DEVIN, args, {env: {...process.env, ...env}});

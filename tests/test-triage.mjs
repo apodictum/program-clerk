@@ -1,8 +1,6 @@
-import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {ApiError} from '../plugins/program-clerk/scripts/lib/sweep-api.mjs';
 import {USAGE, run} from '../plugins/program-clerk/scripts/lib/triage.mjs';
@@ -14,26 +12,21 @@ import {
   reportPathFor,
   worksheetPathFor
 } from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
-import {fakeServer, removeAll, scratch} from './helpers.mjs';
 import {suggestionRoutes} from './suggestions.mjs';
+import {fakeAccount, runScript} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 
 const setUp = async (rows = [], routes = {}) => {
-  const dir = scratch();
   const store = new Map(rows.map(r => [r.id, {claimedBy: null, token: null, ...r}]));
-  const server = await fakeServer({
-    'GET /system/status': {body: {ok: true, allowance: null}},
-    ...suggestionRoutes(store),
-    ...routes
-  });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    CLAUDE_CODE_SESSION_ID: SESSION,
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
+  const {dir, server, env, done} = await fakeAccount(
+    {
+      'GET /system/status': {body: {ok: true, allowance: null}},
+      ...suggestionRoutes(store),
+      ...routes
+    },
+    {CLAUDE_CODE_SESSION_ID: SESSION}
+  );
   const lines = [];
   const warnings = [];
   const triage = (argv, extra = {}) =>
@@ -52,10 +45,6 @@ const setUp = async (rows = [], routes = {}) => {
     asked()
       .slice(from)
       .map(r => `${r.method} ${r.url}`);
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
-  };
   return {dir, env, store, server, triage, lines, warnings, lapse, take, asked, calls, done};
 };
 
@@ -915,35 +904,17 @@ test('a failed call names its status and code; the ApiError rides on cause', asy
   }
 });
 
-const ENTRY = fileURLToPath(
-  new URL('../plugins/program-clerk/scripts/sweep/triage.mjs', import.meta.url)
-);
-
-const runEntry = (args, env) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [ENTRY, ...args], {
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    child.on('error', reject);
-    child.on('close', code => resolve({code, stdout, stderr}));
-  });
+const runEntry = (args, env) => runScript('sweep/triage.mjs', args, {env});
 
 test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
   const setup = await setUp([...TAG_ROWS, ...EDGE_ROWS], EDGE_FM);
   const {dir, env, take, done} = setup;
-  const all = {...process.env, ...env};
   try {
-    let r = await runEntry(['prepare', 'edgeType'], all);
+    let r = await runEntry(['prepare', 'edgeType'], env);
     t.deepEqual([r.code, r.stderr], [0, '']);
     t.equal(JSON.parse(r.stdout).items.length, 2);
 
-    r = await runEntry(['prepare', 'nope'], all);
+    r = await runEntry(['prepare', 'nope'], env);
     t.equal(r.code, 2);
     t.matchString(r.stderr, /^kind must be one of /);
 
@@ -955,7 +926,7 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
         `--worksheet=${worksheet}`,
         `--decisions=${decide(dir, {zz: 'accept'})}`
       ],
-      all
+      env
     );
     t.deepEqual([r.code, r.stdout], [3, '']);
     t.matchString(r.stderr, /not in the worksheet: zz/);
@@ -968,7 +939,7 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
         `--worksheet=${worksheet}`,
         `--decisions=${decide(dir, {s1: 'accept', s2: 'accept', s3: 'accept'})}`
       ],
-      all
+      env
     );
     t.equal(r.code, 1);
     t.match(JSON.parse(r.stdout), {accepted: 2, failures: [{where: 'resolve:s2'}]});

@@ -20,7 +20,7 @@ import {
   renewsUntilOf,
   saidLine
 } from '../plugins/program-clerk/scripts/lib/renew.mjs';
-import {fakeServer, hookEnv, removeAll, runHook, scratch, waitFor} from './helpers.mjs';
+import {fakeAccount, hookEnv, runHook, waitFor} from './helpers.mjs';
 
 const KEY_ID = 'pck_AbCdEfGh';
 const MACHINE = '0123456789abcdef0123456789abcdef';
@@ -41,14 +41,12 @@ const RENEWED = {
 };
 
 const setup = async (routes = {}) => {
-  const home = scratch();
-  const server = await fakeServer({'GET /keys/me': {body: {keyId: 'AbCdEfGh'}}, ...routes});
-  const env = {
-    XDG_STATE_HOME: join(home, 'state'),
-    XDG_CACHE_HOME: join(home, 'cache'),
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_RETRY_DELAYS: '20 20'
-  };
+  const {
+    dir: home,
+    server,
+    done
+  } = await fakeAccount({'GET /keys/me': {body: {keyId: 'AbCdEfGh'}}, ...routes});
+  const env = hookEnv(home, null, {PROGRAM_CLERK_URL: server.base});
   mkdirSync(join(home, 'state', 'program-clerk'), {recursive: true});
   writeFileSync(personKeyFileOf(env), `${FIRST}\n`);
   const keyNow = () => readFileSync(personKeyFileOf(env), 'utf8').trim();
@@ -59,10 +57,6 @@ const setup = async (routes = {}) => {
   const renew = (opts = {}) =>
     renewKey(connectionOf(env), {env, machineId: MACHINE, deadline: Date.now() + 3000, ...opts});
   const renewals = () => server.requests.filter(r => r.path === '/keys/renew');
-  const done = async () => {
-    await server.close();
-    removeAll(home);
-  };
   return {home, server, env, keyNow, pendingNow, renew, renewals, done};
 };
 

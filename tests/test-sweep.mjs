@@ -1,13 +1,12 @@
-import {spawn, spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {hostname, tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {ALL_KINDS, optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {startOf} from '../plugins/program-clerk/scripts/lib/sweep-prompts.mjs';
-import {fakeServer, makeRepo, NO_HOME, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeAccount, makeRepo, POSIX, removeAll, runHook, runScript, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
 
@@ -16,37 +15,32 @@ const writesLong = async (api, file) => {
   writeJson(file, {failures: Array.from({length: 500}, () => 'conflict')});
 };
 
-test(
-  'a file of a sweep is replaced whole or not at all',
-  {skip: process.platform === 'win32'},
-  t => {
-    const dir = scratch();
-    const file = join(dir, 'report.json');
-    const api = new URL('../plugins/program-clerk/scripts/lib/sweep-api.mjs', import.meta.url).href;
-    const code = `(${writesLong})(${JSON.stringify(api)}, ${JSON.stringify(file)})`;
-    // No file past a kilobyte, as on a disk that fills up.
-    const limited = limit => {
-      const {status, signal} = spawnSync('bash', [
-        ...['-c', `ulimit -c 0; ${limit}exec "$0" -e "$1"`],
-        ...[process.execPath, code]
-      ]);
-      return signal ?? status;
-    };
-    try {
-      writeFileSync(file, '{"failures": []}');
-      t.notEqual(limited('ulimit -f 1; '), 0, 'the write fails');
-      t.equal(readFileSync(file, 'utf8'), '{"failures": []}', 'and the old text stands');
-      t.equal(limited(''), 0);
-      t.equal(JSON.parse(readFileSync(file, 'utf8')).failures.length, 500);
-    } finally {
-      removeAll(dir);
-    }
+test('a file of a sweep is replaced whole or not at all', POSIX, t => {
+  const dir = scratch();
+  const file = join(dir, 'report.json');
+  const api = new URL('../plugins/program-clerk/scripts/lib/sweep-api.mjs', import.meta.url).href;
+  const code = `(${writesLong})(${JSON.stringify(api)}, ${JSON.stringify(file)})`;
+  // No file past a kilobyte, as on a disk that fills up.
+  const limited = limit => {
+    const {status, signal} = spawnSync('bash', [
+      ...['-c', `ulimit -c 0; ${limit}exec "$0" -e "$1"`],
+      ...[process.execPath, code]
+    ]);
+    return signal ?? status;
+  };
+  try {
+    writeFileSync(file, '{"failures": []}');
+    t.notEqual(limited('ulimit -f 1; '), 0, 'the write fails');
+    t.equal(readFileSync(file, 'utf8'), '{"failures": []}', 'and the old text stands');
+    t.equal(limited(''), 0);
+    t.equal(JSON.parse(readFileSync(file, 'utf8')).failures.length, 500);
+  } finally {
+    removeAll(dir);
   }
-);
+});
 
 // The test sets the counts: `by` the suggestion kinds, `unenriched` and `folders` the lint's.
 const setUp = async () => {
-  const dir = scratch();
   const world = {
     by: {},
     unenriched: 0,
@@ -60,80 +54,70 @@ const setUp = async () => {
     written: {},
     allowance: null
   };
-  const server = await fakeServer({
-    'GET /system/lint': () => ({
-      body: {
-        ok: !world.failing,
-        totalIssues: world.failing ? 1 : 0,
-        coverage: {
-          enrichment: {
-            unenriched: world.unenriched,
-            unenrichedRecords: world.backfill,
-            // The server judges a summary stale only where there is one.
-            folders: world.folders.map(folder => ({summary: true, ...folder}))
-          }
-        },
-        checks: {
-          oversizedSummaries: {
-            count: world.oversized,
-            samples: world.oversizedIds.map(id => ({id}))
+  const {dir, server, env, done} = await fakeAccount(
+    {
+      'GET /system/lint': () => ({
+        body: {
+          ok: !world.failing,
+          totalIssues: world.failing ? 1 : 0,
+          coverage: {
+            enrichment: {
+              unenriched: world.unenriched,
+              unenrichedRecords: world.backfill,
+              // The server judges a summary stale only where there is one.
+              folders: world.folders.map(folder => ({summary: true, ...folder}))
+            }
           },
-          broken_links: {count: world.failing ? 1 : 0, samples: world.failing ? ['a.md'] : []},
-          sizeBound: {
-            count: 1,
-            advisory: true,
-            samples: [{filePath: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}]
+          checks: {
+            oversizedSummaries: {
+              count: world.oversized,
+              samples: world.oversizedIds.map(id => ({id}))
+            },
+            broken_links: {count: world.failing ? 1 : 0, samples: world.failing ? ['a.md'] : []},
+            sizeBound: {
+              count: 1,
+              advisory: true,
+              samples: [{filePath: 'big.md', role: 'x', bytes: 9, bound: 1, remedy: 'split'}]
+            }
           }
         }
+      }),
+      'GET /suggestions/summary': () => ({body: {byKind: world.by}}),
+      'GET /system/status': () => ({body: {ok: true, allowance: world.allowance}}),
+      'POST /maintenance/cleanup-lint': {body: {removed: 0}},
+      'POST /maintenance/embed-pending': () =>
+        world.embedFails
+          ? {status: 500, body: {code: 'internalError', error: 'the embedder is out'}}
+          : {body: {embedded: 0}},
+      'POST /maintenance/gc-tags': {body: {tags: []}},
+      'GET /sections/*': ({url}) => {
+        const [, , id] = url.pathname.split('/');
+        const derived_at = world.summaries[id];
+        return {body: {frontmatter: derived_at ? {agent: {summary: 's', derived_at}} : {}}};
+      },
+      'GET /sections': ({url}) => {
+        const dir = url.searchParams.get('filePrefix');
+        const items = [
+          ...Array.from({length: world.written[dir] ?? 0}, (_, i) => ({filePath: `${dir}${i}.md`})),
+          {filePath: `${dir}_about.md`},
+          {filePath: `${dir}archive/old.md`}
+        ];
+        return {
+          body: {items: items.slice(Number(url.searchParams.get('offset'))), total: items.length}
+        };
+      },
+      'GET /suggestions': ({url}) => {
+        const items = world.pending[url.searchParams.get('kind')] ?? [];
+        const offset = Number(url.searchParams.get('offset') ?? 0);
+        return {body: {items: items.slice(offset), total: items.length}};
       }
-    }),
-    'GET /suggestions/summary': () => ({body: {byKind: world.by}}),
-    'GET /system/status': () => ({body: {ok: true, allowance: world.allowance}}),
-    'POST /maintenance/cleanup-lint': {body: {removed: 0}},
-    'POST /maintenance/embed-pending': () =>
-      world.embedFails
-        ? {status: 500, body: {code: 'internalError', error: 'the embedder is out'}}
-        : {body: {embedded: 0}},
-    'POST /maintenance/gc-tags': {body: {tags: []}},
-    'GET /sections/*': ({url}) => {
-      const [, , id] = url.pathname.split('/');
-      const derived_at = world.summaries[id];
-      return {body: {frontmatter: derived_at ? {agent: {summary: 's', derived_at}} : {}}};
     },
-    'GET /sections': ({url}) => {
-      const dir = url.searchParams.get('filePrefix');
-      const items = [
-        ...Array.from({length: world.written[dir] ?? 0}, (_, i) => ({filePath: `${dir}${i}.md`})),
-        {filePath: `${dir}_about.md`},
-        {filePath: `${dir}archive/old.md`}
-      ];
-      return {
-        body: {items: items.slice(Number(url.searchParams.get('offset'))), total: items.length}
-      };
-    },
-    'GET /suggestions': ({url}) => {
-      const items = world.pending[url.searchParams.get('kind')] ?? [];
-      const offset = Number(url.searchParams.get('offset') ?? 0);
-      return {body: {items: items.slice(offset), total: items.length}};
-    }
-  });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    CLAUDE_CODE_SESSION_ID: SESSION,
-    ...NO_HOME,
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state'),
-    CLAUDE_CONFIG_DIR: join(dir, 'claude')
-  };
+    {CLAUDE_CODE_SESSION_ID: SESSION}
+  );
   const sweep = async argv => {
     const lines = [];
     await run(argv, {env, cwd: dir, out: text => lines.push(text)});
     return JSON.parse(lines.join('\n'));
-  };
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
   };
   return {dir, env, server, world, sweep, done};
 };
@@ -776,8 +760,7 @@ test("the sweep's agents run on the model named for it, then the person's own, t
     await t.rejects(sweep(['begin', '--model=']), TypeError);
     await t.rejects(sweep(['begin', '--model=a b']), TypeError);
 
-    const started = model =>
-      runHook('session-mark.mjs', {session_id: SESSION, model}, {...process.env, ...env});
+    const started = model => runHook('session-mark.mjs', {session_id: SESSION, model}, env);
     await started('claude-opus-5-5');
     t.equal((await sweep(['begin', '--model=current'])).model, 'opus', "the session's");
     await started('glm-5');
@@ -1296,26 +1279,12 @@ test('the done report says what the sweep cost, where the session keeps a transc
 
 test('the script runs as a process: a usage error exits 2, no key exits 1', async t => {
   const {env, done} = await setUp();
-  const script = fileURLToPath(
-    new URL('../plugins/program-clerk/scripts/sweep/sweep.mjs', import.meta.url)
-  );
-  const runScript = (args, extra) =>
-    new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [script, ...args], {
-        env: {...process.env, ...env, ...extra},
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true
-      });
-      let stderr = '';
-      child.stderr.on('data', chunk => (stderr += chunk));
-      child.on('error', reject);
-      child.on('close', code => resolve({code, stderr}));
-    });
+  const started = (args, more) => runScript('sweep/sweep.mjs', args, {env: {...env, ...more}});
   try {
-    let r = await runScript(['start'], {});
+    let r = await started(['start']);
     t.equal(r.code, 2);
     t.matchString(r.stderr, /^unknown command: start\r?\nusage:/);
-    r = await runScript(['begin', '--dry-run'], {PROGRAM_CLERK_KEY: ''});
+    r = await started(['begin', '--dry-run'], {PROGRAM_CLERK_KEY: ''});
     t.equal(r.code, 1);
     t.matchString(r.stderr, /^no key/);
   } finally {

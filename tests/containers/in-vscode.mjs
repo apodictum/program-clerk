@@ -14,8 +14,7 @@ const ALLOW = 'Allow Once';
 const SEEN_MS = 11_000;
 
 const stage = await copilotStage(PROJECT, {
-  'GET /system/resume-brief': BRIEF,
-  'POST /notes/query': {body: {items: [], total: 0}}
+  'GET /system/resume-brief': BRIEF
 });
 const {api, check, cwd, env, model, pkg} = stage;
 console.log('VS Code:', run('code', ['--version']).split(/\r?\n/)[0]);

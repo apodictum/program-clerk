@@ -24,7 +24,6 @@ const cwd = makeSandbox(PROJECT);
 const api = await fakeServer({
   'GET /system/resume-brief': BRIEF,
   'GET /notes/projects/': {body: {files: [`${PROJECT}/`]}},
-  'POST /notes/query': {body: {items: [], total: 0}},
   'POST /resolve': {body: {items: [{filePath: `projects/${PROJECT}/queue/_about.md`}]}},
   [`PUT /notes/projects/${PROJECT}/queue/*`]: {body: {}}
 });

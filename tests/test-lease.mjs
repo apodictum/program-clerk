@@ -12,13 +12,14 @@ import {
 } from 'node:fs';
 import {delimiter, dirname, join} from 'node:path';
 import {
-  DEAD,
   contextOf,
+  DEAD,
   fakeServer,
   git,
   hookEnv,
   host,
   makeRepo,
+  POSIX,
   removeAll,
   runHook,
   scratch,
@@ -253,7 +254,7 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const key = `${ROLE}@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
 
   let r = await runHook('lease-claim.mjs', start(repo, S1), env);
@@ -336,12 +337,12 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
 // A git that names each of its runs in a file. Windows runs no sh script as git.
 test(
   "an edit in the session's own checkout asks git nothing, and one that leads elsewhere does",
-  {skip: process.platform === 'win32'},
+  POSIX,
   async t => {
     const home = scratch();
     const repo = makeRepo(join(home, 'repo'));
     const other = makeRepo(join(home, 'other'));
-    const server = await fakeServer(settingsRoute(undefined));
+    const server = await fakeServer();
     const bin = join(home, 'bin');
     const log = join(home, 'git.log');
     mkdirSync(bin);
@@ -394,7 +395,7 @@ test('the gate and the after-tool hook keep a session lease alive', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const key = `${ROLE}@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   const elsewhere = slashed(home);
 
@@ -466,7 +467,6 @@ test('an outage costs a hook its budget once, and the tool calls after it one ch
   const repo = makeRepo(join(home, 'repo'));
   let out = () => new Promise(() => {});
   const server = await fakeServer({
-    ...settingsRoute(undefined),
     'GET /leases': () => out(),
     'GET /system/notices': () => out()
   });
@@ -508,7 +508,7 @@ test('a stranded release is finished by the next session, and a lost lease is sa
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const key = `${ROLE}@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
 
   await runHook('lease-claim.mjs', start(repo, S1), env);
@@ -547,7 +547,7 @@ test('a stranded release is finished by the next session, and a lost lease is sa
 test('a session that starts again where another now holds the checkout is told at its start alone', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   try {
     await runHook('lease-claim.mjs', start(repo, S1), env);
@@ -568,7 +568,7 @@ test('a subordinate session is told when it gets the checkout, by a tool call or
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const key = `${ROLE}@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   const HOLDS = new RegExp(`^\\[pc\\] lease: .*\\(${ME2}\\) holds ${escaped(key)} now`);
   try {
@@ -611,7 +611,7 @@ test('a session resumed before its release was finished keeps its lease', async 
   const repo = makeRepo(join(home, 'repo'));
   const other = makeRepo(join(home, 'other'));
   const key = `${ROLE}@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   const outage = hookEnv(home, DEAD);
   try {
@@ -630,7 +630,7 @@ test('a session resumed before its release was finished keeps its lease', async 
 test('a session start says it when git refuses the repository', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   // As in another user's repository; the system's configuration could allow it.
   const refused = {GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_NOSYSTEM: '1'};
   const env = hookEnv(home, server.base, refused);
@@ -652,7 +652,7 @@ test('a session start clears what ended sessions left, and keeps what live ones 
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const key = `${ROLE}@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   const state = join(home, 'state', 'program-clerk');
   const cache = join(home, 'cache', 'program-clerk');
@@ -754,7 +754,7 @@ test('the account setting picks the key: checkout by default, repository when se
   await server.close();
 
   removeAll(join(home, 'cache'));
-  server = await fakeServer(settingsRoute(undefined));
+  server = await fakeServer();
   env = hookEnv(home, server.base);
   r = await runHook('lease-claim.mjs', start(one, S1), env);
   t.matchString(r.stdout, new RegExp(`claimed \\(cwd\\) as ${ME1}`));
@@ -802,7 +802,7 @@ test('in repository mode a session in a linked worktree claims nothing; its main
   await server.close();
 
   removeAll(join(home, 'cache'));
-  server = await fakeServer(settingsRoute(undefined));
+  server = await fakeServer();
   env = hookEnv(home, server.base);
   await runHook('lease-claim.mjs', start(linked, S1), env);
   t.deepEqual(
@@ -879,7 +879,7 @@ test('a checkout with no remote is keyed by its host and path in either mode', a
 test("the person's key file is the key, and PROGRAM_CLERK_KEY without one", async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   mkdirSync(dirname(personKeyFileOf(env)), {recursive: true});
   writeFileSync(personKeyFileOf(env), 'from-file\n');
@@ -911,7 +911,7 @@ test("every call names the plugin's version", async t => {
   t.matchString(version, /^\d+\.\d+\.\d+/);
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer(settingsRoute(undefined));
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   await runHook('lease-claim.mjs', start(repo, S1), env);
   await runHook('lease-release.mjs', start(repo, S1), env);

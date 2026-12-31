@@ -7,8 +7,9 @@ import {modelFor} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
 import {callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {sessions as kiro} from '../plugins/program-clerk/scripts/lib/sessions/kiro.mjs';
-import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {makeRepo, removeAll, scratch} from './helpers.mjs';
+import {lastTypedSince} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {readingOf} from './session-helpers.mjs';
 
 const CURRENT = 'sess_9dc311b2-7a5e-4ef6-ae11-1834f0612eeb';
 const idOf = n => `sess_59b4b5cd-e989-49cb-a168-32db24a3cb5${n}`;
@@ -39,11 +40,7 @@ const homeOf = () => {
   const home = scratch();
   const top = realpathSync.native(makeRepo(join(home, 'shop')));
   const root = join(home, '.kiro');
-  const env = {
-    ...process.env,
-    ...{CLAUDE_CODE_SESSION_ID: '', HOME: home, USERPROFILE: home, KIRO_HOME: ''},
-    KIRO_SESSION_ID: CURRENT
-  };
+  const env = hookEnv(home, null, {KIRO_SESSION_ID: CURRENT});
   const folderOf = id => join(root, 'sessions', 'b2a49bf0f826ea47', id);
   return {
     home,
@@ -74,16 +71,11 @@ const homeOf = () => {
   };
 };
 
-const unread = ({top, env}) =>
-  unreadSessions({reader: kiro, tops: [top], read: {}, current: CURRENT, env, now: NOW});
-const wordsOf = home =>
-  unread(home)
-    .sessions.map(({id, turns}) => [id, ...turns.map(({before, words}) => [before, words])])
-    .toSorted();
+const {wordsOf} = readingOf({reader: kiro, current: CURRENT, now: NOW});
 
 test("Kiro: a person's words, and none of Kiro's own, a program's, or an agent's", t => {
   const home = homeOf();
-  const {top, env, root, open, typed, done} = home;
+  const {top, env, folderOf, open, typed, done} = home;
   try {
     t.equal(readerOf(callerOf([], env), env), null, 'a session with no history of its prompt');
     open(CURRENT, [['10:00:00', 'user', '/pc reflect']]);
@@ -124,7 +116,7 @@ test("Kiro: a person's words, and none of Kiro's own, a program's, or an agent's
     typed(idOf(4), 'elsewhere');
     open(idOf(5), [['09:40:00', 'user', 'further in']], {workspacePaths: [join(top, 'src')]});
     typed(idOf(5), 'further in');
-    mkdirSync(join(root, 'sessions', 'b2a49bf0f826ea47', idOf(6)));
+    mkdirSync(folderOf(idOf(6)));
     // A message with no text is in no history.
     open(idOf(7), [
       ['09:50:00', 'user', ''],

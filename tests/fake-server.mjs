@@ -155,7 +155,7 @@ export const listen = async server => {
 };
 
 // `routes` ('METHOD /path' or 'METHOD /path/*' → handler or answer) go over the lease and project
-// routes, 404 elsewhere. Records every request.
+// routes and an account with no notes, 404 elsewhere. Records every request.
 export const fakeServer = async (routes = {}) => {
   const leases = new Map();
   const projects = new Map();
@@ -164,6 +164,7 @@ export const fakeServer = async (routes = {}) => {
   const all = {
     ...leaseRoutes(leases, () => state.now()),
     ...projectRoutes(projects),
+    'POST /notes/query': {body: {items: [], total: 0}},
     'POST /search/simple': {body: []},
     ...routes
   };

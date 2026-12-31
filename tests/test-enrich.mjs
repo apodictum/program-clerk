@@ -1,13 +1,11 @@
-import {spawn} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {USAGE, run} from '../plugins/program-clerk/scripts/lib/enrich.mjs';
 import {ApiError} from '../plugins/program-clerk/scripts/lib/sweep-api.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {PAGE_CHARS, renderItem} from '../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
-import {fakeServer, removeAll, scratch} from './helpers.mjs';
+import {fakeAccount, runScript} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 
@@ -136,7 +134,6 @@ const routesOf = w => {
 
 /** A world of NOTES, with `more` notes listed as unenriched after the lint's own four. */
 const setUp = async (more = []) => {
-  const dir = scratch();
   const w = {
     notes: new Map([...NOTES, ...more].map(n => [n.recordId, n])),
     unenriched: [
@@ -153,14 +150,9 @@ const setUp = async (more = []) => {
     releases: [],
     released: false
   };
-  const server = await fakeServer(routesOf(w));
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    CLAUDE_CODE_SESSION_ID: SESSION,
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
+  const {dir, server, env, done} = await fakeAccount(routesOf(w), {
+    CLAUDE_CODE_SESSION_ID: SESSION
+  });
   const lines = [];
   const enrich = (argv, extra = {}) =>
     run(argv, {env: {...env, ...extra}, out: line => lines.push(line)});
@@ -174,10 +166,6 @@ const setUp = async (more = []) => {
     const path = join(dir, name);
     writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value));
     return path;
-  };
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
   };
   return {dir, w, env, server, enrich, lines, calls, file, done};
 };
@@ -1193,30 +1181,12 @@ test('usage errors are TypeErrors before any call; no key and failed calls are n
   }
 });
 
-const ENTRY = fileURLToPath(
-  new URL('../plugins/program-clerk/scripts/sweep/enrich.mjs', import.meta.url)
-);
-
-const runEntry = (args, env) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [ENTRY, ...args], {
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    child.on('error', reject);
-    child.on('close', code => resolve({code, stdout, stderr}));
-  });
+const runEntry = (args, env) => runScript('sweep/enrich.mjs', args, {env});
 
 test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
   const {env, file, done} = await setUp();
-  const all = {...process.env, ...env};
   try {
-    let r = await runEntry(['prepare', '--holder=h1'], all);
+    let r = await runEntry(['prepare', '--holder=h1'], env);
     const path = join(sweepDir(env), 'enrich-h1.json');
     t.deepEqual(
       [r.code, r.stderr, r.stdout],
@@ -1227,20 +1197,20 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
       ]
     );
 
-    r = await runEntry(['show', `--worksheet=${path}`], {...all, PROGRAM_CLERK_KEY: ''});
+    r = await runEntry(['show', `--worksheet=${path}`], {...env, PROGRAM_CLERK_KEY: ''});
     t.equal(r.code, 0);
     t.matchString(r.stdout, /^1\. projects\/a\/one\.md · read: full · /);
 
-    r = await runEntry(['prepare', '--outline'], all);
+    r = await runEntry(['prepare', '--outline'], env);
     t.equal(r.code, 2);
     t.matchString(r.stderr, /^--outline goes with --refresh/);
 
     const enrichments = file('enr.json', {'projects/z/nope.md': null});
-    r = await runEntry(['apply', `--worksheet=${path}`, `--enrichments=${enrichments}`], all);
+    r = await runEntry(['apply', `--worksheet=${path}`, `--enrichments=${enrichments}`], env);
     t.deepEqual([r.code, r.stdout], [3, '']);
     t.matchString(r.stderr, /not in the worksheet: projects\/z\/nope\.md/);
 
-    r = await runEntry(['prepare'], {...all, PROGRAM_CLERK_KEY: ''});
+    r = await runEntry(['prepare'], {...env, PROGRAM_CLERK_KEY: ''});
     t.equal(r.code, 1);
     t.matchString(r.stderr, /^no key/);
   } finally {

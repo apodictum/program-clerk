@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {git, host, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {git, host, makeRepo, POSIX, removeAll, scratch} from './helpers.mjs';
 import {
   PROJECT,
   addressOf,
@@ -239,7 +239,7 @@ test('a repository that git refuses is no folder outside a checkout', t => {
 });
 
 // git blocks opening a FIFO no one writes to: a stall on demand. Windows has no FIFO.
-test('a git that stalls gives no answer, never "none"', {skip: process.platform === 'win32'}, t => {
+test('a git that stalls gives no answer, never "none"', POSIX, t => {
   const home = scratch();
   try {
     const repo = makeRepo(join(home, 'repo'));

@@ -13,7 +13,6 @@ const world = async () => {
   const server = await fakeServer({
     'GET /notes/projects/': {body: {files: ['shop/', 'README.md']}},
     'GET /projects/addresses': {body: {items: [{identity: 'github.com/o/blog', name: 'blog'}]}},
-    'POST /notes/query': {body: {items: [], total: 0}},
     'POST /resolve': {body: {items: [{filePath: null}]}},
     'GET /sections': {body: {items: [], total: 0}},
     'GET /notes/projects/shop/learnings.md': {body: '## A trap\n'},

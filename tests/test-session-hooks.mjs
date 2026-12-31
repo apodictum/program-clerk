@@ -5,13 +5,14 @@ import {delimiter, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {
-  DEAD,
   contextOf,
+  DEAD,
   fakeServer,
   git,
   hookEnv,
   host,
   makeRepo,
+  POSIX,
   removeAll,
   runHook,
   scratch,
@@ -91,8 +92,7 @@ test('notices: each once a session, with its window in UTC', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const server = await fakeServer({
-    'GET /system/notices': {body: {notices: [{id: 'n1', text: 'Restart.', minutes: null}]}},
-    'POST /notes/query': {body: {items: []}}
+    'GET /system/notices': {body: {notices: [{id: 'n1', text: 'Restart.', minutes: null}]}}
   });
   const env = hookEnv(home, server.base);
   const call = {session_id: 'abc123', cwd: repo, tool_name: 'Read'};
@@ -412,7 +412,7 @@ test("the end hooks give up a server that never answers inside Claude Code's exi
 // A FIFO that nothing writes to stands in for a transcript too long to read; Windows has none.
 test(
   'an end cut while its transcript is read waits on the machine for the next start',
-  {skip: process.platform === 'win32'},
+  POSIX,
   async t => {
     const home = scratch();
     const repo = makeRepo(join(home, 'vs-demo'));
@@ -571,51 +571,47 @@ const lateGit = (home, command, wait = 'sleep 0.4') => {
   return bin;
 };
 
-test(
-  'the session record waits for a late git within its budget',
-  {skip: process.platform === 'win32'},
-  async t => {
-    const home = scratch();
-    const repo = makeRepo(join(home, 'vs-demo'));
-    git(repo, 'commit', '-q', '--allow-empty', '-m', 'during the session');
-    const transcript = join(home, 'session.jsonl');
-    writeFileSync(
-      transcript,
-      JSON.stringify({
-        timestamp: '2026-09-30T01:00:00.000Z',
-        message: {role: 'user', content: 'hi'}
-      }) + '\n'
-    );
-    const month = new Date().toISOString().slice(0, 7);
-    const server = await fakeServer({
-      [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: {body: {}}
-    });
-    const env = hookEnv(home, server.base);
-    server.projects.set(remoteOf(repo), 'vs-demo');
-    const end = async (session_id, late) => {
-      await runHook('session-mark.mjs', {session_id, cwd: repo, source: 'startup'}, env);
-      const slow = {...env, PATH: `${lateGit(home, late)}${delimiter}${process.env.PATH}`};
-      const payload = {session_id, cwd: repo, transcript_path: transcript, reason: 'other'};
-      await runHook('session-record.mjs', payload, slow);
-      return server.requests.at(-1).json;
-    };
-    try {
-      const log = await end('eeee0000', 'log');
-      t.equal(log.commits.length, 2, 'a git log 400 ms late still counts both commits');
-      t.equal(log.changed, false);
-      const status = await end('ffff0000', 'status');
-      t.equal(status.changed, false, 'a git status 400 ms late still says nothing changed');
-      t.equal(status.commits.length, 2);
-    } finally {
-      await server.close();
-      removeAll(home);
-    }
+test('the session record waits for a late git within its budget', POSIX, async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'vs-demo'));
+  git(repo, 'commit', '-q', '--allow-empty', '-m', 'during the session');
+  const transcript = join(home, 'session.jsonl');
+  writeFileSync(
+    transcript,
+    JSON.stringify({
+      timestamp: '2026-09-30T01:00:00.000Z',
+      message: {role: 'user', content: 'hi'}
+    }) + '\n'
+  );
+  const month = new Date().toISOString().slice(0, 7);
+  const server = await fakeServer({
+    [`POST /data/projects/vs-demo/data/sessions/${month}.jsonl`]: {body: {}}
+  });
+  const env = hookEnv(home, server.base);
+  server.projects.set(remoteOf(repo), 'vs-demo');
+  const end = async (session_id, late) => {
+    await runHook('session-mark.mjs', {session_id, cwd: repo, source: 'startup'}, env);
+    const slow = {...env, PATH: `${lateGit(home, late)}${delimiter}${process.env.PATH}`};
+    const payload = {session_id, cwd: repo, transcript_path: transcript, reason: 'other'};
+    await runHook('session-record.mjs', payload, slow);
+    return server.requests.at(-1).json;
+  };
+  try {
+    const log = await end('eeee0000', 'log');
+    t.equal(log.commits.length, 2, 'a git log 400 ms late still counts both commits');
+    t.equal(log.changed, false);
+    const status = await end('ffff0000', 'status');
+    t.equal(status.changed, false, 'a git status 400 ms late still says nothing changed');
+    t.equal(status.commits.length, 2);
+  } finally {
+    await server.close();
+    removeAll(home);
   }
-);
+});
 
 test(
   'a git log that never answers leaves the commits out of the session record',
-  {skip: process.platform === 'win32'},
+  POSIX,
   async t => {
     const home = scratch();
     const repo = makeRepo(join(home, 'vs-demo'));
@@ -640,50 +636,41 @@ test(
   }
 );
 
-test(
-  'an end that a start sends while its hook still reads is sent once',
-  {skip: process.platform === 'win32'},
-  async t => {
-    const home = scratch();
-    const repo = makeRepo(join(home, 'vs-demo'));
-    const month = new Date().toISOString().slice(0, 7);
-    const path = `/data/projects/vs-demo/data/sessions/${month}.jsonl`;
-    const server = await fakeServer({
-      [`GET ${path}`]: {status: 404, body: {code: 'notFound'}},
-      [`POST ${path}`]: {body: {}}
-    });
-    const env = hookEnv(home, server.base);
-    server.projects.set(remoteOf(repo), 'vs-demo');
-    const sent = join(home, 'sent');
-    const late = lateGit(home, 'log', `while [ ! -e '${sent}' ]; do sleep 0.05; done`);
-    const dir = pendingEndDir(env);
-    try {
-      const ending = runHook(
-        'session-record.mjs',
-        {session_id: 'aaaa0000', cwd: repo, reason: 'other'},
-        {...env, PATH: `${late}${delimiter}${process.env.PATH}`}
-      );
-      for (let i = 0; i < 100 && !(existsSync(dir) && readdirSync(dir).length); ++i)
-        await sleep(50);
-      await runHook(
-        'session-mark.mjs',
-        {session_id: 'bbbb0000', cwd: repo, source: 'startup'},
-        env
-      );
-      writeFileSync(sent, '');
-      await ending;
-      const holders = server.requests
-        .filter(r => r.method === 'POST' && r.path === path)
-        .map(r => r.json.holder);
-      t.deepEqual(holders, [`${host}/aaaa0000`], 'by the start alone');
-      t.deepEqual(readdirSync(dir), [], 'and nothing waits');
-    } finally {
-      writeFileSync(sent, '');
-      await server.close();
-      removeAll(home);
-    }
+test('an end that a start sends while its hook still reads is sent once', POSIX, async t => {
+  const home = scratch();
+  const repo = makeRepo(join(home, 'vs-demo'));
+  const month = new Date().toISOString().slice(0, 7);
+  const path = `/data/projects/vs-demo/data/sessions/${month}.jsonl`;
+  const server = await fakeServer({
+    [`GET ${path}`]: {status: 404, body: {code: 'notFound'}},
+    [`POST ${path}`]: {body: {}}
+  });
+  const env = hookEnv(home, server.base);
+  server.projects.set(remoteOf(repo), 'vs-demo');
+  const sent = join(home, 'sent');
+  const late = lateGit(home, 'log', `while [ ! -e '${sent}' ]; do sleep 0.05; done`);
+  const dir = pendingEndDir(env);
+  try {
+    const ending = runHook(
+      'session-record.mjs',
+      {session_id: 'aaaa0000', cwd: repo, reason: 'other'},
+      {...env, PATH: `${late}${delimiter}${process.env.PATH}`}
+    );
+    for (let i = 0; i < 100 && !(existsSync(dir) && readdirSync(dir).length); ++i) await sleep(50);
+    await runHook('session-mark.mjs', {session_id: 'bbbb0000', cwd: repo, source: 'startup'}, env);
+    writeFileSync(sent, '');
+    await ending;
+    const holders = server.requests
+      .filter(r => r.method === 'POST' && r.path === path)
+      .map(r => r.json.holder);
+    t.deepEqual(holders, [`${host}/aaaa0000`], 'by the start alone');
+    t.deepEqual(readdirSync(dir), [], 'and nothing waits');
+  } finally {
+    writeFileSync(sent, '');
+    await server.close();
+    removeAll(home);
   }
-);
+});
 
 test('with no transcript path, the session record reads the transcript where Claude Code keeps it', async t => {
   const home = scratch();
@@ -717,8 +704,9 @@ test('with no transcript path, the session record reads the transcript where Cla
 
 // A shell's `sleep` stands in for a slow runner's git, as CI's Windows runner had; Windows runs no
 // shell script as `git`.
-(process.platform === 'win32' ? test.skip : test)(
+test(
   'a session end whose git outlasts the budget sends nothing and keeps its line for the next start',
+  POSIX,
   async t => {
     const home = scratch();
     const repo = makeRepo(join(home, 'vs-demo'));

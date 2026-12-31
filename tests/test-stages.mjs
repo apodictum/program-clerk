@@ -7,11 +7,10 @@ import {delimiter, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {stopReason} from './containers/skills-run.mjs';
-import {makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
+import {LINUX, makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
 
 const FOLDER = fileURLToPath(new URL('containers/', import.meta.url));
 // free.sh takes a lock by flock, which macOS lacks.
-const LINUX = {skip: process.platform !== 'linux'};
 const KEY = 'sk-or-made-up';
 
 const DOCKER = `#!/usr/bin/env bash

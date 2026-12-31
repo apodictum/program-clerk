@@ -1,6 +1,6 @@
 // With the payloads the Devin CLI 3000.17.16 sent its probe (tests/containers/devin.sh).
 
-import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -9,6 +9,8 @@ import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {scriptsIn} from '../plugins/program-clerk/scripts/lib/session-name.mjs';
 import {devinSkill} from '../devin-agents.mjs';
 import {
+  checkTwoSessions,
+  differing,
   fakeServer,
   hookEnv,
   host,
@@ -119,12 +121,6 @@ test("Devin's sessions: a name whole, since two names can share their first eigh
   );
 });
 
-const filesOf = dir =>
-  readdirSync(dir, {recursive: true})
-    .filter(name => statSync(join(dir, name)).isFile())
-    .map(name => name.replace(/\\/g, '/'))
-    .sort();
-
 test("Devin's package names the bridge; its hooks are its own, one string each", t => {
   const manifest = JSON.parse(readFileSync(join(PACKAGE, '.devin-plugin/plugin.json'), 'utf8'));
   t.matchString(manifest.description, /^Connects Devin /);
@@ -170,23 +166,23 @@ test("Devin's package names the bridge; its hooks are its own, one string each",
 
 test("Devin's package's scripts and skills are the plugin's, byte for byte but for /sweep's own agent", t => {
   const SWEEP = 'sweep/SKILL.md';
-  for (const folder of ['scripts', 'skills']) {
-    const source = filesOf(join(PLUGIN, folder));
-    t.deepEqual(filesOf(join(PACKAGE, folder)), source, `${folder}: run npm run packages`);
-    const differ = source.filter(
-      name =>
-        existsSync(join(PACKAGE, folder, name)) &&
-        !readFileSync(join(PLUGIN, folder, name)).equals(readFileSync(join(PACKAGE, folder, name)))
+  for (const [folder, differ] of [
+    ['scripts', []],
+    ['skills', [SWEEP]]
+  ])
+    t.deepEqual(
+      differing(join(PLUGIN, folder), join(PACKAGE, folder)),
+      differ,
+      `${folder}: run npm run packages`
     );
-    t.deepEqual(differ, folder === 'skills' ? [SWEEP] : [], `${folder}: run npm run packages`);
-  }
   const [theirs, ours] = [PACKAGE, PLUGIN].map(root =>
     readFileSync(join(root, 'skills', SWEEP), 'utf8')
   );
   t.equal(theirs, devinSkill(ours), 'run npm run packages');
   const unix = ours.replaceAll('\r\n', '\n');
   t.equal(devinSkill(unix.replaceAll('\n', '\r\n')).replaceAll('\r\n', '\n'), devinSkill(unix));
-  for (const name of filesOf(join(PACKAGE, 'skills')).filter(name => name.endsWith('SKILL.md'))) {
+  for (const skill of readdirSync(join(PACKAGE, 'skills'))) {
+    const name = `${skill}/SKILL.md`;
     const [, head] = readFileSync(join(PACKAGE, 'skills', name), 'utf8').split(/^---\r?$/m);
     t.doesNotMatchString(
       head,
@@ -197,42 +193,17 @@ test("Devin's package's scripts and skills are the plugin's, byte for byte but f
 });
 
 test("the plugin's hooks with Devin's payloads: the start's context, a second session refused", async t => {
-  const home = scratch();
-  const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
-  try {
-    const env = hookEnv(home, server.base, {DEVIN_PROJECT_DIR: repo});
-    const start = {hook_event_name: 'SessionStart', source: 'startup', session_id: S1};
-    let r = await runHook('lease-claim.mjs', start, env, DEVIN);
-    const claim = server.requests.find(q => q.path === '/leases/claim');
-    const {resource} = claim.json;
-    t.equal(server.holderOf(resource), `${host}/${S1}`, 'the first session claims its checkout');
-    t.matchString(
-      JSON.parse(r.stdout).hookSpecificOutput.additionalContext,
-      /^\[pc\] lease: .*claimed \(cwd\)/
-    );
-    t.equal(claim.json.ttlSeconds, undefined, 'the server default, released at session end');
-    t.matchString(claim.agent, /^program-clerk-plugin\/\d+\.\d+\.\d+ \(devin\)$/);
-
-    const write = session =>
-      toolCall(session, 'write', {content: 'hi\n', file_path: join(repo, 'a.md')});
-    r = await runHook('lease-gate.mjs', write(S2), env, DEVIN);
-    t.deepEqual([r.code, r.stdout], [2, ''], 'refused by exit 2');
-    t.matchString(r.stderr, new RegExp(`^Edit blocked: .* is held by ${host}/${S1}\\.`));
-    r = await runHook('lease-gate.mjs', write(S1), env, DEVIN);
-    t.deepEqual([r.code, r.stdout, r.stderr], [0, '', ''], "the holder's own edit: no opinion");
-
-    r = await runHook(
-      'lease-release.mjs',
-      {hook_event_name: 'SessionEnd', reason: 'other', session_id: S1},
-      env,
-      DEVIN
-    );
-    t.equal(server.holderOf(resource), '', 'SessionEnd releases it');
-  } finally {
-    await server.close();
-    removeAll(home);
-  }
+  await checkTwoSessions(t, {
+    harness: 'devin',
+    envOf: repo => ({DEVIN_PROJECT_DIR: repo}),
+    sessions: [S1, S2],
+    holder: S1,
+    start: () => ({hook_event_name: 'SessionStart', source: 'startup', session_id: S1}),
+    edit: (session, repo) =>
+      toolCall(session, 'write', {content: 'hi\n', file_path: join(repo, 'a.md')}),
+    end: () => ({hook_event_name: 'SessionEnd', reason: 'other', session_id: S1}),
+    lineOf: answer => answer.hookSpecificOutput.additionalContext
+  });
 });
 
 test("a script in Devin's shell finds its session by the trace its start hook recorded", async t => {
@@ -242,7 +213,7 @@ test("a script in Devin's shell finds its session by the trace its start hook re
   // Two runs' traces, as the probe saw them: one value for a whole run, in its hooks and its shell.
   const T1 = '00-c888091628d69636aad91acbb3c8d7a7-140c6d79316f0c52-01';
   const T2 = '00-500577d5544ca6c1e79bb62f847c3c3e-8561faa593ca993f-01';
-  const plain = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: ''});
+  const plain = hookEnv(home, server.base);
   const env = trace => ({...plain, DEVIN_PROJECT_DIR: repo, DEVIN_TRACEPARENT: trace});
   const start = (session_id, source = 'startup') => ({
     hook_event_name: 'SessionStart',
@@ -290,7 +261,7 @@ test("after a /clear, a script of the plugin's is told its session, and no other
   const repo = makeRepo(join(home, 'repo'));
   const server = await fakeServer();
   const TRACE = '00-c888091628d69636aad91acbb3c8d7a7-140c6d79316f0c52-01';
-  const env = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: '', DEVIN_PROJECT_DIR: repo});
+  const env = hookEnv(home, server.base, {DEVIN_PROJECT_DIR: repo});
   const given = async (tool_input, more = {}) => {
     const call = toolCall(S1, 'exec', tool_input);
     const r = await runHook('own-scripts.mjs', call, {...env, ...more}, DEVIN);

@@ -275,13 +275,6 @@ test("/pickup gives the rules above the project where the session's start gave i
   const mine = `## The person's rules\n${SHORT}`;
   try {
     const env = hookEnv(home, server.base, {AGENT_SESSION_ID: SESSION});
-    for (const name of [
-      'CLAUDE_CODE_SESSION_ID',
-      'ANTIGRAVITY_ROOT_CONVERSATION_ID',
-      'ANTIGRAVITY_CONVERSATION_ID',
-      'OPENCODE_SESSION_ID'
-    ])
-      delete env[name];
     // The forge is not this test's, and a test reaches no network.
     const gh = async () => {
       throw Object.assign(new Error('spawn gh ENOENT'), {code: 'ENOENT'});

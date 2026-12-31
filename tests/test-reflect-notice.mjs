@@ -138,7 +138,6 @@ test('/pickup shows it, and marks it shown', async t => {
   ]);
   const server = await fakeServer({
     'POST /system/resume-project': {body: state},
-    'POST /notes/query': {body: {items: [], total: 0}},
     'GET /projects/shop/rules': {body: {text: '[pc] a rule'}}
   });
   Object.assign(env, {PROGRAM_CLERK_URL: server.base, PROGRAM_CLERK_KEY: 'test-key'});

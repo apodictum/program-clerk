@@ -1,24 +1,15 @@
-import {spawn} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/check.mjs';
 import {baselineNote, baselineOf, currentOf} from '../plugins/program-clerk/scripts/lib/drift.mjs';
-import {fakeServer, git, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeAccount, git, makeRepo, runScript} from './helpers.mjs';
 
 const noVersions = async () => ({versions: [], latest: null});
 
 const setUp = async (routes = {}) => {
-  const dir = scratch();
+  const {dir, server, env, done} = await fakeAccount(routes);
   const top = makeRepo(join(dir, 'proj'));
-  const server = await fakeServer(routes);
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
   const lines = [];
   const check = (argv, extra = {}) =>
     run(argv, {
@@ -27,10 +18,6 @@ const setUp = async (routes = {}) => {
       out: text => lines.push(text),
       versionsOf: noVersions
     });
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
-  };
   return {dir, top, env, server, lines, check, done};
 };
 
@@ -108,20 +95,8 @@ test('a checkout git fails to read stops the check before any report or write', 
 
 test('the script runs as a process: exit 2 on a usage error', async t => {
   const {top, env, done} = await setUp();
-  const script = fileURLToPath(
-    new URL('../plugins/program-clerk/scripts/check.mjs', import.meta.url)
-  );
   try {
-    const code = await new Promise((resolve, reject) => {
-      const child = spawn(process.execPath, [script, '--nope'], {
-        cwd: top,
-        env: {...process.env, ...env},
-        stdio: 'ignore',
-        windowsHide: true
-      });
-      child.on('error', reject);
-      child.on('close', resolve);
-    });
+    const {code} = await runScript('check.mjs', ['--nope'], {cwd: top, env});
     t.equal(code, 2);
   } finally {
     await done();

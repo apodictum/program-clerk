@@ -1,6 +1,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
+import {jsonOf} from '../plugins/program-clerk/scripts/lib/call.mjs';
 import {
   ARCHIVE_DAYS,
   DECISION_DAYS,
@@ -18,13 +19,35 @@ import {
   run,
   stackOf
 } from '../plugins/program-clerk/scripts/lib/retire.mjs';
-import {fakeServer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeAccount, fakeServer, makeRepo} from './helpers.mjs';
 
 const TODAY = '2026-12-05';
 const dayOf = (from, n) => new Date(Date.parse(from) + n * 86400000).toISOString().slice(0, 10);
 // One session a day on each of `n` days, the last of them yesterday.
 const sessionsFor = n =>
   Array.from({length: n}, (_, i) => ({kind: 'end', ended: `${dayOf(TODAY, i - n)}T12:00:00Z`}));
+
+/** What `run` gives the passes, over a plain `fetch`. */
+const clientOf = server => {
+  const asked = async (method, path, body) => {
+    const answer = await fetch(server.base + path, {
+      method,
+      body: typeof body === 'string' ? body : JSON.stringify(body)
+    });
+    return {what: `${method} ${path}`, status: answer.status, text: await answer.text()};
+  };
+  const textOf = ({what, status, text}) => {
+    if (status >= 300) throw new Error(`${status} on ${what}: ${text}`);
+    return text;
+  };
+  return {
+    api: async (...request) => jsonOf(textOf(await asked(...request))),
+    text: async path => {
+      const answer = await asked('GET', path);
+      return answer.status === 404 ? '' : textOf(answer);
+    }
+  };
+};
 
 test("a use renews a bullet lesson when the mark's words open the bullet", t => {
   const note = 'projects/p/learnings/python.md';
@@ -560,24 +583,7 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
       json.from.endsWith('d1-a.md') ? {body: {}} : {status: 409, body: {}}
   });
   try {
-    const api = async (method, path, body) => {
-      const answer = await fetch(server.base + path, {
-        method,
-        body:
-          body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
-      });
-      const text = await answer.text();
-      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
-      try {
-        return JSON.parse(text);
-      } catch {
-        return text;
-      }
-    };
-    const text = async path => {
-      const answer = await fetch(server.base + path);
-      return answer.status === 404 ? '' : answer.text();
-    };
+    const {api, text} = clientOf(server);
     const read = await gather({api, text, project: 'p', today: TODAY, agents: ''});
     t.deepEqual(
       read.lessons.map(l => l.heading),
@@ -650,19 +656,12 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
 });
 
 test('the command line plans a project and prints its counts; a usage error is a TypeError', async t => {
-  const server = await fakeServer({
+  const {dir, env, done} = await fakeAccount({
     'GET /notes/projects/': {body: {files: ['p/']}},
     'GET /sections': {body: {items: [], total: 0}},
     'GET /notes/projects/p/learnings.md': {body: '## One lesson\n'},
     'GET /data': {body: {count: 0, items: []}}
   });
-  const dir = scratch();
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_STATE_HOME: join(dir, 'state'),
-    XDG_CACHE_HOME: join(dir, 'cache')
-  };
   try {
     const lines = [];
     const out = join(dir, 'plan.json');
@@ -678,25 +677,17 @@ test('the command line plans a project and prints its counts; a usage error is a
     t.equal(JSON.parse(readFileSync(out, 'utf8')).lessons.total, 1);
     await t.rejects(run(['plan'], {env}), TypeError);
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 
 test('the whole retirement waits while a bucket is at its live reserve, taking no lease', async t => {
   const bucket = available => ({available, capacity: 18000, perDay: 6000});
-  const server = await fakeServer({
+  const {server, env, done} = await fakeAccount({
     'GET /system/status': {
       body: {ok: true, allowance: {liveReserve: 0.25, requests: bucket(9000), writes: bucket(4500)}}
     }
   });
-  const dir = scratch();
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_STATE_HOME: join(dir, 'state'),
-    XDG_CACHE_HOME: join(dir, 'cache')
-  };
   try {
     const lines = [];
     await run(['all'], {env, out: line => lines.push(line)});
@@ -709,8 +700,7 @@ test('the whole retirement waits while a bucket is at its live reserve, taking n
       'nothing read or written past the status'
     );
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 
@@ -769,20 +759,7 @@ test("every project's pass runs under the sweep's lease, skipping a project with
     }
   });
   try {
-    const api = async (method, path, body) => {
-      const answer = await fetch(server.base + path, {
-        method,
-        body:
-          body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
-      });
-      const text = await answer.text();
-      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
-      return JSON.parse(text);
-    };
-    const text = async path => {
-      const answer = await fetch(server.base + path);
-      return answer.status === 404 ? '' : answer.text();
-    };
+    const {api, text} = clientOf(server);
     const rows = await retireAll({
       api,
       text,
@@ -821,7 +798,7 @@ test("the whole retirement moves the older decisions of its checkout's own proje
   const moves = [];
   const asked = [];
   const none = {body: {items: []}};
-  const server = await fakeServer({
+  const {dir, server, env, done} = await fakeAccount({
     'GET /system/status': {body: {ok: true}},
     'GET /projects/find': {body: {identity: 'github.com/example/repo', name: 'own', known: true}},
     'GET /notes/projects/': {body: {files: ['other/', 'own/']}},
@@ -855,16 +832,9 @@ test("the whole retirement moves the older decisions of its checkout's own proje
       return {body: {status: 'released'}};
     }
   });
-  const dir = scratch();
   const repo = makeRepo(join(dir, 'repo'));
   writeFileSync(join(repo, 'AGENTS.md'), 'By D2.\n');
   writeFileSync(join(repo, 'CLAUDE.md'), '@AGENTS.md\n\nBy D3.\n');
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_STATE_HOME: join(dir, 'state'),
-    XDG_CACHE_HOME: join(dir, 'cache')
-  };
   const pass = async cwd => {
     const lines = [];
     await run(['all'], {
@@ -903,8 +873,7 @@ test("the whole retirement moves the older decisions of its checkout's own proje
       /moved 2; up to 4 older decisions in other projects wait, .*: other 4$/
     );
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 
@@ -992,13 +961,7 @@ test('a stack kept as a log moves whole to the archive, each file keeping its re
     'PUT /notes/projects/p/stack.md': {body: {}}
   });
   try {
-    const api = async (method, path, body) => {
-      const answer = await fetch(server.base + path, {method, body: body && JSON.stringify(body)});
-      const text = await answer.text();
-      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
-      return JSON.parse(text);
-    };
-    const text = async () => '';
+    const {api, text} = clientOf(server);
     const view = {title: 'p — Stack', summary: 'What p uses now.', body: '- Node 26.\n'};
     const done = await archiveStack({api, text, project: 'p', day: TODAY, view});
     t.deepEqual(
@@ -1035,16 +998,7 @@ test('a project quiet for months still finds its start and every mark, however o
     [`GET /data/${marksFolder}/2025-01.jsonl`]: {body: months[`${marksFolder}/2025-01.jsonl`]}
   });
   try {
-    const api = async (method, path) => {
-      const answer = await fetch(server.base + path, {method});
-      const text = await answer.text();
-      if (answer.status >= 300) throw new Error(`${answer.status} on ${method} ${path}: ${text}`);
-      return JSON.parse(text);
-    };
-    const text = async path => {
-      const answer = await fetch(server.base + path);
-      return answer.status === 404 ? '' : answer.text();
-    };
+    const {api, text} = clientOf(server);
     const read = await gather({api, text, project: 'q', today: TODAY, links: false});
     t.deepEqual(
       read.marks.map(m => m.kind),

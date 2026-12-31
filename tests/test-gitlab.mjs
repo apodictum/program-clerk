@@ -2,6 +2,7 @@ import test from 'tape-six';
 import {renderBrief, digestOf} from '../plugins/program-clerk/scripts/lib/github.mjs';
 import {collectProject, glabLogin} from '../plugins/program-clerk/scripts/lib/gitlab.mjs';
 import {threadsToFile} from '../plugins/program-clerk/scripts/lib/digest.mjs';
+import {cliStub} from './forge-helpers.mjs';
 
 const NOW = Date.parse('2026-12-05T12:00:00Z');
 const BEFORE = '2026-12-01T00:00:00.000Z';
@@ -20,23 +21,14 @@ const WEB = `https://gitlab.com/${PATH}`;
 // The query parameters a read adds as it pages or windows; a stub route is the rest.
 const PARAMS = /[?&](?:per_page|page|updated_after)=[^&]*/g;
 
-const ok = data => ({code: 0, out: JSON.stringify(data), err: ''});
-const notFound = () => ({
+const MISSING = {
   code: 1,
   out: JSON.stringify({message: '404 Not found'}),
   err: 'glab: 404 Not found (HTTP 404)'
-});
+};
 
-/** A stand-in for glab: each route answers its data, or a function of the route; 404 elsewhere. */
-const glabStub = (routes, {auth = ok('')} = {}) => {
-  const calls = [];
-  const glab = async args => {
-    calls.push(args);
-    if (args[0] === 'auth') return auth;
-    const answer = routes[args.at(-1).replace(PARAMS, '')];
-    if (answer === undefined) return notFound();
-    return typeof answer === 'function' ? answer(args.at(-1)) : ok(answer);
-  };
+const glabStub = (routes, {auth} = {}) => {
+  const {cli: glab, calls} = cliStub(routes, {params: PARAMS, missing: MISSING, auth});
   return {glab, calls};
 };
 
@@ -81,7 +73,6 @@ const routesOf = ({issues = [], mrs = [], visibility = 'public', about = {}, ext
   [`${P}/issues`]: issues,
   [`${P}/merge_requests?state=opened`]: mrs.filter(m => m.state === 'opened'),
   [`${P}/merge_requests`]: mrs,
-  [`${P}/forks?order_by=created_at&sort=desc`]: [],
   [`${P}/releases`]: [
     {
       tag_name: '1.4.0',

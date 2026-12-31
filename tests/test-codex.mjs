@@ -9,7 +9,7 @@ import {digestRun} from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {markStarted, startRan} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {projectState} from './containers/stand-in.mjs';
-import {fakeServer, hookEnv, host, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {checkTwoSessions, fakeServer, hookEnv, removeAll, scratch} from './helpers.mjs';
 
 const PLUGIN = fileURLToPath(new URL('../plugins/program-clerk/', import.meta.url));
 const CODEX = ['--harness=codex'];
@@ -162,45 +162,25 @@ test("Codex's manifest names its hooks file, whose commands are one string each"
 });
 
 test("the plugin's hooks with Codex's payloads: the start's context, a second session refused", async t => {
-  const home = scratch();
-  const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
-  try {
-    const env = hookEnv(home, server.base);
-    const start = {...base(S1, repo, 'SessionStart'), source: 'startup'};
-    let r = await runHook('lease-claim.mjs', start, env, CODEX);
-    const claim = server.requests.find(q => q.path === '/leases/claim');
-    const {resource} = claim.json;
-    t.equal(server.holderOf(resource), `${host}/bb666a05`, 'the first session claims its checkout');
-    t.matchString(
-      JSON.parse(r.stdout).hookSpecificOutput.additionalContext,
-      /^\[pc\] lease: .*claimed \(cwd\)/
-    );
-    t.equal(claim.json.ttlSeconds, undefined, 'the server default, released at session end');
-    t.matchString(claim.agent, /^program-clerk-plugin\/\d+\.\d+\.\d+ \(codex\)$/);
-    t.notOk(startRan(S1, env));
-    await runHook('session-mark.mjs', start, env, CODEX);
-    t.ok(startRan(S1, env), "the start leaves its mark for /pickup's check");
-
-    const add = session =>
-      toolCall(session, repo, 'apply_patch', patch('*** Add File: a.md', '+hi'));
-    r = await runHook('lease-gate.mjs', add(S2), env, CODEX);
-    t.deepEqual([r.code, r.stdout], [2, ''], 'refused by exit 2');
-    t.matchString(r.stderr, new RegExp(`^Edit blocked: .* is held by ${host}/bb666a05\\.`));
-    r = await runHook('lease-gate.mjs', add(S1), env, CODEX);
-    t.deepEqual([r.code, r.stdout, r.stderr], [0, '', ''], "the holder's own edit: no opinion");
-
-    r = await runHook(
-      'lease-release.mjs',
-      {...base(S1, repo, 'SessionEnd'), reason: 'other'},
-      env,
-      CODEX
-    );
-    t.equal(server.holderOf(resource), '', 'SessionEnd releases it');
-  } finally {
-    await server.close();
-    removeAll(home);
-  }
+  const start = repo => ({...base(S1, repo, 'SessionStart'), source: 'startup'});
+  await checkTwoSessions(
+    t,
+    {
+      harness: 'codex',
+      sessions: [S1, S2],
+      holder: 'bb666a05',
+      start,
+      edit: (session, repo) =>
+        toolCall(session, repo, 'apply_patch', patch('*** Add File: a.md', '+hi')),
+      end: repo => ({...base(S1, repo, 'SessionEnd'), reason: 'other'}),
+      lineOf: answer => answer.hookSpecificOutput.additionalContext
+    },
+    async ({repo, env, run}) => {
+      t.notOk(startRan(S1, env));
+      await run('session-mark.mjs', start(repo));
+      t.ok(startRan(S1, env), "the start leaves its mark for /pickup's check");
+    }
+  );
 });
 
 test('/pickup in a Codex session whose start ran no hook says so, and how to trust them', async t => {
@@ -210,17 +190,7 @@ test('/pickup in a Codex session whose start ran no hook says so, and how to tru
   const server = await fakeServer({'POST /system/resume-project': {body: projectState('p')}});
   const off = /Codex ran none of this plugin's hooks in this session.*type `\/hooks`/;
   try {
-    // A session's variable of the harness that runs the tests would name another session.
     const env = hookEnv(home, server.base, {CODEX_SESSION_ID: S1});
-    for (const name of [
-      'CLAUDE_CODE_SESSION_ID',
-      'ANTIGRAVITY_ROOT_CONVERSATION_ID',
-      'ANTIGRAVITY_CONVERSATION_ID',
-      'OPENCODE_SESSION_ID',
-      'KIRO_SESSION_ID',
-      'COPILOT_AGENT_SESSION_ID'
-    ])
-      delete env[name];
     let {digest} = await digestRun({cwd, env, outageMs: 0});
     t.matchString(digest, off, 'no start mark: the hooks did not run');
     markStarted(S1, env);

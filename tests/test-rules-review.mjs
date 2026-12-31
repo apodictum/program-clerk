@@ -60,7 +60,6 @@ const setup = async ({
       : {status: 404, body: {details: {path: TEAM}}},
     [`GET /notes/${MINE}`]: () => ({body: noteOf(mine)}),
     [`GET /notes/${TEAM}`]: () => ({body: noteOf(team)}),
-    'POST /notes/query': {body: {items: []}},
     'GET /proposals': ({url}) => ({
       body: {items: proposals.filter(p => p.status === url.searchParams.get('status'))}
     }),
@@ -71,10 +70,7 @@ const setup = async ({
       return {status: 201, body: {id: `p${posted.length}`}};
     }
   });
-  const env = hookEnv(home, server.base, {
-    CLAUDE_CODE_SESSION_ID: SESSION,
-    CLAUDE_CODE_SUBAGENT_MODEL: ''
-  });
+  const env = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: SESSION});
   mkdirSync(env.CLAUDE_CONFIG_DIR, {recursive: true});
   if (file) writeFileSync(join(env.CLAUDE_CONFIG_DIR, 'CLAUDE.md'), file);
   const call = async (argv, now = NOW) => {

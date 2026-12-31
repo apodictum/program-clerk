@@ -9,9 +9,9 @@ import {callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {sessions as goose} from '../plugins/program-clerk/scripts/lib/sessions/goose.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
-import {SETTINGS_PATH} from '../plugins/program-clerk/scripts/lib/settings.mjs';
-import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {makeRepo, removeAll, scratch} from './helpers.mjs';
+import {lastTypedSince} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {readingOf, settingsAsk} from './session-helpers.mjs';
 
 // Node 22 has it without a flag since 22.13.
 const SQLITE = {skip: !hasSqlite()};
@@ -40,13 +40,7 @@ const homeOf = () => {
   const root = join(home, 'goose');
   for (const folder of ['config', 'data/sessions', 'state'])
     mkdirSync(join(root, folder), {recursive: true});
-  const env = {
-    ...process.env,
-    CLAUDE_CODE_SESSION_ID: '',
-    GOOSE_SUBAGENT_MODEL: '',
-    GOOSE_PATH_ROOT: root,
-    AGENT_SESSION_ID: CURRENT
-  };
+  const env = hookEnv(home, null, {GOOSE_PATH_ROOT: root, AGENT_SESSION_ID: CURRENT});
   const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
   const db = new DatabaseSync(join(root, 'data', 'sessions', 'sessions.db'));
   db.exec(TABLES);
@@ -95,16 +89,11 @@ const homeOf = () => {
   };
 };
 
-const found = ({top, env}, more = {}) =>
-  unreadSessions({
-    ...{reader: goose, tops: [top], read: {}, current: CURRENT, env},
-    now: Date.parse('2026-12-10T12:00:00Z') + DAY,
-    ...more
-  });
-const wordsOf = home =>
-  found(home)
-    .sessions.map(({id, turns}) => [id, ...turns.map(({before, words}) => [before, words])])
-    .toSorted();
+const {found, wordsOf} = readingOf({
+  reader: goose,
+  current: CURRENT,
+  now: Date.parse('2026-12-10T12:00:00Z') + DAY
+});
 
 test("Goose: a person's words, and none of Goose's own, a program's, or an agent's", SQLITE, t => {
   const home = homeOf();
@@ -269,11 +258,7 @@ test("Goose: no database, the readers' model, and the person's rules", SQLITE, a
     const none = {...env, GOOSE_PATH_ROOT: join(home.home, 'none')};
     t.deepEqual(goose.sessionsFor([top], none), []);
     t.equal(readerOf(callerOf([], none), none), goose, 'a session on no record is not another app');
-    const frontmatter = {models: {goose: {reflect: 'gpt-6-terra'}}};
-    const ask = async () => ({
-      status: 200,
-      text: JSON.stringify({items: [{path: SETTINGS_PATH, frontmatter}]})
-    });
+    const ask = settingsAsk({goose: {reflect: 'gpt-6-terra'}});
     const harness = callerOf([], env);
     const chosen = (named, own = env) =>
       modelFor(ask, {harness, job: 'reflect', named, env: own, inherits: true});

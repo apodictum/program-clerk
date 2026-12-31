@@ -9,17 +9,7 @@ import {copilotAgent, copilotFile} from '../copilot-agents.mjs';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {hasText} from '../plugins/program-clerk/scripts/lib/copilot-home.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
-import {
-  fakeServer,
-  hookEnv,
-  host,
-  makeRepo,
-  NO_HOME,
-  removeAll,
-  runHook,
-  scratch,
-  writeProgram
-} from './helpers.mjs';
+import {checkTwoSessions, NO_HOME, POSIX, removeAll, scratch, writeProgram} from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PACKAGE = join(ROOT, 'copilot/program-clerk');
@@ -171,7 +161,7 @@ test("Copilot's hooks file in the package runs the plugin's hooks from the packa
 
 test(
   "Copilot's gate line exits 0 when node is missing or fails, and passes a refusal on",
-  {skip: process.platform === 'win32'},
+  POSIX,
   t => {
     const {bash} = JSON.parse(readFileSync(HOOKS, 'utf8')).hooks.preToolUse[0];
     const dir = scratch();
@@ -232,104 +222,84 @@ test('the marketplace Copilot reads before .claude-plugin names its own package'
 
 const fromPackage = name => pathToFileURL(join(PACKAGE, 'scripts/hooks', name)).href;
 
-const settingsRoute = {
-  'POST /notes/query': ({json}) =>
-    json?.folder === 'program-clerk'
-      ? {body: {folder: 'program-clerk', items: [], total: 0}}
-      : {body: {items: []}}
-};
-
 test("the package's hooks with Copilot's payloads: the start's context, a second session refused", async t => {
-  const home = scratch();
-  const repo = makeRepo(join(home, 'repo'));
-  const key = `repo:github.com/example/repo@${host}:${repo}`;
-  const server = await fakeServer(settingsRoute);
-  try {
-    const env = hookEnv(home, server.base);
-    const start = {sessionId: S1, timestamp: 1, cwd: repo, source: 'new', initialPrompt: 'hi'};
-    let r = await runHook(fromPackage('lease-claim.mjs'), start, env, COPILOT);
-    t.equal(server.holderOf(key), `${host}/685e22c7`, 'the first session claims its checkout');
-    t.matchString(JSON.parse(r.stdout).additionalContext, /^\[pc\] lease: .*claimed \(cwd\)/);
-    const claim = server.requests.find(q => q.path === '/leases/claim');
-    t.equal(claim?.json.ttlSeconds, undefined, 'the server default, released at session end');
-    t.matchString(claim?.agent, /^program-clerk-plugin\/\d+\.\d+\.\d+ \(copilot\)$/);
-
-    const add = session =>
-      toolCall(session, repo, 'apply_patch', patch('*** Add File: a.md', '+hi'));
-    r = await runHook(fromPackage('lease-gate.mjs'), add(S2), env, COPILOT);
-    t.deepEqual([r.code, r.stderr], [0, ''], 'refused by its answer, exit 0');
-    const answer = JSON.parse(r.stdout);
-    t.equal(answer.permissionDecision, 'deny');
-    t.matchString(
-      answer.permissionDecisionReason,
-      new RegExp(`^Edit blocked: .* is held by ${host}/685e22c7\\.`)
-    );
-    r = await runHook(fromPackage('lease-gate.mjs'), add(S1), env, COPILOT);
-    t.deepEqual([r.code, r.stdout], [0, ''], "the holder's own edit: no opinion");
-
-    // An agent's calls carry an id of its own, and the one that started it, an agent's too when nested.
-    const [agent, nested, shell] = [
-      'ce733711-d601-45ae-9acb-d497001d0f10',
-      '80257cbe-913f-454b-9611-b00ca03194fb',
-      '0562b03e-1da7-4f3f-ac5c-43164b62c11c'
-    ];
-    const logOf = (session, rows, name = 'events.jsonl') => {
-      const folder = join(home, 'copilot', 'session-state', session);
-      mkdirSync(folder, {recursive: true});
-      writeFileSync(join(folder, name), rows.map(row => JSON.stringify(row) + '\n').join(''));
-    };
-    logOf(S2, [{type: 'session.start', data: {sessionId: S2}}]);
-    logOf(S1, [
-      {type: 'session.start', data: {sessionId: S1}},
-      {type: 'subagent.started', data: {agentName: 'general-purpose'}, agentId: agent},
-      {
-        type: 'session.usage_record',
-        data: {usage: {accounting: {sourceSessionId: shell, sequence: 1}}},
-        agentId: agent
+  const edit = (session, repo) =>
+    toolCall(session, repo, 'apply_patch', patch('*** Add File: a.md', '+hi'));
+  await checkTwoSessions(
+    t,
+    {
+      harness: 'copilot',
+      hookOf: fromPackage,
+      sessions: [S1, S2],
+      holder: '685e22c7',
+      start: repo => ({
+        ...{sessionId: S1, timestamp: 1, cwd: repo},
+        ...{source: 'new', initialPrompt: 'hi'}
+      }),
+      edit,
+      end: repo => ({sessionId: S1, cwd: repo, reason: 'complete'}),
+      lineOf: answer => answer.additionalContext,
+      refusalOf: answer => [answer.permissionDecision, answer.permissionDecisionReason]
+    },
+    async ({home, repo, run}) => {
+      // An agent's calls carry an id of its own, and the one that started it, an agent's too when nested.
+      const [agent, nested, shell] = [
+        'ce733711-d601-45ae-9acb-d497001d0f10',
+        '80257cbe-913f-454b-9611-b00ca03194fb',
+        '0562b03e-1da7-4f3f-ac5c-43164b62c11c'
+      ];
+      const logOf = (session, rows, name = 'events.jsonl') => {
+        const folder = join(home, 'copilot', 'session-state', session);
+        mkdirSync(folder, {recursive: true});
+        writeFileSync(join(folder, name), rows.map(row => JSON.stringify(row) + '\n').join(''));
+      };
+      logOf(S2, [{type: 'session.start', data: {sessionId: S2}}]);
+      logOf(S1, [
+        {type: 'session.start', data: {sessionId: S1}},
+        {type: 'subagent.started', data: {agentName: 'general-purpose'}, agentId: agent},
+        {
+          type: 'session.usage_record',
+          data: {usage: {accounting: {sourceSessionId: shell, sequence: 1}}},
+          agentId: agent
+        }
+      ]);
+      const inAgent = {COPILOT_HOME: join(home, 'copilot')};
+      const by = (id, parentAgentId) => ({
+        ...edit(id, repo),
+        agentId: id,
+        agentType: 'x',
+        parentAgentId
+      });
+      for (const [id, parent, what] of [
+        [agent, S1, 'an agent'],
+        [nested, agent, "an agent's agent"]
+      ]) {
+        const r = await run('lease-gate.mjs', by(id, parent), inAgent);
+        t.deepEqual([r.code, r.stdout], [0, ''], `an edit by ${what} of the holder's`);
       }
-    ]);
-    const inAgent = {...env, COPILOT_HOME: join(home, 'copilot')};
-    const by = (id, parentAgentId) => ({...add(id), agentId: id, agentType: 'x', parentAgentId});
-    for (const [id, parent, what] of [
-      [agent, S1, 'an agent'],
-      [nested, agent, "an agent's agent"]
-    ]) {
-      r = await runHook(fromPackage('lease-gate.mjs'), by(id, parent), inAgent, COPILOT);
-      t.deepEqual([r.code, r.stdout], [0, ''], `an edit by ${what} of the holder's`);
+      const r = await run('lease-gate.mjs', by(agent, S2), inAgent);
+      t.equal(JSON.parse(r.stdout).permissionDecision, 'deny', "another session's agent");
+      t.equal(
+        sessionOf({COPILOT_AGENT_SESSION_ID: shell, COPILOT_HOME: inAgent.COPILOT_HOME}),
+        S1,
+        "a script in an agent's shell, which names a third id"
+      );
+      t.equal(
+        sessionOf({COPILOT_AGENT_SESSION_ID: nested, COPILOT_HOME: inAgent.COPILOT_HOME}),
+        nested,
+        'an id no log holds stands for itself'
+      );
+      // A long log goes on in a new file, and the agent works on.
+      const early = 'b1f0c2d3-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+      logOf(S1, [{type: 'subagent.started', data: {}, agentId: early}], 'events.1.jsonl');
+      logOf(S1, [{type: 'session.journal_link', data: {previousFile: 'events.1.jsonl'}}]);
+      t.equal(
+        sessionOf({COPILOT_AGENT_SESSION_ID: early, COPILOT_HOME: inAgent.COPILOT_HOME}),
+        S1,
+        "one whose start stands in the log's earlier file"
+      );
     }
-    r = await runHook(fromPackage('lease-gate.mjs'), by(agent, S2), inAgent, COPILOT);
-    t.equal(JSON.parse(r.stdout).permissionDecision, 'deny', "another session's agent");
-    t.equal(
-      sessionOf({COPILOT_AGENT_SESSION_ID: shell, COPILOT_HOME: inAgent.COPILOT_HOME}),
-      S1,
-      "a script in an agent's shell, which names a third id"
-    );
-    t.equal(
-      sessionOf({COPILOT_AGENT_SESSION_ID: nested, COPILOT_HOME: inAgent.COPILOT_HOME}),
-      nested,
-      'an id no log holds stands for itself'
-    );
-    // A long log goes on in a new file, and the agent works on.
-    const early = 'b1f0c2d3-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
-    logOf(S1, [{type: 'subagent.started', data: {}, agentId: early}], 'events.1.jsonl');
-    logOf(S1, [{type: 'session.journal_link', data: {previousFile: 'events.1.jsonl'}}]);
-    t.equal(
-      sessionOf({COPILOT_AGENT_SESSION_ID: early, COPILOT_HOME: inAgent.COPILOT_HOME}),
-      S1,
-      "one whose start stands in the log's earlier file"
-    );
-
-    r = await runHook(
-      fromPackage('lease-release.mjs'),
-      {sessionId: S1, cwd: repo, reason: 'complete'},
-      env,
-      COPILOT
-    );
-    t.equal(server.holderOf(key), '', 'sessionEnd releases it');
-  } finally {
-    await server.close();
-    removeAll(home);
-  }
+  );
 });
 
 test('a log is searched from its end, whatever stands at the edge of a block', t => {

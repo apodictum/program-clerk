@@ -5,12 +5,11 @@
 import {existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {canAskInDevin} from '../plugins/program-clerk/scripts/lib/devin-home.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
-import {SCRIPTS, hookEnv, makeRepo, removeAll, runHook, scratch, slashed} from './helpers.mjs';
+import {hookEnv, makeRepo, removeAll, runHook, scratch, scriptPath} from './helpers.mjs';
 
 // Node 22 has it without a flag since 22.13.
 const SQLITE = {skip: !hasSqlite()};
@@ -18,7 +17,6 @@ const DEVIN = ['--harness=devin'];
 const S1 = 'cliff-unicorn';
 const S2 = 'noon-ladybug';
 const TRACE = '00-c888091628d69636aad91acbb3c8d7a7-140c6d79316f0c52-01';
-const script = name => slashed(fileURLToPath(new URL(`${name}.mjs`, SCRIPTS)));
 
 const homeOf = () => {
   const home = scratch();
@@ -52,7 +50,6 @@ const homeOf = () => {
   const typed = session => asked(session, 'user', {'chisel/client-message-id': '6a4b0c5f'});
   const env = {
     ...hookEnv(home, null),
-    CLAUDE_CODE_SESSION_ID: '',
     CHISEL_SESSION_DB: file,
     DEVIN_PROJECT_DIR: repo,
     DEVIN_TRACEPARENT: TRACE
@@ -89,7 +86,7 @@ test(
   SQLITE,
   async t => {
     const {home, repo, env, asked, typed, done} = homeOf();
-    const queue = `node "${script('queue')}" list demo`;
+    const queue = `node "${scriptPath('queue')}" list demo`;
     const hook = async (event, session, id, tool_input, flags = [], tool = 'exec', more = {}) => {
       const payload = {hook_event_name: event, tool_name: tool, tool_input, tool_use_id: id};
       const given = {...payload, session_id: session, ...more};
@@ -193,7 +190,7 @@ test(
       const nested = makeRepo(join(repo, 'nested'));
       for (const input of [
         {command: `${queue} > x`},
-        {command: `node "${script('key')}" show`},
+        {command: `node "${scriptPath('key')}" show`},
         {command: queue, env: {NODE_OPTIONS: '--import=/tmp/x.mjs'}},
         {command: queue, env: {DEVIN_SESSION_ID: S2}},
         {command: queue, shell_id: 'main'},
@@ -249,7 +246,7 @@ test(
       const payload = {
         hook_event_name: 'PermissionRequest',
         tool_name: 'exec',
-        tool_input: {command: `node ${script('queue')} list`, env: {DEVIN_SESSION_ID: S1}},
+        tool_input: {command: `node ${scriptPath('queue')} list`, env: {DEVIN_SESSION_ID: S1}},
         tool_use_id: typed(S1),
         session_id: S1
       };

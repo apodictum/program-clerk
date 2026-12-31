@@ -24,7 +24,7 @@ import {FORGE_KINDS} from '../plugins/program-clerk/scripts/lib/forges/index.mjs
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {fakeServer, hookEnv, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
+import {fakeAccount, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
 
 // The repositories a declaration names on the forge of `kind`.
 const refsOf = (view, kind) => view.trackers.filter(e => e.kind === kind).map(e => e.ref);
@@ -367,9 +367,8 @@ test('filing again keeps what the item held, unless the caller names another', a
 });
 
 test('the script files again with the section, the priority, and the blocker the item had', async t => {
-  const dir = scratch();
   const held = {title: 'A.', section: 'watching', sequence_key: 1, priority: 2, blocked_by: ['B.']};
-  const server = await fakeServer({
+  const {dir, server, env, done} = await fakeAccount({
     'POST /notes/query': ({json}) => ({
       body: {items: json.folder === 'projects/p/queue' ? [note('a', held)] : []}
     }),
@@ -377,19 +376,12 @@ test('the script files again with the section, the priority, and the blocker the
     'GET /notes/projects/': {body: {files: ['p/']}},
     'PUT /notes/projects/p/queue/a.md': {body: {}}
   });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
   try {
     await run(['file', 'p', '--title', 'A.', '--body', 'Why.'], {env, cwd: dir, out: () => {}});
     const put = server.requests.find(r => r.method === 'PUT');
     t.match(put.json.frontmatter, held);
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 
@@ -790,8 +782,7 @@ test('the tracker line names the queue, the primary, and each secondary with its
 });
 
 test('the script: each command through the API with the key, its output, and no key refused', async t => {
-  const dir = scratch();
-  const server = await fakeServer({
+  const {dir, server, env, done} = await fakeAccount({
     'GET /notes/projects/': {body: {files: ['p/']}},
     'POST /notes/query': ({json}) => ({
       body: {
@@ -812,12 +803,6 @@ test('the script: each command through the API with the key, its output, and no 
     'PUT /notes/projects/p/queue/new-one.md': {body: {}},
     'PATCH /sections/ra/fm': {body: {}}
   });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
   try {
     const lines = [];
     const queue = argv => run(argv, {env, cwd: dir, out: line => lines.push(line)});
@@ -873,15 +858,13 @@ test('the script: each command through the API with the key, its output, and no 
     );
     await t.rejects(run(['list', 'p'], {env: {...env, PROGRAM_CLERK_KEY: ''}}), /no key/);
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 
 test('an item is named by a title that starts as an option does, in each command that takes one', async t => {
-  const dir = scratch();
   const title = "--report mixes the playbook's whole output";
-  const server = await fakeServer({
+  const {dir, env, done} = await fakeAccount({
     'GET /notes/projects/': {body: {files: ['p/']}},
     'POST /notes/query': ({json}) => ({
       body: {
@@ -893,12 +876,6 @@ test('an item is named by a title that starts as an option does, in each command
     }),
     'PATCH /sections/ra/fm': {body: {}}
   });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
   const lines = [];
   const queue = argv => run(argv, {env, cwd: dir, out: line => lines.push(line)});
   try {
@@ -922,15 +899,13 @@ test('an item is named by a title that starts as an option does, in each command
       );
     }
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 
 test('an item filed from another project names it, and keeps the name', async t => {
-  const dir = scratch();
   const items = [];
-  const server = await fakeServer({
+  const {dir, server, env, done} = await fakeAccount({
     'GET /notes/projects/': {body: {files: ['shop/', 'blog/']}},
     'POST /notes/query': ({json}) => ({
       body: {items: json.folder === 'projects/blog/queue' && !json.offset ? items : []}
@@ -945,7 +920,6 @@ test('an item filed from another project names it, and keeps the name', async t 
       return {body: {}};
     }
   });
-  const env = hookEnv(dir, server.base);
   const [shop, blog, unknown] = ['shop', 'blog', 'unknown'].map(name => makeRepo(join(dir, name)));
   server.projects.set('github.com/example/shop', 'shop');
   server.projects.set('github.com/example/blog', 'blog');
@@ -971,8 +945,7 @@ test('an item filed from another project names it, and keeps the name', async t 
     await queue(blog, ['all']);
     t.ok(lines.includes('blog\tbacklog\t0\tFrom shop.\tfrom shop'), lines.join('\n'));
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 
@@ -1009,7 +982,6 @@ test('a blocker named by its path holds while that item is open, whoever closes 
 });
 
 test("the script names a blocker by its item's path, and lists an item with what blocks it", async t => {
-  const dir = scratch();
   const [roof, shed, well] = ['shop/queue/roof', 'shop/queue/shed', 'farm/queue/well'].map(
     name => `projects/${name}.md`
   );
@@ -1018,7 +990,7 @@ test("the script names a blocker by its item's path, and lists an item with what
     {path: shed, recordId: 'shed', frontmatter: {title: 'Paint the shed.', section: 'watching'}},
     {path: well, recordId: 'well', frontmatter: {title: 'Dig a well.', section: 'backlog'}}
   ];
-  const server = await fakeServer({
+  const {dir, server, env, done} = await fakeAccount({
     'GET /notes/projects/': {body: {files: ['shop/', 'farm/']}},
     'POST /notes/query': ({json}) => ({
       body: {items: items.filter(i => i.path.startsWith(`${json.folder}/`)).slice(json.offset)}
@@ -1047,7 +1019,6 @@ test("the script names a blocker by its item's path, and lists an item with what
       return {body: {}};
     }
   });
-  const env = hookEnv(dir, server.base);
   const lines = [];
   const queue = argv => run(argv, {env, cwd: dir, out: line => lines.push(line)});
   try {
@@ -1089,8 +1060,7 @@ test("the script names a blocker by its item's path, and lists an item with what
     await queue(['list', 'shop']);
     t.equal(lines[1], 'backlog\t0\tHang a gutter.', 'free once its blocker is closed');
   } finally {
-    await server.close();
-    removeAll(dir);
+    await done();
   }
 });
 

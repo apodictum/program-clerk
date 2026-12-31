@@ -3,7 +3,6 @@
 // tests/containers/codex.sh's STAGE=limits.
 
 import test from 'tape-six';
-import {spawn} from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -20,7 +19,9 @@ import {
   git,
   hookEnv,
   makeRepo,
+  POSIX,
   removeAll,
+  runFile,
   runHook,
   runScript,
   scratch
@@ -29,26 +30,11 @@ import {
 const CODEX = ['--harness=codex'];
 const S1 = '01a26266-946c-72c0-be25-e4cdbb666a05';
 // Windows has no mode bits, and runs no planted shell script.
-const POSIX = {skip: process.platform === 'win32'};
 
 const stateIn = home => join(home, 'state', 'program-clerk');
 const launcherIn = home => join(stateIn(home), 'run.mjs');
 
-const runLauncher = (home, args, {cwd, env}) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [launcherIn(home), ...args], {
-      cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    child.on('error', reject);
-    child.on('close', code => resolve({code, stdout, stderr}));
-  });
+const runLauncher = (home, args, options) => runFile(launcherIn(home), args, options);
 
 // Where the scripts keep a session's worksheets.
 const sheetIn = (home, name) => join(home, 'cache', 'program-clerk', 'sweep', S1) + `/${name}`;

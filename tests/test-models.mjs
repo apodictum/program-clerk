@@ -54,7 +54,6 @@ test("the hook records a project's models and files a review for a newer version
       return {body: {}};
     },
     'POST /resolve': {body: {items: [{filePath: 'projects/repo/queue/_about.md'}]}},
-    'POST /notes/query': {body: {items: [], total: 0}},
     'PUT /notes/projects/repo/queue/*': ({json}) => {
       filed.push(json);
       return {body: {}};

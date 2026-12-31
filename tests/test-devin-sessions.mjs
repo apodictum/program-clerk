@@ -10,9 +10,10 @@ import {callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {sessions as devin} from '../plugins/program-clerk/scripts/lib/sessions/devin.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
-import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {lastTypedSince} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {devinAgent} from '../devin-agents.mjs';
-import {makeRepo, removeAll, scratch} from './helpers.mjs';
+import {hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {readingOf} from './session-helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 // Node 22 has it without a flag since 22.13.
@@ -32,12 +33,10 @@ const homeOf = () => {
   const home = scratch();
   const top = realpathSync.native(makeRepo(join(home, 'shop')));
   mkdirSync(join(home, 'cli'));
-  const env = {
-    ...process.env,
-    CLAUDE_CODE_SESSION_ID: '',
+  const env = hookEnv(home, null, {
     DEVIN_SESSION_ID: CURRENT,
     CHISEL_SESSION_DB: join(home, 'cli', 'sessions.db')
-  };
+  });
   const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
   const db = new DatabaseSync(env.CHISEL_SESSION_DB);
   db.exec(TABLES);
@@ -90,16 +89,11 @@ const homeOf = () => {
   return {home, top, env, open, add, typed, answer, done};
 };
 
-const found = ({top, env}, more = {}) =>
-  unreadSessions({
-    ...{reader: devin, tops: [top], read: {}, current: CURRENT, env},
-    now: Date.parse('2026-12-10T12:00:00Z') + DAY,
-    ...more
-  });
-const wordsOf = home =>
-  found(home)
-    .sessions.map(({id, turns}) => [id, ...turns.map(({before, words}) => [before, words])])
-    .toSorted();
+const {found, wordsOf} = readingOf({
+  reader: devin,
+  current: CURRENT,
+  now: Date.parse('2026-12-10T12:00:00Z') + DAY
+});
 
 test("Devin: a person's words, and none of a program's, an agent's, or a hook's", SQLITE, t => {
   const home = homeOf();

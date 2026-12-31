@@ -13,8 +13,9 @@ import {run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {reflectNotice} from '../plugins/program-clerk/scripts/lib/reflect-notice.mjs';
 import {sessions as opencode} from '../plugins/program-clerk/scripts/lib/sessions/opencode.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
-import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
+import {lastTypedSince} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
+import {fileAfterAnswer, readingOf, reflectRoutes, settingsAsk} from './session-helpers.mjs';
 
 // Node 22 has it without a flag since 22.13.
 const SQLITE = {skip: !hasSqlite()};
@@ -39,17 +40,11 @@ const HEADLESS = JSON.stringify([
 const homeOf = (versions = [1, 2], file = 'opencode.db') => {
   const home = scratch();
   const top = realpathSync.native(makeRepo(join(home, 'shop'))).replace(/\\/g, '/');
-  const env = {
-    ...process.env,
-    CLAUDE_CODE_SESSION_ID: '',
+  const env = hookEnv(home, null, {
     OPENCODE_SESSION_ID: 'ses_current',
-    OPENCODE_DB: '',
     XDG_DATA_HOME: join(home, 'data'),
-    XDG_CONFIG_HOME: join(home, 'config'),
-    XDG_CACHE_HOME: join(home, 'cache'),
-    XDG_STATE_HOME: join(home, 'state'),
-    PROGRAM_CLERK_RETRY_DELAYS: '1 1'
-  };
+    XDG_CONFIG_HOME: join(home, 'config')
+  });
   mkdirSync(join(home, 'data', 'opencode'), {recursive: true});
   const {DatabaseSync} = process.getBuiltinModule('node:sqlite');
   const db = new DatabaseSync(join(home, 'data', 'opencode', file));
@@ -90,19 +85,14 @@ const homeOf = (versions = [1, 2], file = 'opencode.db') => {
     db.close();
     removeAll(home);
   };
-  return {home, top, env, db, open, first, second, typed, done};
+  return {home, top, env, open, first, second, typed, done};
 };
 
-const found = ({top, env}, more = {}) =>
-  unreadSessions({
-    ...{reader: opencode, tops: [top], read: {}, current: 'ses_current', env},
-    now: at('12:00:00') + DAY,
-    ...more
-  });
-const wordsOf = home =>
-  found(home)
-    .sessions.map(({id, turns}) => [id, ...turns.map(({before, words}) => [before, words])])
-    .toSorted();
+const {found, wordsOf} = readingOf({
+  reader: opencode,
+  current: 'ses_current',
+  now: at('12:00:00') + DAY
+});
 
 test(
   "OpenCode 1: a person's words, and none of OpenCode's, an agent's, or a program's",
@@ -354,10 +344,7 @@ test(
   SQLITE,
   async t => {
     const {home, env, open, done} = homeOf();
-    const items = [
-      {path: '_admin/settings.md', frontmatter: {models: {opencode: {reflect: 'p/small'}}}}
-    ];
-    const ask = async () => ({status: 200, text: JSON.stringify({items})});
+    const ask = settingsAsk({opencode: {reflect: 'p/small'}});
     const harness = callerOf([], env);
     const named = (name, session = 'ses_current') =>
       modelFor(ask, {
@@ -391,7 +378,7 @@ test('OpenCode: a Node with no SQLite is told, never an empty answer', async t =
   const {getBuiltinModule} = process;
   process.getBuiltinModule = () => undefined;
   const lines = [];
-  const env = {...process.env, CLAUDE_CODE_SESSION_ID: '', OPENCODE_SESSION_ID: 'ses_a'};
+  const env = {...process.env, OPENCODE_SESSION_ID: 'ses_a'};
   try {
     await run(['start'], {env, cwd: tmpdir(), out: line => lines.push(line)});
   } finally {
@@ -426,19 +413,7 @@ test(
     const home = homeOf([2]);
     const {top, env, open, typed, done} = home;
     const filed = [];
-    const server = await fakeServer({
-      'GET /system/app': {body: {url: 'https://app.example.test/'}},
-      'GET /rules/me': {status: 404, body: {details: {path: '_rules/people/p1.md'}}},
-      'GET /rules/team': {status: 404, body: {details: {path: '_rules/team.md'}}},
-      'GET /notes/projects/shop/feedback.md': {body: '## Name the account\n\nSay which.\n'},
-      'GET /proposals': {body: {items: []}},
-      'POST /proposals': ({json}) => {
-        filed.push(json);
-        return {status: 201, body: {id: 'p-1'}};
-      },
-      'POST /notes/query': {body: {items: []}},
-      'GET /notes/projects/': {body: {files: ['shop/']}}
-    });
+    const server = await fakeServer(reflectRoutes(filed));
     Object.assign(env, {PROGRAM_CLERK_URL: server.base, PROGRAM_CLERK_KEY: 'test-key'});
     const lines = [];
     const out = line => lines.push(line);

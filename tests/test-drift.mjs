@@ -12,7 +12,7 @@ import {
   reconcileLines,
   refreshBaseline
 } from '../plugins/program-clerk/scripts/lib/drift.mjs';
-import {git, makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
+import {git, makeRepo, POSIX, removeAll, scratch, writeProgram} from './helpers.mjs';
 
 // What npm answers for a package that published `versions`, the last one tagged `latest`.
 const published =
@@ -328,30 +328,26 @@ test("git's exit status is its 'none'; from a command that always answers, a fai
 });
 
 // git blocks opening a FIFO no one writes to: a stall on demand. Windows has no FIFO.
-test(
-  'a git that stalls gives no answer, never "none"',
-  {skip: process.platform === 'win32'},
-  async t => {
-    const dir = scratch();
-    try {
-      const top = makeRepo(join(dir, 'r'));
-      const fifo = join(dir, 'fifo');
-      execFileSync('mkfifo', [fifo]);
-      git(top, 'config', 'include.path', fifo);
-      const stalled = await gitIn(
-        top,
-        300
-      )(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).then(
-        () => null,
-        error => error
-      );
-      t.matchString(stalled?.message, /^git did not answer: git -C .+ rev-parse /);
-      t.equal(stalled?.cause?.signal, 'SIGTERM');
-    } finally {
-      removeAll(dir);
-    }
+test('a git that stalls gives no answer, never "none"', POSIX, async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'));
+    const fifo = join(dir, 'fifo');
+    execFileSync('mkfifo', [fifo]);
+    git(top, 'config', 'include.path', fifo);
+    const stalled = await gitIn(
+      top,
+      300
+    )(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).then(
+      () => null,
+      error => error
+    );
+    t.matchString(stalled?.message, /^git did not answer: git -C .+ rev-parse /);
+    t.equal(stalled?.cause?.signal, 'SIGTERM');
+  } finally {
+    removeAll(dir);
   }
-);
+});
 
 test('a snapshot with a field git failed to give fails whole, and no baseline is written', async t => {
   const dir = scratch();
@@ -550,74 +546,66 @@ test('a baseline that recorded no npm versions compares none, and says so', asyn
 });
 
 // A shell script stands in for git, which Windows would not run; what is asked of it is the same.
-test(
-  'a report asks git for what it shows, in as few runs as that takes',
-  {skip: process.platform === 'win32'},
-  async t => {
-    const dir = scratch();
-    const {PATH} = process.env;
-    try {
-      const top = makeRepo(join(dir, 'r'));
-      const origin = makeRepo(join(dir, 'origin'), null);
-      const branch = `origin/${git(origin, 'rev-parse', '--abbrev-ref', 'HEAD')}`;
-      git(top, 'remote', 'set-url', 'origin', origin);
-      git(top, 'fetch', '-q', 'origin');
-      git(top, 'reset', '-q', '--hard', branch);
-      git(top, 'branch', '-q', '-u', branch);
-      git(origin, 'commit', '-q', '--allow-empty', '-m', 'theirs');
-      git(top, 'fetch', '-q', 'origin');
-      const {snapshot} = await currentOf({top, project: 'p', versionsOf: noVersions});
-      for (let i = 0; i < 12; ++i) git(top, 'commit', '-q', '--allow-empty', '-m', `commit ${i}`);
-      const bin = join(dir, 'bin');
-      const log = join(dir, 'asked');
-      const real = execFileSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
-      mkdirSync(bin);
-      writeProgram(join(bin, 'git'), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${real}' "$@"\n`);
-      process.env.PATH = `${bin}${delimiter}${PATH}`;
-      const baselineText = noteOf(snapshot);
-      const {report} = await driftReport({top, project: 'p', baselineText, versionsOf: noVersions});
-      const asked = readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean);
-      const runs = part => asked.filter(line => line.includes(part)).length;
-      t.deepEqual([runs('log -1'), runs('rev-parse HEAD'), runs('rev-list')], [1, 0, 1]);
-      t.equal(asked.filter(line => line.includes('--oneline') && line.includes('-n 10')).length, 1);
-      const lines = report.split(/\r?\n/);
-      t.equal(lines.filter(line => line.startsWith('  commit: ')).length, 10);
-      t.matchString(lines[1], /^ {2}commit: [0-9a-f]+ commit 11$/);
-      t.ok(
-        lines.some(line => /: 12 ahead, 1 behind upstream$/.test(line)),
-        report
-      );
-    } finally {
-      process.env.PATH = PATH;
-      removeAll(dir);
-    }
+test('a report asks git for what it shows, in as few runs as that takes', POSIX, async t => {
+  const dir = scratch();
+  const {PATH} = process.env;
+  try {
+    const top = makeRepo(join(dir, 'r'));
+    const origin = makeRepo(join(dir, 'origin'), null);
+    const branch = `origin/${git(origin, 'rev-parse', '--abbrev-ref', 'HEAD')}`;
+    git(top, 'remote', 'set-url', 'origin', origin);
+    git(top, 'fetch', '-q', 'origin');
+    git(top, 'reset', '-q', '--hard', branch);
+    git(top, 'branch', '-q', '-u', branch);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'theirs');
+    git(top, 'fetch', '-q', 'origin');
+    const {snapshot} = await currentOf({top, project: 'p', versionsOf: noVersions});
+    for (let i = 0; i < 12; ++i) git(top, 'commit', '-q', '--allow-empty', '-m', `commit ${i}`);
+    const bin = join(dir, 'bin');
+    const log = join(dir, 'asked');
+    const real = execFileSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
+    mkdirSync(bin);
+    writeProgram(join(bin, 'git'), `#!/bin/sh\necho "$*" >> '${log}'\nexec '${real}' "$@"\n`);
+    process.env.PATH = `${bin}${delimiter}${PATH}`;
+    const baselineText = noteOf(snapshot);
+    const {report} = await driftReport({top, project: 'p', baselineText, versionsOf: noVersions});
+    const asked = readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean);
+    const runs = part => asked.filter(line => line.includes(part)).length;
+    t.deepEqual([runs('log -1'), runs('rev-parse HEAD'), runs('rev-list')], [1, 0, 1]);
+    t.equal(asked.filter(line => line.includes('--oneline') && line.includes('-n 10')).length, 1);
+    const lines = report.split(/\r?\n/);
+    t.equal(lines.filter(line => line.startsWith('  commit: ')).length, 10);
+    t.matchString(lines[1], /^ {2}commit: [0-9a-f]+ commit 11$/);
+    t.ok(
+      lines.some(line => /: 12 ahead, 1 behind upstream$/.test(line)),
+      report
+    );
+  } finally {
+    process.env.PATH = PATH;
+    removeAll(dir);
   }
-);
+});
 
 // A shell script stands in for git, which Windows would not run; the order of the reads is the same.
-test(
-  'a failed snapshot ends its other git reads before it throws',
-  {skip: process.platform === 'win32'},
-  async t => {
-    const dir = scratch();
-    const {PATH} = process.env;
-    try {
-      const top = makeRepo(join(dir, 'r'));
-      garble(top);
-      const bin = join(dir, 'bin');
-      const ended = join(dir, 'ended');
-      const real = execFileSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
-      mkdirSync(bin);
-      writeProgram(
-        join(bin, 'git'),
-        `#!/bin/sh\ncase "$*" in *'log -1'*) sleep 0.3; : > '${ended}' ;; esac\nexec '${real}' "$@"\n`
-      );
-      process.env.PATH = `${bin}${delimiter}${PATH}`;
-      await t.rejects(currentOf({top, project: 'p', versionsOf: noVersions}), /git exited/);
-      t.ok(existsSync(ended), 'the slow read had ended');
-    } finally {
-      process.env.PATH = PATH;
-      removeAll(dir);
-    }
+test('a failed snapshot ends its other git reads before it throws', POSIX, async t => {
+  const dir = scratch();
+  const {PATH} = process.env;
+  try {
+    const top = makeRepo(join(dir, 'r'));
+    garble(top);
+    const bin = join(dir, 'bin');
+    const ended = join(dir, 'ended');
+    const real = execFileSync('sh', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
+    mkdirSync(bin);
+    writeProgram(
+      join(bin, 'git'),
+      `#!/bin/sh\ncase "$*" in *'log -1'*) sleep 0.3; : > '${ended}' ;; esac\nexec '${real}' "$@"\n`
+    );
+    process.env.PATH = `${bin}${delimiter}${PATH}`;
+    await t.rejects(currentOf({top, project: 'p', versionsOf: noVersions}), /git exited/);
+    t.ok(existsSync(ended), 'the slow read had ended');
+  } finally {
+    process.env.PATH = PATH;
+    removeAll(dir);
   }
-);
+});

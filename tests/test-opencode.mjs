@@ -865,13 +865,6 @@ test('OpenCode 2: an edit asks of the other sessions whose lease can stand, and 
   t.deepEqual(await edits('ses_3'), [['ses_1'], ['ses_1']], 'the one that worked since');
 });
 
-const settingsRoute = {
-  'POST /notes/query': ({json}) =>
-    json?.folder === 'program-clerk'
-      ? {body: {folder: 'program-clerk', items: [], total: 0}}
-      : {body: {items: []}}
-};
-
 // The real hooks, each in a `node` process as OpenCode would start it, but for the background ones:
 // they outlive the test, write into its folder while it goes, and run the machine's own `gh`.
 const realRun = async (script, payload, opts) =>
@@ -949,7 +942,7 @@ for (const [version, glue] of [
     const home = scratch();
     const repo = makeRepo(join(home, 'repo'));
     const key = `repo:github.com/example/repo@${host}:${repo}`;
-    const server = await fakeServer(settingsRoute);
+    const server = await fakeServer();
     const [one, two] = [S1, S2].map(holderOf);
     try {
       const opts = {env: hookEnv(home, server.base), run: realRun};
@@ -1024,7 +1017,7 @@ for (const [version, glue] of [
 test('a session that starts while another is at work is told when its edits go through', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer(settingsRoute);
+  const server = await fakeServer();
   try {
     const {starts, turn, edits} = await firstGlue(
       {env: hookEnv(home, server.base), run: realRun},
@@ -1145,7 +1138,6 @@ test('the start hooks say what the person must act on', async t => {
   const repo = makeRepo(join(home, 'repo'));
   let current = {holder: 'elsewhere/0a1b2c3d', holderKind: 'agent'};
   const server = await fakeServer({
-    ...settingsRoute,
     'GET /system/resume-brief': {status: 401, body: {error: 'no', code: 'unauthorized'}},
     'POST /leases/claim': () => ({
       status: 409,

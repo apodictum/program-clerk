@@ -6,16 +6,7 @@ import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {holderOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {itemsTaken, stampFile} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {projectState} from './containers/stand-in.mjs';
-import {
-  fakeServer,
-  hookEnv,
-  host,
-  makeRepo,
-  removeAll,
-  runHook,
-  runScript,
-  scratch
-} from './helpers.mjs';
+import {fakeAccount, hookEnv, host, makeRepo, runHook, runScript} from './helpers.mjs';
 
 const S1 = '6f1e2d3c-4b5a-4968-8776-655443322110';
 const S2 = '0a1b2c3d-4e5f-4a6b-8c7d-8e9f0a1b2c3d';
@@ -46,22 +37,11 @@ const queueRoutes = () => ({
 });
 
 const setup = async () => {
-  const dir = scratch();
-  const server = await fakeServer(queueRoutes());
-  const base = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
+  const {dir, server, env: base, done} = await fakeAccount(queueRoutes());
   const lines = [];
   const queue = (argv, session) =>
     run(argv, {env: {...base, CLAUDE_CODE_SESSION_ID: session}, out: line => lines.push(line)});
   const last = () => JSON.parse(lines.at(-1));
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
-  };
   return {dir, server, base, lines, queue, last, done};
 };
 

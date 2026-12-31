@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import test from 'tape-six';
 import {markStarted} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {logOf, run} from '../plugins/program-clerk/scripts/lib/wrap.mjs';
-import {fakeServer, host, makeRepo, removeAll, runScript, scratch} from './helpers.mjs';
+import {fakeAccount, host, makeRepo, runScript} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const LOG =
@@ -14,21 +14,13 @@ const NOW = new Date(2026, 10, 17, 23, 30, 5);
 const DAY = '2026-11-17';
 
 const setUp = async (routes = {}) => {
-  const dir = scratch();
+  const {dir, server, env, done} = await fakeAccount(
+    {'GET /notes/projects/': {body: {files: ['other/']}}, ...routes},
+    {CLAUDE_CODE_SESSION_ID: SESSION}
+  );
   const top = makeRepo(join(dir, 'proj'));
   const file = join(dir, 'log.txt');
   writeFileSync(file, LOG);
-  const server = await fakeServer({
-    'GET /notes/projects/': {body: {files: ['other/']}},
-    ...routes
-  });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    CLAUDE_CODE_SESSION_ID: SESSION,
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
   const lines = [];
   const wrap = (argv, extra = {}) =>
     run(argv, {
@@ -38,10 +30,6 @@ const setUp = async (routes = {}) => {
       now: () => NOW,
       versionsOf: noVersions
     });
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
-  };
   // What a wrap writes: its find and record have their own tests.
   const writes = {
     routes: server.routes,
@@ -313,7 +301,7 @@ test('a file outside the temp folder, which a person may keep, stays after its w
   try {
     const temp = join(s.dir, 'temp');
     mkdirSync(temp);
-    const env = {...process.env, ...s.env, TMPDIR: temp, TEMP: temp, TMP: temp};
+    const env = {...s.env, TMPDIR: temp, TEMP: temp, TMP: temp};
     const inside = join(temp, 'log.txt');
     writeFileSync(inside, LOG);
     for (const file of [s.file, inside]) {
@@ -347,9 +335,7 @@ test("an Antigravity conversation's wrap is named by its id, as a Claude Code se
 });
 
 test('a failed step stops the next; another project gets the log and no baseline', async t => {
-  const {file, server, wrap, lines, done} = await setUp({
-    'POST /data/projects/proj/data/sessions/logs': ok
-  });
+  const {file, server, wrap, lines, done} = await setUp();
   try {
     await t.rejects(wrap([file]), /the log's body: 404/);
     t.equal(server.requests.length, 1, 'no line after a body that did not land');
@@ -408,18 +394,16 @@ test('no key, no session id, or no project: refused before any call', async t =>
 });
 
 test('the scripts run as processes: their output, and exit 1 with the reason on a failure', async t => {
-  const {top, env, file, server, done} = await setUp({'PUT /notes/projects/proj/state.md': ok});
-  const all = {...process.env, ...env};
+  const {top, env, file, done} = await setUp({'PUT /notes/projects/proj/state.md': ok});
   try {
-    let r = await runScript('wrap.mjs', ['baseline'], {cwd: top, env: all});
+    let r = await runScript('wrap.mjs', ['baseline'], {cwd: top, env});
     t.deepEqual([r.code, r.stdout, r.stderr], [0, 'baseline: projects/proj/state.md\n', '']);
-    r = await runScript('wrap.mjs', [file], {cwd: top, env: all});
+    r = await runScript('wrap.mjs', [file], {cwd: top, env});
     t.equal(r.code, 1);
     t.matchString(r.stderr, /^the log's body: 404/);
-    server.routes['POST /notes/query'] = {body: {items: []}};
-    r = await runScript('queue.mjs', ['list', 'proj'], {cwd: top, env: all});
+    r = await runScript('queue.mjs', ['list', 'proj'], {cwd: top, env});
     t.deepEqual([r.code, r.stdout], [0, '0 items\n']);
-    r = await runScript('queue.mjs', ['list'], {cwd: top, env: all});
+    r = await runScript('queue.mjs', ['list'], {cwd: top, env});
     t.equal(r.code, 1);
     t.matchString(r.stderr, /^usage:/);
   } finally {

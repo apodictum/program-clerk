@@ -357,7 +357,7 @@ test("a person types four commands and /pc; the queue, handoff, and notes skills
 test('an Antigravity session takes a 20-minute lease from its workspace, and none without one', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   const me = `${host}/${CONVERSATION.slice(0, 8)}`;
   const posts = path => server.requests.filter(q => q.path === path);
@@ -403,7 +403,7 @@ test('the gate refuses on Antigravity in a deny answer with exit 0, and prints n
   const home = scratch();
   const held = makeRepo(join(home, 'held'));
   const free = makeRepo(join(home, 'free'));
-  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   const edit = (cwd, name, Path) => ({
     conversationId: CONVERSATION,
@@ -476,7 +476,7 @@ test("the gate refuses grok's write and search_replace into a checkout another s
   const home = scratch();
   const held = makeRepo(join(home, 'held'));
   const free = makeRepo(join(home, 'free'));
-  const server = await fakeServer({'POST /notes/query': {body: {items: [], total: 0}}});
+  const server = await fakeServer();
   const env = hookEnv(home, server.base);
   const gate = (cwd, tool, input) =>
     runHook('lease-gate.mjs', grokTool(cwd, tool, input), grokEnv(env, 'PreToolUse'));

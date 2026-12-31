@@ -11,6 +11,7 @@ import {checksumOf} from '../plugins/program-clerk/scripts/lib/renew.mjs';
 import {
   fakeServer,
   hookEnv,
+  POSIX,
   removeAll,
   runHook,
   scratch,
@@ -510,8 +511,9 @@ const fakeBrowser = (env, home) => {
 };
 
 // Windows opens a browser through rundll32, which no stand-in on the PATH replaces.
-(process.platform === 'win32' ? test.skip : test)(
+test(
   'the listener /pc pair leaves running takes the hand-over after the hook ended',
+  POSIX,
   async t => {
     const s = await setup();
     const home = dirname(s.env.XDG_STATE_HOME);
@@ -535,8 +537,9 @@ const fakeBrowser = (env, home) => {
   }
 );
 
-(process.platform === 'win32' ? test.skip : test)(
+test(
   'a new pairing ends the listener of the one before, and so does the code typed back',
+  POSIX,
   async t => {
     const s = await setup();
     const home = dirname(s.env.XDG_STATE_HOME);

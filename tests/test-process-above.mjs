@@ -4,8 +4,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import test from 'tape-six';
 import {processAbove, processOf} from '../plugins/program-clerk/scripts/lib/process-above.mjs';
-
-const POSIX = {skip: process.platform === 'win32'};
+import {POSIX} from './helpers.mjs';
 
 test("a process's command line is read whole, whatever the terminal's width", POSIX, async t => {
   const long = 'one line\nand another '.repeat(20);

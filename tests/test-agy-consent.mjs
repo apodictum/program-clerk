@@ -3,27 +3,25 @@
 
 import {chmodSync, existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {canAskInAgy, yieldsInAgy} from '../plugins/program-clerk/scripts/lib/agy-home.mjs';
 import {
-  SCRIPTS,
   hookEnv,
   makeRepo,
+  POSIX,
   removeAll,
   runHook,
   runScript,
   scratch,
+  scriptPath,
   standInPs
 } from './helpers.mjs';
 
 // Windows has no `ps`, and its commands are PowerShell's, which the hook leaves to Antigravity.
-const POSIX = {skip: process.platform === 'win32'};
 const AGY = ['--harness=antigravity'];
 const S1 = '43b2b0b0-92ae-4553-ac4a-bbf0f05b7d3f';
 const S2 = '9bb5a89e-f983-46cc-8164-4b9e4a3ac56b';
 const AGENT = '7c002199-f402-4079-b542-88c6c8650225';
-const script = name => fileURLToPath(new URL(`${name}.mjs`, SCRIPTS));
 
 const settingsIn = (home, settings) => {
   const folder = join(home, '.gemini', 'antigravity-cli');
@@ -121,7 +119,7 @@ test(
     const repo = makeRepo(join(home, 'repo'));
     const {PATH, above} = standInPs(home);
     const env = {...hookEnv(home, null), PATH};
-    const queue = `node "${script('queue')}" list demo`;
+    const queue = `node "${scriptPath('queue')}" list demo`;
     let calls = 0;
     const call = (session, command = queue, agent = session, more = {}) => ({
       conversationId: agent,
@@ -186,7 +184,11 @@ test(
       t.equal(await before(call(S1, queue, S1, {Cwd: home})), null, 'and none with one more');
       above('agy -p list');
       t.equal((await before(call(S1))).decision, 'auto_approve', 'in a headless run too');
-      for (const command of [`${queue} > x`, `node "${script('key')}" show`, 'curl example.test'])
+      for (const command of [
+        `${queue} > x`,
+        `node "${scriptPath('key')}" show`,
+        'curl example.test'
+      ])
         t.equal(await before(call(S1, command)), null, command);
       settingsIn(home, {permissions: {deny: ['command(node)']}});
       t.equal(await before(call(S1)), null, "and none past the person's own rule");

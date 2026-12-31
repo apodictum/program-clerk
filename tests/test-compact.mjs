@@ -1,9 +1,7 @@
-import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
 import {
   USAGE,
@@ -13,7 +11,7 @@ import {
   planPathFor,
   run
 } from '../plugins/program-clerk/scripts/lib/compact.mjs';
-import {fakeServer, NO_HOME, removeAll, scratch, tempAt} from './helpers.mjs';
+import {fakeAccount, POSIX, runScript, tempAt} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const FOLDER = 'projects/p/logs';
@@ -21,7 +19,6 @@ const EXPIRES = '2099-01-01T00:00:00.000Z';
 // Every piece is past its window by this day, but for one a test edits.
 const NOW = new Date('2027-09-01T00:00:00Z');
 // Windows makes no link without a privilege.
-const POSIX = {skip: process.platform === 'win32'};
 const SUMMARY = `## 2026-Q1\n\n${'The first quarter: what was built, decided, and left open. '.repeat(3)}\n`;
 
 const piece = (id, name, created, extra = {}) => ({
@@ -112,7 +109,6 @@ const batchLeaseRoutes = leases => ({
 });
 
 const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
-  const dir = scratch();
   const leases = new Map();
   const moved = [];
   const all = {
@@ -145,23 +141,14 @@ const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
       return {body: {items: rows.slice(offset, offset + 2), total: rows.length}};
     };
   }
-  const server = await fakeServer({...all, ...routes});
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    CLAUDE_CODE_SESSION_ID: SESSION,
-    ...NO_HOME,
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
+  const {dir, server, env, done} = await fakeAccount(
+    {...all, ...routes},
+    {CLAUDE_CODE_SESSION_ID: SESSION}
+  );
   const lines = [];
   const compact = (argv, extra = {}) =>
     run(argv, {env: {...env, ...extra}, out: line => lines.push(line), now: () => NOW});
   const calls = (from = 0) => server.requests.slice(from).map(r => `${r.method} ${r.path}`);
-  const done = async () => {
-    await server.close();
-    removeAll(dir);
-  };
   return {dir, env, server, leases, moved, compact, lines, calls, done};
 };
 
@@ -710,48 +697,30 @@ test('usage errors are TypeErrors, sent before any call; no key is refused too',
   }
 });
 
-const ENTRY = fileURLToPath(
-  new URL('../plugins/program-clerk/scripts/sweep/compact.mjs', import.meta.url)
-);
-
-const runEntry = (args, env) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [ENTRY, ...args], {
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    child.on('error', reject);
-    child.on('close', code => resolve({code, stdout, stderr}));
-  });
+const runEntry = (args, env) => runScript('sweep/compact.mjs', args, {env});
 
 test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
   const {env, server, done} = await setUp();
-  const all = {...process.env, ...env};
   try {
     // By the machine's own clock, so a date that no later day moves.
-    let r = await runEntry(['plan', FOLDER, '--before=2026-04-01', '--holder=P1'], all);
+    let r = await runEntry(['plan', FOLDER, '--before=2026-04-01', '--holder=P1'], env);
     t.deepEqual([r.code, r.stderr], [0, '']);
     t.equal(r.stdout.split(/\r?\n/).length, 3, 'two lines');
     t.matchString(r.stdout, /archive 3 of 6 pieces .*; claimed as P1\r?\nsummary file: /);
 
-    r = await runEntry(['plan', FOLDER, '--before=2026-04-01', '--holder=P2'], all);
+    r = await runEntry(['plan', FOLDER, '--before=2026-04-01', '--holder=P2'], env);
     t.deepEqual([r.code, r.stdout], [3, '']);
     t.matchString(r.stderr, /^another pass holds 3 selected piece\(s\) — nothing claimed:/);
 
-    r = await runEntry(['plan'], all);
+    r = await runEntry(['plan'], env);
     t.equal(r.code, 2);
     t.matchString(r.stderr, /^plan needs a folder\r?\nusage:/);
 
-    r = await runEntry(['release', FOLDER], all);
+    r = await runEntry(['release', FOLDER], env);
     t.deepEqual([r.code, JSON.parse(r.stdout)], [0, {claim: 'released'}]);
 
     server.routes['GET /sections'] = {status: 500, body: {code: 'boom', error: 'it broke'}};
-    r = await runEntry(['plan', FOLDER], all);
+    r = await runEntry(['plan', FOLDER], env);
     t.deepEqual([r.code, r.stderr], [1, '500 boom — it broke\n']);
   } finally {
     await done();

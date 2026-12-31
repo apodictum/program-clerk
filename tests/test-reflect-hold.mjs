@@ -154,7 +154,6 @@ for (const [name, shell] of Object.entries(SHELLS))
     const repo = makeRepo(join(home, 'shop'));
     const server = await fakeServer({
       'GET /notes/projects/': {body: {files: ['shop/']}},
-      'POST /notes/query': {body: {items: [], total: 0}},
       'POST /resolve': {body: {items: [{filePath: 'projects/shop/queue/_about.md'}]}},
       'PUT /notes/projects/shop/queue/*': {body: {}}
     });

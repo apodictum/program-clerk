@@ -18,10 +18,11 @@ import {run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {reflectNotice} from '../plugins/program-clerk/scripts/lib/reflect-notice.mjs';
 import {agentFolder, dropAgentFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {linesOf} from '../plugins/program-clerk/scripts/lib/sessions/copilot.mjs';
-import {READ_NAMES, readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
+import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {run as sweep} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fileAfterAnswer, reflectRoutes, settingsAsk} from './session-helpers.mjs';
 
 const ids = [...'123456789'].map(c => `3fd71e17-8c51-49f0-b7f6-00000000000${c}`);
 const [ROOT] = ids;
@@ -65,15 +66,10 @@ const copilot = readerOf({name: 'copilot'});
 const homeOf = () => {
   const home = scratch();
   const top = realpathSync.native(makeRepo(join(home, 'shop'))).replace(/\\/g, '/');
-  const env = {
-    ...process.env,
-    CLAUDE_CODE_SESSION_ID: '',
+  const env = hookEnv(home, null, {
     COPILOT_HOME: join(home, 'copilot'),
-    COPILOT_AGENT_SESSION_ID: ROOT,
-    XDG_CACHE_HOME: join(home, 'cache'),
-    XDG_STATE_HOME: join(home, 'state'),
-    PROGRAM_CLERK_RETRY_DELAYS: '1 1'
-  };
+    COPILOT_AGENT_SESSION_ID: ROOT
+  });
   const put = (id, rows, {cwd = top, created = CREATED, name = 'events.jsonl'} = {}) => {
     const folder = join(env.COPILOT_HOME, 'session-state', id);
     mkdirSync(folder, {recursive: true});
@@ -259,9 +255,7 @@ test('Copilot: what a run cost, by who spent it, and the model a session runs on
 
 test("Copilot: the model in the command, then the person's own for that agent, then the account's", async t => {
   const {home, env, put} = homeOf();
-  const models = {copilot: {reflect: 'gpt-6-luna'}, codex: {reflect: 'gpt-5.5'}};
-  const items = [{path: '_admin/settings.md', frontmatter: {models}}];
-  const ask = async () => ({status: 200, text: JSON.stringify({items})});
+  const ask = settingsAsk({copilot: {reflect: 'gpt-6-luna'}, codex: {reflect: 'gpt-5.5'}});
   const harness = callerOf([], env);
   const named = (name, job = 'reflect') =>
     modelFor(ask, {harness, job, named: name, env, inherits: true});
@@ -302,7 +296,6 @@ test("Copilot: a sweep's agents write in the temp folder, which abandoned runs d
     'GET /system/lint': {body: {ok: true, coverage: {enrichment: {}}, checks: {}}},
     'GET /suggestions/summary': {body: {byKind: {duplicate: 1}}},
     'GET /system/status': {body: {ok: true}},
-    'POST /notes/query': {body: {items: []}},
     'POST /maintenance/cleanup-lint': {body: {removed: 0}},
     'POST /maintenance/embed-pending': {body: {embedded: 0}},
     'POST /maintenance/expire-logs': {body: {removed: []}},
@@ -327,19 +320,7 @@ test("Copilot: a sweep's agents write in the temp folder, which abandoned runs d
 test('/pc reflect in Copilot: its sessions and rules, its pages in the temp folder, no words for the team', async t => {
   const {home, top, env, put} = homeOf();
   const filed = [];
-  const server = await fakeServer({
-    'GET /system/app': {body: {url: 'https://app.example.test/'}},
-    'GET /rules/me': {status: 404, body: {details: {path: '_rules/people/p1.md'}}},
-    'GET /rules/team': {status: 404, body: {details: {path: '_rules/team.md'}}},
-    'GET /notes/projects/shop/feedback.md': {body: '## Name the account\n\nSay which.\n'},
-    'GET /proposals': {body: {items: []}},
-    'POST /proposals': ({json}) => {
-      filed.push(json);
-      return {status: 201, body: {id: 'p-1'}};
-    },
-    'POST /notes/query': {body: {items: []}},
-    'GET /notes/projects/': {body: {files: ['shop/']}}
-  });
+  const server = await fakeServer(reflectRoutes(filed));
   Object.assign(env, {PROGRAM_CLERK_URL: server.base, PROGRAM_CLERK_KEY: 'test-key'});
   const lines = [];
   const out = line => lines.push(line);
@@ -438,14 +419,4 @@ test('/pc reflect in Copilot: its sessions and rules, its pages in the temp fold
     await server.close();
     removeAll(home);
   }
-});
-
-test('in an app whose sessions the plugin does not read, it names the ones it does', async t => {
-  const lines = [];
-  const env = {...process.env, CLAUDE_CODE_SESSION_ID: '', ANTIGRAVITY_CONVERSATION_ID: 'x'};
-  await run(['start'], {env, cwd: tmpdir(), out: line => lines.push(line)});
-  t.equal(
-    JSON.parse(lines[0]).said,
-    `It reads the sessions of ${new Intl.ListFormat('en').format(READ_NAMES)} alone: run it in one of them.`
-  );
 });

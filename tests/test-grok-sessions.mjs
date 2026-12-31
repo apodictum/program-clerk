@@ -8,9 +8,9 @@ import {sessionOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {callerOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {isIdle, sessions as grok} from '../plugins/program-clerk/scripts/lib/sessions/grok.mjs';
-import {SETTINGS_PATH} from '../plugins/program-clerk/scripts/lib/settings.mjs';
-import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {makeRepo, removeAll, scratch} from './helpers.mjs';
+import {lastTypedSince} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {hookEnv, LINUX, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {readingOf, settingsAsk} from './session-helpers.mjs';
 
 const idOf = n => `927f0df0-382a-45c9-9f21-4ce30faa80a${n}`;
 const CURRENT = idOf(9);
@@ -21,10 +21,7 @@ const homeOf = () => {
   const top = realpathSync.native(makeRepo(join(home, 'shop')));
   const root = join(home, 'grok');
   const prompts = new Map();
-  const env = {
-    ...process.env,
-    ...{CLAUDE_CODE_SESSION_ID: '', GROK_HOME: root, GROK_SESSION_ID: CURRENT}
-  };
+  const env = hookEnv(home, null, {GROK_HOME: root, GROK_SESSION_ID: CURRENT});
   const put = (file, text) => {
     mkdirSync(join(file, '..'), {recursive: true});
     writeFileSync(file, text);
@@ -79,19 +76,13 @@ const homeOf = () => {
     done: () => removeAll(home)
   };
 };
-const LINUX = {skip: process.platform !== 'linux'};
 const asked = text => ['user', `<user_query>\n${text}\n</user_query>`];
 
-const found = ({top, env}, more = {}) =>
-  unreadSessions({
-    ...{reader: grok, tops: [top], read: {}, current: CURRENT, env},
-    now: Date.parse('2026-12-23T12:00:00Z'),
-    ...more
-  });
-const wordsOf = home =>
-  found(home)
-    .sessions.map(({id, turns}) => [id, ...turns.map(({before, words}) => [before, words])])
-    .toSorted();
+const {found, wordsOf} = readingOf({
+  reader: grok,
+  current: CURRENT,
+  now: Date.parse('2026-12-23T12:00:00Z')
+});
 
 test(
   'grok: a prompt is found in its place whatever spaces it holds, and one cut short takes little time',
@@ -297,11 +288,7 @@ test("grok: the readers' model, the session's, and the person's rules", async t 
     open(CURRENT, '10:00:00', {files: {'grok-session-model': 'grok-4.7'}});
     t.equal(grok.lastModelOf(env).model, 'grok-4.7');
     t.equal(grok.usageSince('', env), null, 'an agent has no count there');
-    const frontmatter = {models: {grok: {reflect: 'grok-4.6'}}};
-    const ask = async () => ({
-      status: 200,
-      text: JSON.stringify({items: [{path: SETTINGS_PATH, frontmatter}]})
-    });
+    const ask = settingsAsk({grok: {reflect: 'grok-4.6'}});
     const harness = callerOf([], env);
     const chosen = named => modelFor(ask, {harness, job: 'reflect', named, env, inherits: true});
     t.deepEqual(await chosen(undefined), {model: 'grok-4.6', from: 'account'});

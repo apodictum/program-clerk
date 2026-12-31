@@ -24,7 +24,6 @@ const withRepo = async (fn, routes = {}) => {
   const home = scratch();
   const server = await fakeServer({
     'POST /system/resume-project': {body: STATE},
-    'POST /notes/query': {body: {items: []}},
     ...routes
   });
   try {

@@ -29,8 +29,7 @@ const QUESTION = /❯ 1\. Yes/;
 const CAP_MS = 40_000;
 
 const {pkg, cwd, env, model, check, finish, ...stage} = await copilotStage(PROJECT, {
-  'GET /system/resume-brief': BRIEF,
-  'POST /notes/query': {body: {items: [], total: 0}}
+  'GET /system/resume-brief': BRIEF
 });
 
 const queue = `node "${join(pkg, 'scripts', 'queue.mjs')}" list ${PROJECT}`;

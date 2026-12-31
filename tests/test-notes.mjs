@@ -4,7 +4,7 @@ import {dirname, join} from 'node:path';
 import test from 'tape-six';
 import {run} from '../plugins/program-clerk/scripts/lib/notes-cli.mjs';
 import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {fakeServer, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
+import {fakeAccount, makeRepo, removeAll, tempAt} from './helpers.mjs';
 
 const PATH = 'projects/shop/decisions.md';
 const ROUTE = `/notes/${PATH}`;
@@ -13,18 +13,11 @@ const TEXT =
 const NEW = ['--title', 'shop — Decisions', '--type', 'project'];
 
 const open = async (routes = {}) => {
-  const dir = scratch();
-  const server = await fakeServer({
+  const {dir, server, env, done} = await fakeAccount({
     'GET /notes/projects/': {body: {files: ['shop/']}},
     'GET /projects/addresses': {body: {items: []}},
     ...routes
   });
-  const env = {
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    XDG_CACHE_HOME: join(dir, 'cache'),
-    XDG_STATE_HOME: join(dir, 'state')
-  };
   const file = join(dir, 'decisions.md');
   writeFileSync(file, TEXT);
   const s = {
@@ -38,10 +31,7 @@ const open = async (routes = {}) => {
       return JSON.parse(lines.join('\n'));
     },
     writes: () => server.requests.filter(r => r.method === 'PUT'),
-    close: async () => {
-      await server.close();
-      removeAll(dir);
-    }
+    close: done
   };
   return s;
 };

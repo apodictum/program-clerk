@@ -21,7 +21,8 @@ import {
   turnsOf,
   unreadSessions
 } from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fileAfterAnswer, reflectRoutes, settingsAsk} from './session-helpers.mjs';
 
 const ROOT = '01a26d54-4d72-7672-9367-0e7451b608a4';
 const CHILD = '01a26d54-7b6e-7380-958a-5bc8866ccdb4';
@@ -81,15 +82,7 @@ const codex = readerOf({name: 'codex'});
 const homeOf = () => {
   const home = scratch();
   const top = realpathSync.native(makeRepo(join(home, 'shop'))).replace(/\\/g, '/');
-  const env = {
-    ...process.env,
-    CLAUDE_CODE_SESSION_ID: '',
-    CODEX_HOME: join(home, 'codex'),
-    CODEX_SESSION_ID: ROOT,
-    XDG_CACHE_HOME: join(home, 'cache'),
-    XDG_STATE_HOME: join(home, 'state'),
-    PROGRAM_CLERK_RETRY_DELAYS: '1 1'
-  };
+  const env = hookEnv(home, null, {CODEX_HOME: join(home, 'codex'), CODEX_SESSION_ID: ROOT});
   const put = (id, rows, folder = 'sessions/2026/12/10') => {
     const file = join(env.CODEX_HOME, folder, `rollout-2026-12-10T09-00-00-${id}.jsonl`);
     mkdirSync(dirname(file), {recursive: true});
@@ -269,9 +262,7 @@ test('Codex: what a run cost, by who spent it, and the model a session runs on',
 
 test("Codex: the model in the command, then the person's own in its config, then the account's", async t => {
   const {home, top, env, put} = homeOf();
-  const models = {codex: {reflect: 'gpt-6-luna'}, 'claude-code': {reflect: 'opus'}};
-  const items = [{path: '_admin/settings.md', frontmatter: {models}}];
-  const ask = async () => ({status: 200, text: JSON.stringify({items})});
+  const ask = settingsAsk({codex: {reflect: 'gpt-6-luna'}, 'claude-code': {reflect: 'opus'}});
   const harness = callerOf([], env);
   const named = (name, inherits = true) =>
     modelFor(ask, {harness, job: 'reflect', named: name, env, inherits});
@@ -306,8 +297,7 @@ test("Codex: a sweep's agents run on the session's model, since its lead does, u
     'GET /system/lint': {body: {ok: true, coverage: {enrichment: {}}, checks: {}}},
     'GET /suggestions': {body: {items: [], total: 0}},
     'GET /suggestions/summary': {body: {byKind: {duplicate: 1}}},
-    'GET /system/status': {body: {ok: true}},
-    'POST /notes/query': {body: {items: []}}
+    'GET /system/status': {body: {ok: true}}
   });
   Object.assign(env, {PROGRAM_CLERK_URL: server.base, PROGRAM_CLERK_KEY: 'test-key'});
   put(ROOT, [meta(ROOT, {cwd: top}), turnOn('2026-12-10T09:01:00.000Z', 'gpt-6-sol')]);
@@ -335,22 +325,12 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
   const {home, top, env, put} = homeOf();
   const sent = [];
   const server = await fakeServer({
-    'GET /system/app': {body: {url: 'https://app.example.test/'}},
-    'GET /rules/me': {status: 404, body: {details: {path: '_rules/people/p1.md'}}},
-    'GET /rules/team': {status: 404, body: {details: {path: '_rules/team.md'}}},
-    'GET /notes/projects/shop/feedback.md': {body: '## Name the account\n\nSay which.\n'},
-    'GET /proposals': {body: {items: []}},
-    'POST /proposals': ({json}) => {
-      sent.push(json);
-      return {status: 201, body: {id: 'p-1'}};
-    },
-    'POST /notes/query': {body: {items: []}},
+    ...reflectRoutes(sent),
     'POST /resolve': {body: {items: [{filePath: 'projects/shop/queue/_about.md'}]}},
     'PUT /notes/projects/shop/queue/*': ({json}) => {
       sent.push(json);
       return {body: {}};
-    },
-    'GET /notes/projects/': {body: {files: ['shop/']}}
+    }
   });
   Object.assign(env, {PROGRAM_CLERK_URL: server.base, PROGRAM_CLERK_KEY: 'test-key'});
   const lines = [];

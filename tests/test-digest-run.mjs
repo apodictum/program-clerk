@@ -96,11 +96,10 @@ const preparedOf = (extra = {}) => ({
 });
 
 /** An API answering what a brief's GitHub step asks, each write recorded; `fail` names a path's start. */
-const fakeApi = ({fail = null, stored = STORED, down = false} = {}) => {
+const fakeApi = ({fail = null, stored = STORED} = {}) => {
   const writes = [];
   const bodies = {};
   const api = async (path, {method = 'GET', body} = {}) => {
-    if (down) return null;
     if (method !== 'GET') {
       writes.push(`${method} ${path}`);
       bodies[path] = body;
@@ -1169,7 +1168,6 @@ test('a collection is taken once, whole, and only when it is fresh, this project
 test('a prepared collection that ran out of time is kept, so /pickup says so with no second wait', async t => {
   const home = scratch();
   const server = await fakeServer({
-    'POST /notes/query': {body: {items: []}},
     'GET /data/*': {status: 404, body: {code: 'notFound'}}
   });
   try {
@@ -1228,7 +1226,7 @@ test('a brief waits for a running collection and takes it; a pid past the cap or
 
 test('preparing writes one whole collection under the session, and clears what old sessions left', async t => {
   const home = scratch();
-  const server = await fakeServer({'POST /notes/query': {body: {items: []}}});
+  const server = await fakeServer();
   try {
     const env = hookEnv(home, server.base);
     const dir = join(env.XDG_CACHE_HOME, 'program-clerk', 'pickup');
@@ -1340,7 +1338,6 @@ test("/pickup with another project's name reads and writes nothing of this check
   const cwd = makeRepo(join(home, 'here'));
   const server = await fakeServer({
     ...projectRoutes,
-    'POST /notes/query': {body: {items: []}},
     'GET /data/*': {status: 404, body: {code: 'notFound'}},
     'PUT /data/*': {body: {}},
     'POST /data/*': {body: {}}
@@ -1400,7 +1397,6 @@ test('/pickup shows what a log left open when the newest one was written by a se
         }
       }
     },
-    'POST /notes/query': {body: {items: []}},
     'GET /data/projects/shop/data/sessions/2026-12.jsonl': {body: records.join('\n')},
     [`GET /data/${plan}`]: {body: '## Open\n\n- Is the price final?\n'},
     [`GET /data/${code}`]: {body: '## Open\n\n- Merge the branch.\n'}
@@ -1662,7 +1658,6 @@ test('/pickup shows what another collection recorded once on a machine, and its 
         }
       }
     },
-    'POST /notes/query': {body: {items: [], total: 0}},
     'POST /resolve': {body: {items: [{filePath: 'projects/here/queue/_about.md'}]}},
     'GET /data/*': ({url}) =>
       url.pathname === runs

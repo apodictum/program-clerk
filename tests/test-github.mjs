@@ -14,6 +14,8 @@ import {
   runGh,
   runRecord
 } from '../plugins/program-clerk/scripts/lib/github.mjs';
+import {LINUX} from './helpers.mjs';
+import {cliOk, cliStub, withHead} from './forge-helpers.mjs';
 
 const NOW = Date.parse('2026-11-16T12:00:00Z');
 const BASE_TIME = '2026-11-10T00:00:00.000Z';
@@ -23,30 +25,18 @@ const WEB = 'https://github.com/example/demo';
 // The query parameters a read adds as it pages or windows; a stub route is the rest.
 const PARAMS = /[?&](?:per_page|page|since|after)=[^&]*/g;
 
-const ok = data => ({code: 0, out: JSON.stringify(data), err: ''});
 const httpError = (status, message) => ({
   code: 1,
   out: JSON.stringify({message, status: String(status)}),
   err: `gh: ${message} (HTTP ${status})`
 });
-const withHead = (data, next) => ({
-  code: 0,
-  out: `HTTP/2.0 200 OK\r\nContent-Type: application/json\r\n${next ? `Link: <https://api.github.com/${next}>; rel="next"\r\n` : ''}\r\n${JSON.stringify(data)}`,
-  err: ''
-});
 
-/** A stand-in for gh: each route answers its data (or a function of the route), 404 elsewhere. */
-const ghStub = (routes, {auth = ok('')} = {}) => {
-  const calls = [];
-  const gh = async args => {
-    calls.push(args);
-    if (args[0] === 'auth') return auth;
-    const route = args[1] === 'graphql' ? 'graphql' : args.at(-1);
-    const answer = routes[route.replace(PARAMS, '')];
-    if (answer === undefined) return httpError(404, 'Not Found');
-    if (typeof answer === 'function') return answer(route, args);
-    return args[1] === '-i' ? withHead(answer) : ok(answer);
-  };
+const ghStub = (routes, {auth} = {}) => {
+  const {cli: gh, calls} = cliStub(routes, {
+    params: PARAMS,
+    missing: httpError(404, 'Not Found'),
+    auth
+  });
   return {gh, calls};
 };
 
@@ -158,7 +148,6 @@ test('ghLogin: a login, gh missing, gh signed out, and GitHub silent after a val
 });
 
 // A timing is asserted where it was measured.
-const LINUX = {skip: process.platform !== 'linux'};
 
 test('an excerpt drops comments and keeps a link as its label, whatever is left open', t => {
   const cases = [
@@ -1109,7 +1098,7 @@ test('a reply under a discussion comment is a comment, with its author and its t
       const number = args.find(arg => arg.startsWith('number='));
       if (number) whole.push(number);
       const discussions = {pageInfo: {hasNextPage: false, endCursor: null}, nodes: [discussion]};
-      return ok({data: {repository: number ? {discussion} : {discussions}}});
+      return cliOk({data: {repository: number ? {discussion} : {discussions}}});
     };
     const entry = await collect(ghStub(routes).gh, {baseline, lean: true});
     t.deepEqual(entry.errors, []);
@@ -1563,7 +1552,7 @@ test("advisories are walked by the list's own cursor, each read once", async t =
   routes[`${R}/security-advisories`] = (route, args) => {
     const rest = route.includes('after=c1');
     const data = rest ? [oneAdvisory('GHSA-100')] : page;
-    if (args[1] !== '-i') return ok(data);
+    if (args[1] !== '-i') return cliOk(data);
     return withHead(data, rest ? null : `${R}/security-advisories?per_page=100&after=c1`);
   };
   const {gh, calls} = ghStub(routes);
@@ -1633,7 +1622,7 @@ test('a thread that the forge listed late is still new, and one read twice is no
   // As GitHub does: what moved at the time asked for or after it.
   routes[`${R}/issues?state=all`] = route => {
     const since = decodeURIComponent(/since=([^&]+)/.exec(route)[1]);
-    return ok([seen, late].filter(it => Date.parse(it.updated_at) >= Date.parse(since)));
+    return cliOk([seen, late].filter(it => Date.parse(it.updated_at) >= Date.parse(since)));
   };
   const next = await collect(ghStub(routes).gh, {lean: true, baseline});
   t.deepEqual(
@@ -1682,7 +1671,7 @@ test('a first look asks at once for the pages that the open threads fill', async
     most = Math.max(most, ++running);
     await new Promise(resolve => setTimeout(resolve, 5));
     --running;
-    return ok(all.slice((page - 1) * 100, page * 100));
+    return cliOk(all.slice((page - 1) * 100, page * 100));
   };
   const entry = await collect(ghStub(routes).gh, {lean: true});
   t.deepEqual([pages, most], [[1, 2, 3], 3]);
@@ -1716,7 +1705,7 @@ test('a later look reads the discussions down to the last one that moved, and ca
     asked.push(at);
     const nodes = listed.nodes.slice(at, at + 2);
     const pageInfo = {hasNextPage: at + 2 < listed.nodes.length, endCursor: String(at + 2)};
-    return ok({data: {repository: {discussions: {pageInfo, nodes}}}});
+    return cliOk({data: {repository: {discussions: {pageInfo, nodes}}}});
   };
   const numbersIn = entry => Object.keys(entry.snapshot.discussions);
   const look = options => {
@@ -1807,7 +1796,7 @@ test("the replies of discussions are read with what the threads' comments leave 
     const one = args.find(a => a.startsWith('number='));
     if (one) read.push(one);
     const discussions = {pageInfo: {hasNextPage: false, endCursor: null}, nodes};
-    return ok({data: {repository: {discussions, discussion: {comments: {nodes: []}}}}});
+    return cliOk({data: {repository: {discussions, discussion: {comments: {nodes: []}}}}});
   };
   const baseline = baselineFixture();
   const {gh} = ghStub(routes);

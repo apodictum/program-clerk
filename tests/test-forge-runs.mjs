@@ -7,7 +7,7 @@ import {
   newRuns,
   shownRuns
 } from '../plugins/program-clerk/scripts/lib/forge-runs.mjs';
-import {removeAll, scratch} from './helpers.mjs';
+import {withStateHome} from './forge-helpers.mjs';
 
 const NOW = new Date('2026-12-12T18:00:00Z');
 const run = (collectedAt, mode = 'fleet', events = []) => ({
@@ -120,13 +120,11 @@ test('mergeEvents: one line a thread and kind, its movement added up', t => {
   );
 });
 
-test('what a machine showed is kept a project, a forge, and an account, for a year', t => {
-  const home = scratch();
-  const env = {XDG_STATE_HOME: home};
-  const conn = {base: 'https://api.example', key: 'k1'};
-  const other = {base: 'https://api.example', key: 'k2'};
-  const shown = {month: '2026-12', lines: 3, own: at('03'), at: at('03')};
-  try {
+test('what a machine showed is kept a project, a forge, and an account, for a year', async t => {
+  await withStateHome(env => {
+    const conn = {base: 'https://api.example', key: 'k1'};
+    const other = {base: 'https://api.example', key: 'k2'};
+    const shown = {month: '2026-12', lines: 3, own: at('03'), at: at('03')};
     t.equal(shownRuns(conn, 'p', 'github', env), null);
     keepShown(conn, 'p', 'github', shown, env);
     t.deepEqual(shownRuns(conn, 'p', 'github', env), shown);
@@ -134,13 +132,11 @@ test('what a machine showed is kept a project, a forge, and an account, for a ye
     t.equal(shownRuns(conn, 'q', 'github', env), null);
     t.equal(shownRuns(other, 'p', 'github', env), null);
 
-    const dir = join(home, 'program-clerk', 'shown-runs');
+    const dir = join(env.XDG_STATE_HOME, 'program-clerk', 'shown-runs');
     const [file] = readdirSync(dir);
     const old = new Date(Date.now() - 366 * 864e5);
     utimesSync(join(dir, file), old, old);
     keepShown(conn, 'q', 'github', shown, env);
     t.notOk(existsSync(join(dir, file)));
-  } finally {
-    removeAll(home);
-  }
+  });
 });

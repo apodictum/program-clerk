@@ -2,13 +2,11 @@
 // before a release: the exports they import, the fields its `rank-projects` reads of what they answer,
 // and the command lines its `pc-reorg` and its `apodictum` run, which no export shows.
 
-import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
-import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, runScript, scratch} from './helpers.mjs';
 
 const SCRIPTS = new URL('../plugins/program-clerk/scripts/', import.meta.url);
 
@@ -115,23 +113,6 @@ test('rank-projects finds what it reads of an item, and which ones are ready', a
   }
 });
 
-const runScript = (relative, args, env, signal) =>
-  new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [fileURLToPath(new URL(relative, SCRIPTS)), ...args], {
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    // A kill on abort, not spawn's signal option, so a stopped run adds no failure of its own.
-    signal.addEventListener('abort', () => child.kill(), {once: true});
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    child.on('error', reject);
-    child.on('close', code => resolve({code, stdout, stderr}));
-  });
-
 const FOLDER = 'projects/p/lessons.md';
 const ABOUT = 'projects/p/lessons/_about.md';
 const AGENT = {
@@ -208,8 +189,7 @@ test("sweep/enrich.mjs takes pc-reorg's two command lines", {timeout: 20_000}, a
     const prepared = await runScript(
       'sweep/enrich.mjs',
       ['prepare', '--refresh', `--records=${records}`, '--holder=reorg-about', `--out=${ws}`],
-      env,
-      t.signal
+      {env, signal: t.signal}
     );
     t.equal(prepared.code, 0, `prepare exits 0 ${prepared.stderr.trim()}`);
     if (prepared.code !== 0) return;
@@ -225,8 +205,7 @@ test("sweep/enrich.mjs takes pc-reorg's two command lines", {timeout: 20_000}, a
     const applied = await runScript(
       'sweep/enrich.mjs',
       ['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`],
-      env,
-      t.signal
+      {env, signal: t.signal}
     );
     t.equal(applied.code, 0, `apply exits 0 ${applied.stderr.trim()}`);
     t.deepEqual(JSON.parse(applied.stdout).written, [ABOUT], 'apply writes it again');
@@ -248,7 +227,6 @@ test(
     const dir = scratch();
     let answer = {status: 'created', handoff: {id: 'h1', status: 'open', result: null}};
     const server = await fakeServer({
-      'POST /notes/query': {body: {items: []}},
       'POST /handoffs': () => ({body: answer}),
       'PUT /handoffs/h1/artifact': ({body}) => ({
         body: {artifact: {sha256: createHash('sha256').update(body).digest('hex')}}
@@ -262,7 +240,7 @@ test(
     const send = () => {
       writeFileSync(body, 'Check these.\n');
       const args = ['send', target, '--kind', 'run-check', '--body-file', body, '--json'];
-      return runScript('handoff.mjs', [...args, '--file', batch], env, t.signal);
+      return runScript('handoff.mjs', [...args, '--file', batch], {env, signal: t.signal});
     };
     try {
       const created = await send();

@@ -15,7 +15,8 @@ import {
 } from '../plugins/program-clerk/scripts/lib/sessions/antigravity.mjs';
 import {READ_NAMES, readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, makeRepo, removeAll, scratch} from './helpers.mjs';
+import {fileAfterAnswer, reflectRoutes, settingsAsk} from './session-helpers.mjs';
 
 const ids = [...'123456789'].map(c => `154d393b-0176-49cf-8f40-a4755264950${c}`);
 const [ROOT] = ids;
@@ -61,17 +62,10 @@ const system = (time, content) => ({
 const homeOf = () => {
   const home = scratch();
   const top = realpathSync.native(makeRepo(join(home, 'shop'))).replace(/\\/g, '/');
-  const env = {
-    ...process.env,
-    CLAUDE_CODE_SESSION_ID: '',
-    HOME: home,
-    USERPROFILE: home,
+  const env = hookEnv(home, null, {
     ANTIGRAVITY_CONVERSATION_ID: ROOT,
-    ANTIGRAVITY_ROOT_CONVERSATION_ID: ROOT,
-    XDG_CACHE_HOME: join(home, 'cache'),
-    XDG_STATE_HOME: join(home, 'state'),
-    PROGRAM_CLERK_RETRY_DELAYS: '1 1'
-  };
+    ANTIGRAVITY_ROOT_CONVERSATION_ID: ROOT
+  });
   const cli = join(home, '.gemini', 'antigravity-cli');
   mkdirSync(cli, {recursive: true});
   const lines = rows => rows.map(row => JSON.stringify(row)).join('\n') + '\n';
@@ -89,7 +83,7 @@ const homeOf = () => {
     writeFileSync(join(cli, 'history.jsonl'), lines(history));
     return given(time, text);
   };
-  return {home, top, env, cli, put, typed};
+  return {home, top, env, put, typed};
 };
 
 test("Antigravity: a row is the person's when they sent something since the one before it", t => {
@@ -162,7 +156,6 @@ test("Antigravity: the checkout's sessions, with what was typed in it alone", t 
     typed(ids[6], '09:06:00', 'begun elsewhere', {workspace: home}),
     typed(ids[6], '09:07:00', 'and gone on here')
   ]);
-  put(AGENT, [system('09:08:00', `[Message] sender=${ROOT} content=Read the pages.`)]);
   typed(ids[7], '09:09:00', 'its log is gone');
   const found = read();
   t.deepEqual(
@@ -241,10 +234,7 @@ test('Antigravity: what a run cost, by who spent it, and the model a session run
 
 test("Antigravity: the tier in the command, then the account's", async t => {
   const {home, env, put} = homeOf();
-  const items = [
-    {path: '_admin/settings.md', frontmatter: {models: {antigravity: {reflect: 'flash_lite'}}}}
-  ];
-  const ask = async () => ({status: 200, text: JSON.stringify({items})});
+  const ask = settingsAsk({antigravity: {reflect: 'flash_lite'}});
   const harness = callerOf([], env);
   const named = (name, inherits = true) =>
     modelFor(ask, {harness, job: 'reflect', named: name, env, inherits});
@@ -288,19 +278,7 @@ test('Antigravity: in its App or its IDE, the command says whose sessions it rea
 test('/pc reflect in Antigravity: its sessions and rules, its pages in the temp folder, no words for the team', async t => {
   const {home, top, env, put, typed} = homeOf();
   const filed = [];
-  const server = await fakeServer({
-    'GET /system/app': {body: {url: 'https://app.example.test/'}},
-    'GET /rules/me': {status: 404, body: {details: {path: '_rules/people/p1.md'}}},
-    'GET /rules/team': {status: 404, body: {details: {path: '_rules/team.md'}}},
-    'GET /notes/projects/shop/feedback.md': {body: '## Name the account\n\nSay which.\n'},
-    'GET /proposals': {body: {items: []}},
-    'POST /proposals': ({json}) => {
-      filed.push(json);
-      return {status: 201, body: {id: 'p-1'}};
-    },
-    'POST /notes/query': {body: {items: []}},
-    'GET /notes/projects/': {body: {files: ['shop/']}}
-  });
+  const server = await fakeServer(reflectRoutes(filed));
   Object.assign(env, {PROGRAM_CLERK_URL: server.base, PROGRAM_CLERK_KEY: 'test-key'});
   const lines = [];
   const out = line => lines.push(line);

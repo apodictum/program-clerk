@@ -9,7 +9,7 @@ import {terminal} from './terminal.mjs';
 
 const stage = await codexStage(
   'pc-test-sandbox',
-  {'GET /system/resume-brief': BRIEF, 'POST /notes/query': {body: {items: [], total: 0}}},
+  {'GET /system/resume-brief': BRIEF},
   {config: 'sandbox_mode = "workspace-write"\napproval_policy = "never"'}
 );
 console.log('\n== with no key');

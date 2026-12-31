@@ -17,7 +17,7 @@ import {
   gtReaderOf,
   readerOf
 } from '../plugins/program-clerk/scripts/lib/forgejo.mjs';
-import {removeAll, scratch} from './helpers.mjs';
+import {withStateHome} from './forge-helpers.mjs';
 
 const URL_ = 'https://git.example.com';
 const API = `${URL_}/api/v1/`;
@@ -102,9 +102,7 @@ test('pages are asked for at the saved address, whatever a link says, and a redi
 });
 
 test('the login: none saved, refused, or the name the token reads as', async t => {
-  const home = scratch();
-  try {
-    const env = {XDG_STATE_HOME: home};
+  await withStateHome(async env => {
     t.deepEqual(await forgejoLogin('git.example.com', {env, http: httpStub({}).http}), {
       problem: 'missing',
       message: 'no token is saved for git.example.com'
@@ -120,9 +118,7 @@ test('the login: none saved, refused, or the name the token reads as', async t =
       await forgejoLogin('git.example.com', {env, http: httpStub({user: {login: 'me'}}).http}),
       {login: 'me'}
     );
-  } finally {
-    removeAll(home);
-  }
+  });
 });
 
 const issue = (number, extra = {}) => ({
@@ -156,16 +152,13 @@ const routesOf = ({items = [], about = {}, extra = {}} = {}) => ({
   },
   'repos/org/app/issues?state=open': items.filter(i => i.state === 'open'),
   'repos/org/app/issues?state=all': items,
-  'repos/org/app/subscribers': [{login: 'org'}],
   'repos/org/app/releases': [],
   'repos/org/app/commits/main/status': {state: '', statuses: []},
   ...extra
 });
 
 test('a repository read: a first look reads no comments, a second asks who a new author is', async t => {
-  const home = scratch();
-  try {
-    const env = {XDG_STATE_HOME: home};
+  await withStateHome(async env => {
     saveForgeToken(instanceOf(URL_), TOKEN, env);
     const collect = (http, extra = {}) =>
       collectForgejo({
@@ -251,26 +244,19 @@ test('a repository read: a first look reads no comments, a second asks who a new
       [],
       'a fresh read drops what the open list lacks'
     );
-  } finally {
-    removeAll(home);
-  }
+  });
 });
 
 /** `collect(routes, options)` of `org/app` with a saved token, and what was asked. */
-const withApp = async body => {
-  const home = scratch();
-  try {
-    const env = {XDG_STATE_HOME: home};
+const withApp = body =>
+  withStateHome(async env => {
     saveForgeToken(instanceOf(URL_), TOKEN, env);
     const where = {path: 'org/app', host: 'git.example.com', project: 'app', login: 'org'};
     await body(async (routes, options = {}) => {
       const {http, calls} = httpStub(routes);
       return {...(await collectForgejo({...where, http, env, now: NOW, ...options})), calls};
     });
-  } finally {
-    removeAll(home);
-  }
-};
+  });
 const BEFORE = '2026-12-01T00:00:00.000Z';
 const down = () => json({message: 'Bad Gateway'}, {status: 502});
 
@@ -400,9 +386,7 @@ test('the most-commented of what moved are read first, up to the cap', t =>
   }));
 
 test("a commit's cancelled jobs read as cancelled, and a failed one as a failure", async t => {
-  const home = scratch();
-  try {
-    const env = {XDG_STATE_HOME: home};
+  await withStateHome(async env => {
     saveForgeToken(instanceOf(URL_), TOKEN, env);
     const ciWith = async (state, statuses) => {
       const extra = {'repos/org/app/commits/main/status': {state, statuses}};
@@ -428,15 +412,11 @@ test("a commit's cancelled jobs read as cancelled, and a failed one as a failure
       (await ciWith('pending', [status('mac', 'pending', 'Waiting to run')])).conclusion,
       null
     );
-  } finally {
-    removeAll(home);
-  }
+  });
 });
 
 test('a repository not everyone can see is read only when opted in, and no token is an error entry', async t => {
-  const home = scratch();
-  try {
-    const env = {XDG_STATE_HOME: home};
+  await withStateHome(async env => {
     const none = await collectForgejo({
       path: 'org/app',
       host: 'git.example.com',
@@ -469,15 +449,11 @@ test('a repository not everyone can see is read only when opted in, and no token
     const moved = await read({private: true, full_name: 'ann/app'}, {isOptedIn});
     t.deepEqual([moved.skipped, moved.repo], [true, 'ann/app'], 'one that moved is another');
     t.equal((await read({})).skipped, undefined, 'a public one needs none');
-  } finally {
-    removeAll(home);
-  }
+  });
 });
 
 test('the token script saves, checks, lists, and removes a token, and never prints it', async t => {
-  const home = scratch();
-  try {
-    const env = {XDG_STATE_HOME: home};
+  await withStateHome(async env => {
     const lines = [];
     const out = line => lines.push(line);
     const http = httpStub({user: {login: 'me'}}).http;
@@ -530,9 +506,7 @@ test('the token script saves, checks, lists, and removes a token, and never prin
       ['no token saved for git.example.com'],
       'so no header is refused by its text'
     );
-  } finally {
-    removeAll(home);
-  }
+  });
 });
 
 /** A stand-in for gt: `api` answers routes under the instance, with the headers on stderr. */

@@ -15,7 +15,7 @@ import {FOUND_MAX, READER_MAX, run} from '../plugins/program-clerk/scripts/lib/r
 import {modelOf} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
 import {linesOf, wordsOf} from '../plugins/program-clerk/scripts/lib/sessions/claude-code.mjs';
 import {pickedIn, turnsOf} from '../plugins/program-clerk/scripts/lib/turns.mjs';
-import {fakeServer, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
+import {fakeServer, hookEnv, LINUX, makeRepo, removeAll, runHook, scratch} from './helpers.mjs';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 const HOUR = 3600_000;
@@ -32,8 +32,6 @@ const reply = (at, text) => ({
   timestamp: at,
   message: {role: 'assistant', content: [{type: 'text', text}]}
 });
-
-const LINUX = {skip: process.platform !== 'linux'};
 
 test('a person is heard in what they typed: no hook, harness, paste, command output, or other agent', t => {
   const heard = text => wordsOf(text);
@@ -228,17 +226,7 @@ const setup = async ({
     data.text = body;
     return {status: 200, body: {}};
   };
-  const env = {
-    ...process.env,
-    XDG_CACHE_HOME: join(home, 'cache'),
-    XDG_STATE_HOME: join(home, 'state'),
-    CLAUDE_CONFIG_DIR: join(home, 'claude'),
-    CLAUDE_CODE_SESSION_ID: CURRENT,
-    CLAUDE_CODE_SUBAGENT_MODEL: '',
-    PROGRAM_CLERK_URL: server.base,
-    PROGRAM_CLERK_KEY: 'test-key',
-    PROGRAM_CLERK_RETRY_DELAYS: '1 1'
-  };
+  const env = hookEnv(home, server.base, {CLAUDE_CODE_SESSION_ID: CURRENT});
   const top = realpathSync.native(repo).replace(/\\/g, '/');
   const session = (id, rows, {cwd = top, ago = 24 * HOUR, entrypoint = 'cli'} = {}) => {
     const file = join(transcriptsDirOf(cwd, env), `${id}.jsonl`);

@@ -665,7 +665,12 @@ holds the harness's side: the question, whether someone can answer it, and the a
     lines too.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does, and `fake-server.mjs`,
   all that the container stages take of the two, serves a fake API that keeps leases by the server's
-  rules.
+  rules. `session-helpers.mjs` and `forge-helpers.mjs` hold what the session readers' tests and the
+  forges' share.
+  - A script's test gets its folder, its server, and its environment from `fakeAccount`, and never
+    builds an environment by hand: `hookEnv` keeps the tester's own files out.
+  - A port gives `checkTwoSessions` its payloads, which checks the claim, the refusal, the holder's
+    own edit, and the release.
 - `bench/`: the generators that show how a pass's time grows with its input.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no
   host name.

@@ -27,8 +27,7 @@ const isCovered = asked => COVERED.includes(asked.trim());
 
 const {cwd, env, tui, check, open, turn, finish} = await kiroStage(PROJECT, {
   'GET /system/resume-brief': BRIEF,
-  'GET /notes/projects/': {body: {files: [`${PROJECT}/`]}},
-  'POST /notes/query': {body: {items: [], total: 0}}
+  'GET /notes/projects/': {body: {files: [`${PROJECT}/`]}}
 });
 
 /** What Kiro asked the person about so far: a command, or a file's path, as its record has it. */

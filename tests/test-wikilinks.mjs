@@ -1,8 +1,7 @@
 import test from 'tape-six';
 import {linkTargets} from '../plugins/program-clerk/scripts/lib/hygiene.mjs';
 import {linksIn} from '../plugins/program-clerk/scripts/lib/wikilinks.mjs';
-
-const LINUX = {skip: process.platform !== 'linux'};
+import {LINUX} from './helpers.mjs';
 
 test("a note's links are the ones the server reads: by target, outside code", t => {
   t.deepEqual(linksIn('See [[a]], [[ topics/b |shown]], and [[c#Part]].'), [
