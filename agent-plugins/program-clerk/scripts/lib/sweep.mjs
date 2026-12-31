@@ -426,12 +426,14 @@ export const run = async (
       }
     } else if (kind === 'enrichStale') {
       const skipped = skippedIn(state, kind);
+      // An agent can file one that names no note, which no agent of the pass could refresh.
       const frozen = (await pendingItems('agentEnrichmentStale')).filter(
-        item => item.created <= state.started && !skipped.has(item.payload.recordId)
+        ({created, payload: {recordId}}) =>
+          created <= state.started && typeof recordId === 'string' && !skipped.has(recordId)
       );
       const named = new Set(frozen.map(item => item.payload.recordId));
       shard(state, entry, {mode: 'stale'}, [
-        ...frozen.map(item => item.payload.filePath),
+        ...frozen.map(({payload}) => payload.filePath ?? payload.recordId),
         ...lists.staleFolders
           .filter(f => !named.has(f.recordId) && !skipped.has(f.recordId))
           .map(f => f.folder)

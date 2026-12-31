@@ -383,12 +383,20 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
 
     // Each note is claimed at its current path: a payload's path predates a rename.
     const records = new Map();
+    const nameless = [];
     await pool(
       candidates.map(candidate => async () => {
-        const {data} = await api('GET', `/sections/${candidate.recordId}`);
-        records.set(candidate.recordId, data);
+        try {
+          const {data} = await api('GET', `/sections/${candidate.recordId}`);
+          records.set(candidate.recordId, data);
+        } catch (error) {
+          // An agent can file a suggestion with any payload, one that names no note included.
+          if (!opts.stale || !(error instanceof ApiError) || error.status !== 404) throw error;
+          nameless.push(candidate);
+        }
       })
     );
+    candidates = candidates.filter(({recordId}) => records.has(recordId));
     const holder = opts.holder ?? `enrich-${hostname()}-${randomBytes(3).toString('hex')}`;
     const work = await claimWork(holder, [...new Set([...records.values()].map(r => r.filePath))]);
     unsaved = work.claim;
@@ -516,7 +524,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     writeJson(file, worksheet);
     unsaved = null;
     out(
-      `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}${outlines ? `, ${outlines} read as an outline` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`
+      `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}${outlines ? `, ${outlines} read as an outline` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${nameless.length ? `, ${nameless.length} suggestion${nameless.length > 1 ? 's name' : ' names'} no note` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`
     );
     return 0;
   };

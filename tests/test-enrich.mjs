@@ -564,6 +564,35 @@ test('prepare --stale: a note of a page or less that lost a tenth of its text is
   }
 });
 
+test('prepare --stale leaves out a suggestion that names no note, and --refresh refuses one', async t => {
+  const {w, server, enrich, lines, file, done} = await setUp();
+  const missing = {status: 404, body: {code: 'recordNotFound', error: 'no record with that id'}};
+  for (const id of ['undefined', 'gone']) server.routes[`GET /sections/${id}`] = missing;
+  w.stale = [
+    {id: 's1', payload: {reason: 'an agent filed it'}},
+    {id: 's2', payload: {recordId: 'gone', filePath: 'projects/a/one.md'}},
+    {id: 's3', payload: {recordId: 'r1', filePath: 'projects/a/one.md'}}
+  ];
+  w.fm.set('r1', {agent: {summary: 'One, summarized.'}});
+  const out = file('ws.json', '');
+  try {
+    t.equal(await enrich(['prepare', '--stale', '--holder=h1', `--out=${out}`]), 0);
+    t.deepEqual(
+      json(out).items.map(item => item.recordId),
+      ['r1']
+    );
+    t.matchString(lines.at(-1), /, 2 suggestions name no note;/);
+    t.deepEqual(w.claims.at(-1).resources, ['note:projects/a/one.md']);
+    const records = file('records.txt', 'gone\n');
+    await t.rejects(
+      enrich(['prepare', '--refresh', '--holder=h2', `--records=${records}`]),
+      /^404 recordNotFound/
+    );
+  } finally {
+    await done();
+  }
+});
+
 test('prepare --stale: a folder whose _about.md has a stale suggestion of its own is one item, listed or not', async t => {
   const {w, enrich, file, done} = await setUp();
   // An oversized summary on a folder's _about.md files a stale suggestion for the same note.

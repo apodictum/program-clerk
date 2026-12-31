@@ -583,10 +583,14 @@ test('enrichment comes first: backfill chunked, stale frozen at begin and sharde
       agentEnrichmentStale: [
         ...Array.from({length: 5}, (_, i) => ({
           id: `s${i}`,
-          payload: {filePath: `s/${i}.md`},
+          payload: {recordId: `s${i}`, filePath: `s/${i}.md`},
           created: '2000-01-01T00:00:00Z'
         })),
-        {id: 'late', payload: {filePath: 's/late.md'}, created: '2999-01-01T00:00:00Z'}
+        {
+          id: 'late',
+          payload: {recordId: 'late', filePath: 's/late.md'},
+          created: '2999-01-01T00:00:00Z'
+        }
       ]
     };
     world.oversized = 2;
@@ -861,6 +865,29 @@ test('a folder with no summary is work for the backfill, named by the note it co
     const [{count, agents}] = plan.dispatch;
     t.deepEqual([count, agents.map(agent => agent.records)], [101, [50, 50, 1]]);
     t.equal(readFileSync(agents[2].recordsFile, 'utf8'), 'p/fa.md\n');
+  } finally {
+    await done();
+  }
+});
+
+test('a stale summary that names no note goes to no agent, and starts none', async t => {
+  const {world, sweep, done} = await setUp();
+  const row = (id, payload) => ({id, payload, created: '2000-01-01T00:00:00Z'});
+  const bare = row('s1', {reason: 'an agent filed it'});
+  const listed = rows => {
+    world.pending = {agentEnrichmentStale: rows};
+    world.by = {agentEnrichmentStale: rows.length};
+  };
+  try {
+    listed([bare, row('s2', {recordId: 'r2', filePath: 'a.md'}), row('s3', {recordId: 'r3'})]);
+    const {dispatch} = await sweep(['begin']);
+    t.equal(readFileSync(dispatch[0].agents[0].recordsFile, 'utf8'), 'a.md\nr3\n');
+    listed([bare]);
+    t.match(await sweep(['next', '--answered']), {
+      status: 'done',
+      reason: 'converged',
+      residue: {enrichStale: 1}
+    });
   } finally {
     await done();
   }
