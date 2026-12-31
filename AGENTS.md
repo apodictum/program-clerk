@@ -673,11 +673,11 @@ holds the harness's side: the question, whether someone can answer it, and the a
   ends, untracked files included. Run it before each push: CI's Windows jobs fail where a test or a
   script takes `\n` alone.
 - `npm run test:decoys`: the same in a home whose key, `gh`, `glab`, `gt`, and git settings are
-  decoys, as if an agent's session ran it. CI runs it on Linux. It fails when a test starts one of
-  those commands, looks for a file in that home, or leaves one in the temp folder, so a test gives a
-  stub, and a home by `hookEnv` or `NO_HOME`. It fails too when a test sees the agent: `helpers.mjs`
-  drops the variables that `INHERITED` matches, to which a port adds its own, and a test that asks
-  what process stands above gives one (`standInPs`).
+  decoys, as if an agent's session ran it. Run it before each push too: CI's Linux jobs do. It fails
+  when a test starts one of those commands, looks for a file in that home, or leaves one in the temp
+  folder, so a test gives a stub, and a home by `hookEnv` or `NO_HOME`. It fails too when a test
+  sees the agent: `helpers.mjs` drops the variables that `INHERITED` matches, to which a port adds
+  its own, and a test that asks what process stands above gives one (`standInPs`).
 - `npm run test:clock [-- <days>...]`: the same with Node's clock moved ahead, once for each number
   of days, 5, 37, 400, and 3,000 by default. Run it at a release's prep: it fails where a test
   passes in this month or year alone, so a test pins the date that its data has. CI doesn't run it.

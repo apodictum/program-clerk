@@ -790,7 +790,8 @@ test('OpenCode 2: a registration it refuses leaves the others on, and the trace 
     f.ctx.skill.transform = async () => {
       throw new Error('no skills here');
     };
-    const env = {PROGRAM_CLERK_OPENCODE_LOG: log, PROGRAM_CLERK_URL: 'http://stand-in'};
+    const trace = {PROGRAM_CLERK_OPENCODE_LOG: log, PROGRAM_CLERK_URL: 'http://stand-in'};
+    const env = {...NO_HOME, ...trace};
     await createPlugin({run: recorder().run, env}).setup(f.ctx);
     t.deepEqual(Object.keys(f.editors).sort(), ['command', 'mcp'], 'the commands and MCP still');
     const lines = readFileSync(log, 'utf8')
