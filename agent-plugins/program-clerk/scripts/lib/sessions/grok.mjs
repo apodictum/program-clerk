@@ -17,32 +17,39 @@ import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
 import {markdownIn} from './markdown-in.mjs';
-import {allEnded, rowsOf} from './rows.mjs';
+import {allEnded, lastRowsOf, rowsOf} from './rows.mjs';
 
 // ── a person's words ────────────────────────────────────────────────────
 
 // A `!` command is none of the person's words.
-const promptsOf = (id, env) =>
-  promptFilesOf(env)
-    .flatMap(file => rowsOf(file, new RegExp(`"${id}"`)))
-    .filter(row => row.session_id === id && !row.is_bash)
+const asPrompts = rows =>
+  rows
+    .filter(row => !row.is_bash)
     .toSorted((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
     .map(({timestamp, prompt}) => ({at: timestamp, said: prompt}));
 
+const rowsSent = (env, wanted) => promptFilesOf(env).flatMap(file => rowsOf(file, wanted));
+
+const promptsOf = (id, env) =>
+  asPrompts(rowsSent(env, new RegExp(`"${id}"`)).filter(row => row.session_id === id));
+
 // NaN for a session with none.
-const lastPromptAt = (id, env) => Date.parse(promptsOf(id, env).at(-1)?.at);
+const lastAt = prompts => Date.parse(prompts.at(-1)?.at);
 
-// grok gives a session its `updatedAtMs` once a turn of it has finished.
-const changedOf = (id, {updatedAtMs, createdAtMs}, env) =>
-  updatedAtMs ?? (lastPromptAt(id, env) || createdAtMs);
-
-const sessionsFor = (tops, env) =>
-  sessionIdsOf(env).flatMap(id => {
+// Each with its prompts, since a file of them holds those of many sessions.
+const sessionsFor = (tops, env) => {
+  const sent = Map.groupBy(rowsSent(env, /"session_id"/), row => row.session_id);
+  return sessionIdsOf(env).flatMap(id => {
     const about = jsonOf(readText(join(sessionFolderOf(id, env), 'meta.json')));
-    return isInside(about?.workspacePaths?.[0], tops)
-      ? [{id, changed: changedOf(id, about, env)}]
-      : [];
+    if (!isInside(about?.workspacePaths?.[0], tops)) return [];
+    const prompts = asPrompts(sent.get(id) ?? []);
+    // grok gives a session its `updatedAtMs` once a turn of it has finished.
+    const changed = about.updatedAtMs ?? (lastAt(prompts) || about.createdAtMs);
+    return [{id, changed, prompts}];
   });
+};
+
+const promptsIn = ({id, prompts}, env) => prompts ?? promptsOf(id, env);
 
 const textOf = ({message}) =>
   (message?.content ?? [])
@@ -59,9 +66,9 @@ const askedIn = text => {
 };
 
 // The prompts in their places among the replies, and the rest, where the transcript has none, at its end.
-const linesOf = (id, env) => {
-  const left = promptsOf(id, env);
-  const rows = rowsOf(transcriptOf(id, env), /"role":"(?:user|assistant)"/);
+const linesOf = (session, env) => {
+  const left = [...promptsIn(session, env)];
+  const rows = rowsOf(transcriptOf(session.id, env), /"role":"(?:user|assistant)"/);
   const lines = rows.flatMap(row => {
     if (row.role === 'assistant') return [{replied: textOf(row)}];
     const asked = askedIn(textOf(row));
@@ -72,18 +79,18 @@ const linesOf = (id, env) => {
 
 const isHeadless = (id, env) => existsSync(join(sessionFolderOf(id, env), 'grok-headless'));
 
-const isPersons = ({id}, _, env) => !isHeadless(id, env) && promptsOf(id, env).length > 0;
+const isPersons = (session, _, env) =>
+  !isHeadless(session.id, env) && promptsIn(session, env).length > 0;
 
-const read = (session, tops, env) =>
-  isPersons(session, tops, env) ? linesOf(session.id, env) : null;
+const read = (session, tops, env) => (isPersons(session, tops, env) ? linesOf(session, env) : null);
 
 // ── whether it is at work ───────────────────────────────────────────────
 
 const ENDED = 'turn_ended';
 
 const agentEnded = file => {
-  const rows = rowsOf(file, /\S/);
-  return rows.length === 0 ? undefined : rows.at(-1).type === ENDED;
+  const [row] = lastRowsOf(file, /\S/, 1);
+  return row === undefined ? undefined : row.type === ENDED;
 };
 
 // The mark of a running turn is a file, so its absence says nothing by itself after an update: the last
@@ -93,7 +100,7 @@ const turnEnded = (id, env) => {
   const folder = sessionFolderOf(id, env);
   if (!existsSync(folder)) return undefined;
   if (existsSync(join(folder, 'grok-started-run'))) return false;
-  const sent = lastPromptAt(id, env);
+  const sent = lastAt(promptsOf(id, env));
   if (Number.isNaN(sent)) return true;
   const tally = join(folder, 'grok-session-tally');
   return existsSync(tally) ? statSync(tally).mtimeMs >= sent : undefined;

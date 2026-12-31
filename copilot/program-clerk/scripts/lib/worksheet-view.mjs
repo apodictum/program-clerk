@@ -120,11 +120,13 @@ const fullAt = (text, from, size, breakBytes) => {
     return end < text.length && isHighSurrogate(text.charCodeAt(end - 1)) ? end - 1 : end;
   }
   let end = from;
+  // By code point, with no string made: a worksheet can hold millions.
   for (let left = size; end < text.length;) {
-    const char = String.fromCodePoint(text.codePointAt(end));
-    left -= lengthOf(char, breakBytes);
+    const code = text.codePointAt(end);
+    if (code === 10) left -= breakBytes;
+    else left -= code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
     if (left < 0) break;
-    end += char.length;
+    end += code > 0xffff ? 2 : 1;
   }
   return end;
 };

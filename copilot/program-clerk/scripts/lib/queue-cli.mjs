@@ -205,13 +205,12 @@ export const run = async (
         })
       );
     case 'archive': {
-      const {path} = await findItem(api, project, ref);
-      const archived = await archiveItem(api, project, ref, {
+      const {from, ...archived} = await archiveItem(api, project, ref, {
         reason: opts.reason,
         trail: opts.trail
       });
       // The item is done, so the lease this session took on it goes too.
-      const resource = itemResource(project, path);
+      const resource = itemResource(project, from);
       if (tokenOf(takerOf(env).holder, resource, env)) await letGo(api, resource, env);
       return show(archived);
     }

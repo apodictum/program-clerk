@@ -218,6 +218,7 @@ export const run = async (
     const waits = await pool(stale.map(folder => () => waitingOf(folder)));
     const staleFolders = stale.filter((_, i) => waits[i] === null);
     return {
+      lint,
       counts: {
         enrichBackfill: (enrichment?.unenriched ?? 0) + bare.length,
         enrichStale: (by.agentEnrichmentStale ?? 0) + staleFolders.length,
@@ -242,10 +243,11 @@ export const run = async (
     };
   };
 
-  // The lint read fresh at the end, so a sweep never reads done over a failing check; an advisory
-  // check counts toward neither, and its lists say what splitting before `begin` left.
-  const closingLint = async () => {
-    const lint = await api('GET', '/system/lint');
+  // The lint read fresh at the end, so a sweep never reads done over a failing check; `read` is one that
+  // nothing ran after. An advisory check counts toward neither, and its lists say what splitting before
+  // `begin` left.
+  const closingLint = async (read = null) => {
+    const lint = read ?? (await api('GET', '/system/lint'));
     const failing = Object.fromEntries(
       Object.entries(lint.checks ?? {})
         .filter(([, check]) => check?.count > 0 && !check.advisory)
@@ -322,18 +324,21 @@ export const run = async (
   const archiveExpired = async () => {
     const scan = await api('POST', '/maintenance/find-retention-candidates', {optional: true});
     if (scan.skipped) return scan;
-    const archived = [];
-    const errors = [];
-    for (const {payload} of (await pendingItems('archiveCandidate')).filter(isExpired)) {
-      const {recordId, filePath, ageDays} = payload;
-      const body = {ops: [{op: 'set', path: '/status', value: 'archived'}]};
-      try {
-        await api('PATCH', `/sections/${recordId}/fm`, {body});
-        archived.push({filePath, ageDays});
-      } catch (error) {
-        errors.push({filePath, error: error.message});
-      }
-    }
+    const expired = (await pendingItems('archiveCandidate')).filter(isExpired);
+    const body = {ops: [{op: 'set', path: '/status', value: 'archived'}]};
+    const settled = await pool(
+      expired.map(({payload: {recordId, filePath, ageDays}}) => async () => {
+        try {
+          await api('PATCH', `/sections/${recordId}/fm`, {body});
+          return {filePath, ageDays};
+        } catch (error) {
+          return {filePath, error: error.message};
+        }
+      })
+    );
+    const {archived = [], errors = []} = Object.groupBy(settled, row =>
+      'error' in row ? 'errors' : 'archived'
+    );
     return {archived, errors};
   };
 
@@ -617,7 +622,7 @@ export const run = async (
     // Once expired logs are gone, so that none is archived.
     oneShots.archiveExpired = await archiveExpired();
     // After the one-shots, which can close or file what the passes drain.
-    const {counts, lists} = await measure();
+    const {counts, lists, lint} = await measure();
     const state = {
       scratch: agentFolder(dirname(file), env),
       started: now().toISOString(),
@@ -643,7 +648,7 @@ export const run = async (
     // The round's counts have not moved, so `endOfRound` always ends it here.
     const result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
     if (result.status === 'done') {
-      Object.assign(result, {waitingFolders: lists.waiting}, await closingLint());
+      Object.assign(result, {waitingFolders: lists.waiting}, await closingLint(lint));
       await dropLease(leaseToken);
       dropAgentFolder(state.scratch);
     }
@@ -662,7 +667,7 @@ export const run = async (
     });
     const allowance = await allowanceNow();
     if (opts.dryRun) {
-      const {counts, lists} = await measure();
+      const {counts, lists, lint} = await measure();
       const {items} = await api('GET', `/leases?resource=${encodeURIComponent(SWEEP_LEASE)}`);
       const running = items.find(lease => lease.holder !== holder);
       emit({
@@ -675,7 +680,7 @@ export const run = async (
         wouldRun: actionSet().filter(k => counts[k] > 0),
         wouldSettle: await wouldSettle(),
         waitingFolders: lists.waiting,
-        ...(await closingLint())
+        ...(await closingLint(lint))
       });
       return;
     }

@@ -21,6 +21,31 @@ export const pool = async (jobs, width = 6) => {
 };
 
 /**
+ * A list read by page, whole and in order, `most` items of it at most: `pageAt(offset, limit)` answers a page as
+ * `{items, total}`. The first says how many there are, and the rest are read side by side. A page can hold
+ * fewer than were asked for, so a part goes on from where its last page ended.
+ */
+export const everyPage = async (pageAt, limit, most = Infinity) => {
+  const {items, total = items.length} = await pageAt(0, Math.min(limit, most));
+  const end = Math.min(total, most);
+  const starts = [];
+  for (let start = items.length; start > 0 && start < end; start += limit) starts.push(start);
+  const parts = await pool(
+    starts.map(start => async () => {
+      const held = [];
+      const size = Math.min(limit, end - start);
+      while (held.length < size) {
+        const page = await pageAt(start + held.length, size - held.length);
+        if (page.items.length === 0) break;
+        held.push(...page.items);
+      }
+      return held;
+    })
+  );
+  return items.concat(...parts);
+};
+
+/**
  * Answers `body(run)`, whose `run(job)` starts a job, a function that answers a promise, once fewer than
  * `width` are at work, in the order they came. Once `body` has failed, a job that still waits never starts.
  */

@@ -472,7 +472,6 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
     const seen = calls();
     for (const call of [
       'GET /suggestions?kind=agentEnrichmentStale&status=pending&limit=100&offset=0',
-      'GET /suggestions?kind=agentEnrichmentStale&status=pending&limit=100&offset=2',
       'GET /sections/r1/enrichment-delta',
       'GET /sections/r2/enrichment-delta',
       'GET /sections/r2/similar?k=15',
@@ -1326,6 +1325,30 @@ test('a second prepare of a pass at work leases nothing and leaves its worksheet
     await enrich(['release', `--worksheet=${file}`]);
     await prepare();
     t.equal(w.claims.length, 2, 'one given back is prepared anew');
+  } finally {
+    await done();
+  }
+});
+
+test('prepare --stale reads no more of the queue than its list needs', async t => {
+  const {w, enrich, calls, file, done} = await setUp();
+  const row = i => ({id: `s${i}`, payload: {recordId: `x${i}`, filePath: `x/${i}.md`}});
+  w.stale = [
+    {id: 'a', payload: {recordId: 'r1', filePath: 'projects/a/one.md'}},
+    ...Array.from({length: 299}, (_, i) => row(i))
+  ];
+  Object.assign(w.folder, {summary: true, stale: true});
+  for (const id of ['r1', 'ra']) w.fm.set(id, {agent: {summary: 'It is.'}});
+  const pages = async (...entries) => {
+    const records = file('records.txt', `${entries.join('\n')}\n`);
+    const out = file('ws.json', '');
+    await enrich(['prepare', '--stale', `--records=${records}`, `--out=${out}`]);
+    t.equal(json(out).items.length, entries.includes('no/such.md') ? 1 : entries.length);
+    return calls().filter(call => call.includes('kind=agentEnrichmentStale')).length;
+  };
+  try {
+    t.equal(await pages('projects/a/one.md', 'projects/p/log.md'), 1, 'a folder is no suggestion');
+    t.equal(await pages('projects/a/one.md', 'no/such.md'), 1 + 3, 'three pages hold them all');
   } finally {
     await done();
   }

@@ -8,6 +8,7 @@ import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {heldOnScreen} from '../plugins/program-clerk/scripts/lib/lease.mjs';
 import {ON_SCREEN, toastOf} from '../plugins/program-clerk/scripts/lib/on-screen.mjs';
 import {
+  LEASE_S,
   SESSIONS_KEPT,
   agentsIn,
   createPlugin,
@@ -640,6 +641,48 @@ test("the glue's session state stays within its bound", async t => {
     await hooks['experimental.chat.system.transform']({sessionID: `ses_${i}`}, {system: []});
   await hooks.dispose();
   t.equal(r.named('lease-release').length, SESSIONS_KEPT, 'the oldest session was dropped');
+});
+
+test('OpenCode 2: an edit asks of the other sessions whose lease can stand, and of no older one', async t => {
+  const {lease} = harnessOf(['--harness=opencode'], {});
+  t.equal(LEASE_S, lease.ttlSeconds, 'the lease the hooks claim with');
+  const r = recorder();
+  const {ctx, hooks} = fakeContext({
+    sessions: Object.fromEntries(
+      Array.from({length: 5}, (_, i) => [
+        `ses_${i}`,
+        {id: `ses_${i}`, location: {directory: '/w'}, time: {busy: 1, idle: 2}}
+      ])
+    )
+  });
+  const {get} = ctx.session;
+  let asked = [];
+  ctx.session.get = async place => (asked.push(place.sessionID), get(place));
+  let clock = 0;
+  await createPlugin({run: r.run, now: () => clock}).setup(ctx);
+  const edits = async id => {
+    asked = [];
+    const event = {sessionID: id, action: 'edit', resources: ['a.md'], effect: 'allow'};
+    await hooks['permission.evaluate'](event);
+    return [
+      asked.filter(other => other !== id).toSorted(),
+      r
+        .named('lease-gate')
+        .at(-1)
+        .payload.beside.map(({id}) => id)
+    ];
+  };
+  for (const id of ['ses_0', 'ses_1', 'ses_2'])
+    await hooks['session.prompt']({sessionID: id, prompt: {text: 'hi'}});
+  clock += lease.ttlSeconds * 1000 - 1;
+  await hooks['session.prompt']({sessionID: 'ses_3', prompt: {text: 'hi'}});
+  t.deepEqual(await edits('ses_3'), [
+    ['ses_0', 'ses_1', 'ses_2'],
+    ['ses_0', 'ses_1', 'ses_2']
+  ]);
+  await edits('ses_1');
+  clock += 120_000;
+  t.deepEqual(await edits('ses_3'), [['ses_1'], ['ses_1']], 'the one that worked since');
 });
 
 const settingsRoute = {

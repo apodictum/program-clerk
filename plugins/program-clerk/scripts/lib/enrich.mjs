@@ -139,7 +139,7 @@ const textsOf = worksheet => {
 /** The writes and confirmations an enrichments map asks for; the first fault refuses them all. */
 const jobsOf = (worksheet, enrichments, worksheetPath, env) => {
   const shown = shownOf(worksheetPath);
-  const pages = pagesOf(textsOf(worksheet), ...pageLimitOf(env));
+  let pages = null;
   const byPath = new Map(worksheet.items.map(item => [item.filePath, item]));
   const unknown = Object.keys(enrichments).filter(key => !byPath.has(key));
   if (unknown.length) {
@@ -157,6 +157,7 @@ const jobsOf = (worksheet, enrichments, worksheetPath, env) => {
       const refusal = holdsRefusal(item);
       if (refusal)
         err(`summaryHolds cannot answer it: ${refusal}; write the summary as the enrichment`);
+      pages ??= pagesOf(textsOf(worksheet), ...pageLimitOf(env));
       const n = worksheet.items.indexOf(item) + 1;
       const unread = pages.findIndex(
         (parts, i) => parts.some(part => part.n === n) && !shown.has(String(i + 1))
@@ -362,8 +363,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       if (missing.length) throw new Error(`no note at: ${missing.join(', ')}`);
     } else if (opts.stale) {
       candidates = [];
+      // The listed entries not found yet; a folder's own is no suggestion's.
+      const left = new Set(wanted);
+      for (const f of folders.values()) if (f.stale) left.delete(f.folder);
       let offset = 0;
-      while (candidates.length < limit) {
+      while (candidates.length < limit && !(wanted && left.size === 0)) {
         const {data: page} = await api(
           'GET',
           `/suggestions?kind=agentEnrichmentStale&status=pending&limit=100&offset=${offset}`
@@ -376,9 +380,13 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
             suggestionId: item.id,
             ...(item.payload.reason ? {reason: item.payload.reason} : {})
           };
-          if (!wanted || listed(candidate)) candidates.push(candidate);
+          if (wanted && !listed(candidate)) continue;
+          candidates.push(candidate);
+          left.delete(candidate.filePath);
+          left.delete(candidate.recordId);
         }
         offset += page.items.length;
+        if (offset >= page.total) break;
       }
       const taken = new Set(candidates.map(candidate => candidate.recordId));
       candidates.push(...folderCandidates(f => f.stale && !taken.has(f.recordId)));

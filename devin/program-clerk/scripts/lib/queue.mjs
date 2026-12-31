@@ -4,6 +4,7 @@
 import {createHash} from 'node:crypto';
 import {FRAME_FILES} from './common.mjs';
 import {jsonOf} from './call.mjs';
+import {pool} from './pool.mjs';
 
 export const SECTIONS = ['inbox', 'active', 'backlog', 'watching'];
 export const CLOSE_REASONS = ['shipped', 'rejected', 'parked', 'deferred'];
@@ -519,16 +520,16 @@ export const listAll = async (api, {section, priority, limit} = {}) => {
     }),
     'the queues'
   );
-  const all = [];
-  for (const [i, project] of names.entries()) {
-    if (resolved[i].filePath !== `${folderOf(project)}/_about.md`) continue;
-    const notes = (await queryAll(api, folderOf(project))).filter(isItem);
-    all.push(...notes.map(n => ({project, ...shaped(n)})));
-  }
+  const match = named && {section: named};
+  const queued = names.filter((name, i) => resolved[i].filePath === `${folderOf(name)}/_about.md`);
+  const found = await pool(
+    queued.map(project => async () => {
+      const notes = (await queryAll(api, folderOf(project), match)).filter(isItem);
+      return notes.map(n => ({project, ...shaped(n)}));
+    })
+  );
   const picked = inOrder(
-    all.filter(
-      i => (!named || i.section === named) && (priority === undefined || i.priority === priority)
-    )
+    found.flat().filter(i => priority === undefined || i.priority === priority)
   );
   return withOpenBlockers(api, limit === undefined ? picked : picked.slice(0, limit));
 };
@@ -618,15 +619,33 @@ const hasTrail = async (api, path, name, said) => {
   return undated === `**${name}**${said}`.trimEnd();
 };
 
+const NAMES_TRIED = 100;
+
+// Where a closed item goes, by the last one's place and the first name that none has: the folder only grows,
+// so it is never read whole.
+const closedPlaceOf = async (api, project, slug) => {
+  const folder = closedFolderOf(project);
+  const last = await api('/notes/query', {
+    method: 'POST',
+    body: {folder, sort: 'sequence_key', order: 'desc', limit: 1}
+  });
+  const [{frontmatter} = {}] = expectJson(last, `query ${folder}`).items;
+  for (let n = 1; n <= NAMES_TRIED; ++n) {
+    const to = `${folder}/${slug}${n > 1 ? `-${n}` : ''}.md`;
+    const answer = await api(`/notes/${to}`);
+    if (answer?.status === 404) return {to, sequence: (Number(frontmatter?.sequence_key) || 0) + 1};
+    if (answer?.status !== 200)
+      throw new Error(`read ${to}: ${answer === null ? 'no answer' : answer.status}`);
+  }
+  throw new Error(`${folder} has ${NAMES_TRIED} notes named ${slug}: give the item another title`);
+};
+
 export const archiveItem = async (api, project, ref, {reason, trail}) => {
   if (!CLOSE_REASONS.includes(reason)) {
     throw new RangeError(`a reason is one of ${CLOSE_REASONS.join(', ')}`);
   }
   const note = await findNote(api, project, ref);
-  const folder = closedFolderOf(project);
-  const closed = (await queryAll(api, folder)).filter(isItem);
-  const taken = new Set(closed.map(n => n.path.slice(folder.length + 1)));
-  const to = `${folder}/${uniqueName(slugOf(titleOf(note)), taken)}`;
+  const {sequence, to} = await closedPlaceOf(api, project, slugOf(titleOf(note)));
   const date = today();
   const name = reason[0].toUpperCase() + reason.slice(1);
   const said = trail ? ` ${trail}` : '';
@@ -643,11 +662,11 @@ export const archiveItem = async (api, project, ref, {reason, trail}) => {
     closed_at: date,
     close_reason: reason,
     section: null,
-    sequence_key: Math.max(0, ...closed.map(n => n.frontmatter.sequence_key ?? 0)) + 1
+    sequence_key: sequence
   });
   expectJson(
     await api(`/notes/move`, {method: 'POST', body: {from: note.path, to}}),
     `move ${note.path}`
   );
-  return {path: to};
+  return {path: to, from: note.path};
 };

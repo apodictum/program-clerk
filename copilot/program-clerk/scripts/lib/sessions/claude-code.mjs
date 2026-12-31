@@ -8,7 +8,7 @@ import {SESSION_ID, projectsDirOf, readText, sessionOf, transcriptsDirOf} from '
 import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
 import {markdownIn} from './markdown-in.mjs';
-import {filed, headOf, rowsIn, rowsOf} from './rows.mjs';
+import {filed, headOf, lastRowsOf, rowsIn, rowsOf} from './rows.mjs';
 
 const namesIn = dir => {
   try {
@@ -170,14 +170,9 @@ const modelIn = row => {
 export const lastModelOf = (env = process.env) => {
   const base = sessionBaseOf(env);
   if (base === null) return null;
-  const lines = readText(`${base}.jsonl`).split(/\r?\n/);
-  for (const line of lines.reverse()) {
-    if (!/"assistant"|Set model to/.test(line)) continue;
-    const row = jsonOf(line);
-    const model = modelIn(row);
-    if (model) return {model, at: row.timestamp};
-  }
-  return null;
+  const isRow = row => modelIn(row) !== '';
+  const [row] = lastRowsOf(`${base}.jsonl`, /"assistant"|Set model to/, 1, {isRow});
+  return row === undefined ? null : {model: modelIn(row), at: row.timestamp};
 };
 
 // `input` is all the calls read, `cacheWrite` and `cacheRead` the parts of it written to the cache

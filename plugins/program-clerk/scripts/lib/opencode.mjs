@@ -35,6 +35,10 @@ const EDIT_TOOLS = new Set(['edit', 'write', 'apply_patch']);
 // A session can be resumed long after OpenCode started, so the oldest is dropped past this many; a
 // dropped session runs its start again at its next event.
 export const SESSIONS_KEPT = 256;
+/** How long the hooks' lease lasts here with no renewal, as `SHORT_LEASE` (`harness.mjs`) says. */
+export const LEASE_S = 1200;
+// A hook renews a while after its session is heard from.
+const HEARD_MS = (LEASE_S + 60) * 1000;
 const MCP_NAME = 'program-clerk';
 const LINES_KEY = 'program-clerk';
 // The agents a skill starts, from the files Claude Code's are made of, hidden from the person's menus.
@@ -323,7 +327,12 @@ const tracerOf = env => {
 };
 
 /** The plugin OpenCode loads: `runNode` and the plugin's folder are given for the tests. */
-export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {}) => {
+export const createPlugin = ({
+  root = ROOT,
+  env = process.env,
+  run = runNode,
+  now = Date.now
+} = {}) => {
   const trace = tracerOf(env);
   // The version whose entry OpenCode ran names the hooks' adapter.
   let harness = OPENCODE_2;
@@ -333,12 +342,15 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   const agents = agentsIn(root);
   const url = mcpUrlOf(root);
 
-  // A root session's folder and its start lines.
+  // A root session's folder, its start lines, and when it was last heard from.
   const sessions = new Map();
   // Whether a root session's turn, and its agents', have ended; undefined where its OpenCode can't say.
   let isIdle = async () => undefined;
   const besides = async id => {
-    const others = [...sessions.keys()].filter(other => other !== id);
+    // One not heard from for longer holds no lease.
+    const others = [...sessions]
+      .filter(([other, {heard}]) => other !== id && now() - heard < HEARD_MS)
+      .map(([other]) => other);
     const states = await Promise.all(
       others.map(async other => ({id: other, idle: await isIdle(other)}))
     );
@@ -354,7 +366,10 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
   // `show` puts a text on the screen of the person whose session it is.
   const start = (id, cwd, show = async () => {}) => {
     const known = sessions.get(id);
-    if (known) return known.lines;
+    if (known) {
+      known.heard = now();
+      return known.lines;
+    }
     const payload = {session_id: id, cwd};
     trace('start', {session: id, cwd});
     const lines = besides(id)
@@ -378,7 +393,7 @@ export const createPlugin = ({root = ROOT, env = process.env, run = runNode} = {
           .trim();
         return [failure, text].filter(Boolean).join('\n');
       });
-    remember(sessions, id, {cwd, lines});
+    remember(sessions, id, {cwd, lines, heard: now()});
     hook('key-renew', payload, {background: true}).then(noteFailure);
     hook('digest-prepare', payload, {background: true}).then(noteFailure);
     return lines;

@@ -639,7 +639,7 @@ const NEW_TAG_ROWS = [
 test('resolve newTag: a tag the taxonomy has already is accepted in the batch', async t => {
   const conflict = {status: 409, body: {code: 'conflict', error: 'already in the taxonomy'}};
   const setup = await setUp(NEW_TAG_ROWS, {
-    'POST /tags/nearest': {body: {queries: [{exact: null, items: []}]}},
+    'POST /tags/nearest': NEAREST,
     'POST /tags/taxonomy': ({json}) =>
       json.tag === 'contract' ? conflict : {body: {linked: 1, accepted: 1}},
     'POST /tags/aliases': conflict,
@@ -992,6 +992,9 @@ test('prepare claims nothing once the account is at its live reserve', async t =
   }
 });
 
+// The server's lookup, which knows no tag here: an answer for each tag it is asked about.
+const NEAREST = ({json}) => ({body: {queries: json.tags.map(() => ({exact: null, items: []}))}});
+
 const manyRows = count =>
   Array.from({length: count}, (_, i) => ({
     id: `s${i}`,
@@ -1056,7 +1059,7 @@ test('a prepare that fails once it has its claim gives it back, and can run agai
     await t.rejects(prepare(), /^500 x/);
     t.notOk([...store.values()].some(({status}) => status === 'claimed'));
     t.notOk(existsSync(worksheetPathFor('h1', env)));
-    server.routes['POST /tags/nearest'] = {body: {queries: [{exact: null, items: []}]}};
+    server.routes['POST /tags/nearest'] = NEAREST;
     t.equal(await prepare(), 0);
   } finally {
     await done();
@@ -1081,7 +1084,7 @@ test('a pass that finds nothing to claim still leaves its report', async t => {
 });
 
 test('a tag operation that fails gives its suggestions back; one whose tag landed keeps them settled', async t => {
-  const nearest = {body: {queries: [{exact: null, items: []}]}};
+  const nearest = NEAREST;
   const setup = await setUp(NEW_TAG_ROWS, {
     'POST /tags/nearest': nearest,
     'POST /tags/aliases': ({json}) => {
@@ -1124,7 +1127,7 @@ test('a tag named decisions is judged like any other', async t => {
   const [first] = NEW_TAG_ROWS;
   const row = {...first, payload: {...first.payload, tag: 'decisions'}};
   const setup = await setUp([row], {
-    'POST /tags/nearest': {body: {queries: [{exact: null, items: []}]}},
+    'POST /tags/nearest': NEAREST,
     [`DELETE /sections/${row.payload.recordId}/tags/decisions`]: {body: {tags: []}}
   });
   const {dir, env, store, triage, done} = setup;
@@ -1200,5 +1203,61 @@ test('the report of a pass keeps each change by name, whatever failed or was cut
     });
   } finally {
     await cut.done();
+  }
+});
+
+test('the lookup of new tags takes them in one call, or fifty in each', async t => {
+  const rows = Array.from({length: 60}, (_, i) => ({
+    id: `n${String(i).padStart(2, '0')}`,
+    kind: 'newTag',
+    status: 'pending',
+    payload: {tag: `tag-${i}`, recordId: `r${i}`, filePath: `n/${i}.md`},
+    context: {records: {}}
+  }));
+  const {triage, lines, calls, asked, done} = await setUp(rows, {
+    'POST /tags/nearest': ({json}) => ({
+      body: {queries: json.tags.map(tag => ({exact: `is-${tag}`, items: []}))}
+    })
+  });
+  try {
+    await triage(['prepare', 'newTag', '--limit=100']);
+    const lookups = asked().filter(({path}) => path === '/tags/nearest');
+    t.deepEqual(
+      lookups.map(({json}) => json.tags.length).toSorted((a, b) => b - a),
+      [50, 10]
+    );
+    t.equal(calls().length, 3);
+    const {items} = JSON.parse(lines[0]);
+    t.ok(items.length === 60 && items.every(({tag, exact}) => exact === `is-${tag}`));
+  } finally {
+    await done();
+  }
+});
+
+test('the skips go back to the queue a few at a time, and are reported in order', async t => {
+  const setup = await setUp(manyRows(20));
+  const {dir, server, env, triage, lines, done} = setup;
+  let atOnce = 0;
+  let most = 0;
+  for (let i = 0; i < 20; ++i) {
+    const reopen = server.routes[`POST /suggestions/s${i}/reopen`];
+    server.routes[`POST /suggestions/s${i}/reopen`] = async request => {
+      most = Math.max(most, ++atOnce);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      --atOnce;
+      return reopen(request);
+    };
+  }
+  try {
+    await claimed(setup);
+    const argv = ['resolve', 'tagSuggestion', `--worksheet=${worksheetPathFor('h1', env)}`];
+    t.equal(await triage([...argv, `--decisions=${decide(dir, {})}`]), 0);
+    t.deepEqual(
+      JSON.parse(lines.at(-1)).reopened,
+      Array.from({length: 20}, (_, i) => `s${i}`)
+    );
+    t.equal(most, 6);
+  } finally {
+    await done();
   }
 });

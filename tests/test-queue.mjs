@@ -443,6 +443,8 @@ const keepingApi = (stored, {pageMax = 500, fails = () => undefined} = {}) => {
       const all = [...stored]
         .filter(([at]) => at.startsWith(`${body.folder}/`))
         .map(([at, {frontmatter}]) => ({path: at, recordId: at, title: null, frontmatter}));
+      const placeOf = ({frontmatter}) => frontmatter[body.sort] ?? Infinity;
+      if (body.order === 'desc') all.sort((a, b) => placeOf(b) - placeOf(a));
       const items = all.slice(body.offset, body.offset + Math.min(pageMax, body.limit));
       return json({items, total: all.length});
     }
@@ -489,7 +491,7 @@ test('an archive that failed on the way writes nothing twice when it is run agai
       const label = `${step}, ${answer?.status ?? 'no answer'}`;
       await t.rejects(archive(), label);
       failing = false;
-      t.deepEqual(await archive(), {path: TO}, label);
+      t.deepEqual(await archive(), {path: TO, from: FROM}, label);
       const {body, frontmatter} = stored.get(TO);
       t.equal(body.split('**Shipped**').length, 2, `${label}: one trail`);
       t.match(frontmatter, {status: 'archived', close_reason: 'shipped'});
@@ -615,6 +617,8 @@ const queueApi = () => {
       );
       return {status: 200, text: JSON.stringify({items: items.slice(body.offset)})};
     }
+    if (method === 'GET' && !notes.some(n => path === `/notes/${n.path}`))
+      return {status: 404, text: '{}'};
     return {status: 200, text: '{}'};
   };
   return {api, calls};
@@ -704,7 +708,8 @@ test('moving sets the section and the priority; archiving trails, closes, and mo
   calls.length = 0;
   const day = new Date().toISOString().slice(0, 10);
   t.deepEqual(await archiveItem(api, 'p', 'A.', {reason: 'shipped', trail: 'abc1234.'}), {
-    path: 'projects/p/queue-archive/a.md'
+    path: 'projects/p/queue-archive/a.md',
+    from: 'projects/p/queue/a.md'
   });
   const writes = calls.filter(c => c.method !== 'GET' && c.path !== '/notes/query');
   t.deepEqual(writes[0], {
@@ -743,6 +748,7 @@ test("an item with no title goes by its file's name, and one titled by a number 
     const api = async (path, {method = 'GET', body} = {}) => {
       if (method !== 'GET' && path !== '/notes/query') writes.push(path);
       const items = body?.folder === 'projects/p/queue' ? [item] : [];
+      if (path.startsWith('/notes/projects/p/queue-archive/')) return {status: 404, text: ''};
       return {status: 200, text: JSON.stringify(path === '/notes/query' ? {items} : {})};
     };
     t.equal((await listItems(api, 'p'))[0].title, name);
@@ -1151,4 +1157,62 @@ test("/ingest triages the checkout's Inbox after the raw notes, and elsewhere na
   t.matchString(skill, /queue\.mjs" all --section inbox/, 'outside a checkout, every Inbox');
   const release = skill.indexOf('## 4. Release every batch');
   t.ok(release > -1 && release < skill.indexOf("## 5. Triage the project's Inbox"), 'after them');
+});
+
+test('every queue is read a few at a time, a section by the server alone', async t => {
+  const names = Array.from({length: 15}, (_, i) => `p${String(i).padStart(2, '0')}`);
+  const asked = [];
+  let atOnce = 0;
+  let most = 0;
+  const api = async (path, {body} = {}) => {
+    const json = value => ({status: 200, text: JSON.stringify(value)});
+    if (path === '/notes/projects/') return json({files: names.map(name => `${name}/`)});
+    if (path === '/resolve')
+      return json({
+        items: body.wikilinks.map(link => ({filePath: link.replace('queue.md', 'queue/_about.md')}))
+      });
+    asked.push(body.match);
+    most = Math.max(most, ++atOnce);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    --atOnce;
+    const [, name] = body.folder.split('/');
+    const frontmatter = {type: 'queue-item', title: name, section: 'active', sequence_key: 1};
+    return json({items: [{path: `${body.folder}/a.md`, title: name, frontmatter}], total: 1});
+  };
+  t.deepEqual(
+    (await listAll(api, {section: 'active'})).map(({title}) => title),
+    names
+  );
+  t.equal(most, 6);
+  t.deepEqual(
+    asked,
+    names.map(() => ({section: 'active'}))
+  );
+});
+
+test('closing an item reads the open queue once, and of the closed ones the highest place and a name', async t => {
+  const {api, calls} = queueApi();
+  const closing = async taken => {
+    calls.length = 0;
+    const reads = [];
+    const counted = async (path, options = {}) => {
+      const {method = 'GET', body} = options;
+      if (path === '/notes/query') reads.push([body.folder, body.limit, body.order]);
+      if (method === 'GET' && path.startsWith('/notes/projects/p/queue-archive/')) {
+        reads.push(path);
+        return {status: taken.includes(path.split('/').at(-1)) ? 200 : 404, text: ''};
+      }
+      return api(path, options);
+    };
+    const {path, from} = await archiveItem(counted, 'p', 'A.', {reason: 'shipped'});
+    return {path, from, reads};
+  };
+  const folder = 'projects/p/queue-archive';
+  t.deepEqual(await closing([]), {
+    path: `${folder}/a.md`,
+    from: 'projects/p/queue/a.md',
+    reads: [['projects/p/queue', 500, undefined], [folder, 1, 'desc'], `/notes/${folder}/a.md`]
+  });
+  const again = await closing(['a.md', 'a-2.md']);
+  t.equal(again.path, `${folder}/a-3.md`, 'the first name that no closed item has');
 });

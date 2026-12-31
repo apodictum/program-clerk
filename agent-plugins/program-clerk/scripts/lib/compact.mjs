@@ -297,7 +297,7 @@ export const run = async (
         inboundBacklinks: backlinks,
         selected
       };
-      writeJson(readable, sheet);
+      if (readable !== outPath) writeJson(readable, sheet);
       writeJson(outPath, {...sheet, claim});
     } catch (error) {
       // No file holds the batch's token yet, so it would stay held until it lapses.

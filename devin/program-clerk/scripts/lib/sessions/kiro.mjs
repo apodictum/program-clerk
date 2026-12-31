@@ -17,7 +17,7 @@ import {
 } from '../kiro-home.mjs';
 import {isInside} from './inside.mjs';
 import {markdownIn} from './markdown-in.mjs';
-import {allEnded, filed, headOf, lastEnded, rowsIn, rowsOf} from './rows.mjs';
+import {allEnded, filed, headOf, lastEnded, lastRowsOf, rowsIn, rowsOf} from './rows.mjs';
 
 const aboutOf = folder => jsonOf(readText(join(folder, 'session.json'))) ?? {};
 
@@ -89,12 +89,13 @@ export const sessions = {
 
 // ── whether it is at work ───────────────────────────────────────────────
 
+const TURNS = new Set(['turn_start', 'turn_end']);
+
 const turnEnded = folder => {
-  const types = rowsOf(messagesIn(folder), /"type":"turn_(?:start|end)"/).map(
-    ({payload}) => payload?.type
-  );
+  const isRow = ({payload}) => TURNS.has(payload?.type);
+  const rows = lastRowsOf(messagesIn(folder), /"type":"turn_(?:start|end)"/, 2, {isRow});
   return lastEnded(
-    types.filter(type => type === 'turn_start' || type === 'turn_end'),
+    rows.map(({payload}) => payload.type),
     'turn_start'
   );
 };

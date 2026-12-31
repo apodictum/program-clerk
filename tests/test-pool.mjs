@@ -1,6 +1,6 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import test from 'tape-six';
-import {gated, pool} from '../plugins/program-clerk/scripts/lib/pool.mjs';
+import {everyPage, gated, pool} from '../plugins/program-clerk/scripts/lib/pool.mjs';
 
 test('the jobs run a few at a time, and answer in their own order', async t => {
   let running = 0;
@@ -71,4 +71,30 @@ test('once a job has failed, no other starts', async t => {
   finish();
   await sleep(10);
   t.deepEqual(started, [0, 1], 'not even after one that was running ends');
+});
+
+test('a list read by page comes whole and in order, a few pages at a time, whatever a page holds', async t => {
+  const all = Array.from({length: 1234}, (_, i) => i);
+  const listOf = held => {
+    const seen = {asked: [], atOnce: 0, most: 0};
+    seen.pageAt = async (offset, limit) => {
+      seen.asked.push([offset, limit]);
+      seen.most = Math.max(seen.most, ++seen.atOnce);
+      await sleep(1);
+      --seen.atOnce;
+      return {items: all.slice(offset, offset + Math.min(limit, held)), total: all.length};
+    };
+    return seen;
+  };
+  const whole = listOf(100);
+  t.deepEqual(await everyPage(whole.pageAt, 100), all);
+  t.deepEqual([whole.asked.length, whole.most], [13, 6]);
+  t.deepEqual(whole.asked.at(-1), [1200, 34], 'no page past the last');
+  t.deepEqual(await everyPage(listOf(37).pageAt, 100), all, 'a server that sends fewer');
+  t.deepEqual(await everyPage(listOf(100).pageAt, 100, 250), all.slice(0, 250), 'at most so many');
+  t.deepEqual(await everyPage(listOf(100).pageAt, 100, 30), all.slice(0, 30));
+  t.deepEqual(await everyPage(async () => ({items: [], total: 0}), 100), []);
+  t.deepEqual(await everyPage(async () => ({items: [1, 2]}), 100), [1, 2], 'with no total');
+  const shrunk = async offset => ({items: offset < 100 ? all.slice(0, 100) : [], total: 500});
+  t.equal((await everyPage(shrunk, 100)).length, 100, 'a list that shrank meanwhile ends');
 });

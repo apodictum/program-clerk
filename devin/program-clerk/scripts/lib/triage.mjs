@@ -4,7 +4,7 @@ import {readFileSync, rmSync} from 'node:fs';
 import {asksHelp, commandOf} from './args.mjs';
 import {removeSpent} from './common.mjs';
 import {keyedConnection} from './http.mjs';
-import {pool} from './pool.mjs';
+import {everyPage, pool} from './pool.mjs';
 import {
   ApiError,
   EDGE_TYPES,
@@ -117,7 +117,9 @@ const priorOf = (classifications, toPath) => {
 // The list route has no tag filter, so the join with the newTag row of the same tag is here. An
 // accepted one is in the taxonomy, which `inTaxonomy` shows already.
 const COMPANION_STATUSES = ['rejected', 'pending'];
-const COMPANION_PAGE_CAP = 40;
+const COMPANION_MOST = 4000;
+// The most the server takes in one call.
+const TAGS_A_LOOKUP = 50;
 
 const isSkip = decision =>
   decision === null || decision === undefined || decision === 'skip' || decision === 'defer';
@@ -173,34 +175,26 @@ export const run = async (
     let truncated = false;
     if (!want.size) return {rows, truncated};
     for (const status of COMPANION_STATUSES) {
-      let offset = 0;
-      for (let page = 0; ; ++page) {
-        if (page >= COMPANION_PAGE_CAP) {
-          truncated = true;
-          break;
-        }
-        const response = await api(
+      const pageAt = async (offset, limit) => {
+        const page = await api(
           'GET',
-          `/suggestions?kind=newTag&status=${status}&limit=100&offset=${offset}`
+          `/suggestions?kind=newTag&status=${status}&limit=${limit}&offset=${offset}`
         );
-        const batch = response.items ?? [];
-        if (!batch.length) break;
-        for (const row of batch) {
-          const tag = row.payload?.tag;
-          if (!want.has(tag)) continue;
-          if (!rows.has(tag)) rows.set(tag, []);
-          rows.get(tag).push({
-            status: row.status,
-            suggestionId: row.id,
-            recordId: row.payload?.recordId ?? null,
-            filePath: row.payload?.filePath ?? null,
-            resolvedBy: row.resolvedBy ?? null,
-            resolvedAt: row.resolvedAt ?? null
-          });
-        }
-        // by what came back, never the limit asked: the server caps a page
-        offset += batch.length;
-        if (offset >= (response.total ?? offset)) break;
+        if (page.total > COMPANION_MOST) truncated = true;
+        return page;
+      };
+      for (const row of await everyPage(pageAt, 100, COMPANION_MOST)) {
+        const tag = row.payload?.tag;
+        if (!want.has(tag)) continue;
+        if (!rows.has(tag)) rows.set(tag, []);
+        rows.get(tag).push({
+          status: row.status,
+          suggestionId: row.id,
+          recordId: row.payload?.recordId ?? null,
+          filePath: row.payload?.filePath ?? null,
+          resolvedBy: row.resolvedBy ?? null,
+          resolvedAt: row.resolvedAt ?? null
+        });
       }
     }
     return {rows, truncated};
@@ -333,32 +327,35 @@ export const run = async (
       };
       // The server's lookup scores the candidate against every tag's name and description, with
       // exact, alias, and word matches merged in; a server without the route gets prefix windows.
-      const lookupNeighbors = async group => {
+      const lookupNeighbors = async part => {
+        const tags = part.map(({tag}) => tag);
         let answer;
         try {
-          answer = await api('POST', '/tags/nearest', {tags: [group.tag], k: NEIGHBOR_KEEP});
+          answer = await api('POST', '/tags/nearest', {tags, k: NEIGHBOR_KEEP});
         } catch (error) {
           if (error instanceof ApiError && (error.status === 404 || error.status === 405)) {
             return false;
           }
           throw error;
         }
-        const [query] = answer.queries;
-        const rank = new Map(query.items.map((item, i) => [item.tag, i]));
-        group.neighbors = nearestTags(group.tag, query.items).sort(
-          (x, y) => rank.get(x.tag) - rank.get(y.tag)
-        );
-        group.exact = query.exact;
-        group.neighborSource = {route: '/tags/nearest', k: NEIGHBOR_KEEP};
+        for (const [i, group] of part.entries()) {
+          const {items: near, exact} = answer.queries[i];
+          const rank = new Map(near.map((item, at) => [item.tag, at]));
+          group.neighbors = nearestTags(group.tag, near).sort(
+            (x, y) => rank.get(x.tag) - rank.get(y.tag)
+          );
+          group.exact = exact;
+          group.neighborSource = {route: '/tags/nearest', k: NEIGHBOR_KEEP};
+        }
         return true;
       };
-      await pool(
-        [...groups.values()].map(group => async () => {
-          if (!(await lookupNeighbors(group))) await prefixNeighbors(group);
-          group.count = group.records.length;
-        })
-      );
       worksheet.items = [...groups.values()];
+      for (let from = 0; from < worksheet.items.length; from += TAGS_A_LOOKUP) {
+        const part = worksheet.items.slice(from, from + TAGS_A_LOOKUP);
+        if (!(await lookupNeighbors(part)))
+          await pool(part.map(group => () => prefixNeighbors(group)));
+        for (const group of part) group.count = group.records.length;
+      }
     } else if (kind === 'tagSuggestion') {
       worksheet.items = items.map(item => {
         const record = brief(item.context, item.payload.recordId);
@@ -740,22 +737,24 @@ export const run = async (
     }
 
     // A lapsed claim reads as pending, so its release answers alreadyPending: released all the same.
-    for (const id of plan.reopen) {
-      try {
-        await api(
-          'POST',
-          `/suggestions/${id}/reopen`,
-          worksheet.claimToken ? {claimToken: worksheet.claimToken} : undefined
-        );
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error;
-        if (error.code !== 'alreadyPending') {
-          failure(`reopen:${id}`, error);
-          continue;
+    const refusals = await pool(
+      plan.reopen.map(id => async () => {
+        try {
+          await api(
+            'POST',
+            `/suggestions/${id}/reopen`,
+            worksheet.claimToken ? {claimToken: worksheet.claimToken} : undefined
+          );
+          return null;
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          return error.code === 'alreadyPending' ? null : error;
         }
-      }
-      plan.report.reopened.push(id);
-    }
+      })
+    );
+    for (const [i, id] of plan.reopen.entries())
+      if (refusals[i]) failure(`reopen:${id}`, refusals[i]);
+      else plan.report.reopened.push(id);
 
     if (worksheet.claimed) plan.report.reopened.push(...(await giveBack(unsettled, worksheet)));
 

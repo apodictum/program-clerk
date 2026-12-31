@@ -3,6 +3,7 @@
 import {allowanceOf, lowLine} from './allowance.mjs';
 import {argsOf, asksHelp} from './args.mjs';
 import {keyedConnection, request} from './http.mjs';
+import {everyPage, pool} from './pool.mjs';
 import {SECTIONS} from './queue.mjs';
 import {editDistance} from './tag-distance.mjs';
 import {linksIn} from './wikilinks.mjs';
@@ -296,25 +297,26 @@ export const wikilinkFindings = (active, {resolves}) =>
 
 /** `linkCountOf(path)` counts a note's links in its whole text, `related:` included, or is null. */
 export const densityFindings = async (active, {inboundOf}, linkCountOf = async () => null) => {
-  const found = [];
-  for (const r of active) {
-    if (DENSITY_SKIP_STATUS.has(r.status)) continue;
+  const sparse = active.flatMap(r => {
+    if (DENSITY_SKIP_STATUS.has(r.status)) return [];
     const bodyOut = new Set(linkTargets(r.body)).size;
-    if (r.type === 'permanent') {
-      if (bodyOut >= TOPIC_MIN_LINKS) continue;
-      const total = (await linkCountOf(r.filePath)) ?? bodyOut;
-      if (total < TOPIC_MIN_LINKS)
-        found.push({
-          path: r.filePath,
-          detail: `topic: ${total} outbound wikilink${total === 1 ? '' : 's'} (< ${TOPIC_MIN_LINKS})`
-        });
-    } else if (r.type === 'project') {
-      if (bodyOut > 0 || inboundOf(r) > 0) continue;
-      if (((await linkCountOf(r.filePath)) ?? 0) === 0)
-        found.push({path: r.filePath, detail: 'project: isolated (0 outbound, 0 inbound)'});
-    }
-  }
-  return found;
+    const isSparse =
+      r.type === 'permanent'
+        ? bodyOut < TOPIC_MIN_LINKS
+        : r.type === 'project' && bodyOut === 0 && inboundOf(r) === 0;
+    return isSparse ? [{path: r.filePath, type: r.type, bodyOut}] : [];
+  });
+  const found = await pool(
+    sparse.map(({path, type, bodyOut}) => async () => {
+      const total = (await linkCountOf(path)) ?? bodyOut;
+      if (type === 'project')
+        return total === 0 ? [{path, detail: 'project: isolated (0 outbound, 0 inbound)'}] : [];
+      if (total >= TOPIC_MIN_LINKS) return [];
+      const links = `${total} outbound wikilink${total === 1 ? '' : 's'}`;
+      return [{path, detail: `topic: ${links} (< ${TOPIC_MIN_LINKS})`}];
+    })
+  );
+  return found.flat();
 };
 
 export const currencyFindings = (active, {inboundOf}, now = new Date()) => {
@@ -376,18 +378,13 @@ const SPECIAL_RE = /\/_(?:about|lead)\.md$/;
 
 // `notesOf(folder)` resolves to the folder's notes with their frontmatter.
 export const queueFindings = async (active, notesOf) => {
-  const found = [];
-  for (const r of active) {
-    if (QUEUE_NOTE_RE.test(r.filePath)) {
-      found.push({
-        path: r.filePath,
-        detail: 'a real queue.md: the queue commands and the session brief do not read it'
-      });
-      continue;
-    }
-    const folder = ABOUT_RE.exec(r.filePath)?.[1];
-    if (!folder) continue;
-    for (const n of await notesOf(folder)) {
+  const findingsOf = async ({filePath: path}) => {
+    if (QUEUE_NOTE_RE.test(path))
+      return [
+        {path, detail: 'a real queue.md: the queue commands and the session brief do not read it'}
+      ];
+    const found = [];
+    for (const n of await notesOf(ABOUT_RE.exec(path)[1])) {
       if (SPECIAL_RE.test(n.path)) continue;
       const fm = n.frontmatter ?? {};
       if (!SECTIONS.includes(fm.section))
@@ -400,8 +397,10 @@ export const queueFindings = async (active, notesOf) => {
       for (const detail of markerFindings([String(fm.title ?? '')]))
         found.push({path: n.path, detail});
     }
-  }
-  return found;
+    return found;
+  };
+  const queues = active.filter(r => QUEUE_NOTE_RE.test(r.filePath) || ABOUT_RE.test(r.filePath));
+  return (await pool(queues.map(r => () => findingsOf(r)))).flat();
 };
 
 // --- the run
@@ -429,18 +428,11 @@ export const run = async (
   const allowance = allowanceOf(JSON.parse(await api('/system/status')));
   if (allowance?.low.length) throw new Error(`Not now: ${lowLine(allowance)}. Run it again later.`);
 
-  // A page may hold fewer items than asked for, so the offset moves by what came.
-  const everything = async pageAt => {
-    const items = [];
-    for (;;) {
-      const page = await pageAt(items.length);
-      items.push(...page.items);
-      if (!page.items.length || items.length >= (page.total ?? items.length)) return items;
-    }
-  };
-
-  const all = await everything(async offset =>
-    JSON.parse(await api(`/sections?limit=${PAGE}&offset=${offset}`))
+  const all = await everyPage(
+    // By path, which an edit made meanwhile leaves in place: by its time, a note could come twice.
+    async (offset, limit) =>
+      JSON.parse(await api(`/sections?sort=filePath&order=asc&limit=${limit}&offset=${offset}`)),
+    PAGE
   );
   // An archived note links on as history, so it resolves, and has no findings of its own.
   const active = all.filter(r => !ARCHIVE_RE.test(r.filePath));
@@ -473,10 +465,10 @@ export const run = async (
     }
   };
   const notesOf = folder =>
-    everything(async offset =>
-      JSON.parse(
-        await api('/notes/query', {method: 'POST', body: {folder, limit: QUERY_PAGE, offset}})
-      )
+    everyPage(
+      async (offset, limit) =>
+        JSON.parse(await api('/notes/query', {method: 'POST', body: {folder, limit, offset}})),
+      QUERY_PAGE
     );
 
   const lists = {};

@@ -1,6 +1,6 @@
 // grok's sessions, read for `/pc reflect`. The files and their rows are cut from those that grok 2.0.25 wrote.
 
-import {mkdirSync, realpathSync, writeFileSync} from 'node:fs';
+import {mkdirSync, realpathSync, writeFileSync, rmSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
 import {modelFor} from '../plugins/program-clerk/scripts/lib/agents-model.mjs';
@@ -298,6 +298,33 @@ test("grok: the readers' model, the session's, and the person's rules", async t 
         ...['AGENTS.md', 'CLAUDE.md', '.grok/rules/own.md', '.claude/rules/style.md'],
         '.cursor/rules/ui.mdc'
       ]
+    );
+  } finally {
+    done();
+  }
+});
+
+test('grok: the prompts are read once for all the sessions', t => {
+  const home = homeOf();
+  const {top, env, open, sent, transcript, done} = home;
+  try {
+    for (const n of [1, 2]) {
+      open(idOf(n), `09:0${n}:30`);
+      sent(idOf(n), `09:0${n}:00`, `said in ${n}`);
+      transcript(idOf(n), [asked(`said in ${n}`), ['assistant', 'ok']]);
+    }
+    const sessions = grok.sessionsFor([top], env);
+    rmSync(join(env.GROK_HOME, 'sessions'), {recursive: true});
+    t.deepEqual(
+      sessions
+        .filter(session => grok.isPersons(session, [top], env))
+        .map(session => grok.read(session, [top], env).map(({said, replied}) => said ?? replied))
+        .toSorted(),
+      [
+        ['said in 1', 'ok'],
+        ['said in 2', 'ok']
+      ],
+      'with the files gone meanwhile'
     );
   } finally {
     done();

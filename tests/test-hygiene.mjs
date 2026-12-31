@@ -299,7 +299,11 @@ test('queue: an unknown section or type, a finished title, and a real queue.md',
   ]);
   t.deepEqual(
     requests.filter(r => r.path === '/notes/query').map(r => r.json),
-    [0, 2, 4].map(offset => ({folder: 'projects/p/queue', limit: 500, offset}))
+    [
+      [0, 500],
+      [2, 4],
+      [4, 2]
+    ].map(([offset, limit]) => ({folder: 'projects/p/queue', limit, offset}))
   );
 });
 
@@ -341,7 +345,46 @@ test('the full report: a header, each category capped by --max, the tally; clean
   }
 });
 
-test('every page of /sections is read, the offset moving by the notes that came', async t => {
+// How many of the requests that `serves` answers run at once, each taking a few milliseconds.
+const slowed = serves => {
+  const seen = {atOnce: 0, most: 0};
+  seen.route = async request => {
+    seen.most = Math.max(seen.most, ++seen.atOnce);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    --seen.atOnce;
+    return serves(request);
+  };
+  return seen;
+};
+
+test('the notes to read whole, and the queues, are read a few at a time, and reported in order', async t => {
+  const projects = Array.from({length: 20}, (_, i) => `p${String(i).padStart(2, '0')}`);
+  const thin = projects.map(name => note(`topics/${name}.md`, {body: 'Alone.'}));
+  const queues = projects.map(name => note(`projects/${name}/queue/_about.md`, {type: 'meta'}));
+  const whole = slowed(() => ({body: 'Alone.\n'}));
+  const items = slowed(({json}) => ({
+    body: {
+      items: [{path: `${json.folder}/a.md`, frontmatter: {type: 'queue-item', section: 'x'}}],
+      total: 1
+    }
+  }));
+  const {lint, lines, done} = await setUp([...thin, ...queues], {
+    'GET /notes/*': whole.route,
+    'POST /notes/query': items.route
+  });
+  try {
+    await lint(['--quiet', '--category=density,queue']);
+    t.deepEqual(
+      lines.map(line => line.split('\t')[1]),
+      [...projects.map(p => `topics/${p}.md`), ...projects.map(p => `projects/${p}/queue/a.md`)]
+    );
+    t.deepEqual([whole.most, items.most], [6, 6]);
+  } finally {
+    await done();
+  }
+});
+
+test('every page of /sections is read, one that holds fewer notes than asked included', async t => {
   const notes = Array.from({length: 250}, (_, i) => note(`topics/n${i}.md`));
   notes[0].body = 'See [[n249]].';
   const {server, lint, lines, done} = await setUp(notes, {}, 60);
@@ -349,9 +392,20 @@ test('every page of /sections is read, the offset moving by the notes that came'
     t.equal(await lint(['--quiet', '--category=wikilinks']), 0);
     t.deepEqual(lines, []);
     const pages = server.requests.filter(r => r.path === '/sections');
+    const read = pages.map(r => Object.fromEntries(new URL(r.url, 'http://x').searchParams));
     t.deepEqual(
-      pages.map(r => r.url),
-      [0, 60, 120, 180, 240].map(offset => `/sections?limit=100&offset=${offset}`)
+      read.map(({offset, limit}) => [+offset, +limit]).toSorted(([a], [b]) => a - b),
+      [
+        [0, 100],
+        [60, 100],
+        [120, 40],
+        [160, 90],
+        [220, 30]
+      ]
+    );
+    t.ok(
+      read.every(({sort, order}) => sort === 'filePath' && order === 'asc'),
+      'in an order that no edit changes, or a note could come twice'
     );
     t.ok(pages.every(r => r.auth === 'Bearer test-key'));
   } finally {
@@ -383,7 +437,7 @@ test('usage errors are TypeErrors, sent before any call; no key and a failed cal
 
     server.routes['GET /sections'] = {status: 500, body: {code: 'boom', error: 'it broke'}};
     const failed = await t.rejects(lint(['--quiet']));
-    t.matchString(failed.message, /^failed to load \/sections\?limit=100&offset=0: 500 /);
+    t.matchString(failed.message, /^failed to load \/sections\?.*&limit=100&offset=0: 500 /);
   } finally {
     await done();
   }

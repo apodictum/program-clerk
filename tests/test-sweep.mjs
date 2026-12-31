@@ -1316,3 +1316,39 @@ test('begin counts the work once, after the cleanups, which can close or file so
     await done();
   }
 });
+
+test('begin archives the expired notes a few at a time; a dry run, and one that ends at once, lint once', async t => {
+  const {server, world, sweep, done} = await setUp();
+  const lints = () => server.requests.filter(({path}) => path === '/system/lint').length;
+  let atOnce = 0;
+  let most = 0;
+  server.routes['POST /maintenance/find-retention-candidates'] = {body: {}};
+  server.routes['PATCH /sections/*'] = async ({url}) => {
+    most = Math.max(most, ++atOnce);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    --atOnce;
+    return url.pathname.includes('/r3/') ? {status: 500, body: {code: 'x'}} : {body: {}};
+  };
+  try {
+    world.pending.archiveCandidate = Array.from({length: 20}, (_, i) => ({
+      id: `a${i}`,
+      payload: {recordId: `r${i}`, filePath: `q/${i}.md`, type: 'query', ageDays: 200, rule: 'x'}
+    }));
+    await sweep(['begin', '--dry-run']);
+    t.equal(lints(), 1);
+    const {oneShots, status} = await sweep(['begin']);
+    t.deepEqual([status, lints()], ['done', 2]);
+    t.equal(most, 6);
+    const {archived, errors} = oneShots.archiveExpired;
+    t.deepEqual(
+      archived.map(({filePath}) => filePath),
+      Array.from({length: 20}, (_, i) => `q/${i}.md`).filter(path => path !== 'q/3.md')
+    );
+    t.deepEqual(
+      errors.map(({filePath}) => filePath),
+      ['q/3.md']
+    );
+  } finally {
+    await done();
+  }
+});
