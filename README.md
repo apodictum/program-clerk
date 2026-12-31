@@ -1346,7 +1346,8 @@ and the refusal says so: wait for that turn to end, or stop it.
 - When a terminal of Codex, Devin, or Goose closes in the middle of a turn, nothing says that the
   turn is over. Its lease stays until an hour after its last renewal, when the next session you
   start takes it. The same holds when you stop Goose while its model thinks, or a turn in Devin that
-  waits for an agent, until you type in that session again.
+  waits for an agent, until you type in that session again. In Codex and Goose, the same holds when
+  you close a terminal's window and then delete its session.
 
 Your account chooses what a lease covers, for every member at once:
 
