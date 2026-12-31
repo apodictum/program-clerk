@@ -296,6 +296,45 @@ test('an internal note is never quoted, nor an older comment in its place', asyn
   t.equal(await commentOf(older), 'Seen here too.');
 });
 
+test('a thread list that fails leaves nothing to store, and a section keeps what was stored', async t => {
+  const first = await collect(glabStub(routesOf({issues: [issue(5)], mrs: [mr(8)]})).glab);
+  const baseline = {...first.snapshot, collectedAt: BEFORE};
+  const down = () => ({code: 1, out: '', err: 'glab: Bad Gateway (HTTP 502)'});
+  for (const [list, options] of [
+    [`${P}/issues`, {}],
+    [`${P}/merge_requests`, {}],
+    [`${P}/issues?state=opened`, {fresh: true}],
+    [`${P}/merge_requests?state=opened`, {fresh: true}]
+  ]) {
+    const {glab} = glabStub(routesOf({issues: [issue(5)], mrs: [mr(8)], extra: {[list]: down}}));
+    const entry = await collect(glab, {baseline, ...options});
+    t.deepEqual([entry.snapshot, entry.error?.status], [undefined, 502], list);
+  }
+  const extra = {[`${P}/releases`]: down, [`${P}/pipelines?ref=main`]: down};
+  const partial = await collect(glabStub(routesOf({extra})).glab, {baseline});
+  t.deepEqual(partial.events, []);
+  t.deepEqual(
+    [partial.snapshot.releases, partial.snapshot.ci],
+    [baseline.releases, baseline.ci],
+    'as stored'
+  );
+});
+
+test("times are kept in UTC, so a new issue is new whatever the instance's zone", async t => {
+  const now = Date.parse('2026-12-05T10:00:00Z');
+  const {snapshot: baseline} = await collect(glabStub(routesOf()).glab, {now});
+  // 10:38 in UTC.
+  const time = '2026-12-05T05:38:11.250-05:00';
+  const issues = [issue(7, {created_at: time, updated_at: time})];
+  const next = await collect(glabStub(routesOf({issues})).glab, {baseline});
+  t.deepEqual(
+    next.events.map(e => e.kind),
+    ['issue.new']
+  );
+  const {createdAt, updatedAt} = next.snapshot.items['7'];
+  t.deepEqual([createdAt, updatedAt], ['2026-12-05T10:38:11.250Z', '2026-12-05T10:38:11.250Z']);
+});
+
 test('what a public project keeps for its members is not asked for, and leaves the baseline', async t => {
   const first = await collect(glabStub(routesOf({issues: [issue(5)], mrs: [mr(8)]})).glab);
   const routes = routesOf({

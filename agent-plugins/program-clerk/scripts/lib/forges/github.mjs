@@ -1,7 +1,7 @@
 // github.com, `*.ghe.com`, and Enterprise Server, read through `gh` with the host named on every
 // call, signed in by the person's own `gh auth login`, so no key sits in the agent's shell.
 
-import {GITHUB_HOST, collectRepo, ghLogin, repoOfRemote, runGh} from '../github.mjs';
+import {GITHUB_HOST, collectRepo, ghLogin, runGh} from '../github.mjs';
 import {ownerRepoOf, remoteOf} from './remote.mjs';
 
 const CLOUD = /\.ghe\.com$/i;
@@ -30,10 +30,8 @@ export const forge = {
   // `server` on an Enterprise Server host, one of `servers`; null for a host GitHub isn't known to
   // serve.
   repoOf: (remoteUrl, {servers = new Set()} = {}) => {
-    const dotcom = repoOfRemote(remoteUrl);
-    if (dotcom) return {host: GITHUB_HOST, path: `${dotcom.owner}/${dotcom.name}`};
     const remote = ownerRepoOf(remoteUrl);
-    if (remote === null) return null;
+    if (remote === null || remote.host === GITHUB_HOST) return remote;
     const {host, path} = remote;
     const server = servers.has(host);
     if (!server && !CLOUD.test(host)) return null;

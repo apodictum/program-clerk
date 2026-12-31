@@ -460,6 +460,26 @@ const withheldLine = ({what, url, unread}, repo, project, kind, host) => {
 const unreadLine = (repo, project, kind, why) =>
   `${forgeOf(kind).name} ${repo} is private, and projects/${project}/_admin/settings.md, where an admin opts it in, could not be read just now (${why}), so /pickup reads nothing from it this time.`;
 
+// The parts of a collection that a person would miss, by the names its errors give them.
+const PARTS = {
+  advisories: 'the security advisories',
+  discussions: 'the discussions',
+  releases: 'the releases',
+  'issues:open': 'the open threads',
+  'issues:since': 'the threads that moved',
+  'merge_requests:open': 'the open merge requests',
+  'merge_requests:since': 'the merge requests that moved'
+};
+
+const partsLine = (errors, name) => {
+  const parts = errors
+    .filter(({where}) => where in PARTS)
+    .map(({where, message}) => `${PARTS[where]} (${message.split(/\r?\n/)[0]})`);
+  return parts.length > 0
+    ? `Not read whole from ${name}: ${parts.join(', ')}. What was stored before stands in for the rest.`
+    : undefined;
+};
+
 // Whether the baseline that a prepared collection was compared with is still the one stored: another
 // /pickup that moved it has shown the same events.
 const stillStands = async ({api, project}, {run, kind, comparedWith}) => {
@@ -591,6 +611,7 @@ export const githubOf = async ({
     problem: sentences([
       failure,
       unstored,
+      partsLine(entry.errors, name),
       others.problem,
       collected.withheld &&
         withheldLine(

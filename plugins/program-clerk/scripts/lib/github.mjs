@@ -83,16 +83,26 @@ const DISCUSSION_QUERY = `query($owner: String!, $name: String!, $number: Int!) 
 }`;
 
 const CURSOR_PAGES_MAX = 20;
+const LIST_PAGES_MAX = 50;
 
 // Every call names its host: `gh api` never takes it from the checkout's remote, and with no
 // `--hostname` it goes to whichever host the person configured alone.
 export const GITHUB_HOST = 'github.com';
 
+// An instance of any forge but GitHub gives times with its own offset, and times are compared as text, so
+// each is read in UTC, in the form GitHub gives.
+const inUtc = (key, value) => {
+  const at = key.endsWith('_at') ? Date.parse(value) : NaN;
+  return Number.isNaN(at) ? value : new Date(at).toISOString().replace('.000Z', 'Z');
+};
+export const parsed = text => (text ? JSON.parse(text, inUtc) : null);
+
 /** A forge CLI's `api` reads at `host`: `gh`'s, or another whose `api` takes the same arguments. */
 export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
   const at = ['--hostname', host];
-  // Walks `page=` until a short page, never `--paginate`, whose output shape depends on gh's version.
-  const api = async (route, {paginate = false, headers = []} = {}) => {
+  // Walks `page=` until a short page, never `--paginate`, whose output shape depends on gh's version. A
+  // walk that the page cap stops calls `onCut` with how many it read.
+  const api = async (route, {paginate = false, headers = [], onCut = () => {}} = {}) => {
     const sep = route.includes('?') ? '&' : '?';
     const page = async n => {
       const argv = ['api', ...at];
@@ -100,21 +110,22 @@ export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
       argv.push(paginate ? `${route}${sep}per_page=100&page=${n}` : route);
       const r = await gh(argv);
       if (r.code !== 0) throw cliError(r, route, r.out, tool);
-      return r.out ? JSON.parse(r.out) : null;
+      return parsed(r.out);
     };
     if (!paginate) return page(1);
     const all = [];
-    for (let n = 1; n <= 50; ++n) {
+    for (let n = 1; n <= LIST_PAGES_MAX; ++n) {
       const chunk = await page(n);
       if (!Array.isArray(chunk)) return chunk;
       all.push(...chunk);
-      if (chunk.length < 100) break;
+      if (chunk.length < 100) return all;
     }
+    onCut(all.length);
     return all;
   };
 
-  // The alert endpoints reject `page=`, so these follow the Link header; `complete` is false only
-  // when the page cap stopped the walk.
+  // The alert lists reject `page=`, and the advisories' ignores it, so these follow the Link header;
+  // `complete` is false only when the page cap stopped the walk.
   const cursor = async route => {
     const list = [];
     let next = route;
@@ -137,7 +148,9 @@ export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
       throw new Error('GitHub is only read: refusing GraphQL text that contains "mutation"');
     const argv = ['api', 'graphql', ...at, '-f', `query=${query}`];
     for (const [k, v] of Object.entries(variables))
-      if (v !== null && v !== undefined) argv.push('-F', `${k}=${v}`);
+      // `-F` makes a number or a boolean of any text that looks like one.
+      if (v !== null && v !== undefined)
+        argv.push(typeof v === 'number' ? '-F' : '-f', `${k}=${v}`);
     const r = await gh(argv);
     if (r.code !== 0)
       throw Object.assign(new Error(r.err || r.out || 'graphql failed'), {
@@ -175,14 +188,6 @@ export const cliLogin = async (
 
 export const ghLogin = (gh = runGh, host = GITHUB_HOST) =>
   cliLogin(gh, host, {tool: 'gh', nameOf: user => user.login});
-
-export const repoOfRemote = url => {
-  const m =
-    /^(?:git\+)?(?:git@github\.com:|https?:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git:\/\/github\.com\/)([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(
-      typeof url === 'string' ? url.trim() : ''
-    );
-  return m ? {owner: m[1], name: m[2]} : null;
-};
 
 export const baselinePath = (project, kind = 'github') =>
   `/data/projects/${project}/data/${kind}.json`;
@@ -326,6 +331,11 @@ export const keepClosed = (items, baseline, now) => {
     if (!items[n] && old.state !== 'open' && old.updatedAt >= keepAfter) items[n] = old;
 };
 
+// A forge can list a change late, and a machine's clock can run ahead of the forge's, so each window opens
+// this long before the last collection. A thread read twice moves nothing.
+const OVERLAP_MS = 5 * 60_000;
+const beforeOverlap = time => new Date(Date.parse(time) - OVERLAP_MS).toISOString();
+
 const newestOfEach = runs => {
   const latest = new Map();
   for (const r of runs) if (!latest.has(r.workflow_id)) latest.set(r.workflow_id, r);
@@ -371,8 +381,10 @@ const keepConclusion = (ci, baseline) => {
 };
 
 /**
- * What a collection of any forge opens with: the baseline it is compared with, its times, and `guard`, which
- * lists a part that failed in `errors` and answers its fallback.
+ * What a collection of any forge opens with: the baseline it is compared with, and its times, of which
+ * `asked` opens the window its lists are asked for. `guard` lists a part that failed in `errors` and answers
+ * its fallback; `cut` lists one that was cut short. A list of threads has no guard: without it, the next
+ * collection has to read the same window again.
  */
 export const openCollection = ({stored, repo, sinceDays = 30, now}) => {
   // A diff across repositories would report every difference, so another repository's baseline is none.
@@ -386,9 +398,33 @@ export const openCollection = ({stored, repo, sinceDays = 30, now}) => {
       return fallback;
     }
   };
+  const cut = where => count =>
+    errors.push({
+      where,
+      status: null,
+      message: `only the first ${count.toLocaleString('en-US')} were read`
+    });
+  // A section, records by their ids, that fails keeps what the baseline holds of it, past `keep`. With
+  // nothing read yet, it is `unread`, which the next collection's `diff` then compares with nothing.
+  const unread = [];
+  const section = async (name, read, keep = held => held) => {
+    const records = await guard(
+      name,
+      () =>
+        read().catch(err => {
+          if (err.status === 404) return {};
+          throw err;
+        }),
+      null
+    );
+    if (records !== null) return records;
+    if (!baseline || baseline.unread?.includes(name)) unread.push(name);
+    return keep(baseline?.[name] ?? {});
+  };
   const collectedAt = new Date(now).toISOString();
   const since = baseline?.collectedAt ?? new Date(now - sinceDays * DAY_MS).toISOString();
-  return {stored, baseline, errors, guard, collectedAt, since};
+  const asked = baseline ? beforeOverlap(since) : since;
+  return {stored, baseline, errors, guard, cut, section, unread, collectedAt, since, asked};
 };
 
 /** The entry of a repository that only some people see, and no admin opted in. */
@@ -445,7 +481,7 @@ export const releaseOf = r => ({
  * that a forge lacks or a collection of it does not read.
  */
 export const closeCollection = (
-  {stored, baseline, errors, collectedAt, since},
+  {stored, baseline, errors, unread, collectedAt, since},
   {
     repo,
     project,
@@ -480,6 +516,7 @@ export const closeCollection = (
       firstRun: !baseline,
       openReadAt: readOpen ? collectedAt : (baseline.window?.openReadAt ?? baseline.collectedAt)
     },
+    ...(unread.length > 0 ? {unread} : {}),
     meta,
     advisories,
     items,
@@ -538,7 +575,7 @@ const readRepo = async ({
   const repo = `${owner}/${name}`,
     R = `repos/${owner}/${name}`;
   const opened = openCollection({stored, repo, sinceDays, now});
-  const {baseline, guard, since} = opened;
+  const {baseline, guard, cut, section, asked} = opened;
 
   const repoMeta = await api(R);
   // By the address GitHub answers with: a repository that moved is no longer the one an admin listed.
@@ -559,47 +596,48 @@ const readRepo = async ({
     meta.watchers = baseline.meta?.watchers ?? meta.watchers;
   }
 
-  // GitHub answers 404 for a private repository's advisories, and Enterprise Server has none.
-  const advisories = {};
   // A private report or a draft, which GitHub shows to the repository's own people alone.
   const unpublished = [];
-  for (const a of repoMeta.private || server
-    ? []
-    : await guard('advisories', () => api(`${R}/security-advisories`, {paginate: true}), [])) {
-    if (!isOpted && !a.published_at) {
-      if (a.state !== 'closed') unpublished.push(a);
-      continue;
+  const readAdvisories = async () => {
+    const {list, complete} = await cursor(`${R}/security-advisories?per_page=100`);
+    if (!complete) cut('advisories')(list.length);
+    const records = {};
+    for (const a of list) {
+      if (!isOpted && !a.published_at) {
+        if (a.state !== 'closed') unpublished.push(a);
+        continue;
+      }
+      records[a.ghsa_id] = {
+        cveId: a.cve_id ?? null,
+        state: a.state,
+        severity: a.severity ?? null,
+        summary: a.summary,
+        publishedAt: a.published_at ?? null,
+        updatedAt: a.updated_at ?? null,
+        comments: a.comments ?? null,
+        htmlUrl: a.html_url
+      };
     }
-    advisories[a.ghsa_id] = {
-      cveId: a.cve_id ?? null,
-      state: a.state,
-      severity: a.severity ?? null,
-      summary: a.summary,
-      publishedAt: a.published_at ?? null,
-      updatedAt: a.updated_at ?? null,
-      comments: a.comments ?? null,
-      htmlUrl: a.html_url
-    };
-  }
+    return records;
+  };
+  // Stored while the repository was opted in, an unpublished one stays no longer than that.
+  const publicOnes = held =>
+    isOpted ? held : Object.fromEntries(Object.entries(held).filter(([, a]) => a.publishedAt));
+  // GitHub answers 404 for a private repository's advisories, and Enterprise Server has none.
+  const advisories =
+    repoMeta.private || server ? {} : await section('advisories', readAdvisories, publicOnes);
 
   // A reaction never bumps updated_at, so a full collection reads every open item; a lean one with
   // a baseline reads only what moved. `fresh` reads the open list whole again, dropping a thread
   // deleted or moved to another repository.
   const readOpen = !lean || !baseline || fresh;
   const raw = new Map();
-  if (readOpen)
-    for (const it of await guard(
-      'issues:open',
-      () => api(`${R}/issues?state=open`, {paginate: true}),
-      []
-    ))
-      raw.set(it.number, it);
-  for (const it of await guard(
-    'issues:since',
-    () => api(`${R}/issues?state=all&since=${encodeURIComponent(since)}`, {paginate: true}),
-    []
-  ))
-    raw.set(it.number, it);
+  const add = async (where, query) => {
+    const list = await api(`${R}/issues?${query}`, {paginate: true, onCut: cut(where)});
+    for (const it of list) raw.set(it.number, it);
+  };
+  if (readOpen) await add('issues:open', 'state=open');
+  await add('issues:since', `state=all&since=${encodeURIComponent(asked)}`);
 
   const items = {};
   const scanCap = lean ? LEAN_SCAN_CAP : COMMENT_SCAN_CAP;
@@ -719,22 +757,18 @@ const readRepo = async ({
     }
     return record;
   };
-  const discussions = {};
-  if (meta.hasDiscussions)
-    await guard(
-      'discussions',
-      async () => {
-        let after = null;
-        for (let page = 0; page < 5; ++page) {
-          const conn = (await graphql(DISCUSSIONS_QUERY, {owner, name, after})).repository
-            .discussions;
-          for (const d of conn.nodes) discussions[d.number] = await discussionOf(d);
-          if (!conn.pageInfo.hasNextPage) break;
-          after = conn.pageInfo.endCursor;
-        }
-      },
-      null
-    );
+  const readDiscussions = async () => {
+    const records = {};
+    let after = null;
+    for (let page = 0; page < 5; ++page) {
+      const conn = (await graphql(DISCUSSIONS_QUERY, {owner, name, after})).repository.discussions;
+      for (const d of conn.nodes) records[d.number] = await discussionOf(d);
+      if (!conn.pageInfo.hasNextPage) break;
+      after = conn.pageInfo.endCursor;
+    }
+    return records;
+  };
+  const discussions = meta.hasDiscussions ? await section('discussions', readDiscussions) : {};
 
   let forks = baseline?.forks ?? null;
   if (!lean && (!forks || meta.forks !== baseline?.meta?.forks))
@@ -746,7 +780,7 @@ const readRepo = async ({
           fullName: f.full_name,
           createdAt: f.created_at
         })),
-      forks ?? []
+      forks
     );
   // A watcher subscribes to notifications, so a spam account watching is worth a name; a star is not.
   let watchers = baseline?.watchers ?? null;
@@ -754,28 +788,27 @@ const readRepo = async ({
     watchers = await guard(
       'watchers',
       async () => (await api(`${R}/subscribers`, {paginate: true})).map(u => u.login ?? null),
-      watchers ?? []
+      watchers
     );
-  let stars = null;
-  if (starLogins) {
-    stars = baseline?.stars ?? null;
-    if (!stars || meta.stars !== baseline?.meta?.stars)
-      stars = await guard(
-        'stars',
-        async () =>
-          (
-            await api(`${R}/stargazers`, {
-              paginate: true,
-              headers: ['Accept: application/vnd.github.star+json']
-            })
-          ).map(s => s.user?.login ?? null),
-        stars ?? []
-      );
-  }
+  let stars = baseline?.stars ?? null;
+  if (starLogins && (!stars || meta.stars !== baseline?.meta?.stars))
+    stars = await guard(
+      'stars',
+      async () =>
+        (
+          await api(`${R}/stargazers`, {
+            paginate: true,
+            headers: ['Accept: application/vnd.github.star+json']
+          })
+        ).map(s => s.user?.login ?? null),
+      stars
+    );
+  // Names not read now keep their count too, or the next sweep would see nobody new.
+  if (!starLogins && stars) meta.stars = baseline.meta?.stars ?? meta.stars;
 
-  const releases = {};
-  for (const r of await guard('releases', () => api(`${R}/releases?per_page=30`), []))
-    releases[r.id] = releaseOf(r);
+  const releases = await section('releases', async () =>
+    Object.fromEntries((await api(`${R}/releases?per_page=30`)).map(r => [r.id, releaseOf(r)]))
+  );
 
   const alertSet = async (route, severity) => {
     try {
@@ -827,20 +860,22 @@ const readRepo = async ({
       },
       []
     );
-  // A commit's workflows read as one: each one's newest run counts, and one that did not succeed
-  // wins, so a passing style check never hides failing tests, nor does one that no machine ran.
+  // A commit's workflows read as one: each one's newest run counts, and a failed one wins, then any other
+  // that is not green, so a passing style check, or a skipped workflow, never hides failing tests, nor does
+  // one that no machine ran.
   const ciOfCommit = async (runs, pullRequest) => {
     const each = newestOfEach(runs);
     let unrun = null;
     for (const run of each) {
-      if (run.conclusion === 'success') continue;
+      if (run.conclusion !== 'failure') continue;
       const ci = ciOf(run, pullRequest);
-      if (run.conclusion !== 'failure') return ci;
       const read = withUnrun(ci, await unrunJobs(run));
       if (read === ci) return ci;
       unrun ??= read;
     }
-    return unrun ?? ciOf(each[0], pullRequest);
+    const other = each.find(run => run.conclusion !== 'failure' && !GREEN.has(run.conclusion));
+    if (other) return ciOf(other, pullRequest);
+    return unrun ?? ciOf(each.find(run => run.conclusion === 'success') ?? each[0], pullRequest);
   };
   const ci = await guard(
     'ci',
@@ -871,7 +906,7 @@ const readRepo = async ({
         throw new Error(`no run found on ${meta.defaultBranch} for ${files.join(', ')}`);
       return null;
     },
-    null
+    baseline?.ci ?? null
   );
 
   const withCve = unpublished.filter(a => a.cve_id).length;
@@ -892,8 +927,8 @@ const readRepo = async ({
     releases,
     alerts,
     ci,
+    named: host === GITHUB_HOST ? {} : {host},
     extra: {
-      ...(host === GITHUB_HOST ? {} : {host}),
       ...(server ? {absent: ['advisories']} : {}),
       ...(unpublished.length > 0
         ? {
@@ -924,8 +959,9 @@ export const diff = (b, s, repo) => {
   const events = [];
   const push = (kind, extra) => events.push({kind, repo, ...extra});
   if (!b) return events;
+  const readIn = name => (b.unread?.includes(name) ? {} : s[name]);
 
-  for (const [id, a] of Object.entries(s.advisories)) {
+  for (const [id, a] of Object.entries(readIn('advisories'))) {
     const o = b.advisories?.[id];
     const ref = {id, summary: a.summary, severity: a.severity, htmlUrl: a.htmlUrl};
     if (!o) push('advisory.new', {...ref, state: a.state, cveId: a.cveId});
@@ -940,6 +976,7 @@ export const diff = (b, s, repo) => {
     }
   }
 
+  const newFrom = beforeOverlap(b.collectedAt);
   const itemEvents = (type, current, previous, key) => {
     for (const [n, it] of Object.entries(current)) {
       const o = previous?.[n];
@@ -966,7 +1003,7 @@ export const diff = (b, s, repo) => {
       const reactions = (it.reactions ?? 0) + (it.commentReactions ?? 0),
         prevReactions = o ? (o.reactions ?? 0) + (o.commentReactions ?? 0) : 0;
       if (!o) {
-        if (it.createdAt >= b.collectedAt)
+        if (it.createdAt >= newFrom)
           push(`${type}.new`, {
             ...ref,
             state,
@@ -1033,18 +1070,19 @@ export const diff = (b, s, repo) => {
       const it = s.items[e.sigil ? `${e.sigil}${e.number}` : e.number];
       e.kind = `${it?.isPr ? 'pr' : 'issue'}.${e.kind.slice(5)}`;
     }
-  itemEvents('discussion', s.discussions, b.discussions, {
+  itemEvents('discussion', readIn('discussions'), b.discussions, {
     state: d => (d.closed ? 'closed' : 'open')
   });
 
-  const forkLogins = new Set((s.forks ?? []).map(f => f.login));
-  const prevForkLogins = new Set((b.forks ?? []).map(f => f.login));
-  for (const f of s.forks ?? [])
-    if (!prevForkLogins.has(f.login))
-      push('fork.new', {login: f.login, fullName: f.fullName, createdAt: f.createdAt});
-  for (const f of b.forks ?? [])
-    if (!forkLogins.has(f.login)) push('fork.removed', {login: f.login, fullName: f.fullName});
-  if (s.meta.forks !== b.meta?.forks && !(s.forks && b.forks))
+  if (s.forks && b.forks) {
+    const now = new Set(s.forks.map(f => f.login));
+    const prev = new Set(b.forks.map(f => f.login));
+    for (const f of s.forks)
+      if (!prev.has(f.login))
+        push('fork.new', {login: f.login, fullName: f.fullName, createdAt: f.createdAt});
+    for (const f of b.forks)
+      if (!now.has(f.login)) push('fork.removed', {login: f.login, fullName: f.fullName});
+  } else if (s.meta.forks !== b.meta?.forks)
     push('forks.count', {from: b.meta?.forks ?? null, to: s.meta.forks});
 
   if (s.stars && b.stars) {
@@ -1067,7 +1105,7 @@ export const diff = (b, s, repo) => {
   } else if (s.meta.watchers !== b.meta?.watchers && b.meta?.watchers !== undefined)
     push('watchers.count', {from: b.meta.watchers, to: s.meta.watchers});
 
-  for (const [id, r] of Object.entries(s.releases)) {
+  for (const [id, r] of Object.entries(readIn('releases'))) {
     const o = b.releases?.[id];
     // GitHub numbers a release; GitLab names it by its tag.
     const ref = {

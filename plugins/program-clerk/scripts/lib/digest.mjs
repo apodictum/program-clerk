@@ -475,8 +475,10 @@ const openReadLine = snapshot => {
 
 // A repository with no CI has it skipped on purpose, so the line says nothing of it.
 const ciClause = ({snapshot, ciError}) => {
-  if (snapshot.ci) return `: CI ${ciText(snapshot.ci)}`;
-  return ciError === undefined ? '' : `: CI unknown (${ciError})`;
+  if (ciError === undefined) return snapshot.ci ? `: CI ${ciText(snapshot.ci)}` : '';
+  return snapshot.ci
+    ? `: CI ${ciText(snapshot.ci)} when last read, and unknown now (${ciError})`
+    : `: CI unknown (${ciError})`;
 };
 
 const externalLines = ({project: p, github}) => {

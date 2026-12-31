@@ -29,10 +29,23 @@ test('github.com and GHE.com are known from the address, an Enterprise Server on
     host: 'github.com',
     path: 'Owner/Repo'
   });
-  t.deepEqual(github.repoOf('https://github.com/Owner/Repo'), {
-    host: 'github.com',
-    path: 'Owner/Repo'
-  });
+  for (const url of [
+    'https://github.com/Owner/Repo',
+    'https://github.com/Owner/Repo/',
+    'https://user@github.com/Owner/Repo',
+    'git+https://github.com/Owner/Repo.git',
+    'git://github.com/Owner/Repo.git',
+    'ssh://git@github.com/Owner/Repo.git',
+    'ssh://git@github.com:22/Owner/Repo.git',
+    'https://GitHub.com/Owner/Repo.git',
+    'github.com:Owner/Repo.git',
+    'https://github.com:443/Owner/Repo',
+    '  git@github.com:Owner/Repo.git\n'
+  ])
+    t.deepEqual(github.repoOf(url), {host: 'github.com', path: 'Owner/Repo'}, url);
+  t.equal(github.repoOf('https://github.com/Owner/Repo/tree/main'), null, 'a page of one');
+  t.equal(github.repoOf(''), null);
+  t.equal(github.repoOf(undefined), null);
   t.deepEqual(
     github.repoOf('acme@acme.ghe.com:Owner/Repo.git'),
     {host: 'acme.ghe.com', path: 'Owner/Repo'},

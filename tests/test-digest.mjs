@@ -781,6 +781,10 @@ test('the GitHub line says CI when it ran, unknown when unread, and nothing when
     lineOf({snapshot: {ci: null}, ciError: 'no run found on main for .github/workflows/t.yml'}),
     'GitHub o/r: CI unknown (no run found on main for .github/workflows/t.yml).'
   );
+  t.equal(
+    lineOf({snapshot: {ci: {name: 'CI', conclusion: 'success'}}, ciError: 'Bad Gateway'}),
+    'GitHub o/r: CI success when last read, and unknown now (Bad Gateway).'
+  );
   t.equal(lineOf(stored), 'GitHub o/r, as stored 2026-11-01.');
   t.equal(
     lineOf({...stored, snapshot: {...stored.snapshot, ci: {conclusion: 'failure'}}}),

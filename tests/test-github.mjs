@@ -11,7 +11,6 @@ import {
   latestComment,
   readBaseline,
   renderBrief,
-  repoOfRemote,
   runGh,
   runRecord
 } from '../plugins/program-clerk/scripts/lib/github.mjs';
@@ -206,24 +205,6 @@ test('an excerpt reads a body once, whatever the body leaves open', LINUX, t => 
     excerptOf(body);
     t.ok(performance.now() - from < 100, `${body.slice(0, 8)} and on`);
   }
-});
-
-test('repoOfRemote takes github.com remotes only', t => {
-  const cases = [
-    ['git@github.com:example/demo.git', {owner: 'example', name: 'demo'}],
-    ['https://github.com/example/demo.git', {owner: 'example', name: 'demo'}],
-    ['https://github.com/example/demo/', {owner: 'example', name: 'demo'}],
-    ['https://user@github.com/example/demo', {owner: 'example', name: 'demo'}],
-    ['ssh://git@github.com/example/demo.git', {owner: 'example', name: 'demo'}],
-    ['git+https://github.com/example/demo.git', {owner: 'example', name: 'demo'}],
-    ['git://github.com/example/demo.git', {owner: 'example', name: 'demo'}],
-    ['  git@github.com:example/demo.js.git\n', {owner: 'example', name: 'demo.js'}],
-    ['https://gitlab.com/example/demo.git', null],
-    ['https://github.com/example/demo/tree/main', null],
-    ['', null],
-    [undefined, null]
-  ];
-  for (const [url, repo] of cases) t.deepEqual(repoOfRemote(url), repo, String(url));
 });
 
 test('readBaseline: a stored snapshot, none, and a failure', async t => {
@@ -847,10 +828,9 @@ test('a run against the baseline reports each family of events', async t => {
   t.equal(entry.summary.openItems, 5);
   t.equal(entry.summary.advisoriesWithoutCve, 1);
   t.equal(entry.summary.events, 26);
-  t.ok(
-    calls.some(args => args.at(-1).includes('since=2026-11-10T00%3A00%3A00.000Z')),
-    'the window starts at the baseline'
-  );
+  const asked = calls.map(args => args.at(-1)).find(route => route.includes('since='));
+  const since = decodeURIComponent(/since=([^&]+)/.exec(asked)[1]);
+  t.ok(since < BASE_TIME, 'the window asked for overlaps the last one');
   // gh api sends a POST for -X, --method, or --input, and for any field (-f, -F) on a REST route.
   t.ok(
     calls.every(args => !args.some(a => /^(?:-X|--method|--input)$/.test(a))),
@@ -1276,6 +1256,7 @@ test('a partial failure is listed and the read goes on', async t => {
   const {gh} = ghStub(routes);
   const entry = await collect(gh);
   t.deepEqual(entry.errors, [{where: 'releases', status: 502, message: 'Bad Gateway'}]);
+  t.deepEqual(entry.snapshot.unread, ['releases']);
   t.deepEqual(entry.snapshot.alerts.dependabot, {
     unavailable: 'Dependabot alerts are disabled for this repository.',
     status: 403
@@ -1307,7 +1288,7 @@ test('an Enterprise Server repository is read at its host, with no advisories as
     api.some(args => args.at(-1).includes('security-advisories')),
     'Enterprise Server has no advisories to ask'
   );
-  t.equal(entry.host, SERVER);
+  t.deepEqual([entry.host, entry.snapshot.host], [SERVER, SERVER], 'the stored view names it too');
   t.deepEqual(entry.absent, ['advisories']);
   t.equal(entry.snapshot.alerts.dependabot.open, 2, "the next page from the server's own link");
   const signIn = ghStub({user: {login: 'me'}});
@@ -1391,15 +1372,248 @@ test("a lean collection, /pickup's, reads comments only for what moved, and leav
   t.equal(byKey['forks.count '], undefined);
   const named = {
     ...entry.snapshot,
+    meta: {...entry.snapshot.meta, stars: 7},
     forks: [{login: 'fan', fullName: 'fan/demo'}],
-    watchers: ['w']
+    watchers: ['w'],
+    stars: ['ann', 'ben']
   };
   const kept = await collect(ghStub(later).gh, {lean: true, baseline: named});
   t.deepEqual(
-    [kept.snapshot.forks, kept.snapshot.watchers],
-    [named.forks, named.watchers],
+    [kept.snapshot.forks, kept.snapshot.watchers, kept.snapshot.stars],
+    [named.forks, named.watchers, named.stars],
     'stored names are carried, never dropped'
   );
+  t.equal(kept.snapshot.meta.stars, 7, 'with their count, so the next sweep reads who is new');
+});
+
+test('an item list that fails leaves nothing to store, so the next look reads its window again', async t => {
+  const routes = quietRoutes();
+  routes[`${R}/issues?state=open`] = [apiIssue(1)];
+  const {snapshot: baseline} = await collect(ghStub(routes).gh, {
+    lean: true,
+    now: Date.parse(BASE_TIME)
+  });
+  const down = () => httpError(502, 'Bad Gateway');
+  for (const [list, options] of [
+    [`${R}/issues?state=all`, {}],
+    [`${R}/issues?state=open`, {fresh: true}]
+  ]) {
+    const {gh} = ghStub({...routes, [list]: down});
+    const entry = await collect(gh, {lean: true, baseline, ...options});
+    t.equal(entry.snapshot, undefined, list);
+    t.deepEqual(entry.error, {status: 502, message: 'Bad Gateway'});
+  }
+});
+
+const oneRelease = {
+  id: 100,
+  tag_name: '1.0.0',
+  name: null,
+  published_at: '2026-11-01T00:00:00Z',
+  html_url: 'x'
+};
+const oneAdvisory = (id, extra = {}) => ({
+  ghsa_id: id,
+  cve_id: null,
+  state: 'published',
+  severity: 'low',
+  summary: 's',
+  published_at: '2026-11-01T00:00:00Z',
+  updated_at: '2026-11-01T00:00:00Z',
+  html_url: adv(id),
+  ...extra
+});
+const talk = {
+  data: {
+    repository: {
+      discussions: {
+        pageInfo: {hasNextPage: false, endCursor: null},
+        nodes: [
+          {
+            number: 5,
+            title: 'T',
+            body: '',
+            createdAt: '2026-11-01T00:00:00Z',
+            updatedAt: '2026-11-01T00:00:00Z',
+            closed: false,
+            isAnswered: null,
+            reactions: {totalCount: 0},
+            comments: {totalCount: 0, nodes: []},
+            url: 'd'
+          }
+        ]
+      }
+    }
+  }
+};
+
+test('a section that fails keeps what was stored, and one with nothing stored is news to nobody', async t => {
+  const routes = quietRoutes({has_discussions: true});
+  routes[`${R}/releases`] = [oneRelease];
+  routes[`${R}/security-advisories`] = [oneAdvisory('GHSA-aaaa-aaaa-aaaa')];
+  routes.graphql = talk;
+  routes[TIP_RUNS] = {workflow_runs: [ciRun('push', 'success', '2026-11-14T00:00:00Z')]};
+  const down = {...routes};
+  for (const route of [`${R}/releases`, `${R}/security-advisories`, 'graphql', TIP_RUNS])
+    down[route] = () => httpError(502, 'Bad Gateway');
+  const later = {
+    ...routes,
+    [TIP_RUNS]: {workflow_runs: [ciRun('push', 'failure', '2026-11-15T00:00:00Z')]},
+    [jobsOf('2026-11-15T00:00:00Z')]: jobList([job('Tests', 'failure')])
+  };
+  const kindsAfter = async baseline =>
+    (await collect(ghStub(later).gh, {baseline})).events.map(e => e.kind);
+
+  const first = (await collect(ghStub(routes).gh)).snapshot;
+  const outage = await collect(ghStub(down).gh, {baseline: first});
+  t.deepEqual(outage.events, []);
+  t.deepEqual(outage.errors.map(e => e.where).sort(), [
+    'advisories',
+    'ci',
+    'discussions',
+    'releases'
+  ]);
+  for (const part of ['advisories', 'discussions', 'releases', 'ci'])
+    t.deepEqual(outage.snapshot[part], first[part], part);
+  t.equal(outage.snapshot.unread, undefined, 'what stands was read once');
+  t.deepEqual(await kindsAfter(outage.snapshot), ['ci.conclusion']);
+
+  const blind = (await collect(ghStub(down).gh)).snapshot;
+  t.deepEqual(blind.unread.toSorted(), ['advisories', 'discussions', 'releases']);
+  t.deepEqual(
+    [blind.advisories, blind.discussions, blind.releases],
+    [{}, {}, {}],
+    'the same shape'
+  );
+  const still = (await collect(ghStub(down).gh, {baseline: blind})).snapshot;
+  t.deepEqual(still.unread.toSorted(), blind.unread.toSorted());
+  t.deepEqual(await kindsAfter(still), []);
+
+  const gone = {...routes, [`${R}/releases`]: () => httpError(404, 'Not Found')};
+  const none = await collect(ghStub(gone).gh, {baseline: first});
+  t.deepEqual([none.snapshot.releases, none.snapshot.unread], [{}, undefined], 'a 404 is none');
+});
+
+test('an unpublished advisory is not carried through a failed read once no admin opts the repository in', async t => {
+  const routes = quietRoutes();
+  routes[`${R}/security-advisories`] = [
+    oneAdvisory('GHSA-aaaa-aaaa-aaaa'),
+    oneAdvisory('GHSA-dddd-dddd-dddd', {state: 'draft', published_at: null})
+  ];
+  const isOptedIn = () => true;
+  const {snapshot: baseline} = await collect(ghStub(routes).gh, {isOptedIn});
+  routes[`${R}/security-advisories`] = () => httpError(502, 'Bad Gateway');
+  const idsIn = async options =>
+    Object.keys(
+      (await collect(ghStub(routes).gh, {baseline, ...options})).snapshot.advisories
+    ).sort();
+  t.deepEqual(await idsIn({isOptedIn}), ['GHSA-aaaa-aaaa-aaaa', 'GHSA-dddd-dddd-dddd']);
+  t.deepEqual(await idsIn({}), ['GHSA-aaaa-aaaa-aaaa']);
+});
+
+test("advisories are walked by the list's own cursor, each read once", async t => {
+  const routes = quietRoutes();
+  const page = Array.from({length: 100}, (_, i) => oneAdvisory(`GHSA-${i}`));
+  // As GitHub does: `page=` is ignored, and the next page is the Link header's.
+  routes[`${R}/security-advisories`] = (route, args) => {
+    const rest = route.includes('after=c1');
+    const data = rest ? [oneAdvisory('GHSA-100')] : page;
+    if (args[1] !== '-i') return ok(data);
+    return withHead(data, rest ? null : `${R}/security-advisories?per_page=100&after=c1`);
+  };
+  const {gh, calls} = ghStub(routes);
+  const {snapshot} = await collect(gh);
+  t.equal(Object.keys(snapshot.advisories).length, 101);
+  t.equal(calls.filter(args => args.at(-1).includes('security-advisories')).length, 2);
+});
+
+test('a list longer than the walk reads is said to be cut', async t => {
+  const routes = quietRoutes();
+  const page = Array.from({length: 100}, (_, i) => apiIssue(i + 1));
+  routes[`${R}/issues?state=open`] = page;
+  const {gh, calls} = ghStub(routes);
+  const entry = await collect(gh, {lean: true});
+  t.deepEqual(entry.errors, [
+    {where: 'issues:open', status: null, message: 'only the first 5,000 were read'}
+  ]);
+  t.equal(calls.filter(args => args.at(-1).includes('issues?state=open')).length, 50);
+});
+
+test('names in digits go to GraphQL as text, and a number as a number', async t => {
+  const at = 'repos/1024/2048';
+  const routes = Object.fromEntries(
+    Object.entries(quietRoutes({has_discussions: true})).map(([route, answer]) => [
+      route.replace(R, at),
+      answer
+    ])
+  );
+  const [node] = talk.data.repository.discussions.nodes;
+  const replied = {
+    ...node,
+    comments: {
+      totalCount: 1,
+      nodes: [{updatedAt: node.updatedAt, reactions: {totalCount: 0}, replies: {totalCount: 1}}]
+    }
+  };
+  const answer = structuredClone(talk);
+  answer.data.repository.discussions.nodes = [replied];
+  answer.data.repository.discussion = {comments: {nodes: []}};
+  routes.graphql = answer;
+  const {gh, calls} = ghStub(routes);
+  const {snapshot} = await collect(gh, {owner: '1024', name: '2048'});
+  await collect(gh, {owner: '1024', name: '2048', baseline: {...snapshot, discussions: {}}});
+  const queries = calls.filter(args => args[1] === 'graphql');
+  const flagOf = (query, field) => query[query.indexOf(field) - 1];
+  for (const query of queries)
+    t.deepEqual(
+      ['owner=1024', 'name=2048'].map(field => flagOf(query, field)),
+      ['-f', '-f']
+    );
+  t.equal(flagOf(queries.at(-1), 'number=5'), '-F');
+});
+
+test('a thread that the forge listed late is still new, and one read twice is no event', async t => {
+  const routes = quietRoutes();
+  const seen = apiIssue(1, {
+    created_at: '2026-11-09T23:57:00Z',
+    updated_at: '2026-11-09T23:57:00Z'
+  });
+  const late = apiIssue(2, {
+    created_at: '2026-11-09T23:58:00Z',
+    updated_at: '2026-11-09T23:58:00Z'
+  });
+  routes[`${R}/issues?state=open`] = [seen];
+  const now = Date.parse(BASE_TIME);
+  const {snapshot: baseline} = await collect(ghStub(routes).gh, {lean: true, now});
+  // As GitHub does: what moved at the time asked for or after it.
+  routes[`${R}/issues?state=all`] = route => {
+    const since = decodeURIComponent(/since=([^&]+)/.exec(route)[1]);
+    return ok([seen, late].filter(it => Date.parse(it.updated_at) >= Date.parse(since)));
+  };
+  const next = await collect(ghStub(routes).gh, {lean: true, baseline});
+  t.deepEqual(
+    next.events.map(e => `${e.kind} ${e.number}`),
+    ['issue.new 2']
+  );
+  t.equal(next.snapshot.window.since, BASE_TIME, 'the record names the last look');
+});
+
+test('forks nobody had read are no news to the first collection that names them', async t => {
+  const routes = quietRoutes({forks_count: 1});
+  routes[`${R}/forks?sort=newest`] = [
+    {owner: {login: 'alice'}, full_name: 'alice/demo', created_at: '2026-01-01T00:00:00Z'}
+  ];
+  const {snapshot: lean} = await collect(ghStub(routes).gh, {lean: true});
+  t.equal(lean.forks, null);
+  const whole = await collect(ghStub(routes).gh, {baseline: lean});
+  t.deepEqual(whole.events, []);
+  t.deepEqual(
+    whole.snapshot.forks.map(f => f.login),
+    ['alice']
+  );
+
+  const refused = {...routes, [`${R}/forks?sort=newest`]: () => httpError(502, 'Bad Gateway')};
+  t.equal((await collect(ghStub(refused).gh)).snapshot.forks, null, 'a failed read is not none');
 });
 
 test("a fresh lean collection, /pc collect's, reads the open list whole and drops a deleted thread", async t => {
@@ -1676,6 +1890,25 @@ test("CI: a commit's runs read as one, a workflow's newest run counting and a fa
   ci = (await collect(ghStub(routes).gh)).snapshot.ci;
   t.equal(ci.conclusion, 'failure');
   t.equal(ci.updatedAt, '2026-11-16T00:00:01Z');
+});
+
+test('CI: a failed run is found behind one that was skipped, neutral, cancelled, or still runs', async t => {
+  const routes = quietRoutes();
+  routes[jobsOf('2026-11-16T00:00:01Z')] = jobList([job('Tests', 'failure')]);
+  const failed = ciRun('push', 'failure', '2026-11-16T00:00:01Z', {name: 'Tests', workflow_id: 1});
+  const beside = conclusion =>
+    ciRun('push', conclusion, '2026-11-16T00:00:02Z', {name: 'Automerge', workflow_id: 2});
+  const read = async (...runs) => {
+    routes[TIP_RUNS] = {workflow_runs: runs};
+    const {ci} = (await collect(ghStub(routes).gh)).snapshot;
+    return [ci.name, ci.conclusion];
+  };
+  for (const conclusion of ['skipped', 'neutral', 'cancelled', null])
+    t.deepEqual(await read(beside(conclusion), failed), ['Tests', 'failure'], String(conclusion));
+  const passed = {...failed, conclusion: 'success'};
+  t.deepEqual(await read(beside('skipped'), passed), ['Tests', 'success']);
+  t.deepEqual(await read(beside('cancelled'), passed), ['Automerge', 'cancelled']);
+  t.deepEqual(await read(beside('skipped')), ['Automerge', 'skipped'], 'with nothing else to say');
 });
 
 test("CI: the default branch's own run wins over a pull request merged before it", async t => {

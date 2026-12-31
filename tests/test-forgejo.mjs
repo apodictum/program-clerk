@@ -30,13 +30,16 @@ const json = (body, {status = 200, link = ''} = {}) =>
     headers: {'content-type': 'application/json;charset=utf-8', ...(link ? {link} : {})}
   });
 
+// The query parameters a read adds as it pages or windows; a stub route is the rest.
+const PARAMS = /[?&](?:(?:limit|page)=\d+|since=[^&]*)/g;
+
 /** A stand-in for fetch: each route answers, 404 elsewhere; every request kept with its headers. */
 const httpStub = routes => {
   const calls = [];
   const http = async (target, init = {}) => {
     calls.push({target, init});
     const route = target.startsWith(API) ? target.slice(API.length) : target;
-    const answer = routes[route.replace(/[?&](?:limit|page)=\d+/g, '')];
+    const answer = routes[route.replace(PARAMS, '')];
     if (answer === undefined)
       return json({message: 'The target couldn’t be found.'}, {status: 404});
     return typeof answer === 'function' ? answer(route) : json(answer);
@@ -59,12 +62,17 @@ test('an instance is a host, a port, or an address with its path; nothing else',
   t.equal(instanceOf('https://example.com/?x=1'), null);
 });
 
-test('pages follow the next link on the same address alone, and a redirect or HTML is no answer', async t => {
+// An instance writes its links from the address it is configured with, whatever address it is read at.
+const linkTo = page =>
+  `<https://forge.example.org/api/v1/repos/o/r/issues?page=${page}&limit=50>; rel="next",<https://forge.example.org/api/v1/repos/o/r/issues?page=3&limit=50>; rel="last"`;
+const pageOf = route => Number(/[?&]page=(\d+)/.exec(route)?.[1] ?? 1);
+
+test('pages are asked for at the saved address, whatever a link says, and a redirect or HTML is no answer', async t => {
   const {http, calls} = httpStub({
-    'repos/o/r/issues': route =>
-      route.includes('page=2')
-        ? json([{number: 2}], {link: '<https://elsewhere.example/api/v1/x>; rel="next"'})
-        : json([{number: 1}], {link: `<${API}repos/o/r/issues?page=2&limit=50>; rel="next"`}),
+    'repos/o/r/issues': route => {
+      const page = pageOf(route);
+      return json([{number: page}], page < 3 ? {link: linkTo(page + 1)} : {});
+    },
     moved: () =>
       new Response(null, {status: 302, headers: {location: 'https://elsewhere.example/'}}),
     wall: () =>
@@ -72,7 +80,11 @@ test('pages follow the next link on the same address alone, and a redirect or HT
     empty: () => new Response(null, {status: 204})
   });
   const {api} = readerOf({url: URL_, token: TOKEN}, http);
-  t.deepEqual(await api('repos/o/r/issues', {paginate: true}), [{number: 1}, {number: 2}]);
+  t.deepEqual(await api('repos/o/r/issues', {paginate: true}), [
+    {number: 1},
+    {number: 2},
+    {number: 3}
+  ]);
   t.ok(
     calls.every(c => c.target.startsWith(API)),
     'a link to another address is never followed'
@@ -143,9 +155,9 @@ const routesOf = ({items = [], about = {}, extra = {}} = {}) => ({
     ...about
   },
   'repos/org/app/issues?state=open': items.filter(i => i.state === 'open'),
-  [`repos/org/app/issues?state=all&since=${encodeURIComponent('2026-12-01T00:00:00.000Z')}`]: items,
+  'repos/org/app/issues?state=all': items,
   'repos/org/app/subscribers': [{login: 'org'}],
-  'repos/org/app/releases?limit=30': [],
+  'repos/org/app/releases': [],
   'repos/org/app/commits/main/status': {state: '', statuses: []},
   ...extra
 });
@@ -166,15 +178,7 @@ test('a repository read: a first look reads no comments, a second asks who a new
         now: NOW,
         ...extra
       });
-    const first = httpStub(
-      routesOf({
-        items: [issue(1, {comments: 2})],
-        extra: {
-          [`repos/org/app/issues?state=all&since=${encodeURIComponent(new Date(NOW - 30 * 864e5).toISOString())}`]:
-            [issue(1, {comments: 2})]
-        }
-      })
-    );
+    const first = httpStub(routesOf({items: [issue(1, {comments: 2})]}));
     const entry = await collect(first.http);
     t.deepEqual(
       [entry.forge, entry.host, entry.firstRun, entry.snapshot.ci],
@@ -251,6 +255,126 @@ test('a repository read: a first look reads no comments, a second asks who a new
     removeAll(home);
   }
 });
+
+/** `collect(routes, options)` of `org/app` with a saved token, and what was asked. */
+const withApp = async body => {
+  const home = scratch();
+  try {
+    const env = {XDG_STATE_HOME: home};
+    saveForgeToken(instanceOf(URL_), TOKEN, env);
+    const where = {path: 'org/app', host: 'git.example.com', project: 'app', login: 'org'};
+    await body(async (routes, options = {}) => {
+      const {http, calls} = httpStub(routes);
+      return {...(await collectForgejo({...where, http, env, now: NOW, ...options})), calls};
+    });
+  } finally {
+    removeAll(home);
+  }
+};
+const BEFORE = '2026-12-01T00:00:00.000Z';
+const down = () => json({message: 'Bad Gateway'}, {status: 502});
+
+test('a thread list that fails leaves nothing to store, and a section keeps what was stored', t =>
+  withApp(async collect => {
+    const releases = [{id: 9, tag_name: '1.0.0', published_at: '2026-11-01T00:00:00Z'}];
+    const extra = {'repos/org/app/releases': releases};
+    const items = [issue(1)];
+    const baseline = {...(await collect(routesOf({items, extra}))).snapshot, collectedAt: BEFORE};
+    for (const [list, options] of [
+      ['repos/org/app/issues?state=all', {}],
+      ['repos/org/app/issues?state=open', {fresh: true}]
+    ]) {
+      const entry = await collect(routesOf({items, extra: {[list]: down}}), {baseline, ...options});
+      t.deepEqual([entry.snapshot, entry.error?.status], [undefined, 502], list);
+    }
+    const partial = await collect(routesOf({extra: {'repos/org/app/releases': down}}), {baseline});
+    t.deepEqual([partial.events, partial.snapshot.releases], [[], baseline.releases]);
+  }));
+
+test("times are kept in UTC, so a new thread is new whatever the server's zone", t =>
+  withApp(async collect => {
+    const at = '2026-12-27T17:00:00.000Z';
+    const {snapshot: baseline} = await collect(routesOf(), {now: Date.parse(at)});
+    // 17:38 in UTC.
+    const time = '2026-12-27T12:38:11-05:00';
+    const guest = {login: 'guest'};
+    const items = [issue(7, {user: guest, created_at: time, updated_at: time, comments: 1})];
+    const extra = {
+      'repos/org/app/issues/7/comments': [
+        {user: {login: 'east'}, updated_at: '2026-12-27T18:20:00+01:00', body: 'Earlier.'},
+        {user: guest, updated_at: time, body: 'Later.'}
+      ]
+    };
+    const now = Date.parse('2026-12-27T18:00:00Z');
+    const next = await collect(routesOf({items, extra}), {baseline, now});
+    t.deepEqual(
+      next.events.map(e => e.kind),
+      ['issue.new']
+    );
+    const record = next.snapshot.items['7'];
+    t.deepEqual(
+      [record.createdAt, record.updatedAt, record.lastComment, record.association],
+      [
+        '2026-12-27T17:38:11Z',
+        '2026-12-27T17:38:11Z',
+        {author: 'guest', at: '2026-12-27T17:38:11Z', excerpt: 'Later.'},
+        'NONE'
+      ]
+    );
+  }));
+
+test("an organization's members are told to an outsider by its public list, where the check redirects", t =>
+  withApp(async collect => {
+    const {snapshot} = await collect(routesOf());
+    const baseline = {...snapshot, collectedAt: BEFORE};
+    const created_at = '2026-12-03T00:00:00Z';
+    const items = ['guest', 'member'].map((login, i) => issue(i + 2, {user: {login}, created_at}));
+    const redirect = login => () =>
+      new Response(null, {
+        status: 303,
+        headers: {location: `${API}orgs/org/public_members/${login}`}
+      });
+    const extra = {
+      'orgs/org/members/guest': redirect('guest'),
+      'orgs/org/members/member': redirect('member'),
+      'orgs/org/public_members/member': () => new Response(null, {status: 204})
+    };
+    const next = await collect(routesOf({items, extra}), {baseline});
+    t.deepEqual(
+      ['2', '3'].map(n => next.snapshot.items[n].association),
+      ['NONE', 'MEMBER']
+    );
+    t.ok(
+      next.calls.every(c => c.target.startsWith(API)),
+      'asked for at the saved address'
+    );
+  }));
+
+test('a list longer than the walk reads is said to be cut', t =>
+  withApp(async collect => {
+    const endless = () => json([issue(1)], {link: linkTo(2)});
+    const extra = {'repos/org/app/issues?state=open': endless};
+    const {errors, calls} = await collect(routesOf({extra}));
+    t.deepEqual(errors, [
+      {where: 'issues:open', status: null, message: 'only the first 50 were read'}
+    ]);
+    t.equal(calls.filter(c => c.target.includes('issues?state=open')).length, 50);
+  }));
+
+test('the most-commented of what moved are read first, up to the cap', t =>
+  withApp(async collect => {
+    const {snapshot} = await collect(routesOf());
+    const items = Array.from({length: 20}, (_, i) => issue(i + 1, {comments: i + 1}));
+    const next = await collect(routesOf({items}), {baseline: {...snapshot, collectedAt: BEFORE}});
+    const read = next.calls
+      .map(c => /issues\/(\d+)\/comments/.exec(c.target)?.[1])
+      .filter(Boolean)
+      .map(Number);
+    t.deepEqual(
+      read,
+      Array.from({length: 15}, (_, i) => 20 - i)
+    );
+  }));
 
 test("a commit's cancelled jobs read as cancelled, and a failed one as a failure", async t => {
   const home = scratch();
@@ -417,13 +541,17 @@ const gtStub = (routes, {accounts = [{host: URL_, active: true}], auth = 0} = {}
 
 test('Gitea through gt: pages on its own instance, errors with their status, the instance by host', async t => {
   const {gt, calls} = gtStub({
-    'repos/o/r/issues': route =>
-      route.includes('page=2')
-        ? {body: [{number: 2}], link: '<https://elsewhere.example/api/v1/x>; rel="next"'}
-        : {body: [{number: 1}], link: `<${API}repos/o/r/issues?page=2&limit=50>; rel="next"`}
+    'repos/o/r/issues': route => {
+      const page = pageOf(route);
+      return {body: [{number: page}], link: page < 3 ? linkTo(page + 1) : ''};
+    }
   });
   const {api} = gtReaderOf(gt, URL_);
-  t.deepEqual(await api('repos/o/r/issues', {paginate: true}), [{number: 1}, {number: 2}]);
+  t.deepEqual(await api('repos/o/r/issues', {paginate: true}), [
+    {number: 1},
+    {number: 2},
+    {number: 3}
+  ]);
   t.ok(
     calls.every(args => args.slice(0, 4).join(' ') === `api --host ${URL_} -i`),
     'every call names the instance and asks for its headers'

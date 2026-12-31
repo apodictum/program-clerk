@@ -423,6 +423,17 @@ test("a CI read that failed passes its reason on, and the other parts' failures 
       prepared: preparedOf({snapshot, ...extra})
     });
   t.equal((await read({errors})).ciError, errors[1].message);
+  t.equal(
+    (await read({errors})).problem,
+    'Not read whole from GitHub: the releases (Bad Gateway). What was stored before stands in for the rest.'
+  );
+  const cut = {where: 'issues:open', status: null, message: 'only the first 5,000 were read'};
+  t.matchString(
+    (await read({errors: [cut]})).problem,
+    /^Not read whole from GitHub: the open threads \(only the first 5,000 were read\)\./
+  );
+  const comments = {where: 'comments:#5', status: 502, message: 'Bad Gateway'};
+  t.equal((await read({errors: [comments]})).problem, undefined, "an item's comments are no part");
   t.equal((await read({errors: errors.slice(0, 1)})).ciError, undefined);
 });
 

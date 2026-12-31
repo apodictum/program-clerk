@@ -95,11 +95,11 @@ const readProject = async ({
 }) => {
   const {api} = readerOf(glab, host, 'glab');
   const opened = openCollection({stored, repo: path, sinceDays, now});
-  const {baseline, guard, since} = opened;
+  const {baseline, guard, cut, section, asked} = opened;
   // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
   // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
   const readOpen = !baseline || fresh;
-  const after = encodeURIComponent(since);
+  const after = encodeURIComponent(asked);
 
   const about = await api(`projects/${encodeURIComponent(path)}`);
   // By the address GitLab answers with: a project that moved is no longer the one an admin listed.
@@ -151,19 +151,10 @@ const readProject = async ({
     ['merge_requests', true]
   ]) {
     if (!isShown(route)) continue;
-    if (readOpen)
-      add(
-        await guard(`${route}:open`, () => api(`${P}/${route}?state=opened`, {paginate: true}), []),
-        mr
-      );
-    add(
-      await guard(
-        `${route}:since`,
-        () => api(`${P}/${route}?updated_after=${after}`, {paginate: true}),
-        []
-      ),
-      mr
-    );
+    const read = (where, query) =>
+      api(`${P}/${route}?${query}`, {paginate: true, onCut: cut(`${route}:${where}`)});
+    if (readOpen) add(await read('open', 'state=opened'), mr);
+    add(await read('since', `updated_after=${after}`), mr);
   }
 
   const waiting = [...confidential.values()].filter(state => state === 'opened').length;
@@ -206,7 +197,7 @@ const readProject = async ({
       author: it.author?.username ?? null,
       bot: isBot(it.author),
       // Only a thread new since the baseline is filed, so only its author is looked up.
-      association: baseline && it.created_at >= since ? await associationOf(it.author) : null,
+      association: baseline && it.created_at >= asked ? await associationOf(it.author) : null,
       createdAt: it.created_at,
       updatedAt: it.updated_at,
       comments: it.user_notes_count ?? 0,
@@ -237,18 +228,21 @@ const readProject = async ({
   keepClosed(items, carried, now);
 
   // A release is named by its tag; one whose date is still ahead is GitLab's upcoming release.
-  const releases = {};
-  for (const r of isShown('releases')
-    ? await guard('releases', () => api(`${P}/releases?per_page=30`), [])
-    : [])
-    releases[r.tag_name] = {
-      tagName: r.tag_name,
-      name: r.name,
-      draft: false,
-      prerelease: Boolean(r.upcoming_release),
-      publishedAt: r.released_at ?? null,
-      htmlUrl: r._links?.self ?? null
-    };
+  const readReleases = async () =>
+    Object.fromEntries(
+      (await api(`${P}/releases?per_page=30`)).map(r => [
+        r.tag_name,
+        {
+          tagName: r.tag_name,
+          name: r.name,
+          draft: false,
+          prerelease: Boolean(r.upcoming_release),
+          publishedAt: r.released_at ?? null,
+          htmlUrl: r._links?.self ?? null
+        }
+      ])
+    );
+  const releases = isShown('releases') ? await section('releases', readReleases) : {};
 
   // A page that is full may not hold every failed job.
   const unrunJobs = pipeline =>
@@ -280,7 +274,7 @@ const readProject = async ({
       };
       return p.status === 'failed' ? withUnrun(read, await unrunJobs(p)) : read;
     },
-    null
+    baseline?.ci ?? null
   );
 
   const what = listOf([

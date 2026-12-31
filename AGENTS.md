@@ -395,6 +395,11 @@ holds the harness's side: the question, whether someone can answer it, and the a
   a pass through the tools says the same with `status`. It reads a list through `pool`
   (`lib/pool.mjs`), never with a `Promise.all` over it, and one project after another: past a burst,
   the server refuses calls of the whole account.
+- **A forge's list of threads that fails ends its collection,** with nothing stored, since the next
+  one starts where the stored one ended (`openCollection`, `lib/github.mjs`). Any other part that
+  fails keeps what the baseline holds (`section`), and one never read yet is named in the snapshot's
+  `unread`, which `diff` compares with nothing. The parts stay objects, since claude-config walks
+  them.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`); any
   other answer leaves the page named with no link, never an address guessed from the API's.
 - **Every folder the plugin keeps on the machine has a bound.** A folder that gains a file a
@@ -515,8 +520,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
   through it.
 - **A forge's token is the person's, and goes only to the address saved with it.** The person saves
   it with `scripts/forge.mjs token set <host>` in a terminal of their own; the agent never runs
-  `set`. `lib/forgejo.mjs` follows no redirect, and a next page's link elsewhere ends the walk. No
-  line printed holds a token.
+  `set`. `lib/forgejo.mjs` follows no redirect, and asks for each page by its number at that
+  address, whatever address a link names. No line printed holds a token.
 
 ### The rules above the project
 

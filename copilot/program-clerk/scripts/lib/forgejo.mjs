@@ -13,6 +13,7 @@ import {
   keepOpen,
   latestComment,
   openCollection,
+  parsed,
   privateEntry,
   releaseOf,
   runGh
@@ -53,7 +54,7 @@ export const readerOf = ({url, token}, http = fetch) => {
         `${route}: HTTP ${answer.status}, ${type || 'no content type'}, not the API`,
         answer.status
       );
-    const body = text ? JSON.parse(text) : null;
+    const body = parsed(text);
     if (!answer.ok)
       throw failure(`${body?.message ?? route} (HTTP ${answer.status})`, answer.status);
     return {body, link: answer.headers.get('link') ?? ''};
@@ -61,20 +62,22 @@ export const readerOf = ({url, token}, http = fetch) => {
   return {api: pagedApi(get, base)};
 };
 
-// A next-page link that leads off `base` ends the walk.
+// A link tells only that more follows: an instance writes it from the address it is configured with, and the
+// token goes to the saved one alone, so each page is asked for there by its number. A walk that the page cap
+// stops calls `onCut` with how many it read.
 export const pagedApi =
   (get, base) =>
-  async (route, {paginate = false} = {}) => {
+  async (route, {paginate = false, onCut = () => {}} = {}) => {
     if (!paginate) return (await get(base + route)).body;
     const all = [];
-    let next = `${base}${route}${route.includes('?') ? '&' : '?'}limit=${LIMIT}`;
-    for (let n = 0; next && n < PAGES_MAX; ++n) {
-      const {body, link} = await get(next);
+    const first = `${base}${route}${route.includes('?') ? '&' : '?'}limit=${LIMIT}`;
+    for (let n = 1; n <= PAGES_MAX; ++n) {
+      const {body, link} = await get(n === 1 ? first : `${first}&page=${n}`);
       if (!Array.isArray(body)) return body;
       all.push(...body);
-      const found = /<([^>]+)>;\s*rel="next"/.exec(link)?.[1];
-      next = found?.startsWith(base) ? found : null;
+      if (!/\brel="next"/.test(link)) return all;
     }
+    onCut(all.length);
     return all;
   };
 
@@ -133,7 +136,7 @@ const readRepo = async ({
   const [owner, name] = path.split('/');
   const R = `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
   const opened = openCollection({stored, repo: path, sinceDays, now});
-  const {baseline, guard, since} = opened;
+  const {baseline, guard, cut, section, asked} = opened;
   // A first collection, or `/pc collect`'s `fresh` one, reads the open lists whole; any other reads
   // only what moved, and carries the rest, so a deleted or moved thread waits for a whole read.
   const readOpen = !baseline || fresh;
@@ -155,16 +158,23 @@ const readRepo = async ({
   // GitHub names each author's association; here a new thread's author is looked up, a collaborator
   // with one read any reader may make, an organization's member with one more.
   const people = new Map();
-  const answers = route =>
+  const answers = (route, elsewhere) =>
     api(route).then(
       () => true,
-      err => (err.status === 404 ? false : null)
+      err => {
+        if (err.status === 404) return false;
+        return elsewhere && err.status >= 300 && err.status < 400 ? answers(elsewhere) : null;
+      }
     );
   const lookUp = async user => {
-    const collaborator = await answers(`${R}/collaborators/${encodeURIComponent(user)}`);
+    const who = encodeURIComponent(user);
+    const organization = `orgs/${encodeURIComponent(owner)}`;
+    const collaborator = await answers(`${R}/collaborators/${who}`);
     if (collaborator) return 'COLLABORATOR';
+    // Whoever is no member of the organization is redirected to its public list.
     const member = await answers(
-      `orgs/${encodeURIComponent(owner)}/members/${encodeURIComponent(user)}`
+      `${organization}/members/${who}`,
+      `${organization}/public_members/${who}`
     );
     if (member) return 'MEMBER';
     return collaborator === null || member === null ? null : 'NONE';
@@ -179,23 +189,17 @@ const readRepo = async ({
   // Issues and pull requests share one list and one count of numbers. With a baseline, only what
   // moved since it is read, so thousands of open threads fit /pickup's time; the rest is carried.
   const raw = new Map();
-  if (readOpen)
-    for (const it of await guard(
-      'issues:open',
-      () => api(`${R}/issues?state=open`, {paginate: true}),
-      []
-    ))
-      raw.set(String(it.number), it);
-  for (const it of await guard(
-    'issues:since',
-    () => api(`${R}/issues?state=all&since=${encodeURIComponent(since)}`, {paginate: true}),
-    []
-  ))
-    raw.set(String(it.number), it);
+  const add = async (where, query) => {
+    const list = await api(`${R}/issues?${query}`, {paginate: true, onCut: cut(where)});
+    for (const it of list) raw.set(String(it.number), it);
+  };
+  if (readOpen) await add('issues:open', 'state=open');
+  await add('issues:since', `state=all&since=${encodeURIComponent(asked)}`);
 
   const items = {};
   const scan = commentScan(opened);
-  for (const [key, it] of raw) {
+  const scanOrder = [...raw].sort(([, a], [, b]) => (b.comments ?? 0) - (a.comments ?? 0));
+  for (const [key, it] of scanOrder) {
     const pr = it.pull_request ?? null;
     const record = {
       isPr: pr !== null,
@@ -205,7 +209,7 @@ const readRepo = async ({
       author: it.user?.login ?? null,
       bot: BOT_NAME.test(it.user?.login ?? ''),
       // Only a thread new since the baseline is filed, so only its author is looked up.
-      association: baseline && it.created_at >= since ? await associationOf(it.user?.login) : null,
+      association: baseline && it.created_at >= asked ? await associationOf(it.user?.login) : null,
       createdAt: it.created_at,
       updatedAt: it.updated_at,
       comments: it.comments ?? 0,
@@ -231,15 +235,15 @@ const readRepo = async ({
   if (!readOpen) keepOpen(items, baseline);
   keepClosed(items, baseline, now);
 
-  const releases = {};
-  for (const r of await guard('releases', () => api(`${R}/releases?limit=30`), []))
-    releases[r.id] = releaseOf(r);
+  const releases = await section('releases', async () =>
+    Object.fromEntries((await api(`${R}/releases?limit=30`)).map(r => [r.id, releaseOf(r)]))
+  );
 
   // The combined status of the default branch's head carries Forgejo Actions and any other CI alike.
   const ci = await guard(
     'ci',
     async () => ciOf(await api(`${R}/commits/${encodeURIComponent(meta.defaultBranch)}/status`)),
-    null
+    baseline?.ci ?? null
   );
 
   return closeCollection(opened, {
@@ -289,7 +293,7 @@ export const gtReaderOf = (gt, url) => {
     const r = await gt(['api', '--host', url, '-i', target]);
     if (r.code !== 0) throw cliError(r, target.slice(base.length), r.out, 'gt');
     const link = r.err.split(/\r?\n/).find(line => /^link:/i.test(line)) ?? '';
-    return {body: r.out ? JSON.parse(r.out) : null, link};
+    return {body: parsed(r.out), link};
   };
   return {api: pagedApi(get, base)};
 };
