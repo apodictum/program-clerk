@@ -50,8 +50,10 @@ const linesOf = (id, env) => {
     if (opens) opened = true;
     if (opens || text === null) return [];
     if (role === 'assistant') return [{replied: text}];
-    if (NOT_WORDS.test(text) || (!opened && !history.has(text.trim()))) return [];
-    return [{at: new Date(at * 1000).toISOString(), said: text}];
+    // One added by `goose run --resume` has no other mark.
+    const unsure = !history.has(text.trim());
+    if (NOT_WORDS.test(text) || (!opened && unsure)) return [];
+    return [{at: new Date(at * 1000).toISOString(), said: text, unsure}];
   });
 };
 

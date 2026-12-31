@@ -1110,7 +1110,13 @@ back.
   prompts. It can't say what its readers used: `grok` counts no agent's tokens.
 - **A program's message in a session you opened** reads as yours in Codex, Goose, Grok Build, and
   OpenCode 1, such as one that a script adds with `codex exec resume`, `goose run --resume`,
-  `grok --continue -p`, or `opencode run --continue`. A session that a program started is left out.
+  `grok --continue -p`, or `opencode run --continue`. In an open session it is no answer to the
+  list, unless the prompt history of Goose or OpenCode 1 still has that same answer from you. A
+  session that a program started is left out, and so is a message that another agent sends to a
+  Codex session with `codex queue`.
+- **In Codex,** your answer to the list counts when you type it in Codex's terminal or its editor
+  extension. Another editor's client can send it with no sign that you typed it: then answer in the
+  terminal, in the same session, which `codex resume` opens.
 
 With more than one agent, run it in each: a run reads the sessions of the agent you type it in, and
 sends them to that agent's model alone.

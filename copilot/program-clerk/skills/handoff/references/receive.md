@@ -83,5 +83,6 @@ submodule in your own checkout too.
 ## 5. Ring back
 
 When the body has a `Ring back: <name>` line and your harness can message that session, send it one
-line: the id, the resolution, and the result's summary. A submitter that is gone reads it at its
-next `/pickup`.
+line: the id, the resolution, and the result's summary. A name that is a UUID is a Codex session's
+id, which takes the line by the command in `references/send.md` § Ring the holder. A submitter that
+is gone reads it at its next `/pickup`.

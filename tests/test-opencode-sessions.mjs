@@ -13,7 +13,7 @@ import {run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {reflectNotice} from '../plugins/program-clerk/scripts/lib/reflect-notice.mjs';
 import {sessions as opencode} from '../plugins/program-clerk/scripts/lib/sessions/opencode.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
-import {unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {lastTypedSince, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
 
 // Node 22 has it without a flag since 22.13.
@@ -167,6 +167,31 @@ test(
         .toSorted(),
       ['ses_a', 'ses_fork', 'ses_sub']
     );
+    done();
+  }
+);
+
+test(
+  "OpenCode 1: a program's message in a typed session answers nothing for the person",
+  SQLITE,
+  t => {
+    const home = homeOf([1]);
+    const {top, env, open, first, done} = home;
+    open(1)('ses_current', '09:00:00');
+    first('ses_current', '09:01:00', 'user', ['1 and 3']);
+    first('ses_current', '09:02:00', 'user', ['all']);
+    const last = () =>
+      lastTypedSince('2026-12-10T09:00:30Z', {
+        ...{reader: opencode, tops: [top], current: 'ses_current', env}
+      });
+    t.equal(last(), 'all', 'an app of its own keeps no history to tell by');
+    mkdirSync(join(env.XDG_STATE_HOME, 'opencode'), {recursive: true});
+    const history = join(env.XDG_STATE_HOME, 'opencode', 'prompt-history.jsonl');
+    const entry = input => JSON.stringify({input, parts: [], mode: 'normal'}) + '\n';
+    writeFileSync(history, entry('1 and 3') + 'cut sho');
+    t.equal(last(), '1 and 3', "the terminal's says what was typed");
+    writeFileSync(history, entry('1 and 3') + entry('all'));
+    t.equal(last(), 'all');
     done();
   }
 );

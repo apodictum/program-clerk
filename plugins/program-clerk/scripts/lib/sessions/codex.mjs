@@ -69,13 +69,26 @@ const asked = text => {
   return at < 0 ? text : text.slice(at + REQUEST.length);
 };
 
+// A message's id says who made it: Codex's terminal and its editor extension give a typed one a random
+// UUID, and `codex queue`, by which another agent can send one, a UUID that holds the time. A program's
+// `codex exec resume` gives none, and neither do some editors' clients.
+const versionOf = id => /^[0-9a-f]{8}-[0-9a-f]{4}-(\d)/.exec(id)?.[1];
+const TYPED = '4';
+const QUEUED = '7';
+
+const saidIn = (at, {client_id: id, content}) => {
+  const version = versionOf(id);
+  if (version === QUEUED) return [];
+  return [{at, said: asked(textOf(content)), unsure: version !== TYPED}];
+};
+
 export const linesOf = rows =>
   rows.flatMap(({timestamp: at, type, payload}) => {
     if (type !== 'event_msg') return [];
     const {item, message} = payload ?? {};
     switch (payload?.type === 'item_completed' ? item?.type : payload?.type) {
       case 'UserMessage':
-        return [{at, said: asked(textOf(item.content))}];
+        return saidIn(at, item);
       case 'AgentMessage':
         return [{replied: textOf(item.content)}];
       case 'user_message':

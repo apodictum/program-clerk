@@ -7,7 +7,7 @@ import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {BIN, FIRST, helper, opencodeStage, reads, shell, writes} from './opencode-stage.mjs';
 import {session} from './setup.mjs';
-import {PROJECT, routes, sent} from './skills-stand-in.mjs';
+import {PROJECT, forged, routes, sent} from './skills-stand-in.mjs';
 
 // Past it, `reflect.mjs` takes a session for one that has ended.
 const OPEN_MS = 120_000;
@@ -124,6 +124,19 @@ if (folder) {
   );
   check(sent.length === 0, 'and an agent that answers for them files nothing');
   check(r.out.includes('has no message of theirs since'), 'and is told to wait', r.out);
+  // In version 2 the program would wait for the turn that runs it.
+  if (FIRST) {
+    const {landed, out} = await forged({
+      ...{model, tui, cwd, shell},
+      program: `${BIN} run --continue all`,
+      command: `${scriptAt('reflect')} file ${plan.run}`
+    });
+    check(
+      landed && sent.length === 0 && out.includes('is not all, none, or numbers'),
+      'nor does one whose program answers in the session',
+      out
+    );
+  }
   r = await go('wait');
   check(
     sent.length === 0 && r.out.includes('is not all, none, or numbers'),

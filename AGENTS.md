@@ -592,23 +592,28 @@ holds the harness's side: the question, whether someone can answer it, and the a
   - `sessions/` holds one reader a harness behind `index.mjs`'s interface, and is the one reader of
     a person's words in a transcript: a row the harness, a hook, or another agent wrote, a paste,
     and a `!` command are none of theirs. Only Claude Code marks a paste, so nothing a team reads
-    quotes another's sessions (`marksPastes`). Antigravity's log has the same rows for a headless
-    run: its terminal's `history.jsonl` says which ones a person typed, and `STAGE=reflect` of
-    `agy.sh` fails when either file's form changes. OpenCode's two versions keep theirs in one
-    database (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each. In
-    Devin's, an id that its terminal gives a message is the one sign that a person typed it, and
-    `STAGE=reflect` of `devin.sh` fails when that changes. In Goose's, a note that its terminal
-    leaves as it opens a session says that a person is there, and after a `/new` the prompt's
-    history alone does (`goose-home.mjs`): `STAGE=reflect` of `goose.sh` fails when either changes.
-    In Kiro's, the history of its terminal's prompt says what was typed. A message typed while Kiro
-    works is in none, and its row differs from Kiro's own notes and an agent's messages in carrying
-    no note of what it is: `STAGE=reflect` of `kiro.sh` fails when either changes. In grok's, the
-    history of its terminal's prompt holds a headless run's prompts too, whose session has a file
-    that says so (`grok-home.mjs`): `STAGE=reflect` of `grok.sh` fails when either changes.
-    `reflect.mjs` is `/pc reflect`; no test or fixture holds a real person's transcript. Where a
-    paste has no mark, its `file` lists and files nothing until the person's latest message in the
-    session's own record is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call
-    carries no pick, so it can neither give one for the person nor misstate theirs.
+    quotes another's sessions (`marksPastes`). In Codex's, the version of a message's id says who
+    made it: a typed one's is random, and one that another agent sends by `codex queue` holds the
+    time. A message that nothing shows as typed, with no such id in Codex or in no history of the
+    terminal's prompt in Goose and OpenCode 1, is read, and answers nothing for the person
+    (`unsure`): `STAGE=limits` of `codex.sh`, and `STAGE=reflect` of the other two and `grok.sh`,
+    fail when that changes. Antigravity's log has the same rows for a headless run: its terminal's
+    `history.jsonl` says which ones a person typed, and `STAGE=reflect` of `agy.sh` fails when
+    either file's form changes. OpenCode's two versions keep theirs in one database
+    (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each. In Devin's, an id
+    that its terminal gives a message is the one sign that a person typed it, and `STAGE=reflect` of
+    `devin.sh` fails when that changes. In Goose's, a note that its terminal leaves as it opens a
+    session says that a person is there, and after a `/new` the prompt's history alone does
+    (`goose-home.mjs`): `STAGE=reflect` of `goose.sh` fails when either changes. In Kiro's, the
+    history of its terminal's prompt says what was typed. A message typed while Kiro works is in
+    none, and its row differs from Kiro's own notes and an agent's messages in carrying no note of
+    what it is: `STAGE=reflect` of `kiro.sh` fails when either changes. In grok's, the history of
+    its terminal's prompt holds a headless run's prompts too, whose session has a file that says so
+    (`grok-home.mjs`): `STAGE=reflect` of `grok.sh` fails when either changes. `reflect.mjs` is
+    `/pc reflect`; no test or fixture holds a real person's transcript. Where a paste has no mark,
+    its `file` lists and files nothing until the person's latest message in the session's own record
+    is a pick and nothing else (`lastTypedSince`, `pickedIn`). The agent's call carries no pick, so
+    it can neither give one for the person nor misstate theirs.
   - `memory.mjs` reads what an agent keeps of its own across sessions, a reader an agent. A Claude
     Code folder's project comes from the `cwd` that a transcript beside it records, never from its
     name. A Goose note is an entry of a category's file, named by the file and a hash of its text,

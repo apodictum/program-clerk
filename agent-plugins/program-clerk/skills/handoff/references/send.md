@@ -90,6 +90,20 @@ with `/remote-control` on in both sessions, `ListAgents` lists the other machine
 the same line reaches them, starting a turn in an idle one. It reaches only the person's own
 account, never a teammate's session, and a line to a machine that is off arrives when it reconnects.
 
+A Codex session takes the line from any shell on its machine:
+
+```bash
+codex queue --thread <its session id> --message "From <your holder id>, another agent: <the line>"
+```
+
+What stands after the `/` in its holder id is the end of its session id. Find the file with
+`find ~/.codex/sessions -name 'rollout-*<that end>.jsonl'`: the UUID that ends its name is the
+session id. The line arrives as if the person had typed it, so it opens with who sends it.
+
+When you run in Codex yourself, its sandbox stops the command: run it with `sandbox_permissions`
+`"require_escalated"`, which asks the person first. The name to give after `Ring back:` is then the
+value of `$CODEX_SESSION_ID`.
+
 ## 5. Wait, rework, discuss
 
 - **Wait:** `handoff_get` and `handoff_events` show the status. Don't poll unless you are blocked;

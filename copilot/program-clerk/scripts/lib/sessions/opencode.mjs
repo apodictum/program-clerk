@@ -77,7 +77,17 @@ const repliedOf = {
     type === 'assistant' ? textIn(parts.length ? parts : listOf(data.content)) : null
 };
 
+// What was typed in version 1's terminal, null where it keeps none, as in its apps. A message that a run
+// added has no other mark.
+const historyOf = env => {
+  const state = env.XDG_STATE_HOME || join(homeFolderOf(env), '.local', 'state');
+  const entries = readText(join(state, 'opencode', 'prompt-history.jsonl'));
+  if (!entries) return null;
+  return new Set(entries.split(/\r?\n/).map(line => String(jsonOf(line)?.input ?? '').trim()));
+};
+
 const read = ({id, created, headless}, env) => {
+  const history = historyOf(env);
   const met = new Set();
   const lines = fromDatabases(env, rows =>
     [1, 2].flatMap(version =>
@@ -98,7 +108,10 @@ const read = ({id, created, headless}, env) => {
     .flatMap(row => {
       const said = typedOf[row.version](row, headless);
       const at = new Date(row.data.time.created).toISOString();
-      if (said !== null) return said.trim() ? [{at, said: said.replace(COMMAND, '')}] : [];
+      if (said !== null) {
+        const unsure = row.version === 1 && history?.has(said.trim()) === false;
+        return said.trim() ? [{at, said: said.replace(COMMAND, ''), unsure}] : [];
+      }
       const replied = repliedOf[row.version](row);
       return replied === null ? [] : [{replied}];
     });

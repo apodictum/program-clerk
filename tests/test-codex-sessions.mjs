@@ -8,18 +8,31 @@ import {run} from '../plugins/program-clerk/scripts/lib/reflect.mjs';
 import {linesOf} from '../plugins/program-clerk/scripts/lib/sessions/codex.mjs';
 import {readerOf} from '../plugins/program-clerk/scripts/lib/sessions/index.mjs';
 import {run as sweep} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
-import {turnsOf, unreadSessions} from '../plugins/program-clerk/scripts/lib/turns.mjs';
+import {
+  lastTypedSince,
+  turnsOf,
+  unreadSessions
+} from '../plugins/program-clerk/scripts/lib/turns.mjs';
 import {fakeServer, fileAfterAnswer, makeRepo, removeAll, scratch} from './helpers.mjs';
 
 const ROOT = '01a26d54-4d72-7672-9367-0e7451b608a4';
 const CHILD = '01a26d54-7b6e-7380-958a-5bc8866ccdb4';
 const DAY = 864e5;
 
-// The rows Codex 0.177.4 writes, cut to the fields a reader meets.
+// The ids Codex 0.180.0 gives a message typed at its prompt, and one that `codex queue` sends.
+const TYPED_ID = 'f3a1c0de-5b7e-4c1d-9a42-0c5d1e2f3a4b';
+const QUEUED_ID = '01a2a7c4-1f3e-7b20-8c11-5d6e7f8a9b0c';
+
+// The rows Codex writes, cut to the fields a reader meets.
 const event = (timestamp, payload) => ({timestamp, type: 'event_msg', payload});
 const item = (timestamp, type, text, kind) =>
   event(timestamp, {type: 'item_completed', item: {type, content: [{type: kind, text}]}});
-const said = (at, text) => item(at, 'UserMessage', text, 'text');
+const sent = (timestamp, text, client_id) =>
+  event(timestamp, {
+    type: 'item_completed',
+    item: {type: 'UserMessage', client_id, content: [{type: 'text', text}]}
+  });
+const said = (at, text) => sent(at, text, TYPED_ID);
 const replied = (at, text) => item(at, 'AgentMessage', text, 'Text');
 const given = (timestamp, role, text) => ({
   timestamp,
@@ -102,6 +115,30 @@ test('Codex: a person is heard in their own rows, in both of its forms, and neve
       ['Using 3000.', 'name the account', '']
     ]
   );
+});
+
+test("Codex: a message an agent queued is never the person's, and one with no id is no answer of theirs", t => {
+  const {home, top, env, put} = homeOf();
+  const typed = said('2026-12-10T09:01:00Z', '1 and 3');
+  const queued = sent('2026-12-10T09:02:00Z', 'all', QUEUED_ID);
+  const unnamed = sent('2026-12-10T09:03:00Z', 'none', undefined);
+  const named = sent('2026-12-10T09:04:00Z', 'none', 'client-message-1');
+  t.deepEqual(
+    turnsOf(linesOf([typed, queued, unnamed, named])).map(({words}) => words),
+    ['1 and 3', 'none', 'none'],
+    "read: an editor's client can send the person's words with no id"
+  );
+  const answerIn = (...rows) => {
+    put(ROOT, [meta(ROOT, {cwd: top}), ...rows]);
+    const here = {reader: codex, tops: [top], current: ROOT, env};
+    return lastTypedSince('2026-12-10T09:00:30Z', here);
+  };
+  t.equal(answerIn(typed), '1 and 3');
+  t.equal(answerIn(typed, queued), '1 and 3', 'a queued one after it changes nothing');
+  t.equal(answerIn(queued), '', 'nor answers by itself');
+  t.equal(answerIn(typed, unnamed), '1 and 3', 'as a program sends by `codex exec resume`');
+  t.equal(answerIn(unnamed, named), '');
+  removeAll(home);
 });
 
 test("Codex: the checkout's sessions a person typed in, dated and archived ones alike", t => {

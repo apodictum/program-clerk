@@ -11,6 +11,7 @@ import {
   utimesSync,
   writeFileSync
 } from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {fakeServer} from '../fake-server.mjs';
@@ -47,10 +48,14 @@ for (const [i, [ago, turns]] of STAGE === 'sweep' ? [] : TALKS.entries()) {
   const id = `01a26d54-0000-7000-8000-00000000000${i + 1}`;
   const began = Date.now() - ago * DAY;
   const at = n => new Date(began + n * 5000).toISOString();
+  const ids = {UserMessage: {client_id: randomUUID()}};
   const item = (n, type, kind, text) => ({
     timestamp: at(n),
     type: 'event_msg',
-    payload: {type: 'item_completed', item: {type, content: [{type: kind, text}]}}
+    payload: {
+      type: 'item_completed',
+      item: {type, content: [{type: kind, text}], ...ids[type]}
+    }
   });
   const all = [...FILLER, ...turns];
   const rows = [

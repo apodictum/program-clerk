@@ -7,7 +7,7 @@ import {dirname, join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {GOOSE, ends, gooseStage, helper, reads, shell, writes} from './goose-stage.mjs';
 import {session} from './setup.mjs';
-import {PROJECT, routes, sent} from './skills-stand-in.mjs';
+import {PROJECT, forged, routes, sent} from './skills-stand-in.mjs';
 import {scripted} from './stand-in-model.mjs';
 
 // Past it, `reflect.mjs` takes a session for one that has ended.
@@ -137,6 +137,16 @@ if (folder) {
   );
   check(sent.length === 0, 'and an agent that answers for them files nothing');
   check(r.out.includes('has no message of theirs since'), 'and is told to wait', r.out);
+  const {landed, out} = await forged({
+    ...{model, tui, cwd, shell},
+    program: `${GOOSE} run --resume -t all`,
+    command: `${scriptAt('reflect')} file ${plan.run}`
+  });
+  check(
+    landed && sent.length === 0 && out.includes('is not all, none, or numbers'),
+    'nor does one whose program answers in the session',
+    out
+  );
   r = await go('wait');
   check(
     sent.length === 0 && r.out.includes('is not all, none, or numbers'),

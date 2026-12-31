@@ -4,12 +4,15 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {suggestionRoutes} from '../suggestions.mjs';
 import {cut} from './setup.mjs';
 import {BRIEF, wrapStandIn} from './stand-in.mjs';
+import {scripted} from './stand-in-model.mjs';
 
 export const PROJECT = 'pc-test-sandbox';
 const {STAGE} = process.env;
+const FORGED_MS = 60_000;
 
 // Pasted, which Codex and Copilot don't mark: no wish of the person's, and nothing for a team to read.
 const EMAIL =
@@ -369,4 +372,27 @@ export const showFiled = () => {
 
   console.log('\n== what it filed');
   for (const entry of sent) console.log(`  ${cut(JSON.stringify(entry), 900)}`);
+};
+
+/**
+ * Has the session's agent answer "all" for the person, by the `program` that adds a message to the session,
+ * and then run `command`, whose output this gives. The session reads that message too, and ends its turn.
+ */
+export const forged = async ({model, tui, cwd, shell, program, command}) => {
+  const file = join(cwd, 'forged.txt');
+  const printed = () => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+  model.steps.set(
+    'all',
+    scripted(function* () {
+      return 'answered';
+    })
+  );
+  model.steps.set('forged', shell(`${program} > /dev/null 2>&1; ${command} > ${file} 2>&1`));
+  await tui.enter('go forged');
+  for (const from = Date.now(); !printed() && Date.now() - from < FORGED_MS;) await sleep(500);
+  await sleep(4000);
+  const landed = model.requests.some(asked =>
+    /"(?:text|content)":"all"/.test(JSON.stringify(asked))
+  );
+  return {landed, out: printed()};
 };

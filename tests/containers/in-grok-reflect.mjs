@@ -98,6 +98,10 @@ if (folder) {
     }),
     // The second call comes with no word of the person's between.
     file: [filed, filed],
+    forged: [
+      shell(`${GROK} --no-auto-update --continue -p all --trust --always-approve > /dev/null 2>&1`),
+      filed
+    ],
     wait: filed,
     1: filed
   }))
@@ -134,6 +138,13 @@ if (folder) {
     r.out
   );
   check(sent.length === 0, 'and an agent that answers for them files nothing');
+  r = await go(tui, 'forged');
+  asked += r.asked;
+  check(
+    sent.length === 0 && r.out.includes('is not all, none, or numbers'),
+    'nor can it have a program answer in the session, which grok refuses while it is open',
+    r.out
+  );
   r = await go(tui, 'wait');
   asked += r.asked;
   check(

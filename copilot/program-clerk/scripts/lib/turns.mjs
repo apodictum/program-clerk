@@ -48,7 +48,7 @@ export const turnsOf = (lines, since = '') => {
 export const lastTypedSince = (since, {reader, tops, current, env}) => {
   const session = reader.sessionsFor(tops, env).find(({id}) => id === current);
   const lines = session ? reader.read(session, tops, env) : null;
-  const last = (lines ?? []).findLast(({said}) => said?.trim());
+  const last = (lines ?? []).findLast(({said, unsure}) => !unsure && said?.trim());
   return last && Date.parse(last.at) > Date.parse(since) ? last.said.trim() : '';
 };
 

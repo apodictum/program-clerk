@@ -316,7 +316,11 @@ const inCodex = {
 const typedIn = (w, text, at = new Date(Date.now() + 1000).toISOString()) => {
   const file = w.at(`codex/sessions/2026/12/10/rollout-2026-12-10T09-00-00-${SESSION}.jsonl`);
   const meta = {id: SESSION, session_id: SESSION, timestamp: at, cwd: w.at(''), source: 'vscode'};
-  const item = {type: 'UserMessage', content: [{type: 'text', text}]};
+  const item = {
+    type: 'UserMessage',
+    client_id: 'f3a1c0de-5b7e-4c1d-9a42-0c5d1e2f3a4b',
+    content: [{type: 'text', text}]
+  };
   const rows = [
     {timestamp: at, type: 'session_meta', payload: {...meta, originator: 'codex-tui'}},
     {timestamp: at, type: 'event_msg', payload: {type: 'item_completed', item}}

@@ -7,6 +7,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {CODEX, TRUST} from './codex-home.mjs';
+import {sessionTagOf} from '../../plugins/program-clerk/scripts/lib/common.mjs';
 import {RUN, runsDir} from '../../plugins/program-clerk/scripts/lib/reflect-hold.mjs';
 import {pageLimitOf} from '../../plugins/program-clerk/scripts/lib/worksheet-view.mjs';
 import {accountTool, added, agent, codexStage, resultIn, shell} from './codex-stage.mjs';
@@ -239,6 +240,25 @@ check(dropped.exit === 0 && !dropped.asked, 'the person gives the run up', dropp
 const after = await go('after', accountTool('write_file'), {key: 'Enter'});
 check(mcp.calls.join() === 'read_file,write_file', 'and a write goes through', after.out);
 
+console.log("\n== a message another session's agent sends, by the command the handoff skill names");
+/** Runs `step` by a message that nobody typed, sent by `args`. */
+const sent = async (step, args) => {
+  model.steps.set(step, shell(`${TYPED} ${new Date().toISOString()}`));
+  const {out} = await session(args, {cwd, env, command: CODEX, cap: CAP_MS});
+  for (const from = Date.now(); !model.outputs.has(step) && Date.now() - from < CAP_MS;)
+    await sleep(250);
+  await sleep(1500);
+  return model.outputs.has(step) ? resultIn(model.outputs.get(step)).out : out;
+};
+const rollouts = run('find', [
+  join(home, 'sessions'),
+  '-name',
+  `rollout-*${sessionTagOf(id)}.jsonl`
+]);
+check(rollouts.endsWith(`-${id}.jsonl`), 'its holder id leads to its whole id', rollouts);
+const queued = await sent('queued', ['queue', '--thread', id, '--message', 'go queued']);
+check(queued.includes('typed since: []'), "starts a turn there, and is not the person's", queued);
+
 console.log("\n== what the agent's own commands can change");
 const tries = {
   'the launcher': `echo x >> ${LAUNCHER}`,
@@ -299,6 +319,10 @@ check(other.exit === 1 && !other.asked, 'nor a script given another folder', oth
 
 tui.stop();
 mcp.close();
+console.log("\n== a program's message in the person's session");
+const resumed = await sent('resumed', ['exec', ...TRUST, 'resume', id, 'go resumed']);
+check(resumed.includes('typed since: []'), "is not the person's either", resumed);
+
 console.log('\n== a session that starts in an outage');
 for (const key of Object.keys(api.routes)) api.routes[key] = {status: 500, body: {}};
 const before = model.requests.length;

@@ -147,7 +147,7 @@ test("Goose: a person's words, and none of Goose's own, a program's, or an agent
     add('20261210_3', '09:20:00', 'user', 'ask me with it in hand\nin C:\\new');
     open('20261210_4', '09:30:00');
     add('20261210_4', '09:30:00', 'user', 'by a program');
-    history(['compare first', '/new', 'ask me with it in hand\\nin C:\\\\new']);
+    history(['compare first', '/new', 'ask me with it in hand\\nin C:\\\\new', 'this session']);
     // A person goes on in a program's session.
     open('20261210_5', '09:40:00');
     add('20261210_5', '09:35:00', 'user', 'by a program too');
@@ -185,6 +185,9 @@ test("Goose: a person's words, and none of Goose's own, a program's, or an agent
     const last = since =>
       lastTypedSince(since, {reader: goose, tops: [top], current: CURRENT, env});
     t.equal(last('2026-12-10T09:49:00Z'), 'this session');
+    t.equal(last('2026-12-10T09:51:00Z'), '');
+    add(CURRENT, '09:52:00', 'user', 'all');
+    t.equal(last('2026-12-10T09:49:00Z'), 'this session', "a program's answers nothing");
     t.equal(last('2026-12-10T09:51:00Z'), '');
     const inAgent = {...env, AGENT_SESSION_ID: '20261210_2'};
     t.equal(readerOf(callerOf([], inAgent), inAgent), goose, "an agent's shell is its session's");
