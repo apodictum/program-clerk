@@ -157,8 +157,11 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
 - **Devin** drops `args` too: `node "${PLUGIN_ROOT}/scripts/hooks/<name>.mjs" --harness=devin`.
   Context reaches its model only as JSON whose `hookEventName` names the event. It puts a typed
   command's arguments after the skill's whole text, and leaves `${CLAUDE_PLUGIN_ROOT}` in it, so
-  `skill-folder.mjs` says both as a skill comes in. Its hook gets an edit's path as the model wrote
-  it, as grok's does, so its adapter reads a `~` that opens one as the home folder too.
+  `skill-folder.mjs` says both as a skill comes in. A model can still run a script by the variable,
+  so `own-scripts.mjs` writes the folder into that call (`withFolder`, `lib/consent.mjs`) and
+  answers for the command as changed, which is the one that Devin then asks about and runs. Its hook
+  gets an edit's path as the model wrote it, as grok's does, so its adapter reads a `~` that opens
+  one as the home folder too.
   - It stops waiting for a command ten seconds after its last output, and after 30 in all when the
     call names no time, and then only `get_output` reads it. So `own-scripts.mjs` gives each
     script's call the longest wait (`consent.adds`), and a script that waits for the server prints a

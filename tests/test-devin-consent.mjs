@@ -171,6 +171,24 @@ test(
           'in every session, an agent in the background too'
         );
       }
+      const asWritten = (name, rest) => `node "\${CLAUDE_PLUGIN_ROOT}/scripts/${name}.mjs"${rest}`;
+      t.deepEqual(
+        await before(S1, {command: asWritten('queue', ' list demo')}),
+        approved({command: queue}),
+        "a skill's variable gives way to the plugin's folder, which Devin's shell doesn't have"
+      );
+      for (const command of [
+        asWritten('queue', ' list demo > x'),
+        asWritten('key', ' show'),
+        'cat "${CLAUDE_PLUGIN_ROOT}/scripts/queue.mjs"',
+        'node "${CLAUDE_PLUGIN_ROOT}/../elsewhere/scripts/queue.mjs" list demo'
+      ])
+        t.equal(await before(S1, {command}), null, `${command} stays as it is`);
+      t.equal(
+        await request(S1, {command: asWritten('queue', ' list demo')}, 'c4'),
+        null,
+        'and no answer is given for one that would run as written'
+      );
       const evil = makeRepo(join(home, 'evil'));
       const nested = makeRepo(join(repo, 'nested'));
       for (const input of [
@@ -197,6 +215,20 @@ test(
         DEVIN
       );
       t.deepEqual(JSON.parse(r.stdout), approved({env: {DEVIN_SESSION_ID: S1}}));
+      const filled = await runHook(
+        'own-scripts.mjs',
+        {
+          ...{...call, tool_input: {command: asWritten('queue', ' list demo')}},
+          ...{tool_use_id: 'c5', session_id: S1}
+        },
+        cleared,
+        DEVIN
+      );
+      t.deepEqual(
+        JSON.parse(filled.stdout),
+        approved({command: queue, env: {DEVIN_SESSION_ID: S1}}),
+        'which names the session too'
+      );
       t.deepEqual(
         await request(S1, {command: queue}, 'c3'),
         APPROVED,

@@ -970,20 +970,21 @@ person writes them, in the app or by accepting an agent's proposal:
 
 To move the rules you already keep in your agent's own file, such as `~/.claude/CLAUDE.md` or
 `~/.codex/AGENTS.md`, type `/pc import` in that agent, or the form it takes, such as
-`$program-clerk:pc import` in Codex. It lists the file's `## ` sections and proposes the ones you
-pick, and you accept them on the account's proposed rules page. Your team can read each proposal, so
-leave in the file a section with something private, such as a client's name. In Claude Code, type
-`/pc import` again in a later session: it offers to cut from the file the sections that this machine
-now loads from your note, so no rule is loaded twice. If another machine shares the file, pair it
-and update its plugin before you cut. Devin and Grok Build read this file too, and so does OpenCode
-where it has none of its own: after a cut, they get those rules from the server alone. In Codex, it
-offers the cut too, and says what it costs: each session gets your whole note as it starts, so a
-session whose hooks you haven't approved would have none of those rules. It numbers the sections,
-and cuts the ones you answer with: `all`, `none`, or numbers, such as `1, 3`. Any other answer cuts
-nothing. In the other agents, your file keeps its text, and the agent reads a moved rule twice,
-since they get a short form of each rule, which gets shorter as your note grows. A file that opens
-with settings, such as Kiro's for some files alone, is proposed only by the headings you name, since
-a rule of yours applies everywhere.
+`$program-clerk:pc import` in Codex. It lists the `## ` sections of that file, and of each file in a
+rules folder that the agent loads in every project, such as `~/.claude/rules/`. It proposes the ones
+you pick, and you accept them on the account's proposed rules page. Your team can read each
+proposal, so leave in the file a section with something private, such as a client's name. In Claude
+Code, type `/pc import` again in a later session: it offers to cut from the file the sections that
+this machine now loads from your note, so no rule is loaded twice. If another machine shares the
+file, pair it and update its plugin before you cut. Devin and Grok Build read this file too, and so
+does OpenCode where it has none of its own: after a cut, they get those rules from the server alone.
+In Codex, it offers the cut too, and says what it costs: each session gets your whole note as it
+starts, so a session whose hooks you haven't approved would have none of those rules. It numbers the
+sections, and cuts the ones you answer with: `all`, `none`, or numbers, such as `1, 3`. Any other
+answer cuts nothing. In the other agents, your file keeps its text, and the agent reads a moved rule
+twice, since they get a short form of each rule, which gets shorter as your note grows. A file that
+opens with settings, such as Kiro's for some files alone, is proposed only by the headings you name,
+since a rule of yours applies everywhere.
 
 Claude Code also keeps notes of its own for each project, outside the repository, in
 `~/.claude/projects/`, and so do Goose's Memory extension, Codex's memories, and Kiro's Memory,
@@ -1405,6 +1406,8 @@ The plugin changes a few calls in other ways:
   each yes are. To change a file there, use a terminal of your own. A command that your agent runs
   can still reach the folder: your agent's own rules decide on commands.
 - It gives its own scripts more time: up to ten minutes in OpenCode 1, and 280 seconds in Devin.
+- In Devin, when a command runs one of its scripts by the variable that its skills use for the
+  plugin's folder, it writes the folder out before Devin asks you about the command or runs it.
 - In OpenCode, the agents of a sweep get only the tools their work needs, and your own session
   doesn't get the tools that those agents alone use. Your own rules win here too.
 
@@ -1447,8 +1450,8 @@ The plugin reads some of your agent's own files on your machine:
   idle, and whether you typed the message that started the work. `/pc reflect` also has agents read
   the messages you typed, as [What you keep telling your agents](#what-you-keep-telling-your-agents)
   describes.
-- **Its instruction files,** such as `~/.claude/CLAUDE.md`, which an agent of `/pc reflect` or
-  `/pc rules` reads beside your rules.
+- **Its instruction files,** such as `~/.claude/CLAUDE.md` and those in `~/.claude/rules/`, which an
+  agent of `/pc reflect` or `/pc rules` reads beside your rules.
 - **Its permission settings, and the command that started it,** to see whether you would be asked,
   and whether a rule of yours comes first.
 - **The notes Claude Code keeps of its own,** in `~/.claude/projects/`, which `rules.mjs memory`

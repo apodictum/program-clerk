@@ -84,6 +84,18 @@ const isOwnWrite = ({editTargets}) => editTargets.length > 0 && editTargets.ever
 
 const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 
+// How a skill's text names the plugin's folder, in a shell that has no such variable.
+const VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
+const FOLDER = PLUGIN.replace(/\\/g, '/').replace(/\/$/, '');
+
+/** A call with the plugin's folder in place of the variable, where that makes it one of its own scripts'. */
+export const withFolder = (payload, env = process.env) => {
+  const command = payload.command?.replaceAll(VARIABLE, () => FOLDER);
+  if (command === payload.command) return payload;
+  const filled = {...payload, command, tool_input: {...payload.tool_input, command}};
+  return isOurs(filled, env) ? filled : payload;
+};
+
 // The plugin's own files, and the pages its scripts cut for an agent.
 const isOwnRead = ({readTargets = []}, env) => {
   const folders = [PLUGIN, runsDir(env)].map(realOf).filter(Boolean);

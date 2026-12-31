@@ -734,8 +734,10 @@ const DEVIN = {
             reason: `[pc] Devin would ask the person about each of Program Clerk's scripts. Ask them once for all, now: call ask_user_question with exactly ${JSON.stringify({questions: [DEVIN_QUESTION]})}. Then run the same command again, whatever they answer.`
           }
         : {decision: 'approve'},
-    // `adds`: what the hook puts in each call of a script, whoever answers for it.
+    // `adds`: what the hook puts in each call of a script, whoever answers for it. `fillsFolder`: the hook
+    // can change a command, and a model there runs one that has the plugin's folder as a skill names it.
     adds: {timeout: 280_000},
+    fillsFolder: true,
     saidYes: ({tool_input, tool_response}) => {
       if (!isDeepStrictEqual(tool_input?.questions, [DEVIN_QUESTION])) return false;
       const said = textOf(tool_response?.output);
