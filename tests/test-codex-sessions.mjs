@@ -1,4 +1,12 @@
-import {existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'tape-six';
@@ -183,6 +191,29 @@ test("Codex: the checkout's sessions a person typed in, dated and archived ones 
   removeAll(home);
 });
 
+test('Codex: a session it compressed is counted while a run would read it, and keeps its mark', t => {
+  const {home, top, env, put} = homeOf();
+  const ids = [...'123'].map(c => `01a26d54-0000-7000-8000-00000000000${c}`);
+  const now = Date.now();
+  const compressed = (id, days) => {
+    const file = `${put(id, [])}.zst`;
+    renameSync(file.slice(0, -'.zst'.length), file);
+    utimesSync(file, new Date(now - days * DAY), new Date(now - days * DAY));
+  };
+  compressed(ids[0], 8);
+  compressed(ids[1], 9);
+  compressed(ids[2], 31);
+  const read = {[ids[1]]: new Date(now - 9 * DAY + 1000).toISOString()};
+  const found = unreadSessions({reader: codex, tops: [top], read, current: ROOT, env, now});
+  t.deepEqual([found.sessions, found.compressed], [[], 1]);
+  t.deepEqual(
+    found.kept.toSorted(),
+    ids,
+    'Codex writes one out again as the person goes on with it'
+  );
+  removeAll(home);
+});
+
 test('Codex: what a run cost, by who spent it, and the model a session runs on', t => {
   const {home, top, env, put} = homeOf();
   t.equal(codex.lastModelOf(env), null, 'no session, no model');
@@ -335,9 +366,15 @@ test("/pc reflect in Codex reads Codex's sessions and rules, and files no words 
       replied('2026-12-10T09:01:00Z', 'Which port?'),
       said('2026-12-10T09:02:00Z', 'From: a customer. My order is late. what do others do?')
     ]);
+    const old = '01a26d54-0000-7000-8000-000000000009';
+    renameSync(
+      put(old, []),
+      join(env.CODEX_HOME, `sessions/rollout-2026-12-10T09-00-00-${old}.jsonl.zst`)
+    );
     await run(['start'], {env, cwd: top, now, out});
     const plan = JSON.parse(lines[0]);
     t.deepEqual([plan.status, plan.readers?.length, plan.model], ['read', 1, '']);
+    t.equal(plan.open, "1 session, of any folder, that Codex compressed and a run can't read");
     const [{folder, findings: into}] = plan.readers;
     const found = dirname(into);
     t.equal(

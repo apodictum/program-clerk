@@ -85,12 +85,13 @@ export const unreadSessions = ({reader, tops, read, current, env, now = Date.now
   const sessions = [];
   const kept = [];
   const seen = new Set();
+  const isUnread = ({id, changed}) =>
+    now - changed <= PAST_MS && new Date(changed).toISOString() > (read[id] ?? '');
   let open = 0;
   for (const session of reader.sessionsFor(tops, env)) {
     const {id, changed} = session;
     kept.push(id);
-    if (id === current || now - changed > PAST_MS) continue;
-    if (new Date(changed).toISOString() <= (read[id] ?? '')) continue;
+    if (id === current || !isUnread(session)) continue;
     const lines = reader.read(session, tops, env);
     if (lines === null) continue;
     if (now - changed < OPEN_MS) {
@@ -104,5 +105,7 @@ export const unreadSessions = ({reader, tops, read, current, env, now = Date.now
     });
     if (turns.length) sessions.push({id, turns, changed: new Date(changed).toISOString()});
   }
-  return {sessions, kept, open};
+  const compressed = (reader.compressed?.(env) ?? []).filter(({id}) => !kept.includes(id));
+  kept.push(...compressed.map(({id}) => id));
+  return {sessions, kept, open, compressed: compressed.filter(isUnread).length};
 };

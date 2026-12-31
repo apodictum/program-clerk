@@ -223,9 +223,13 @@ const start = async ({opts, env, cwd, now}) => {
   const sessions = fitting(found.sessions);
   const turns = sessions.flatMap(s => s.turns);
   const waiting = found.sessions.flatMap(s => s.turns).length - turns.length;
-  const open = found.open
-    ? `${plural(found.open, 'session')} still open, left for a later run`
-    : '';
+  const open = [
+    found.open && `${plural(found.open, 'session')} still open, left for a later run`,
+    found.compressed &&
+      `${plural(found.compressed, 'session')}, of any folder, that ${reader.name} compressed and a run can't read`
+  ]
+    .filter(Boolean)
+    .join('; ');
   if (turns.length === 0) {
     const since = state.last ? ` since the last run, on ${dayOf(state.last.at)}` : '';
     return {status: 'none', said: `No message of yours to read here${since}.`, open};

@@ -21,7 +21,10 @@ const FORK_MS = 1000;
 
 const homeOf = env => env.CODEX_HOME || join(homeFolderOf(env), '.codex');
 
-const filesFor = (_, env) =>
+// By a setting that is off as Codex comes, a rollout is compressed a week after its last change.
+const COMPRESSED = /^rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl\.zst$/;
+
+const filesOf = (form, env) =>
   ['sessions', 'archived_sessions'].flatMap(folder => {
     const root = join(homeOf(env), folder);
     let names;
@@ -31,10 +34,12 @@ const filesFor = (_, env) =>
       return [];
     }
     return names.flatMap(name => {
-      const id = ROLLOUT.exec(name.replace(/\\/g, '/').split('/').pop())?.[1];
+      const id = form.exec(name.replace(/\\/g, '/').split('/').pop())?.[1];
       return id ? [{id, file: join(root, name)}] : [];
     });
   });
+
+const filesFor = (_, env) => filesOf(ROLLOUT, env);
 
 // The session's own description, from its first line alone: most rollouts are another folder's.
 const metaOf = file => {
@@ -193,6 +198,7 @@ export const sessions = {
   name: 'Codex',
   command: '$program-clerk:pc',
   sessionsFor: (tops, env) => filesFor(tops, env).map(filed),
+  compressed: env => filesOf(COMPRESSED, env).map(filed),
   read,
   isPersons: ({file}, tops) => isOf(metaOf(file), tops),
   marksPastes: false,

@@ -247,6 +247,13 @@ test('Copilot: what a run cost, by who spent it, and the model a session runs on
     'stub/gpt-5.6-terra',
     "in an agent's shell, the session's"
   );
+  put(ROOT, [onModel('09:00:00', 'stub/gpt-5.6-terra')], {name: 'events.1.jsonl'});
+  put(ROOT, [row(at('09:06:00'), 'session.journal_link', {previousFile: 'events.1.jsonl'})]);
+  t.equal(
+    copilot.lastModelOf(env)?.model,
+    'stub/gpt-5.6-terra',
+    'named before the log went on in a new file'
+  );
   removeAll(home);
 });
 

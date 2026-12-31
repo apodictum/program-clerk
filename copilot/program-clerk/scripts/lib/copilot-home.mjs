@@ -1,6 +1,15 @@
 // Copilot CLI's own folder, where each session has one of its name, with its log in it.
 
-import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  statSync
+} from 'node:fs';
 import {join} from 'node:path';
 import {homeFolderOf} from './home-folder.mjs';
 import {processAbove} from './process-above.mjs';
@@ -10,6 +19,42 @@ const LIVE_MS = 3600_000;
 export const copilotHomeOf = env => env.COPILOT_HOME || join(homeFolderOf(env), '.copilot');
 
 export const sessionsDirOf = env => join(copilotHomeOf(env), 'session-state');
+
+const BLOCK_BYTES = 1_048_576;
+
+/** Whether a file holds `text`, looked for from its end, `block` bytes at a time; no where it can't be opened. */
+export const hasText = (file, text, block = BLOCK_BYTES) => {
+  let fd;
+  try {
+    fd = openSync(file, 'r');
+  } catch {
+    return false;
+  }
+  try {
+    const {size} = fstatSync(fd);
+    // How far a match that starts in a block can reach into the next.
+    const over = Buffer.byteLength(text) - 1;
+    const bytes = Buffer.alloc(Math.min(size, block + over));
+    for (let start = size; start > 0;) {
+      const end = Math.min(size, start + over);
+      start = Math.max(0, start - block);
+      if (bytes.subarray(0, readSync(fd, bytes, 0, end - start, start)).includes(text)) return true;
+    }
+    return false;
+  } finally {
+    closeSync(fd);
+  }
+};
+
+// A long log goes on in a new `events.jsonl`, and the file before it stays beside it under a number.
+const LOG = /^events(?:\.\d+)?\.jsonl$/;
+
+const logsIn = folder =>
+  readdirSync(folder)
+    .filter(name => LOG.test(name))
+    .sort()
+    .reverse()
+    .map(name => join(folder, name));
 
 const roots = new Map();
 
@@ -29,18 +74,18 @@ export const copilotSessionOf = (id, env = process.env, now = Date.now()) => {
   } catch {
     return id;
   }
-  const logs = names.flatMap(name => {
-    const file = join(dir, name, 'events.jsonl');
+  const live = names.flatMap(name => {
     try {
-      const changed = statSync(file).mtimeMs;
-      return now - changed < LIVE_MS ? [{name, file, changed}] : [];
+      const changed = statSync(join(dir, name, 'events.jsonl')).mtimeMs;
+      return now - changed < LIVE_MS ? [{name, changed}] : [];
     } catch {
       return [];
     }
   });
-  const root = logs
+  // An agent at work wrote among the last rows of its session's log.
+  const root = live
     .toSorted((a, b) => b.changed - a.changed)
-    .find(({file}) => readFileSync(file, 'utf8').includes(`"${id}"`))?.name;
+    .find(({name}) => logsIn(join(dir, name)).some(file => hasText(file, `"${id}"`)))?.name;
   if (root === undefined) return id;
   roots.set(key, root);
   return root;

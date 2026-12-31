@@ -78,9 +78,10 @@ const isPersons = ({file}, tops) =>
 // ── models and tokens ───────────────────────────────────────────────────
 
 const lastModelOf = env => {
-  const last = rowsOf(fileOf(sessionOf(env), env), /"type":"session\.model_change"/).findLast(
-    ({agentId, data}) => !agentId && typeof data?.newModel === 'string'
-  );
+  const last = journalOf(
+    fileOf(sessionOf(env), env),
+    /"type":"session\.(?:model_change|journal_link)"/
+  ).findLast(({agentId, data}) => !agentId && typeof data?.newModel === 'string');
   return last === undefined ? null : {model: last.data.newModel, at: last.timestamp};
 };
 

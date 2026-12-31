@@ -1128,7 +1128,9 @@ back.
   Codex session with `codex queue`.
 - **In Codex,** your answer to the list counts when you type it in Codex's terminal or its editor
   extension. Another editor's client can send it with no sign that you typed it: then answer in the
-  terminal, in the same session, which `codex resume` opens.
+  terminal, in the same session, which `codex resume` opens. A run can't read a session that Codex
+  compressed, which Codex does a week after its last change if you turn on
+  `local_thread_store_compression`. It tells you how many it left out.
 
 With more than one agent, run it in each: a run reads the sessions of the agent you type it in, and
 sends them to that agent's model alone.

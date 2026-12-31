@@ -6,6 +6,7 @@
 // `isPersons`: whether a person typed in one there, by the little that says so. `command`: how a
 // person types the plugin's `/pc`. `marksPastes`: the lines leave out what the person pasted, so a quote of them is theirs to share.
 // `lacks`, where a reader needs more than any Node: what is missing here, in a sentence, '' for nothing.
+// `compressed`, where a harness compresses old sessions: the ones no reader here opens, as `sessionsFor` has them.
 // `keeps`, where a harness has apps whose sessions are elsewhere: whether this session is one it reads.
 // `usageSince` a time in the session a script runs in, null where the harness keeps no tokens, and
 // `lastModelOf` it.

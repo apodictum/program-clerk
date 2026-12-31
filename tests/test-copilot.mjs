@@ -1,12 +1,13 @@
 // With the payloads Copilot CLI 1.0.124 sent its probe.
 
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test from 'tape-six';
 import {copilotAgent, copilotFile} from '../copilot-agents.mjs';
 import {holderOf, sessionOf, sessionTagOf} from '../plugins/program-clerk/scripts/lib/common.mjs';
+import {hasText} from '../plugins/program-clerk/scripts/lib/copilot-home.mjs';
 import {harnessOf} from '../plugins/program-clerk/scripts/lib/harness.mjs';
 import {
   fakeServer,
@@ -272,13 +273,10 @@ test("the package's hooks with Copilot's payloads: the start's context, a second
       '80257cbe-913f-454b-9611-b00ca03194fb',
       '0562b03e-1da7-4f3f-ac5c-43164b62c11c'
     ];
-    const logOf = (session, rows) => {
+    const logOf = (session, rows, name = 'events.jsonl') => {
       const folder = join(home, 'copilot', 'session-state', session);
       mkdirSync(folder, {recursive: true});
-      writeFileSync(
-        join(folder, 'events.jsonl'),
-        rows.map(row => JSON.stringify(row) + '\n').join('')
-      );
+      writeFileSync(join(folder, name), rows.map(row => JSON.stringify(row) + '\n').join(''));
     };
     logOf(S2, [{type: 'session.start', data: {sessionId: S2}}]);
     logOf(S1, [
@@ -311,6 +309,15 @@ test("the package's hooks with Copilot's payloads: the start's context, a second
       nested,
       'an id no log holds stands for itself'
     );
+    // A long log goes on in a new file, and the agent works on.
+    const early = 'b1f0c2d3-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+    logOf(S1, [{type: 'subagent.started', data: {}, agentId: early}], 'events.1.jsonl');
+    logOf(S1, [{type: 'session.journal_link', data: {previousFile: 'events.1.jsonl'}}]);
+    t.equal(
+      sessionOf({COPILOT_AGENT_SESSION_ID: early, COPILOT_HOME: inAgent.COPILOT_HOME}),
+      S1,
+      "one whose start stands in the log's earlier file"
+    );
 
     r = await runHook(
       fromPackage('lease-release.mjs'),
@@ -321,6 +328,33 @@ test("the package's hooks with Copilot's payloads: the start's context, a second
     t.equal(server.holderOf(key), '', 'sessionEnd releases it');
   } finally {
     await server.close();
+    removeAll(home);
+  }
+});
+
+test('a log is searched from its end, whatever stands at the edge of a block', t => {
+  const home = scratch();
+  const file = join(home, 'events.jsonl');
+  const text = '"0562b03e-1da7"';
+  try {
+    for (const [before, after] of [
+      ['', ''],
+      ['é'.repeat(9), ''],
+      ['', '\n{}\n'],
+      ['{"a":1}\n', '\n{"b":"é"}\n']
+    ]) {
+      writeFileSync(file, before + text + after);
+      const size = statSync(file).size;
+      const missed = Array.from({length: size + 2}, (_, i) => i + 1).filter(
+        block => !hasText(file, text, block)
+      );
+      t.deepEqual(missed, [], JSON.stringify([before, after]));
+      t.notOk(hasText(file, '"0562b03e-1da8"', 4));
+    }
+    writeFileSync(file, '');
+    t.notOk(hasText(file, text));
+    t.notOk(hasText(join(home, 'none.jsonl'), text));
+  } finally {
     removeAll(home);
   }
 });
