@@ -399,7 +399,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
   one starts where the stored one ended (`openCollection`, `lib/github.mjs`). Any other part that
   fails keeps what the baseline holds (`section`), and one never read yet is named in the snapshot's
   `unread`, which `diff` compares with nothing. The parts stay objects, since claude-config walks
-  them.
+  them. The parts are read side by side, and one gate holds a collection's calls (`gated`,
+  `lib/pool.mjs`): `CALLS_AT_ONCE` for a person who waits, and one at a time for a sweep.
 - **A link to the account's pages names the app `GET /system/app` answers with** (`appOf`); any
   other answer leaves the page named with no link, never an address guessed from the API's.
 - **Every folder the plugin keeps on the machine has a bound.** A folder that gains a file a

@@ -1,6 +1,7 @@
 // Every call to GitHub is a read.
 
 import {execFile} from 'node:child_process';
+import {gated} from './pool.mjs';
 import {storedRecord} from './stored-names.mjs';
 
 const TEXT = 'text/plain; charset=utf-8';
@@ -46,10 +47,14 @@ export const cliError = (r, route, body = r.out, tool = 'gh') => {
   return Object.assign(new Error(message), {status, route});
 };
 
+// A later look mostly needs the first page alone, and GitHub answers a smaller one sooner.
+const DISCUSSIONS_A_PAGE = 50;
+const DISCUSSION_PAGES_MAX = 10;
+
 // Discussions exist only on GraphQL; the query is fixed text, so the guard below keeps it a read.
 const DISCUSSIONS_QUERY = `query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    discussions(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+    discussions(first: ${DISCUSSIONS_A_PAGE}, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number title url body createdAt updatedAt closed isAnswered
@@ -85,6 +90,32 @@ const DISCUSSION_QUERY = `query($owner: String!, $name: String!, $number: Int!) 
 const CURSOR_PAGES_MAX = 20;
 const LIST_PAGES_MAX = 50;
 
+// How many calls a collection for a person who waits makes at once. GitHub asks for few, and a sweep, which
+// reads several repositories at once, makes one a repository.
+export const CALLS_AT_ONCE = 4;
+
+/**
+ * A list read by the numbers of its pages, `page(n)` answering `{body, more}`: the pages that `expected` items
+ * fill at once, then one by one while more follow. A walk that `max` pages stop calls `onCut` with how many
+ * it read; a body that is no list is the answer.
+ */
+export const walkPages = async (page, {size, max, expected = 0, onCut = () => {}}) => {
+  const all = [];
+  let read = 0;
+  let ahead = Math.min(max, Math.max(1, Math.ceil(expected / size)));
+  while (read < max) {
+    const from = read + 1;
+    const pages = await Promise.all(Array.from({length: ahead}, (_, i) => page(from + i)));
+    read += ahead;
+    ahead = 1;
+    if (!Array.isArray(pages[0].body)) return pages[0].body;
+    for (const {body} of pages) all.push(...body);
+    if (!pages.at(-1).more) return all;
+  }
+  onCut(all.length);
+  return all;
+};
+
 // Every call names its host: `gh api` never takes it from the checkout's remote, and with no
 // `--hostname` it goes to whichever host the person configured alone.
 export const GITHUB_HOST = 'github.com';
@@ -100,9 +131,8 @@ export const parsed = text => (text ? JSON.parse(text, inUtc) : null);
 /** A forge CLI's `api` reads at `host`: `gh`'s, or another whose `api` takes the same arguments. */
 export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
   const at = ['--hostname', host];
-  // Walks `page=` until a short page, never `--paginate`, whose output shape depends on gh's version. A
-  // walk that the page cap stops calls `onCut` with how many it read.
-  const api = async (route, {paginate = false, headers = [], onCut = () => {}} = {}) => {
+  // Walks `page=` until a short page, never `--paginate`, whose output shape depends on gh's version.
+  const api = async (route, {paginate = false, headers = [], ...walk} = {}) => {
     const sep = route.includes('?') ? '&' : '?';
     const page = async n => {
       const argv = ['api', ...at];
@@ -113,15 +143,11 @@ export const readerOf = (gh, host = GITHUB_HOST, tool = 'gh') => {
       return parsed(r.out);
     };
     if (!paginate) return page(1);
-    const all = [];
-    for (let n = 1; n <= LIST_PAGES_MAX; ++n) {
-      const chunk = await page(n);
-      if (!Array.isArray(chunk)) return chunk;
-      all.push(...chunk);
-      if (chunk.length < 100) return all;
-    }
-    onCut(all.length);
-    return all;
+    const listed = async n => {
+      const body = await page(n);
+      return {body, more: body?.length === 100};
+    };
+    return walkPages(listed, {size: 100, max: LIST_PAGES_MAX, ...walk});
   };
 
   // The alert lists reject `page=`, and the advisories' ignores it, so these follow the Link header;
@@ -324,6 +350,15 @@ export const keepOpen = (items, baseline) => {
     if (!items[n] && old.state === 'open') items[n] = old;
 };
 
+// The discussions `records` of a walk that stopped early, with the stored ones it did not reach: the newest, as
+// many as a whole walk holds, so that one finds none it did not know.
+const withStored = (records, held) =>
+  Object.fromEntries(
+    Object.entries({...held, ...records})
+      .sort(([, a], [, b]) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, DISCUSSION_PAGES_MAX * DISCUSSIONS_A_PAGE)
+  );
+
 /** A closed item the baseline holds, kept 90 days: a late comment on it stays a delta, not "new". */
 export const keepClosed = (items, baseline, now) => {
   const keepAfter = new Date(now - 90 * DAY_MS).toISOString();
@@ -448,20 +483,19 @@ export const failedEntry = (named, err) => ({
 // Beside GitHub, a forge's collection reads the comments of what moved alone. An item that has not moved
 // keeps what was read of it, and a first collection, which reports no movement, reads none.
 export const commentScan = ({baseline, guard}) => {
-  let scanned = 0;
+  const reads = [];
   return {
-    // `read` answers what it fills in of the record.
-    fill: async (record, old, where, read) => {
+    // `read` answers what it fills in of the record, once `run` is called.
+    plan: (record, old, where, read) => {
       if (record.comments === 0) record.ownerCommented = false;
       else if (old && old.updatedAt === record.updatedAt) {
         record.lastComment = old.lastComment ?? null;
         record.ownerCommented = old.ownerCommented ?? null;
-      } else if (baseline && scanned < LEAN_SCAN_CAP) {
-        ++scanned;
-        Object.assign(record, await guard(where, read, {}));
-      }
+      } else if (baseline && reads.length < LEAN_SCAN_CAP)
+        reads.push(async () => Object.assign(record, await guard(where, read, {})));
     },
-    isCapped: () => scanned >= LEAN_SCAN_CAP
+    run: () => Promise.all(reads.map(read => read())),
+    isCapped: () => reads.length >= LEAN_SCAN_CAP
   };
 };
 
@@ -573,7 +607,7 @@ const readRepo = async ({
   server = false,
   lean = false,
   fresh = false,
-  gh = runGh,
+  gh,
   now = Date.now()
 }) => {
   const {api, cursor, graphql} = readerOf(gh, host);
@@ -629,26 +663,36 @@ const readRepo = async ({
   const publicOnes = held =>
     isOpted ? held : Object.fromEntries(Object.entries(held).filter(([, a]) => a.publishedAt));
   // GitHub answers 404 for a private repository's advisories, and Enterprise Server has none.
-  const advisories =
-    repoMeta.private || server ? {} : await section('advisories', readAdvisories, publicOnes);
+  const advisoriesNow = () =>
+    repoMeta.private || server ? {} : section('advisories', readAdvisories, publicOnes);
 
   // A reaction never bumps updated_at, so a full collection reads every open item; a lean one with
   // a baseline reads only what moved. `fresh` reads the open list whole again, dropping a thread
   // deleted or moved to another repository.
   const readOpen = !lean || !baseline || fresh;
-  const raw = new Map();
-  const add = async (where, query) => {
-    const list = await api(`${R}/issues?${query}`, {paginate: true, onCut: cut(where)});
-    for (const it of list) raw.set(it.number, it);
-  };
-  if (readOpen) await add('issues:open', 'state=open');
-  await add('issues:since', `state=all&since=${encodeURIComponent(asked)}`);
-
-  const items = {};
+  const listOf = (where, query, expected) =>
+    api(`${R}/issues?${query}`, {paginate: true, onCut: cut(where), expected});
   const scanCap = lean ? LEAN_SCAN_CAP : COMMENT_SCAN_CAP;
-  const scanOrder = [...raw.values()].sort((a, b) => b.comments - a.comments);
-  let scanned = 0;
-  for (const it of scanOrder) {
+  // `{items, scans}`: the threads, and the reads of their comments still to run.
+  const readThreads = async () => {
+    const lists = await Promise.all([
+      readOpen ? listOf('issues:open', 'state=open', meta.openIssues) : [],
+      listOf('issues:since', `state=all&since=${encodeURIComponent(asked)}`)
+    ]);
+    const raw = new Map(lists.flat().map(it => [it.number, it]));
+    const items = {};
+    const scans = [];
+    for (const it of [...raw.values()].sort((a, b) => b.comments - a.comments)) {
+      const record = threadOf(it);
+      items[it.number] = record;
+      const scan = commentsOf(it, record);
+      if (scan !== null && scans.length < scanCap) scans.push(scan);
+    }
+    if (!readOpen) keepOpen(items, baseline);
+    keepClosed(items, baseline, now);
+    return {items, scans};
+  };
+  const threadOf = it => {
     const isPr = Boolean(it.pull_request);
     const record = {
       isPr: isPr,
@@ -673,6 +717,11 @@ const readRepo = async ({
       htmlUrl: it.html_url
     };
     if (isPr) record.draft = Boolean(it.draft);
+    return record;
+  };
+  // Fills in what needs no read of the thread's comments, and answers that read, or null for none.
+  const commentsOf = (it, record) => {
+    const {isPr} = record;
     const old = baseline?.items?.[it.number];
     // A lean collection, `/pickup`'s, reads an item's comments only when it moved, and a first one
     // reads none, since it reports no movement: what was read of an unmoved item still holds.
@@ -680,46 +729,37 @@ const readRepo = async ({
     if (record.comments === 0 && !isPr) {
       record.commentReactions = 0;
       record.ownerCommented = false;
-    } else if (unmoved) {
+      return null;
+    }
+    if (unmoved) {
       record.reviewComments = old?.reviewComments ?? (isPr ? null : 0);
       record.commentReactions = old?.commentReactions ?? null;
       record.lastComment = old?.lastComment ?? null;
       record.ownerCommented = old?.ownerCommented ?? null;
-    } else if (scanned < scanCap) {
-      ++scanned;
-      const comments = await guard(
-        `comments:#${it.number}`,
-        () => api(`${R}/issues/${it.number}/comments`, {paginate: true}),
-        null
-      );
-      const reviews = isPr
-        ? await guard(
-            `review-comments:#${it.number}`,
-            () => api(`${R}/pulls/${it.number}/comments`, {paginate: true}),
-            null
-          )
-        : [];
-      if (comments && reviews) {
-        record.reviewComments = reviews.length;
-        record.commentReactions = [...comments, ...reviews].reduce(
-          (s, c) => s + (c.reactions?.total_count ?? 0),
-          0
-        );
-        record.lastComment = latestComment([...comments, ...reviews]);
-        record.ownerCommented = [...comments, ...reviews].some(c => c.user?.login === ghUser);
-      }
+      return null;
     }
-    items[it.number] = record;
-  }
-  if (!readOpen) keepOpen(items, baseline);
-  keepClosed(items, baseline, now);
+    const read = (where, route) =>
+      guard(`${where}:#${it.number}`, () => api(`${R}/${route}`, {paginate: true}), null);
+    return async () => {
+      const [comments, reviews] = await Promise.all([
+        read('comments', `issues/${it.number}/comments`),
+        isPr ? read('review-comments', `pulls/${it.number}/comments`) : []
+      ]);
+      if (!comments || !reviews) return;
+      const posts = [...comments, ...reviews];
+      record.reviewComments = reviews.length;
+      record.commentReactions = posts.reduce((s, c) => s + (c.reactions?.total_count ?? 0), 0);
+      record.lastComment = latestComment(posts);
+      record.ownerCommented = posts.some(c => c.user?.login === ghUser);
+    };
+  };
 
   const ownIn = (posts, total) =>
     posts.some(c => c.viewerDidAuthor) ? true : posts.length < total ? null : false;
-  const discussionOf = async d => {
+  const discussionOf = d => {
     const {nodes, totalCount} = d.comments;
     const replies = nodes.reduce((sum, c) => sum + c.replies.totalCount, 0);
-    const record = {
+    return {
       title: d.title,
       excerpt: excerptOf(d.body),
       closed: d.closed,
@@ -740,13 +780,17 @@ const readRepo = async ({
       ownerReacted: (d.reactionGroups ?? []).some(g => g.viewerHasReacted),
       url: d.url
     };
+  };
+  // As `commentsOf` does for a thread: the replies are read whole for a discussion that moved.
+  const repliesOf = (d, record) => {
     const old = baseline?.discussions?.[d.number];
-    if (replies === 0 || !baseline) return record;
+    if (record.replies === 0 || !baseline) return null;
     if (old?.updatedAt === d.updatedAt) {
       record.lastComment = old.lastComment ?? null;
       record.ownerCommented = old.ownerCommented ?? null;
-    } else if (scanned < scanCap) {
-      ++scanned;
+      return null;
+    }
+    return async () => {
       const posts = await guard(
         `replies:#${d.number}`,
         async () =>
@@ -755,29 +799,51 @@ const readRepo = async ({
           ).repository.discussion.comments.nodes.flatMap(c => [c, ...c.replies.nodes]),
         null
       );
-      if (posts) {
-        record.lastComment = latestComment(posts);
-        record.ownerCommented = ownIn(posts, totalCount + replies);
-      }
-    }
-    return record;
+      if (!posts) return;
+      record.lastComment = latestComment(posts);
+      record.ownerCommented = ownIn(posts, record.comments + record.replies);
+    };
   };
+  // The newest come first, so a collection that reads only what moved stops at the first page that reaches
+  // past its window, and carries the rest, as it does the threads.
+  const stopsEarly = !readOpen && !baseline.unread?.includes('discussions');
+  let replyScans = [];
   const readDiscussions = async () => {
     const records = {};
+    const scans = [];
     let after = null;
-    for (let page = 0; page < 5; ++page) {
-      const conn = (await graphql(DISCUSSIONS_QUERY, {owner, name, after})).repository.discussions;
-      for (const d of conn.nodes) records[d.number] = await discussionOf(d);
-      if (!conn.pageInfo.hasNextPage) break;
-      after = conn.pageInfo.endCursor;
+    let isWhole = false;
+    for (let page = 0; page < DISCUSSION_PAGES_MAX; ++page) {
+      const {nodes, pageInfo} = (await graphql(DISCUSSIONS_QUERY, {owner, name, after})).repository
+        .discussions;
+      for (const d of nodes) {
+        const record = discussionOf(d);
+        records[d.number] = record;
+        const scan = repliesOf(d, record);
+        if (scan !== null) scans.push(scan);
+      }
+      isWhole = !pageInfo.hasNextPage;
+      if (isWhole || (stopsEarly && nodes.at(-1)?.updatedAt < asked)) break;
+      after = pageInfo.endCursor;
     }
-    return records;
+    replyScans = scans;
+    return isWhole ? records : withStored(records, baseline?.discussions ?? {});
   };
-  const discussions = meta.hasDiscussions ? await section('discussions', readDiscussions) : {};
+  // Comments first: the replies are read with what the threads leave of the cap.
+  const readPosts = async () => {
+    const talks = meta.hasDiscussions ? section('discussions', readDiscussions) : {};
+    const {items, scans} = await readThreads();
+    const comments = Promise.all(scans.map(scan => scan()));
+    const discussions = await talks;
+    const replies = replyScans.slice(0, scanCap - scans.length);
+    await Promise.all([comments, ...replies.map(scan => scan())]);
+    return {items, discussions, isCapped: scans.length + replies.length >= scanCap};
+  };
 
-  let forks = baseline?.forks ?? null;
-  if (!lean && (!forks || meta.forks !== baseline?.meta?.forks))
-    forks = await guard(
+  const heldForks = baseline?.forks ?? null;
+  const readForks = () => {
+    if (lean || (heldForks && meta.forks === baseline?.meta?.forks)) return heldForks;
+    return guard(
       'forks',
       async () =>
         (await api(`${R}/forks?sort=newest`, {paginate: true})).map(f => ({
@@ -785,19 +851,25 @@ const readRepo = async ({
           fullName: f.full_name,
           createdAt: f.created_at
         })),
-      forks
+      heldForks
     );
+  };
   // A watcher subscribes to notifications, so a spam account watching is worth a name; a star is not.
-  let watchers = baseline?.watchers ?? null;
-  if (!lean && (!watchers || meta.watchers !== baseline?.meta?.watchers))
-    watchers = await guard(
+  const heldWatchers = baseline?.watchers ?? null;
+  const readWatchers = () => {
+    if (lean || (heldWatchers && meta.watchers === baseline?.meta?.watchers)) return heldWatchers;
+    return guard(
       'watchers',
       async () => (await api(`${R}/subscribers`, {paginate: true})).map(u => u.login ?? null),
-      watchers
+      heldWatchers
     );
-  let stars = baseline?.stars ?? null;
-  if (starLogins && (!stars || meta.stars !== baseline?.meta?.stars))
-    stars = await guard(
+  };
+  const heldStars = baseline?.stars ?? null;
+  // Names not read now keep their count too, or the next sweep would see nobody new.
+  if (!starLogins && heldStars) meta.stars = baseline.meta?.stars ?? meta.stars;
+  const readStars = () => {
+    if (!starLogins || (heldStars && meta.stars === baseline?.meta?.stars)) return heldStars;
+    return guard(
       'stars',
       async () =>
         (
@@ -806,14 +878,12 @@ const readRepo = async ({
             headers: ['Accept: application/vnd.github.star+json']
           })
         ).map(s => s.user?.login ?? null),
-      stars
+      heldStars
     );
-  // Names not read now keep their count too, or the next sweep would see nobody new.
-  if (!starLogins && stars) meta.stars = baseline.meta?.stars ?? meta.stars;
+  };
 
-  const releases = await section('releases', async () =>
-    Object.fromEntries((await api(`${R}/releases?per_page=30`)).map(r => [r.id, releaseOf(r)]))
-  );
+  const readReleases = async () =>
+    Object.fromEntries((await api(`${R}/releases?per_page=30`)).map(r => [r.id, releaseOf(r)]));
 
   // A count that this login can't read, or this look didn't get, stands as another left it, with its date.
   const alertSet = async (kind, route, severity) => {
@@ -829,17 +899,16 @@ const readRepo = async ({
         : {...held, asOf: held.asOf ?? baseline.collectedAt};
     }
   };
-  const alerts = {
-    dependabot: await alertSet(
-      'dependabot',
-      `${R}/dependabot/alerts?state=open`,
-      a => a.security_advisory?.severity
-    ),
-    codeScanning: await alertSet(
-      'codeScanning',
-      `${R}/code-scanning/alerts?state=open`,
-      a => a.rule?.severity
-    )
+  const readAlerts = async () => {
+    const [dependabot, codeScanning] = await Promise.all([
+      alertSet(
+        'dependabot',
+        `${R}/dependabot/alerts?state=open`,
+        a => a.security_advisory?.severity
+      ),
+      alertSet('codeScanning', `${R}/code-scanning/alerts?state=open`, a => a.rule?.severity)
+    ]);
+    return {dependabot, codeScanning};
   };
 
   // The branch's newest commit answers by its own runs: the list of a branch's runs can come back
@@ -891,38 +960,45 @@ const readRepo = async ({
     if (other) return ciOf(other, pullRequest);
     return unrun ?? ciOf(each.find(run => run.conclusion === 'success') ?? each[0], pullRequest);
   };
-  const ci = await guard(
-    'ci',
-    async () => {
-      const tip = await tipOf();
-      const own = tip === null ? [] : await branchRuns(`&head_sha=${tip}`);
-      if (own.length > 0) return ciOfCommit(own);
-      const runs = await branchRuns();
-      const head = runs[0] ?? null;
-      const merged = (
-        await api(`${R}/pulls?state=closed&base=${branch}&sort=updated&direction=desc&per_page=10`)
-      )
-        .filter(p => p.merged_at && (!head || p.merged_at > head.created_at))
-        .sort((a, b) => b.merged_at.localeCompare(a.merged_at));
-      for (const p of merged) {
-        const prRuns = await runsBy(`event=pull_request&head_sha=${p.head.sha}`);
-        if (prRuns.length > 0) return ciOfCommit(prRuns, {number: p.number, mergedAt: p.merged_at});
-      }
-      if (head) {
-        const last = await ciOfCommit(runs.filter(r => r.head_sha === head.head_sha));
-        return baseline?.ci?.updatedAt > last.updatedAt ? baseline.ci : last;
-      }
-      // Dependabot's and code scanning's workflows are `dynamic/`; a file of ours with no run is a miss.
-      const files = (await api(`${R}/actions/workflows?per_page=100`)).workflows
-        .filter(w => w.state === 'active' && w.path.startsWith('.github/workflows/'))
-        .map(w => w.path);
-      if (files.length > 0)
-        throw new Error(`no run found on ${meta.defaultBranch} for ${files.join(', ')}`);
-      return null;
-    },
-    baseline?.ci ?? null
-  );
+  const readCi = async () => {
+    const tip = await tipOf();
+    const own = tip === null ? [] : await branchRuns(`&head_sha=${tip}`);
+    if (own.length > 0) return ciOfCommit(own);
+    const runs = await branchRuns();
+    const head = runs[0] ?? null;
+    const merged = (
+      await api(`${R}/pulls?state=closed&base=${branch}&sort=updated&direction=desc&per_page=10`)
+    )
+      .filter(p => p.merged_at && (!head || p.merged_at > head.created_at))
+      .sort((a, b) => b.merged_at.localeCompare(a.merged_at));
+    for (const p of merged) {
+      const prRuns = await runsBy(`event=pull_request&head_sha=${p.head.sha}`);
+      if (prRuns.length > 0) return ciOfCommit(prRuns, {number: p.number, mergedAt: p.merged_at});
+    }
+    if (head) {
+      const last = await ciOfCommit(runs.filter(r => r.head_sha === head.head_sha));
+      return baseline?.ci?.updatedAt > last.updatedAt ? baseline.ci : last;
+    }
+    // Dependabot's and code scanning's workflows are `dynamic/`; a file of ours with no run is a miss.
+    const files = (await api(`${R}/actions/workflows?per_page=100`)).workflows
+      .filter(w => w.state === 'active' && w.path.startsWith('.github/workflows/'))
+      .map(w => w.path);
+    if (files.length > 0)
+      throw new Error(`no run found on ${meta.defaultBranch} for ${files.join(', ')}`);
+    return null;
+  };
 
+  const [{items, discussions, isCapped}, advisories, forks, watchers, stars, releases, alerts, ci] =
+    await Promise.all([
+      readPosts(),
+      advisoriesNow(),
+      readForks(),
+      readWatchers(),
+      readStars(),
+      section('releases', readReleases),
+      readAlerts(),
+      guard('ci', readCi, baseline?.ci ?? null)
+    ]);
   const withCve = unpublished.filter(a => a.cve_id).length;
   const noAlerts = Object.keys(alerts).filter(kind => alerts[kind].unavailable !== undefined);
   return closeCollection(opened, {
@@ -930,7 +1006,7 @@ const readRepo = async ({
     project,
     ghUser,
     readOpen,
-    isCapped: scanned >= scanCap,
+    isCapped,
     htmlUrl: repoMeta.html_url,
     meta,
     advisories,
@@ -960,9 +1036,11 @@ const readRepo = async ({
 // A private repository is read only when `isOptedIn` takes its address, or `tracked`. Resolves to the
 // entry a digest's `repos` holds; `{…, skipped: true, reason: 'private'}`; or
 // `{repo, project, error, events: [], summary}` when it could not be read.
-export const collectRepo = async options => {
+export const collectRepo = async ({gh = runGh, ...options}) => {
   try {
-    return await readRepo(options);
+    return await gated(options.lean ? CALLS_AT_ONCE : 1, run =>
+      readRepo({...options, gh: args => run(() => gh(args))})
+    );
   } catch (err) {
     return failedEntry({repo: `${options.owner}/${options.name}`, project: options.project}, err);
   }
@@ -1174,12 +1252,11 @@ export const digestOf = (
   }
 });
 
-// 'written', or 'unchanged' when the stored text is the same.
+// Answers 'written', which claude-config's sweep looks for.
 export const commitBaseline = async (api, entry) => {
   if (!entry?.snapshot) throw new TypeError(`${entry?.repo}: no snapshot to commit`);
   const path = baselinePath(entry.project, entry.forge);
   const text = `${JSON.stringify(entry.snapshot, null, 2)}\n`;
-  if ((await readText(api, path)) === text) return 'unchanged';
   const answer = await api(path, {method: 'PUT', body: text, contentType: TEXT});
   if (!isOk(answer)) throw failure('PUT', path, answer);
   return 'written';

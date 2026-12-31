@@ -361,6 +361,29 @@ test('a list longer than the walk reads is said to be cut', t =>
     t.equal(calls.filter(c => c.target.includes('issues?state=open')).length, 50);
   }));
 
+test('a first look asks at once for the pages that the open threads fill', t =>
+  withApp(async collect => {
+    const all = Array.from({length: 120}, (_, i) => issue(i + 1));
+    const pages = [];
+    let running = 0;
+    let most = 0;
+    const extra = {
+      'repos/org/app/issues?state=open': async route => {
+        const page = pageOf(route);
+        pages.push(page);
+        most = Math.max(most, ++running);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        --running;
+        const link = page < 3 ? linkTo(page + 1) : '';
+        return json(all.slice((page - 1) * 50, page * 50), {link});
+      }
+    };
+    // Its count of issues leaves the pull requests out.
+    const about = {open_issues_count: 70, open_pr_counter: 50};
+    const {snapshot} = await collect(routesOf({about, extra}));
+    t.deepEqual([pages, most, Object.keys(snapshot.items).length], [[1, 2, 3], 3, 120]);
+  }));
+
 test('the most-commented of what moved are read first, up to the cap', t =>
   withApp(async collect => {
     const {snapshot} = await collect(routesOf());

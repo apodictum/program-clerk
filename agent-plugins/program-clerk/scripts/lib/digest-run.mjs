@@ -152,6 +152,18 @@ const optedInOf = async (api, project) => {
     : [];
 };
 
+// A CLI's sign-in is asked about to place a host, to sign in, and to find an instance: each question goes to
+// it once.
+const askedOnce = run => {
+  const answers = new Map();
+  return args => {
+    if (args[0] !== 'auth') return run(args);
+    const question = args.join('\t');
+    if (!answers.has(question)) answers.set(question, run(args));
+    return answers.get(question);
+  };
+};
+
 // `{skipped}` with no remote a forge reads, `{problem}` when the forge's CLI is missing or signed
 // out, else `{run}`. `found` learns the forge and its host as soon as they are known, for a
 // collection the cap stops. `comparedWith` is when the baseline was collected, null for none.
@@ -168,7 +180,7 @@ export const collectCheckout = async ({
   fresh = false,
   found = {}
 }) => {
-  const cli = {gh, glab, gt, http, env};
+  const cli = {gh: askedOnce(gh), glab: askedOnce(glab), gt: askedOnce(gt), http, env};
   const target = top ? await placeRemote(forgeUrlOf(top), trackers, cli) : null;
   if (target === null) return {skipped: true};
   const {forge, host, path: repo, server} = target;

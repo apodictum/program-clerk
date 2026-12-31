@@ -3,6 +3,7 @@
 
 import {forgeTokenOf} from './forge-tokens.mjs';
 import {
+  CALLS_AT_ONCE,
   cliError,
   cliLogin,
   closeCollection,
@@ -16,8 +17,10 @@ import {
   parsed,
   privateEntry,
   releaseOf,
-  runGh
+  runGh,
+  walkPages
 } from './github.mjs';
+import {gated} from './pool.mjs';
 import {USER_AGENT} from './call.mjs';
 
 export const CODEBERG = 'codeberg.org';
@@ -63,22 +66,17 @@ export const readerOf = ({url, token}, http = fetch) => {
 };
 
 // A link tells only that more follows: an instance writes it from the address it is configured with, and the
-// token goes to the saved one alone, so each page is asked for there by its number. A walk that the page cap
-// stops calls `onCut` with how many it read.
+// token goes to the saved one alone, so each page is asked for there by its number.
 export const pagedApi =
   (get, base) =>
-  async (route, {paginate = false, onCut = () => {}} = {}) => {
+  async (route, {paginate = false, ...walk} = {}) => {
     if (!paginate) return (await get(base + route)).body;
-    const all = [];
     const first = `${base}${route}${route.includes('?') ? '&' : '?'}limit=${LIMIT}`;
-    for (let n = 1; n <= PAGES_MAX; ++n) {
+    const page = async n => {
       const {body, link} = await get(n === 1 ? first : `${first}&page=${n}`);
-      if (!Array.isArray(body)) return body;
-      all.push(...body);
-      if (!/\brel="next"/.test(link)) return all;
-    }
-    onCut(all.length);
-    return all;
+      return {body, more: /\brel="next"/.test(link)};
+    };
+    return walkPages(page, {size: LIMIT, max: PAGES_MAX, ...walk});
   };
 
 // `{login}`, `{problem: 'missing'}`, or `{problem: 'signed-out', message}`. Throws when the
@@ -179,72 +177,81 @@ const readRepo = async ({
     if (member) return 'MEMBER';
     return collaborator === null || member === null ? null : 'NONE';
   };
-  const associationOf = async user => {
+  const associationOf = user => {
     if (!user) return null;
     if (user === about.owner?.login) return 'OWNER';
-    if (!people.has(user)) people.set(user, await lookUp(user));
+    if (!people.has(user)) people.set(user, lookUp(user));
     return people.get(user);
   };
 
   // Issues and pull requests share one list and one count of numbers. With a baseline, only what
   // moved since it is read, so thousands of open threads fit /pickup's time; the rest is carried.
-  const raw = new Map();
-  const add = async (where, query) => {
-    const list = await api(`${R}/issues?${query}`, {paginate: true, onCut: cut(where)});
-    for (const it of list) raw.set(String(it.number), it);
-  };
-  if (readOpen) await add('issues:open', 'state=open');
-  await add('issues:since', `state=all&since=${encodeURIComponent(asked)}`);
-
-  const items = {};
-  const scan = commentScan(opened);
-  const scanOrder = [...raw].sort(([, a], [, b]) => (b.comments ?? 0) - (a.comments ?? 0));
-  for (const [key, it] of scanOrder) {
-    const pr = it.pull_request ?? null;
-    const record = {
-      isPr: pr !== null,
-      title: it.title,
-      excerpt: excerptOf(it.body),
-      state: pr?.merged ? 'merged' : it.state,
-      author: it.user?.login ?? null,
-      bot: BOT_NAME.test(it.user?.login ?? ''),
-      // Only a thread new since the baseline is filed, so only its author is looked up.
-      association: baseline && it.created_at >= asked ? await associationOf(it.user?.login) : null,
-      createdAt: it.created_at,
-      updatedAt: it.updated_at,
-      comments: it.comments ?? 0,
-      reviewComments: 0,
-      reactions: 0,
-      commentReactions: null,
-      lastComment: null,
-      labels: (it.labels ?? []).map(l => l.name),
-      assignees: (it.assignees ?? []).map(a => a.login).filter(Boolean),
-      ownerCommented: null,
-      htmlUrl: it.html_url
-    };
-    if (pr) record.draft = Boolean(pr.draft);
-    await scan.fill(record, baseline?.items?.[key], `comments:#${key}`, async () => {
-      const comments = await api(`${R}/issues/${key}/comments`, {paginate: true});
-      return {
-        lastComment: latestComment(comments),
-        ownerCommented: comments.some(c => c.user?.login === login)
+  const listOf = (where, query, expected) =>
+    api(`${R}/issues?${query}`, {paginate: true, onCut: cut(where), expected});
+  const openCount = (about.open_issues_count ?? 0) + (about.open_pr_counter ?? 0);
+  const readThreads = async () => {
+    const lists = await Promise.all([
+      readOpen ? listOf('issues:open', 'state=open', openCount) : [],
+      listOf('issues:since', `state=all&since=${encodeURIComponent(asked)}`)
+    ]);
+    const raw = new Map(lists.flat().map(it => [String(it.number), it]));
+    const items = {};
+    const scan = commentScan(opened);
+    const lookUps = [];
+    const scanOrder = [...raw].sort(([, a], [, b]) => (b.comments ?? 0) - (a.comments ?? 0));
+    for (const [key, it] of scanOrder) {
+      const pr = it.pull_request ?? null;
+      const record = {
+        isPr: pr !== null,
+        title: it.title,
+        excerpt: excerptOf(it.body),
+        state: pr?.merged ? 'merged' : it.state,
+        author: it.user?.login ?? null,
+        bot: BOT_NAME.test(it.user?.login ?? ''),
+        association: null,
+        createdAt: it.created_at,
+        updatedAt: it.updated_at,
+        comments: it.comments ?? 0,
+        reviewComments: 0,
+        reactions: 0,
+        commentReactions: null,
+        lastComment: null,
+        labels: (it.labels ?? []).map(l => l.name),
+        assignees: (it.assignees ?? []).map(a => a.login).filter(Boolean),
+        ownerCommented: null,
+        htmlUrl: it.html_url
       };
-    });
-    items[key] = record;
-  }
-  if (!readOpen) keepOpen(items, baseline);
-  keepClosed(items, baseline, now);
+      if (pr) record.draft = Boolean(pr.draft);
+      // Only a thread new since the baseline is filed, so only its author is looked up.
+      if (baseline && it.created_at >= asked)
+        lookUps.push(async () => (record.association = await associationOf(it.user?.login)));
+      scan.plan(record, baseline?.items?.[key], `comments:#${key}`, async () => {
+        const comments = await api(`${R}/issues/${key}/comments`, {paginate: true});
+        return {
+          lastComment: latestComment(comments),
+          ownerCommented: comments.some(c => c.user?.login === login)
+        };
+      });
+      items[key] = record;
+    }
+    await Promise.all([scan.run(), ...lookUps.map(lookUp => lookUp())]);
+    if (!readOpen) keepOpen(items, baseline);
+    keepClosed(items, baseline, now);
+    return {items, isCapped: scan.isCapped()};
+  };
 
-  const releases = await section('releases', async () =>
-    Object.fromEntries((await api(`${R}/releases?limit=30`)).map(r => [r.id, releaseOf(r)]))
-  );
+  const readReleases = async () =>
+    Object.fromEntries((await api(`${R}/releases?limit=30`)).map(r => [r.id, releaseOf(r)]));
 
   // The combined status of the default branch's head carries Forgejo Actions and any other CI alike.
-  const ci = await guard(
-    'ci',
-    async () => ciOf(await api(`${R}/commits/${encodeURIComponent(meta.defaultBranch)}/status`)),
-    baseline?.ci ?? null
-  );
+  const readCi = async () =>
+    ciOf(await api(`${R}/commits/${encodeURIComponent(meta.defaultBranch)}/status`));
+
+  const [{items, isCapped}, releases, ci] = await Promise.all([
+    readThreads(),
+    section('releases', readReleases),
+    guard('ci', readCi, baseline?.ci ?? null)
+  ]);
 
   return closeCollection(opened, {
     repo: path,
@@ -252,7 +259,7 @@ const readRepo = async ({
     ghUser: login,
     named: {forge: kind, host},
     readOpen,
-    isCapped: scan.isCapped(),
+    isCapped,
     htmlUrl: about.html_url,
     meta,
     items,
@@ -271,7 +278,10 @@ export const collectForgejo = async ({http = fetch, env = process.env, ...option
   try {
     const saved = forgeTokenOf(options.host, env);
     if (saved === null) throw failure(`no token is saved for ${options.host}`, null);
-    return await readRepo({...options, api: readerOf(saved, http).api, kind: 'forgejo'});
+    return await gated(CALLS_AT_ONCE, run => {
+      const {api} = readerOf(saved, (...call) => run(() => http(...call)));
+      return readRepo({...options, api, kind: 'forgejo'});
+    });
   } catch (err) {
     return failedEntry(namedOf('forgejo', options), err);
   }
@@ -329,7 +339,10 @@ export const giteaLogin = (url, gt = runGt) =>
 export const collectGitea = async ({gt = runGt, ...options}) => {
   try {
     const url = (await gtInstanceOf(options.host, gt)) ?? `https://${options.host}`;
-    return await readRepo({...options, api: gtReaderOf(gt, url).api, kind: 'gitea'});
+    return await gated(CALLS_AT_ONCE, run => {
+      const {api} = gtReaderOf(args => run(() => gt(args)), url);
+      return readRepo({...options, api, kind: 'gitea'});
+    });
   } catch (err) {
     return failedEntry(namedOf('gitea', options), err);
   }

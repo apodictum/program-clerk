@@ -610,6 +610,39 @@ if (process.platform !== 'win32') {
   });
 }
 
+test("a CLI's sign-in is asked about once a collection, by whatever needs it", async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@git.example.com:org/app.git');
+    const context = {top, project: 'p', trackers: NO_TRACKERS, items: [], api: fakeApi().api};
+    const env = hookEnv(dir, null);
+    const asked = [];
+    const cli = (name, answer) => async args => {
+      asked.push([name, ...args].join(' '));
+      return answer(args);
+    };
+    const no = () => ({code: 1, out: '', err: 'no'});
+    const accounts = JSON.stringify([{host: 'https://git.example.com', active: true}]);
+    const gt = cli('gt', args => {
+      if (args[0] === 'auth')
+        return {code: 0, out: args.includes('--json') ? accounts : '', err: ''};
+      return args.at(-1).endsWith('/user')
+        ? {code: 0, out: '{"login":"me"}', err: ''}
+        : {code: 1, out: '{"message":"gone"}', err: 'HTTP 500'};
+    });
+    await githubOf({...context, gh: cli('gh', no), glab: cli('glab', no), gt, env});
+    const signIns = asked.filter(line => / auth status/.test(line));
+    t.deepEqual(signIns, [
+      'gh auth status --hostname git.example.com',
+      'glab auth status --hostname git.example.com',
+      'gt auth status --json host,active',
+      'gt auth status --host https://git.example.com'
+    ]);
+  } finally {
+    removeAll(dir);
+  }
+});
+
 test('a checkout with no GitHub remote has no GitHub part', async t => {
   const dir = scratch();
   try {

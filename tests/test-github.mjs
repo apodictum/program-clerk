@@ -1643,6 +1643,182 @@ test('a thread that the forge listed late is still new, and one read twice is no
   t.equal(next.snapshot.window.since, BASE_TIME, 'the record names the last look');
 });
 
+/** `gh` with a turn of the loop at each call, and the most calls it had at once. */
+const slowly = gh => {
+  const seen = {most: 0};
+  let running = 0;
+  return {
+    seen,
+    gh: async args => {
+      seen.most = Math.max(seen.most, ++running);
+      await new Promise(resolve => setTimeout(resolve, 2));
+      --running;
+      return gh(args);
+    }
+  };
+};
+
+test("a lean collection makes a few calls at once, and a sweep's makes one", async t => {
+  const routes = movedRoutes();
+  const looks = {};
+  for (const lean of [true, false]) {
+    const {gh, seen} = slowly(ghStub(routes).gh);
+    const entry = await collect(gh, {lean, baseline: baselineFixture(), tracked: true});
+    t.equal(entry.error, undefined);
+    looks[lean] = seen.most;
+  }
+  t.deepEqual(looks, {true: 4, false: 1}, 'a sweep reads several repositories at once');
+});
+
+test('a first look asks at once for the pages that the open threads fill', async t => {
+  const routes = quietRoutes({open_issues_count: 250});
+  const all = Array.from({length: 250}, (_, i) => apiIssue(i + 1));
+  const pages = [];
+  let running = 0;
+  let most = 0;
+  routes[`${R}/issues?state=open`] = async route => {
+    const page = Number(/[?&]page=(\d+)/.exec(route)[1]);
+    pages.push(page);
+    most = Math.max(most, ++running);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    --running;
+    return ok(all.slice((page - 1) * 100, page * 100));
+  };
+  const entry = await collect(ghStub(routes).gh, {lean: true});
+  t.deepEqual([pages, most], [[1, 2, 3], 3]);
+  t.equal(Object.keys(entry.snapshot.items).length, 250);
+
+  // A count from before more were opened: the walk goes on while the last page is full.
+  pages.length = 0;
+  routes[R] = {...routes[R], open_issues_count: 200};
+  const more = await collect(ghStub(routes).gh, {lean: true});
+  t.deepEqual([pages, Object.keys(more.snapshot.items).length], [[1, 2, 3], 250]);
+});
+
+test('a later look reads the discussions down to the last one that moved, and carries the rest', async t => {
+  const [node] = talk.data.repository.discussions.nodes;
+  const talkOf = (number, updatedAt, extra = {}) => ({...node, number, updatedAt, ...extra});
+  const old = '2026-11-01T00:00:00Z';
+  // Three pages of two, the newest first.
+  const listed = {
+    nodes: [
+      talkOf(6, '2026-11-12T00:00:00Z'),
+      talkOf(5, old),
+      ...[4, 3].map(n => talkOf(n, old)),
+      talkOf(2, old, {closed: true}),
+      talkOf(1, '2026-06-01T00:00:00Z', {closed: true})
+    ]
+  };
+  let asked = [];
+  const routes = quietRoutes({has_discussions: true});
+  routes.graphql = (_, args) => {
+    const at = Number(/^after=(\d+)$/.exec(args.find(a => a.startsWith('after=')) ?? '')?.[1] ?? 0);
+    asked.push(at);
+    const nodes = listed.nodes.slice(at, at + 2);
+    const pageInfo = {hasNextPage: at + 2 < listed.nodes.length, endCursor: String(at + 2)};
+    return ok({data: {repository: {discussions: {pageInfo, nodes}}}});
+  };
+  const numbersIn = entry => Object.keys(entry.snapshot.discussions);
+  const look = options => {
+    asked = [];
+    return collect(ghStub(routes).gh, {lean: true, ...options});
+  };
+
+  const first = await look({now: Date.parse(BASE_TIME)});
+  t.deepEqual(
+    [asked, numbersIn(first)],
+    [
+      [0, 2, 4],
+      ['1', '2', '3', '4', '5', '6']
+    ]
+  );
+  const baseline = structuredClone(first.snapshot);
+  baseline.discussions[6].updatedAt = old;
+  const next = await look({baseline});
+  t.deepEqual(asked, [0], 'the second page holds nothing that moved');
+  t.deepEqual(numbersIn(next), ['1', '2', '3', '4', '5', '6']);
+  t.deepEqual(
+    next.events.map(e => `${e.kind} ${e.number}`),
+    ['discussion.updated 6']
+  );
+
+  const sweep = await look({baseline: next.snapshot, lean: false});
+  t.deepEqual([asked, sweep.events], [[0, 2, 4], []], 'so a whole read finds none it did not know');
+
+  listed.nodes = listed.nodes.filter(({number}) => number !== 3);
+  t.ok(numbersIn(await look({baseline})).includes('3'), 'a deleted one waits for a whole read');
+  const whole = await look({baseline, fresh: true});
+  t.deepEqual(
+    [asked, numbersIn(whole)],
+    [
+      [0, 2, 4],
+      ['1', '2', '4', '5', '6']
+    ]
+  );
+  await look({baseline: {...baseline, discussions: {}, unread: ['discussions']}});
+  t.deepEqual(asked, [0, 2, 4], 'and so does a first read of them after one that failed');
+});
+
+test('the discussions carried are no more than a whole read holds, the newest', async t => {
+  const [node] = talk.data.repository.discussions.nodes;
+  const dayOf = n => new Date(Date.parse('2024-01-01T00:00:00Z') + n * 864e5).toISOString();
+  const held = Object.fromEntries(
+    Array.from({length: 500}, (_, i) => [i + 1, {...node, title: 'T', updatedAt: dayOf(i)}])
+  );
+  const routes = quietRoutes({has_discussions: true});
+  const pageInfo = {hasNextPage: true, endCursor: 'c'};
+  const nodes = [
+    {...node, number: 501, createdAt: '2026-11-15T00:00:00Z', updatedAt: '2026-11-15T00:00:00Z'},
+    {...node, number: 500, updatedAt: dayOf(499)}
+  ];
+  routes.graphql = {data: {repository: {discussions: {pageInfo, nodes}}}};
+  const {snapshot: first} = await collect(ghStub(quietRoutes()).gh, {
+    lean: true,
+    now: Date.parse(BASE_TIME)
+  });
+  const {snapshot} = await collect(ghStub(routes).gh, {
+    lean: true,
+    baseline: {...first, discussions: held}
+  });
+  const kept = Object.keys(snapshot.discussions);
+  t.deepEqual([kept.length, kept[0], kept.at(-1)], [500, '2', '501']);
+});
+
+test("the replies of discussions are read with what the threads' comments leave of the cap", async t => {
+  const moved = '2026-11-15T00:00:00Z';
+  const [node] = talk.data.repository.discussions.nodes;
+  const nodes = Array.from({length: 5}, (_, i) => ({
+    ...node,
+    number: 100 + i,
+    updatedAt: moved,
+    comments: {
+      totalCount: 1,
+      nodes: [{updatedAt: moved, reactions: {totalCount: 0}, replies: {totalCount: 1}}]
+    }
+  }));
+  const routes = quietRoutes({has_discussions: true});
+  const threads = Array.from({length: 13}, (_, i) =>
+    apiIssue(i + 1, {comments: 1, updated_at: moved})
+  );
+  routes[`${R}/issues?state=all`] = threads;
+  for (const {number} of threads) routes[`${R}/issues/${number}/comments`] = [];
+  const read = [];
+  routes.graphql = (_, args) => {
+    const one = args.find(a => a.startsWith('number='));
+    if (one) read.push(one);
+    const discussions = {pageInfo: {hasNextPage: false, endCursor: null}, nodes};
+    return ok({data: {repository: {discussions, discussion: {comments: {nodes: []}}}}});
+  };
+  const baseline = baselineFixture();
+  const {gh} = ghStub(routes);
+  const entry = await collect(gh, {
+    lean: true,
+    baseline: {...baseline, items: {}, discussions: {}}
+  });
+  t.deepEqual(read.toSorted(), ['number=100', 'number=101']);
+  t.equal(entry.summary.commentScan, 'capped');
+});
+
 test('forks nobody had read are no news to the first collection that names them', async t => {
   const routes = quietRoutes({forks_count: 1});
   routes[`${R}/forks?sort=newest`] = [
@@ -2470,7 +2646,7 @@ test('digestOf totals its entries as a collection does', t => {
   t.deepEqual(one.totals, BRIEF_CASES[2][1].totals);
 });
 
-test('commitBaseline writes a changed baseline and leaves the same one', async t => {
+test('commitBaseline writes the baseline with no read of the one it replaces', async t => {
   const {gh} = ghStub(movedRoutes());
   const entry = await collect(gh, {baseline: baselineFixture(), tracked: true});
   const path = '/data/projects/demo/data/github.json';
@@ -2482,11 +2658,9 @@ test('commitBaseline writes a changed baseline and leaves the same one', async t
   t.equal(files[path], `${JSON.stringify(entry.snapshot, null, 2)}\n`);
   t.equal(typeof put.body, 'string');
 
-  calls.length = 0;
-  t.equal(await commitBaseline(api, entry), 'unchanged');
   t.deepEqual(
     calls.map(c => c.method),
-    ['GET']
+    ['PUT']
   );
 
   const stored = JSON.parse(files[path]);

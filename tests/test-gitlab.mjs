@@ -335,6 +335,31 @@ test("times are kept in UTC, so a new issue is new whatever the instance's zone"
   t.deepEqual([createdAt, updatedAt], ['2026-12-05T10:38:11.250Z', '2026-12-05T10:38:11.250Z']);
 });
 
+test('a few calls run at once, and a new author is looked up once', async t => {
+  const first = await collect(glabStub(routesOf({issues: [issue(5)], mrs: [mr(8)]})).glab);
+  const created_at = '2026-12-03T00:00:00Z';
+  const moved = {created_at, updated_at: created_at, user_notes_count: 1, author: author('kim', 9)};
+  const issues = Array.from({length: 8}, (_, i) => issue(20 + i, moved));
+  const extra = {[`${P}/members/all/9`]: {id: 9}};
+  for (const {iid} of issues) extra[`${P}/issues/${iid}/notes`] = [];
+  const {glab, calls} = glabStub(routesOf({issues, extra}));
+  let running = 0;
+  let most = 0;
+  const slow = async args => {
+    most = Math.max(most, ++running);
+    await new Promise(resolve => setTimeout(resolve, 2));
+    --running;
+    return glab(args);
+  };
+  const entry = await collect(slow, {baseline: {...first.snapshot, collectedAt: BEFORE}});
+  t.equal(most, 4);
+  t.equal(calls.filter(args => args.at(-1).includes('/members/')).length, 1);
+  t.deepEqual(
+    issues.map(({iid}) => entry.snapshot.items[iid].association),
+    issues.map(() => 'MEMBER')
+  );
+});
+
 test('what a public project keeps for its members is not asked for, and leaves the baseline', async t => {
   const first = await collect(glabStub(routesOf({issues: [issue(5)], mrs: [mr(8)]})).glab);
   const routes = routesOf({
