@@ -43,8 +43,8 @@ const sessionsFor = (tops, env) => {
     const about = jsonOf(readText(join(sessionFolderOf(id, env), 'meta.json')));
     if (!isInside(about?.workspacePaths?.[0], tops)) return [];
     const prompts = asPrompts(sent.get(id) ?? []);
-    // grok gives a session its `updatedAtMs` once a turn of it has finished.
-    const changed = about.updatedAtMs ?? (lastAt(prompts) || about.createdAtMs);
+    // grok gives a session its `updatedAtMs` once a turn of it has finished, and a prompt can come after.
+    const changed = Math.max(about.updatedAtMs ?? 0, lastAt(prompts) || 0) || about.createdAtMs;
     return [{id, changed, prompts}];
   });
 };
@@ -101,8 +101,9 @@ const turnEnded = (id, env) => {
   if (!existsSync(folder)) return undefined;
   if (existsSync(join(folder, 'grok-started-run'))) return false;
   const sent = lastAt(promptsOf(id, env));
-  if (Number.isNaN(sent)) return true;
   const tally = join(folder, 'grok-session-tally');
+  // A tally says that a turn ended, so a prompt was sent, whose record can't be read.
+  if (Number.isNaN(sent)) return existsSync(tally) ? undefined : true;
   return existsSync(tally) ? statSync(tally).mtimeMs >= sent : undefined;
 };
 
@@ -119,7 +120,7 @@ const lastModelOf = env => {
   return model ? {model, at: new Date(statSync(file).mtimeMs).toISOString()} : null;
 };
 
-const OWN_MODELS = /^\[subagents\.models\][^\n]*\n((?:(?!\[).*(?:\n|$))*)/m;
+const OWN_MODELS = /^\[subagents\.models\][^\n]*\n((?:(?!\[).*(?:\r?\n|$))*)/m;
 
 const ownModelOf = (env, job) => {
   const [, models = ''] = OWN_MODELS.exec(readText(join(grokHomeOf(env), 'config.toml'))) ?? [];

@@ -532,12 +532,36 @@ test('goose: what its last message says of the turn', {skip: !sqlite}, t => {
         "a file that holds Goose's words for a stop",
         [['user', gooseResult('// Tool call was interrupted before completing')]],
         false
-      ]
+      ],
+      ['a content that is no list', [['user', {text: 'go'}]], undefined],
+      ['a text alone', [['assistant', 'done']], undefined],
+      ['a list with a null in it', [['assistant', [null]]], undefined]
     ]) {
       putGoose(home, id, rows);
       t.equal(isIdle('goose', id, env), idle, what);
     }
     t.equal(isIdle('goose', '20261217_7', env), undefined, 'a session it has no record of');
+  } finally {
+    removeAll(home);
+  }
+});
+
+test("copilot: a row of an agent's in a form unknown here says nothing", t => {
+  const home = scratch();
+  const env = {COPILOT_HOME: home};
+  const log = join(home, 'session-state', A);
+  const row = (type, more = {}) => JSON.stringify({type, ...more});
+  const ended = [row('user.message'), row('assistant.turn_start'), row('assistant.turn_end')];
+  const agents = JSON.stringify({agentId: 'a1', data: {type: 'subagent.started'}});
+  mkdirSync(log, {recursive: true});
+  try {
+    for (const [rows, idle] of [
+      [ended, true],
+      [[...ended, agents], undefined]
+    ]) {
+      writeFileSync(join(log, 'events.jsonl'), rows.join('\n') + '\n');
+      t.equal(isIdle('copilot', A, env), idle);
+    }
   } finally {
     removeAll(home);
   }

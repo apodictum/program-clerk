@@ -375,6 +375,79 @@ test('OpenCode 1: a session starts, its lines reach the model, and its edits pas
   );
 });
 
+test("OpenCode 1: an agent whose start went unseen is its session's all the same", async t => {
+  const asked = [];
+  const parents = {[CHILD]: S1, ses_nested: CHILD};
+  const client = {
+    session: {
+      get: async ({path: {id}}) => {
+        asked.push(id);
+        if (id === 'ses_lost') throw new Error('not found');
+        return {data: {id, directory: '/w', parentID: parents[id]}};
+      }
+    }
+  };
+  const r = recorder({brief: {code: 0, stdout: '[pc] brief\n'}});
+  const hooks = await createPlugin({run: r.run}).server({directory: '/w', client});
+  const says = async sessionID => {
+    const out = {system: []};
+    await hooks['experimental.chat.system.transform']({sessionID}, out);
+    return out.system;
+  };
+  const gatedAs = async sessionID => {
+    await hooks['tool.execute.before']({tool: 'write', sessionID}, {args: {filePath: 'a.md'}});
+    const {session_id, agent_id} = r.named('lease-gate').at(-1).payload;
+    return [session_id, agent_id];
+  };
+
+  t.deepEqual(await says(CHILD), [], 'no start lines');
+  t.equal(r.calls.length, 0, 'and no start');
+  t.deepEqual(await gatedAs(CHILD), [S1, CHILD]);
+  t.deepEqual(await gatedAs('ses_nested'), [S1, 'ses_nested'], "an agent's agent");
+  const shell = {env: {}};
+  await hooks['shell.env']({sessionID: CHILD}, shell);
+  t.equal(shell.env.OPENCODE_SESSION_ID, S1);
+  t.deepEqual(asked, [CHILD, S1, 'ses_nested'], 'each session once');
+
+  t.deepEqual(await says('ses_resumed'), ['[pc] brief'], "a person's gets its lines");
+  t.deepEqual(await gatedAs('ses_lost'), ['ses_lost', undefined], 'one it cannot find is its own');
+
+  const seen = (type, info) => hooks.event({event: {type, properties: {info}}});
+  asked.length = 0;
+  await seen('session.updated', {id: 'ses_told', parentID: S1});
+  t.deepEqual(await gatedAs('ses_told'), [S1, 'ses_told']);
+  t.deepEqual(asked, [], 'any event of its says whose it is');
+
+  for (let i = 0; i <= SESSIONS_KEPT; ++i)
+    await seen('session.created', {id: `x${i}`, parentID: S1});
+  t.deepEqual(await gatedAs(CHILD), [S1, CHILD], 'and so past the bound of what is kept');
+});
+
+test("OpenCode 1: an agent's turn that ends while its session is looked up is over", async t => {
+  let answer;
+  const client = {session: {get: () => new Promise(resolve => (answer = resolve))}};
+  const r = recorder();
+  const hooks = await createPlugin({run: r.run}).server({directory: '/w', client});
+  const status = type =>
+    hooks.event({
+      event: {type: 'session.status', properties: {sessionID: CHILD, status: {type}}}
+    });
+  const created = info => hooks.event({event: {type: 'session.created', properties: {info}}});
+  await created({id: S1, directory: '/w'});
+  await created({id: S2, directory: '/w'});
+  const besideOf = async () => {
+    await hooks['tool.execute.before']({tool: 'write', sessionID: S2}, {args: {filePath: 'a.md'}});
+    return r.named('lease-gate').at(-1).payload.beside;
+  };
+  const busy = status('busy');
+  await status('idle');
+  answer({data: {id: CHILD, parentID: S1}});
+  await busy;
+  t.deepEqual(await besideOf(), [{id: S1, idle: true}]);
+  await status('busy');
+  t.deepEqual(await besideOf(), [{id: S1, idle: false}], 'and one at work keeps it');
+});
+
 test("a skill's text and its references hold the plugin's folder, in both versions", async t => {
   const FOLDER = '${CLAUDE_PLUGIN_ROOT}';
   const script = `node "${FOLDER}/scripts/wrap.mjs"`;

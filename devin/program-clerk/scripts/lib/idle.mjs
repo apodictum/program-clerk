@@ -11,4 +11,11 @@ import {isIdle as kiro} from './sessions/kiro.mjs';
 const BY_HARNESS = {antigravity, codex, copilot, devin, goose, grok, 'agent-plugins': kiro};
 
 /** True, false, or undefined where nothing says; `harness` is an adapter's name. */
-export const isIdle = (harness, id, env = process.env) => BY_HARNESS[harness]?.(id, env);
+export const isIdle = (harness, id, env = process.env) => {
+  try {
+    return BY_HARNESS[harness]?.(id, env);
+  } catch {
+    // A form that its reader doesn't know: thrown on, it would end the gate, which then lets the edit through.
+    return undefined;
+  }
+};

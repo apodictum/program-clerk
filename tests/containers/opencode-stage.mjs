@@ -30,9 +30,9 @@ export const shell = (command, more) =>
 export const reads = path => call('read', FIRST ? {filePath: path} : {path});
 export const writes = (path, content) =>
   call('write', FIRST ? {filePath: path, content} : {path, content});
-/** Starts the plugin's agent `name`. */
-export const helper = (name, prompt) => {
-  const args = {description: 'Stage helper', prompt};
+/** Starts the plugin's agent `name`, or in version 1 goes on with one, by the `task_id` in `more`. */
+export const helper = (name, prompt, more = {}) => {
+  const args = {description: 'Stage helper', prompt, ...more};
   const agent = `program-clerk:${name}`;
   return FIRST ? call('task', {...args, subagent_type: agent}) : call('subagent', {...args, agent});
 };
@@ -130,11 +130,17 @@ export const opencodeStage = async (
       if (!ok) ++failed;
       console.log(`  ${ok ? 'ok' : 'NOT OK'}: ${what}${ok || !seen ? '' : `\n${seen}`}`);
     },
-    open: async () => {
+    /** The glue's record so far, a row an event. */
+    traced: () =>
+      readText(TRACE)
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map(line => JSON.parse(line)),
+    open: async (args = []) => {
       // An earlier window's line stays in the file. Version 2's service outlives a window, and says it once.
       const loads = () => readText(TRACE).match(/"what":"(?:server|setup)"/g)?.length ?? 0;
       const before = FIRST ? loads() : 0;
-      tui.start([BIN], {cwd, env});
+      tui.start([BIN, ...args], {cwd, env});
       const started = Date.now();
       while (loads() <= before && Date.now() - started < LOAD_MS) await sleep(500);
       await sleep(15_000);

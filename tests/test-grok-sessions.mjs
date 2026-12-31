@@ -228,6 +228,43 @@ test('grok: a session whose first message got no answer, and one with no message
   }
 });
 
+test('grok: a prompt typed after the last turn that ended is read once', t => {
+  const home = homeOf();
+  const {open, sent, done} = home;
+  try {
+    open(idOf(1), '09:05:00');
+    sent(idOf(1), '09:04:00', 'first');
+    sent(idOf(1), '09:10:00', 'typed after it');
+    const [{id, changed}] = found(home).sessions;
+    t.equal(changed, '2026-12-22T09:10:00.779Z');
+    open(id, '09:20:00');
+    t.deepEqual(found(home, {read: {[id]: changed}}).sessions, [], 'its turn ended since');
+    sent(id, '09:30:00', 'and after that one');
+    t.deepEqual(
+      found(home, {read: {[id]: '2026-12-22T09:20:00.779Z'}}).sessions.flatMap(({turns}) =>
+        turns.map(({words}) => words)
+      ),
+      ['and after that one'],
+      'with no turn that ended after it'
+    );
+  } finally {
+    done();
+  }
+});
+
+test("grok: a session with a turn's tally and no prompt to be found says nothing", t => {
+  const home = homeOf();
+  const {env, open, done} = home;
+  try {
+    open(idOf(1), '09:01:00');
+    t.equal(isIdle(idOf(1), env), true, 'nobody typed in it');
+    open(idOf(2), '09:01:00', {files: {'grok-session-tally': '{}'}});
+    t.equal(isIdle(idOf(2), env), undefined, 'the history is elsewhere, or in another form');
+  } finally {
+    done();
+  }
+});
+
 test("grok: an agent's agents are the session's, whose turn lasts until they end", t => {
   const home = homeOf();
   const {env, open, transcript, agent, done} = home;
@@ -276,8 +313,11 @@ test("grok: the readers' model, the session's, and the person's rules", async t 
       '[subagents.models]\r\nexplore = "grok-4.6"\r\n[models]\r\n"program-clerk:reflect" = "x"\r\n'
     );
     t.equal((await chosen(undefined)).from, 'account', 'one set for another agent, or elsewhere');
-    writeFileSync(config, '[subagents.models]\r\n"program-clerk:reflect" = "grok-4.5"\r\n');
-    t.deepEqual(await chosen(undefined), {model: '', from: 'person'});
+    const mine = '"program-clerk:reflect" = "grok-4.5"\r\n';
+    for (const others of ['', 'explore = "grok-4.6"\r\n', 'a = "b"\r\n\r\nexplore = "c"\r\n']) {
+      writeFileSync(config, `[subagents.models]\r\n${others}${mine}`);
+      t.deepEqual(await chosen(undefined), {model: '', from: 'person'}, 'on whatever line');
+    }
     const own = {...env, HOME: root, USERPROFILE: root};
     for (const folder of [root, top].map(at => join(at, '.claude', 'rules'))) {
       mkdirSync(join(folder, 'inner'), {recursive: true});

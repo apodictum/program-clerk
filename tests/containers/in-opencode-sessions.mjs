@@ -12,9 +12,12 @@ import {scripted} from './stand-in-model.mjs';
 
 const WORK_S = 40;
 
-const {cwd, model, tui, api, check, open, go, finish} = await opencodeStage('pc-test-sandbox', {
-  'GET /system/resume-brief': BRIEF
-});
+const {cwd, model, tui, api, check, open, go, traced, finish} = await opencodeStage(
+  'pc-test-sandbox',
+  {
+    'GET /system/resume-brief': BRIEF
+  }
+);
 
 let files = 0;
 /** Has the session on screen write a file; its tool's answer, and whether the file is there. */
@@ -109,4 +112,35 @@ await sleep(4000);
 await open();
 r = await edits();
 check(r.done, 'a session of the next start edits at once', r.out);
+
+// Version 2 gives each session's parent by itself.
+if (FIRST) {
+  console.log('\n== an agent of an earlier start, which goes on after a restart');
+  model.steps.set('look', shell('true'));
+  model.steps.set('early', helper('sweep', 'go look'));
+  const {out} = await go('early');
+  const agent = /ses_\w+/.exec(out)?.[0];
+  check(agent, 'an agent works, and its session is named', out);
+  tui.stop();
+  await sleep(4000);
+  await open(['--continue']);
+  const from = traced().length;
+  const at = join(cwd, 'resumed.txt');
+  model.steps.set('resumed', writes(at, 'resumed'));
+  model.steps.set('again', helper('sweep', 'go resumed', {task_id: agent}));
+  const again = await go('again');
+  check(existsSync(at), 'the resumed agent edits', again.out);
+  const rows = traced().slice(from);
+  const gates = rows.filter(({what}) => what === 'gate');
+  check(
+    gates.length > 0 && gates.every(row => row.agent === agent && row.session !== agent),
+    "its edit is its session's",
+    JSON.stringify(gates)
+  );
+  check(
+    !rows.some(({what, session}) => what === 'start' && session === agent),
+    'and it is no session of its own',
+    JSON.stringify(rows.filter(({what}) => what === 'start'))
+  );
+}
 await finish();

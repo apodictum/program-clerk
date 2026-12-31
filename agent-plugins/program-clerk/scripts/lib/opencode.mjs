@@ -452,9 +452,20 @@ export const createPlugin = ({
     const home = typeof input?.directory === 'string' ? unixOf(input.directory) : '';
     trace('server', {home, url: env.PROGRAM_CLERK_URL ?? ''});
     const show = async (_, message) => input.client.tui.showToast({body: toastOf(message)});
-    const parents = new Map();
-    const placeOf = id => {
-      const root = parents.get(id) ?? id;
+    // A session's root, itself for a person's.
+    const roots = new Map();
+    const rootOf = async id => {
+      if (roots.has(id)) return roots.get(id);
+      let info = null;
+      try {
+        ({data: info} = await input.client.session.get({path: {id}}));
+      } catch {
+        // one that OpenCode cannot find stands for itself
+      }
+      return remember(roots, id, info?.parentID ? await rootOf(info.parentID) : id);
+    };
+    const placeOf = async id => {
+      const root = await rootOf(id);
       return {root, cwd: sessions.get(root)?.cwd ?? home};
     };
     return {
@@ -464,25 +475,35 @@ export const createPlugin = ({
       event: async ({event} = {}) => {
         if (event?.type === 'session.status') {
           const {sessionID, status} = event.properties;
-          if (status.type === 'idle') working.delete(sessionID);
-          else remember(working, sessionID, placeOf(sessionID).root);
+          if (status.type === 'idle') {
+            working.delete(sessionID);
+            return;
+          }
+          remember(working, sessionID, sessionID);
+          const root = await rootOf(sessionID);
+          // Its turn can end while its root is looked up.
+          if (working.has(sessionID)) working.set(sessionID, root);
           return;
         }
         const info = event?.properties?.info;
         if (typeof info?.id !== 'string') return;
-        if (event.type === 'session.created') {
-          if (info.parentID) remember(parents, info.id, placeOf(info.parentID).root);
-          else
-            start(
-              info.id,
-              typeof info.directory === 'string' ? unixOf(info.directory) : home,
-              show
-            );
-        } else if (event.type === 'session.deleted' && !info.parentID) end(info.id);
+        if (event.type === 'session.deleted') {
+          if (!info.parentID) end(info.id);
+          return;
+        }
+        if (info.parentID) {
+          remember(roots, info.id, await rootOf(info.parentID));
+          return;
+        }
+        if (event.type !== 'session.created') return;
+        remember(roots, info.id, info.id);
+        start(info.id, typeof info.directory === 'string' ? unixOf(info.directory) : home, show);
       },
       'experimental.chat.system.transform': async (i, o) => {
-        if (!i?.sessionID || parents.has(i.sessionID) || !Array.isArray(o?.system)) return;
-        const lines = await start(i.sessionID, placeOf(i.sessionID).cwd, show);
+        if (!i?.sessionID || !Array.isArray(o?.system)) return;
+        const {root: own, cwd} = await placeOf(i.sessionID);
+        if (own !== i.sessionID) return;
+        const lines = await start(i.sessionID, cwd, show);
         if (lines) o.system.push(lines);
       },
       'tool.execute.before': async (i, o) => {
@@ -490,7 +511,7 @@ export const createPlugin = ({
         if (i?.tool === 'bash' && runsScript(args.command) && !(args.timeout >= SCRIPT_TIMEOUT_MS))
           args.timeout = SCRIPT_TIMEOUT_MS;
         if (!i?.sessionID || !EDIT_TOOLS.has(i.tool)) return;
-        const place = placeOf(i.sessionID);
+        const place = await placeOf(i.sessionID);
         const targets =
           i.tool === 'apply_patch'
             ? patchTargets(args.patchText, place.cwd)
@@ -505,11 +526,11 @@ export const createPlugin = ({
           i?.tool === 'skill' ? o?.metadata?.dir : i?.tool === 'read' && i.args?.filePath;
         if (isOurs(path) && typeof o?.output === 'string') o.output = withFolder(o.output, root);
         if (!i?.sessionID) return;
-        const text = await afterTool(i.sessionID, placeOf(i.sessionID), i.tool);
+        const text = await afterTool(i.sessionID, await placeOf(i.sessionID), i.tool);
         if (text && typeof o?.output === 'string') o.output += `\n\n${text}`;
       },
       'shell.env': async (i, o) => {
-        if (i?.sessionID && o?.env) o.env.OPENCODE_SESSION_ID = placeOf(i.sessionID).root;
+        if (i?.sessionID && o?.env) o.env.OPENCODE_SESSION_ID = await rootOf(i.sessionID);
       },
       dispose: async () => endAll()
     };
