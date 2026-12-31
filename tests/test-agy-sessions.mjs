@@ -148,7 +148,7 @@ test("Antigravity: the checkout's sessions, with what was typed in it alone", t 
   const {home, top, env, put, typed} = homeOf();
   const now = Date.now() + 3600_000;
   const read = () => unreadSessions({reader: agy, tops: [top], read: {}, current: ROOT, env, now});
-  t.deepEqual(read(), {sessions: [], kept: [], open: 0}, 'no history');
+  t.deepEqual(read(), {sessions: [], kept: [], open: 0, compressed: 0}, 'no history');
   put(ROOT, [typed(ROOT, '09:00:00', '/pc reflect')]);
   put(ids[1], [typed(ids[1], '09:01:00', 'compare first'), replied('09:01:01', 'ok')]);
   put(ids[2], [typed(ids[2], '09:02:00', 'in a folder', {workspace: `${top}/lib`})]);
