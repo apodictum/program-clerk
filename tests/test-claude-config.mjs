@@ -141,6 +141,7 @@ const AGENT = {
 };
 
 const routes = w => ({
+  'GET /system/status': {body: {ok: true, allowance: null}},
   'GET /system/lint': {
     body: {
       coverage: {

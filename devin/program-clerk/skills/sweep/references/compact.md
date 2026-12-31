@@ -80,9 +80,10 @@ Every move as `from → to`, the links now broken in `inboundLinksNowBroken`, an
 the itemized moves into the sweep's summary as they stand, never as a count.
 
 `execute` exits 0 when all went well, 1 when some moves failed (listed in the report's `failures`)
-or the plan or summary file could not be read, and 3 when it refused a summary under 100 characters
-before any write; the lease stays then, so fix the summary and run it again. Run it in a call of its
-own: a non-zero exit cancels the calls made beside it.
+or the plan or summary file could not be read, and 3 when it refused before any write; the lease
+stays then. Fix a summary under 100 characters and run it again; when another summary is at the
+plan's path, release the plan and plan again. Run it in a call of its own: a non-zero exit cancels
+the calls made beside it.
 
 ## Summary quality
 

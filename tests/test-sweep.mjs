@@ -36,7 +36,8 @@ const setUp = async () => {
           enrichment: {
             unenriched: world.unenriched,
             unenrichedRecords: world.backfill,
-            folders: world.folders
+            // The server judges a summary stale only where there is one.
+            folders: world.folders.map(folder => ({summary: true, ...folder}))
           }
         },
         checks: {
@@ -798,6 +799,93 @@ test('one sweep at a time in an account: a lease taken at begin, renewed at next
     world.by = {};
     t.match(await sweep(['next', '--answered']), {status: 'done'});
     t.notOk(lease(), 'released when done');
+  } finally {
+    await done();
+  }
+});
+
+test('a step that fails gives the lease back, or keeps its token for the next', async t => {
+  const {server, world, sweep, done} = await setUp();
+  const lease = () => server.leases.get('sweep:account');
+  try {
+    world.by = {duplicate: 2};
+    world.embedFails = true;
+    await t.rejects(sweep(['begin']), /^500 on POST \/maintenance\/embed-pending/);
+    t.notOk(lease(), 'begin has it in no file yet');
+    world.embedFails = false;
+    const {state} = await sweep(['begin']);
+    t.ok(lease(), 'the same session begins again');
+
+    // It lapsed, so the next step takes a new one, whose token only that step has.
+    server.leases.clear();
+    const summary = server.routes['GET /suggestions/summary'];
+    server.routes['GET /suggestions/summary'] = {status: 500, body: {code: 'internalError'}};
+    await t.rejects(sweep(['next', '--answered']), /^500 on GET \/suggestions\/summary/);
+    t.equal(JSON.parse(readFileSync(state, 'utf8')).leaseToken, lease().token);
+    server.routes['GET /suggestions/summary'] = summary;
+    world.by = {};
+    t.match(await sweep(['next', '--answered']), {status: 'done'});
+    t.notOk(lease());
+
+    t.match(await sweep(['begin']), {status: 'done'}, 'with nothing to do');
+    t.notOk(lease(), 'released at once');
+  } finally {
+    await done();
+  }
+});
+
+test('a folder with no summary is work for the backfill, named by the note it composes', async t => {
+  const {world, sweep, done} = await setUp();
+  const folder = id => ({
+    recordId: id,
+    filePath: `p/${id}/_about.md`,
+    folder: `p/${id}.md`,
+    pieces: 3,
+    summary: false,
+    stale: false
+  });
+  try {
+    world.folders = [folder('fa')];
+    let plan = await sweep(['begin']);
+    t.match(plan, {
+      status: 'dispatch',
+      dispatch: [{kind: 'enrichBackfill', count: 1, agents: [{limit: 100}]}]
+    });
+
+    world.unenriched = 100;
+    world.backfill = Array.from({length: 100}, (_, i) => ({
+      recordId: `r${i}`,
+      filePath: `n/${i}.md`
+    }));
+    plan = await sweep(['begin']);
+    const [{count, agents}] = plan.dispatch;
+    t.deepEqual([count, agents.map(agent => agent.records)], [101, [50, 50, 1]]);
+    t.equal(readFileSync(agents[2].recordsFile, 'utf8'), 'p/fa.md\n');
+  } finally {
+    await done();
+  }
+});
+
+test('the stale folders are read a few at a time', async t => {
+  const {server, world, sweep, done} = await setUp();
+  let atOnce = 0;
+  let most = 0;
+  server.routes['GET /sections/*'] = async () => {
+    most = Math.max(most, ++atOnce);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    --atOnce;
+    return {body: {frontmatter: {}}};
+  };
+  try {
+    world.folders = Array.from({length: 30}, (_, i) => ({
+      recordId: `f${i}`,
+      filePath: `p/f${i}/_about.md`,
+      folder: `p/f${i}.md`,
+      pieces: 4,
+      stale: true
+    }));
+    t.equal((await sweep(['begin', '--dry-run'])).counts.enrichStale, 30);
+    t.ok(most <= 6, `${most} at once`);
   } finally {
     await done();
   }

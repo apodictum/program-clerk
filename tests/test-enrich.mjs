@@ -60,6 +60,7 @@ const PIECES = [
 
 const routesOf = w => {
   const routes = {
+    'GET /system/status': {body: {ok: true, allowance: null}},
     'GET /system/lint': () => ({
       body: {
         coverage: {
@@ -204,6 +205,7 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
     t.deepEqual(
       calls(),
       [
+        'GET /system/status',
         'GET /system/lint',
         'GET /sections/r1',
         'GET /sections/r2',
@@ -1205,6 +1207,74 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
     r = await runEntry(['prepare'], {...all, PROGRAM_CLERK_KEY: ''});
     t.equal(r.code, 1);
     t.matchString(r.stderr, /^no key/);
+  } finally {
+    await done();
+  }
+});
+
+test('prepare claims nothing once the account is at its live reserve', async t => {
+  const {w, server, enrich, done} = await setUp();
+  server.routes['GET /system/status'] = {
+    body: {allowance: {liveReserve: 0.25, requests: {available: 45, capacity: 180}, writes: null}}
+  };
+  try {
+    const e = await t.rejects(enrich(['prepare', '--holder=h1']));
+    t.equal(e.exitCode, 3);
+    t.matchString(e.message, /^requests 45 of 180 left, at or under the 25% this account keeps/);
+    t.equal(w.claims.length, 0);
+  } finally {
+    await done();
+  }
+});
+
+test('prepare that fails once it has its notes gives them back', async t => {
+  const {w, server, enrich, file, done} = await setUp();
+  server.routes['GET /sections/r1/fm'] = {status: 500, body: {code: 'internalError', error: 'out'}};
+  try {
+    // One note, so no other read is on its way when the server closes.
+    const records = file('records.txt', 'r1\n');
+    await t.rejects(
+      enrich(['prepare', '--holder=h1', `--records=${records}`]),
+      /^500 internalError — out/
+    );
+    t.equal(w.claims.length, 1);
+    t.match(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
+  } finally {
+    await done();
+  }
+});
+
+test('apply marks a summary as of the body its agent read, when the note has changed since', async t => {
+  const {w, server, enrich, file, done} = await setUp();
+  const written = async (now, changes = () => {}) => {
+    const puts = [];
+    w.notes.get('r1').bodyHash = now;
+    server.routes['GET /notes/projects/a/one.md'] = {body: 'As it is.\n', headers: {etag: '"e1"'}};
+    server.routes['PUT /notes/projects/a/one.md'] = ({json: put}) => {
+      puts.push(put.frontmatter.agent.derived_from_hash);
+      return changes(puts) ?? {body: {ok: true}};
+    };
+    const [one] = WORKSHEET.items;
+    const ws = file('ws.json', {mode: 'missing', items: [{...one, bodyHash: 'hash-read'}]});
+    const enrichments = file('enr.json', {
+      [one.filePath]: {
+        summary: 'What it says, at length.',
+        key_concepts: ['one'],
+        complexity: 'prose'
+      }
+    });
+    t.equal(await enrich(['apply', `--worksheet=${ws}`, `--enrichments=${enrichments}`]), 0);
+    return puts;
+  };
+  try {
+    t.deepEqual(await written('hash-read'), ['auto'], 'the server stamps the body as it stands');
+    t.deepEqual(await written('hash-later'), ['hash-read'], 'so it reads as stale at once');
+    const during = puts => {
+      if (puts.length > 1) return undefined;
+      w.notes.get('r1').bodyHash = 'hash-later';
+      return {status: 412, body: {code: 'preconditionFailed', error: 'the note changed'}};
+    };
+    t.deepEqual(await written('hash-read', during), ['auto', 'hash-read'], 'changed as it wrote');
   } finally {
     await done();
   }

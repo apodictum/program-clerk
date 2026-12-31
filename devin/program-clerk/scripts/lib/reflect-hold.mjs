@@ -58,17 +58,22 @@ export const heldMessage = ({account_tool: tool, session_id: session}) => {
   return open ? refusalOf(`${tool} did not run.`, kindOf(runIn(open))) : null;
 };
 
-// The scripts' POSTs that only read.
+// The scripts' POSTs that only read, one with a query only as it stands here: without it, it writes.
 const READ_ROUTES = new Set([
+  '/maintenance/expire-logs?dryRun=1',
+  '/maintenance/gc-tags?dryRun=1',
   '/notes/query',
   '/resolve',
   '/search/simple',
-  '/system/resume-project'
+  '/system/resume-project',
+  '/tags/nearest'
 ]);
+
+const isRead = path => READ_ROUTES.has(path) || READ_ROUTES.has(path.split('?')[0]);
 
 /** Throws how to go on when a script is to write to the account while its session's run is open. */
 export const stopInReflect = (path, env = process.env) => {
-  if (!callerOf([], env).readersHaveShell || READ_ROUTES.has(path.split('?')[0])) return;
+  if (!callerOf([], env).readersHaveShell || isRead(path)) return;
   const [open] = openRunsOf(sessionOf(env), env);
   if (open) throw new Error(refusalOf('This command wrote nothing.', kindOf(runIn(open))));
 };

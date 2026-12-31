@@ -218,6 +218,31 @@ test('a script writes while a run is open where the readers have no shell, and i
   }
 });
 
+test('a script reads by POST while a run is open, and writes by none of the same routes', t => {
+  const home = scratch();
+  const env = {...hookEnv(home, null), CODEX_SESSION_ID: SESSION};
+  const sent = path => () => stopInReflect(path, env);
+  try {
+    putRun(env, 'a', {session: SESSION});
+    for (const path of [
+      '/search/simple?query=a',
+      '/tags/nearest',
+      '/maintenance/expire-logs?dryRun=1',
+      '/maintenance/gc-tags?dryRun=1'
+    ])
+      t.doesNotThrow(sent(path), path);
+    for (const path of [
+      '/maintenance/expire-logs',
+      '/maintenance/gc-tags',
+      '/maintenance/gc-tags?dryRun=0',
+      '/tags/taxonomy'
+    ])
+      t.throws(sent(path), path);
+  } finally {
+    removeAll(home);
+  }
+});
+
 test('a run left open holds nothing after a day, nor one that names no session', t => {
   const home = scratch();
   const env = hookEnv(home, null);

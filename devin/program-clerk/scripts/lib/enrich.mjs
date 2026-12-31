@@ -20,6 +20,7 @@ import {
   failureOf,
   refused,
   releaseWork,
+  stopWhenLow,
   thrownFor,
   writeJson
 } from './sweep-api.mjs';
@@ -308,7 +309,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     };
   };
 
+  // The batch whose token no file holds yet.
+  let unsaved = null;
+
   const prepare = async () => {
+    await stopWhenLow(api);
     const {data: lint} = await api('GET', '/system/lint');
     const coverage = lint.coverage?.enrichment;
     if (!coverage) throw new Error('the server reports no coverage.enrichment, so no worklist');
@@ -386,6 +391,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     );
     const holder = opts.holder ?? `enrich-${hostname()}-${randomBytes(3).toString('hex')}`;
     const work = await claimWork(holder, [...new Set([...records.values()].map(r => r.filePath))]);
+    unsaved = work.claim;
     const unclaimed = [];
 
     const needsBody = [];
@@ -508,6 +514,7 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     const file = opts.out || join(sweepDir(env), `enrich-${fileSafe(holder)}.json`);
     rmSync(shownFileOf(file), {force: true});
     writeJson(file, worksheet);
+    unsaved = null;
     out(
       `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}${outlines ? `, ${outlines} read as an outline` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`
     );
@@ -566,17 +573,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     };
 
     const writeOne = async ({item, enrichment, confirmed = false}) => {
-      // The current path, never the worksheet's: a write to a path the note left brings it back.
-      // A note gone since `prepare` is one failure, never the end of the run.
-      let record;
-      try {
-        ({data: record} = await api('GET', `/sections/${item.recordId}`));
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error;
-        failure(item.filePath, error);
-        return;
-      }
       const put = async () => {
+        // The current path, never the worksheet's: a write to a path the note left brings it back.
+        const {data: record} = await api('GET', `/sections/${item.recordId}`);
         const doc = await api('GET', `/notes/${record.filePath}`);
         if (doc.composed || doc.etag?.startsWith('W/')) {
           throw new ApiError(409, 'composedView', `${record.filePath} is a composed folder view`);
@@ -584,10 +583,12 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
         const body = bodyOf(doc.data);
         if (emptyBody(body)) {
           report.needsABody.push(record.filePath);
-          return false;
+          return;
         }
         const agent = {
-          derived_from_hash: item.folderHash ?? 'auto',
+          // A note that changed since its agent read it reads as stale at once.
+          derived_from_hash:
+            item.folderHash ?? (record.bodyHash === item.bodyHash ? 'auto' : item.bodyHash),
           // Stamped by the writer; a folder's next stale read takes the pieces written since.
           derived_at: 'auto',
           summary: enrichment.summary.trim(),
@@ -603,22 +604,22 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
           {frontmatter: {agent}, body},
           {'If-Match': doc.etag}
         );
-        return true;
+        report[confirmed ? 'confirmed' : 'written'].push(record.filePath);
       };
-      const done = report[confirmed ? 'confirmed' : 'written'];
       try {
-        if (await put()) done.push(record.filePath);
+        await put();
       } catch (error) {
         let last = error;
         // Another write landed between the read and the write: read again, write once more.
         if (error instanceof ApiError && error.status === 412) {
           try {
-            if (await put()) done.push(record.filePath);
+            await put();
             return;
           } catch (retryError) {
             last = retryError;
           }
         }
+        // A note gone since `prepare` is one failure, never the end of the run.
         if (!(last instanceof ApiError)) throw last;
         failure(item.filePath, last);
       }
@@ -674,6 +675,8 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     }
     return await release();
   } catch (error) {
+    // Else it would stay held until it lapses.
+    if (unsaved) await releaseWork(api, unsaved).catch(() => null);
     // Every usage error is thrown before this point, so a TypeError here is a defect's: exit 1.
     if (error instanceof TypeError) throw new Error(error.message, {cause: error});
     throw thrownFor(error);

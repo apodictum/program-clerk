@@ -86,7 +86,7 @@ What each harness loads:
   - The plugin's scripts refuse by `request` (`lib/http.mjs`), in Codex, Antigravity, Kiro, and
     Goose: a port whose readers have a shell says `readersHaveShell`. grok's have none, by the
     agent's own list of tools. A script writes through `request` alone, and one that reads by a POST
-    adds its route to `READ_ROUTES`.
+    adds its route to `READ_ROUTES`, with its query where the same route writes without it.
   - `READ_TOOLS` (`lib/skill-tools.mjs`) copies what the server marks `readOnlyHint`; a tool it
     doesn't name is refused. Add each new one that only reads.
 - **A hook's calls stop by `HOOK_BUDGET_MS`, under its 5 s timeout.** The exceptions are
@@ -644,9 +644,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
     judge it again, so `prepare`, `apply`, and `resolve` each answer with the report of a pass that
     ended (`endedPass`). `sweep-prompts.mjs` holds each agent's whole task, which the plan prints,
     so the lead opens no reference; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are its passes'
-    harnesses. `worksheet-view.mjs` cuts what an agent reads of a command in pages that its harness
-    shows whole: an adapter's `pageBytes` says how much, where Claude Code's limit doesn't fit, and
-    its `breakBytes` keeps a page under a limit in lines too.
+    harnesses, and `sweep-api.mjs` what those three share. `worksheet-view.mjs` cuts what an agent
+    reads of a command in pages that its harness shows whole: an adapter's `pageBytes` says how
+    much, where Claude Code's limit doesn't fit, and its `breakBytes` keeps a page under a limit in
+    lines too.
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does, and `fake-server.mjs`,
   all that the container stages take of the two, serves a fake API that keeps leases by the server's
   rules.

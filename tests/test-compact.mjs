@@ -117,6 +117,7 @@ const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
   const moved = [];
   const all = {
     ...batchLeaseRoutes(leases),
+    'GET /system/status': {body: {ok: true, allowance: null}},
     // A page holds at most two, as a server may cap a page under the limit asked.
     'GET /sections': ({url}) => {
       const p = url.searchParams;
@@ -470,6 +471,7 @@ test('execute writes the note, moves each piece with the token, releases, and sc
     const day = new Date().toISOString().slice(0, 10);
     const archived = n => `${FOLDER}/archive/2026/${n}.md`;
     t.deepEqual(calls(from), [
+      `GET /notes/${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
       `PUT /notes/${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
       'POST /notes/move',
       'POST /notes/move',
@@ -477,7 +479,7 @@ test('execute writes the note, moves each piece with the token, releases, and sc
       'POST /leases/release',
       'POST /maintenance/find-compaction-candidates'
     ]);
-    const [put, ...rest] = server.requests.slice(from);
+    const [, put, ...rest] = server.requests.slice(from);
     t.deepEqual(put.json, {
       frontmatter: {
         title: 'logs — summary 2026-01-05 to 2026-03-15',
@@ -751,6 +753,92 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
     server.routes['GET /sections'] = {status: 500, body: {code: 'boom', error: 'it broke'}};
     r = await runEntry(['plan', FOLDER], all);
     t.deepEqual([r.code, r.stderr], [1, '500 boom — it broke\n']);
+  } finally {
+    await done();
+  }
+});
+
+test('plan leases nothing once the account is at its live reserve', async t => {
+  const {leases, compact, done} = await setUp({
+    routes: {
+      'GET /system/status': {
+        body: {
+          allowance: {liveReserve: 0.25, requests: {available: 45, capacity: 180}, writes: null}
+        }
+      }
+    }
+  });
+  try {
+    const e = await t.rejects(compact(['plan', FOLDER, '--holder=H']));
+    t.equal(e.exitCode, 3);
+    t.matchString(e.message, /^requests 45 of 180 left, at or under the 25% this account keeps/);
+    t.equal(leases.size, 0);
+  } finally {
+    await done();
+  }
+});
+
+test('a second pass over pieces of the same days leaves the first summary as it is', async t => {
+  const records = Array.from({length: 45}, (_, i) =>
+    piece(`m${i}`, `m${String(i).padStart(2, '0')}`, '2026-11-02', {updated: '2026-11-02'})
+  );
+  const written = new Map();
+  const {env, compact, done} = await setUp({
+    records,
+    texts: Object.fromEntries(records.map(({filePath}) => [filePath, 'A piece.\n'])),
+    routes: {
+      [`PUT /notes/${FOLDER}/*`]: ({url, json}) => {
+        const filePath = url.pathname.slice('/notes/'.length);
+        written.set(filePath, [...(written.get(filePath) ?? []), json.frontmatter.title]);
+        records.push(
+          piece(`s${written.size}`, filePath.slice(FOLDER.length + 1, -3), '2027-09-01')
+        );
+        return {body: {}};
+      },
+      'POST /notes/move': ({json: {from, to}}) => {
+        records.find(({filePath}) => filePath === from).filePath = to;
+        return {body: {from, to}};
+      }
+    }
+  });
+  try {
+    for (let pass = 0; pass < 3; ++pass) {
+      t.equal(await compact(['plan', FOLDER, '--keep=0']), 0);
+      writeFileSync(readJson(planPathFor(FOLDER, env)).summaryFile, SUMMARY);
+      t.equal(await compact(['execute', FOLDER]), 0);
+    }
+    const range = '2026-11-02-to-2026-11-02';
+    const title = 'logs — summary 2026-11-02 to 2026-11-02';
+    t.deepEqual(
+      [...written],
+      [
+        [`${FOLDER}/_summary-${range}.md`, [title]],
+        [`${FOLDER}/_summary-${range}-part-2.md`, [`${title}, part 2`]],
+        [`${FOLDER}/_summary-${range}-part-3.md`, [`${title}, part 3`]]
+      ]
+    );
+  } finally {
+    await done();
+  }
+});
+
+test('execute writes over no summary that another pass left since the plan, and takes its own as written', async t => {
+  const path = `/notes/${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`;
+  const {env, server, moved, compact, done} = await setUp();
+  const puts = () => server.requests.filter(({method}) => method === 'PUT').length;
+  try {
+    t.equal(await compact(['plan', FOLDER]), 0);
+    const {summaryFile} = readJson(planPathFor(FOLDER, env));
+    writeFileSync(summaryFile, SUMMARY);
+    server.routes[`GET ${path}`] = {body: '---\ntitle: T\n---\nAnother pass.\n'};
+    const e = await t.rejects(compact(['execute', FOLDER]));
+    t.equal(e.exitCode, 3);
+    t.matchString(e.message, /_summary-2026-01-05-to-2026-03-15\.md holds another summary/);
+    t.deepEqual([puts(), moved.length], [0, 0]);
+
+    server.routes[`GET ${path}`] = {body: `---\ntitle: T\n---\n${SUMMARY}`};
+    t.equal(await compact(['execute', FOLDER]), 0, 'one that stopped after its summary goes on');
+    t.deepEqual([puts(), moved.length], [0, 3]);
   } finally {
     await done();
   }

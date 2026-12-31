@@ -3,6 +3,7 @@
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
 import {dirname} from 'node:path';
+import {allowanceOf, lowLine} from './allowance.mjs';
 import {jsonOf, request} from './http.mjs';
 
 export const EDGE_TYPES = [
@@ -58,6 +59,15 @@ export const apiOf = (conn, env) => async (method, path, body, headers) => {
     etag: answer.headers.get('etag'),
     composed: answer.headers.get('x-program-clerk-composed') === 'true'
   };
+};
+
+/** Refuses a pass that starts at or under the account's live reserve. */
+export const stopWhenLow = async api => {
+  const allowance = allowanceOf((await api('GET', '/system/status')).data);
+  if (allowance === null || allowance.low.length === 0) return;
+  throw refused(
+    `${lowLine(allowance)}. Nothing was claimed: end this pass, say so in your report, and run it again once the allowance refills`
+  );
 };
 
 /** Gives a batch back. A lapsed one (404) is free already; any other refusal is answered, never thrown. */

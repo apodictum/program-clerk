@@ -17,6 +17,7 @@ import {
   failureOf,
   refused,
   releaseWork,
+  stopWhenLow,
   thrownFor,
   today,
   writeJson
@@ -123,6 +124,16 @@ const groupsOf = selected => {
   return groups;
 };
 
+const NAMED = /_summary-(.+?)(?:-part-(\d+))?\.md$/;
+
+// Two passes can take pieces of the same days, and each summary is the one record of its own.
+const summaryNameOf = (range, taken) => {
+  for (let part = 1; ; ++part) {
+    const name = `_summary-${range}${part > 1 ? `-part-${part}` : ''}.md`;
+    if (!taken.has(name)) return name;
+  }
+};
+
 export const run = async (
   argv,
   {env = process.env, out = text => console.log(text), now = () => new Date()} = {}
@@ -209,8 +220,10 @@ export const run = async (
   };
 
   const plan = async () => {
+    await stopWhenLow(ask);
     const prefix = `${opts.folder}/`;
     const pieces = [];
+    const summaries = new Set();
     let hasAbout = false;
     for (let offset = 0; ;) {
       const page = await api(
@@ -222,7 +235,8 @@ export const run = async (
         // A subfolder's piece and an earlier summary are compacted already, the folder's own files
         // are no pieces, and a state note is kept by its own command.
         const relative = record.filePath.slice(prefix.length);
-        if (relative.includes('/') || relative.startsWith('_summary-')) continue;
+        if (relative.startsWith('_summary-')) summaries.add(relative);
+        if (relative.includes('/') || summaries.has(relative)) continue;
         if (relative === '_about.md') hasAbout = true;
         if (FRAME_FILES.has(relative)) continue;
         if (record.status === 'archived' || record.status === 'superseded') continue;
@@ -277,7 +291,7 @@ export const run = async (
         selectedCount: selected.length,
         remainingAfter: pieces.length - selected.length,
         truncatedToCap: truncated,
-        summaryPath: `${opts.folder}/_summary-${range}.md`,
+        summaryPath: prefix + summaryNameOf(range, summaries),
         summaryFile,
         suggestedGroups: groupsOf(selected),
         inboundBacklinks: backlinks,
@@ -297,6 +311,16 @@ export const run = async (
     return 0;
   };
 
+  // A note's text without its frontmatter, null for no note.
+  const textAt = async path => {
+    try {
+      return bodyOf(await api('GET', `/notes/${path}`));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  };
+
   const execute = async () => {
     const sheet = JSON.parse(readFileSync(opts.plan ?? planPathFor(opts.folder, env), 'utf8'));
     if (!opts.summary && !isFromAgentFolder(String(sheet.summaryFile), sweepRoot(env))) {
@@ -307,7 +331,8 @@ export const run = async (
       throw refused('summary body is suspiciously short (< 100 chars) — nothing written');
     }
     const folderTag = sheet.folder.split('/').pop();
-    const range = sheet.summaryPath.match(/_summary-(.+)\.md$/)[1].replace('-to-', ' to ');
+    const [, days, part] = NAMED.exec(sheet.summaryPath);
+    const range = days.replace('-to-', ' to ') + (part ? `, part ${part}` : '');
 
     const moves = sheet.selected.map(piece => ({
       from: piece.filePath,
@@ -318,18 +343,26 @@ export const run = async (
       return 0;
     }
 
-    await api('PUT', `/notes/${sheet.summaryPath}`, {
-      frontmatter: {
-        title: `${folderTag} — summary ${range}`,
-        tags: ['summary', folderTag, 'archived-history'],
-        created: today(),
-        updated: today(),
-        status: 'active',
-        type: 'meta',
-        ...(opts.related.length ? {related: opts.related} : {})
-      },
-      body
-    });
+    // The server has no condition for a write that only creates.
+    const there = await textAt(sheet.summaryPath);
+    if (there !== null && there.trim() !== body.trim()) {
+      throw refused(
+        `${sheet.summaryPath} holds another summary since the plan — nothing written: release this plan, and plan the folder again`
+      );
+    }
+    if (there === null)
+      await api('PUT', `/notes/${sheet.summaryPath}`, {
+        frontmatter: {
+          title: `${folderTag} — summary ${range}`,
+          tags: ['summary', folderTag, 'archived-history'],
+          created: today(),
+          updated: today(),
+          status: 'active',
+          type: 'meta',
+          ...(opts.related.length ? {related: opts.related} : {})
+        },
+        body
+      });
 
     const report = {
       summaryWritten: sheet.summaryPath,

@@ -22,7 +22,11 @@ const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 const setUp = async (rows = [], routes = {}) => {
   const dir = scratch();
   const store = new Map(rows.map(r => [r.id, {claimedBy: null, token: null, ...r}]));
-  const server = await fakeServer({...suggestionRoutes(store), ...routes});
+  const server = await fakeServer({
+    'GET /system/status': {body: {ok: true, allowance: null}},
+    ...suggestionRoutes(store),
+    ...routes
+  });
   const env = {
     PROGRAM_CLERK_URL: server.base,
     PROGRAM_CLERK_KEY: 'test-key',
@@ -43,12 +47,16 @@ const setUp = async (rows = [], routes = {}) => {
     Object.assign(store.get(id), {status: 'pending', claimedBy: null, token: null});
   const take = (id, holder) =>
     Object.assign(store.get(id), {status: 'claimed', claimedBy: holder, token: randomUUID()});
-  const calls = (from = 0) => server.requests.slice(from).map(r => `${r.method} ${r.url}`);
+  const asked = () => server.requests.filter(({path}) => path !== '/system/status');
+  const calls = (from = 0) =>
+    asked()
+      .slice(from)
+      .map(r => `${r.method} ${r.url}`);
   const done = async () => {
     await server.close();
     removeAll(dir);
   };
-  return {dir, env, store, server, triage, lines, warnings, lapse, take, calls, done};
+  return {dir, env, store, server, triage, lines, warnings, lapse, take, asked, calls, done};
 };
 
 const record = (path, title) => ({filePath: path, title, type: 'note', status: 'active'});
@@ -137,15 +145,15 @@ const EDGE_FM = {
 };
 
 test('prepare without a claim prints the worksheet, each prior read from the source note', async t => {
-  const {server, triage, lines, calls, done} = await setUp(EDGE_ROWS, EDGE_FM);
+  const {triage, lines, calls, done, asked} = await setUp(EDGE_ROWS, EDGE_FM);
   try {
     t.equal(await triage(['prepare', 'edgeType', '--limit=2']), 0);
     t.deepEqual(calls(), [
       'GET /suggestions?kind=edgeType&status=pending&limit=2&expand=context',
       'GET /sections/r1/fm?fields=-body'
     ]);
-    t.equal(server.requests[0].auth, 'Bearer test-key');
-    t.matchString(server.requests[0].agent, /^program-clerk-plugin\//);
+    t.equal(asked()[0].auth, 'Bearer test-key');
+    t.matchString(asked()[0].agent, /^program-clerk-plugin\//);
     t.equal(lines.length, 1);
     const worksheet = JSON.parse(lines[0]);
     t.match(worksheet, {
@@ -174,7 +182,7 @@ test('prepare without a claim prints the worksheet, each prior read from the sou
 });
 
 test('prepare with a claim writes the worksheet to the holder file, with companions', async t => {
-  const {env, store, triage, lines, calls, server, done} = await setUp(TAG_ROWS);
+  const {env, store, triage, lines, calls, done, asked} = await setUp(TAG_ROWS);
   try {
     t.equal(
       await triage([
@@ -192,7 +200,7 @@ test('prepare with a claim writes the worksheet to the holder file, with compani
       'GET /suggestions?kind=newTag&status=rejected&limit=100&offset=0',
       'GET /suggestions?kind=newTag&status=pending&limit=100&offset=0'
     ]);
-    t.deepEqual(server.requests[0].json, {
+    t.deepEqual(asked()[0].json, {
       kind: 'tagSuggestion',
       holder: 'h1',
       limit: 5,
@@ -246,7 +254,7 @@ test('prepare newTag: the server lookup ranks neighbours; without it, prefix win
     {tag: 'context', recordCount: 60},
     {tag: 'contracts', recordCount: 2}
   ];
-  const {server, triage, lines, calls, done} = await setUp(NEW_TAG, {
+  const {server, triage, lines, calls, done, asked} = await setUp(NEW_TAG, {
     'GET /tags': ({url}) => {
       const prefix = url.searchParams.get('prefix');
       const items = TAGS.filter(x => x.tag.startsWith(prefix));
@@ -264,10 +272,10 @@ test('prepare newTag: the server lookup ranks neighbours; without it, prefix win
     server.routes['POST /tags/nearest'] = {
       body: {queries: [{exact: null, items: [...TAGS].reverse()}]}
     };
-    const from = server.requests.length;
+    const from = asked().length;
     await triage(['prepare', 'newTag']);
     t.deepEqual(calls(from + 1), ['POST /tags/nearest']);
-    t.deepEqual(server.requests[from + 1].json, {tags: ['contract'], k: 10});
+    t.deepEqual(asked()[from + 1].json, {tags: ['contract'], k: 10});
     [group] = JSON.parse(lines[1]).items;
     t.deepEqual(group.neighborSource, {route: '/tags/nearest', k: 10});
     t.deepEqual(
@@ -315,7 +323,7 @@ test("prepare duplicate with --scan: the scan line on stderr, each note's head",
 });
 
 test('show: the list, then the items whole, a page a call, with no key and no call', async t => {
-  const {dir, server, triage, lines, done} = await setUp();
+  const {dir, triage, lines, done, asked} = await setUp();
   const head = 'line of the body\n'.repeat(2000);
   const note = (id, path, extra = {}) => ({recordId: id, filePath: path, title: id, ...extra});
   const items = [
@@ -366,7 +374,7 @@ test('show: the list, then the items whole, a page a call, with no key and no ca
     );
 
     await t.rejects(triage(['show', `--worksheet=${ws}`, '--page=4'], noKey), TypeError);
-    t.equal(server.requests.length, 0);
+    t.equal(asked().length, 0);
   } finally {
     await done();
   }
@@ -407,12 +415,12 @@ const claimed = async (setup, holder = 'h1') => {
 
 test('resolve sends the batch with the claim token, reopens the skips, and writes the report', async t => {
   const setup = await setUp(TAG_ROWS);
-  const {dir, env, store, server, triage, lines, calls, done} = setup;
+  const {dir, env, store, triage, lines, calls, done, asked} = setup;
   try {
     const worksheet = await claimed(setup);
     const token = store.get('s1').token;
     const decisions = decide(dir, {s1: 'accept', s2: 'reject', s3: 'defer'});
-    const from = server.requests.length;
+    const from = asked().length;
     const started = new Date().toISOString();
     t.equal(
       await triage([
@@ -425,7 +433,7 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
     );
     t.notOk(existsSync(decisions), 'the decisions served, and under the temp folder they go');
     t.deepEqual(calls(from), ['POST /suggestions/resolve-batch', 'POST /suggestions/s3/reopen']);
-    t.deepEqual(server.requests[from].json, {
+    t.deepEqual(asked()[from].json, {
       resolvedBy: 'h1',
       claimToken: token,
       items: [
@@ -433,7 +441,7 @@ test('resolve sends the batch with the claim token, reopens the skips, and write
         {id: 's2', decision: 'reject'}
       ]
     });
-    t.deepEqual(server.requests[from + 1].json, {claimToken: token});
+    t.deepEqual(asked()[from + 1].json, {claimToken: token});
     t.deepEqual(
       ['s1', 's2', 's3'].map(id => store.get(id).status),
       ['accepted', 'rejected', 'pending']
@@ -638,7 +646,7 @@ test('resolve newTag: a tag the taxonomy has already is accepted in the batch', 
     'PATCH /tags/taxonomy/duplicates': {body: {}},
     'DELETE /sections/r5/tags/junk': {body: {tags: ['kept']}}
   });
-  const {dir, env, store, server, triage, lines, calls, done} = setup;
+  const {dir, env, store, triage, lines, calls, done, asked} = setup;
   try {
     await triage(['prepare', 'newTag', '--claim', '--holder=h2']);
     const worksheet = worksheetPathFor('h2', env);
@@ -650,7 +658,7 @@ test('resolve newTag: a tag the taxonomy has already is accepted in the batch', 
       junk: {action: 'reject'},
       later: null
     });
-    const from = server.requests.length;
+    const from = asked().length;
     t.equal(
       await triage(['resolve', 'newTag', `--worksheet=${worksheet}`, `--decisions=${decisions}`]),
       0
@@ -664,7 +672,9 @@ test('resolve newTag: a tag the taxonomy has already is accepted in the batch', 
       'POST /suggestions/resolve-batch',
       'POST /suggestions/t6/reopen'
     ]);
-    const sent = server.requests.slice(from).map(r => r.json);
+    const sent = asked()
+      .slice(from)
+      .map(r => r.json);
     t.deepEqual(sent.slice(0, 4), [
       {tag: 'contract'},
       {tag: 'fresh', description: 'New.'},
@@ -728,7 +738,7 @@ test('resolve duplicate: related links both notes, a merge candidate is released
     'PATCH /sections/rA/fm': {body: {}},
     'PATCH /sections/rB/fm': {body: {}}
   });
-  const {dir, env, store, server, triage, lines, calls, done} = setup;
+  const {dir, env, store, triage, lines, calls, done, asked} = setup;
   try {
     await triage(['prepare', 'duplicate', '--claim', '--holder=h3']);
     const worksheet = worksheetPathFor('h3', env);
@@ -739,11 +749,11 @@ test('resolve duplicate: related links both notes, a merge candidate is released
         `--worksheet=${worksheet}`,
         `--decisions=${decide(dir, decisions)}`
       ]);
-    const from = server.requests.length;
+    const from = asked().length;
     const e = await t.rejects(resolve({d6: 'related'}));
     t.equal(e.exitCode, 3);
     t.matchString(e.message, /related decision for d6: a record no longer exists/);
-    t.equal(server.requests.length, from, 'nothing sent');
+    t.equal(asked().length, from, 'nothing sent');
 
     t.equal(
       await resolve({
@@ -765,14 +775,14 @@ test('resolve duplicate: related links both notes, a merge candidate is released
       'POST /suggestions/d6/reopen',
       'POST /suggestions/d5/reopen'
     ]);
-    t.deepEqual(server.requests[from].json, {
+    t.deepEqual(asked()[from].json, {
       ops: [{op: 'add', path: '/related', value: '[[n/b]]'}]
     });
-    t.deepEqual(server.requests[from + 1].json, {
+    t.deepEqual(asked()[from + 1].json, {
       ops: [{op: 'add', path: '/related', value: '[[n/a]]'}]
     });
     t.deepEqual(
-      server.requests[from + 4].json.items,
+      asked()[from + 4].json.items,
       [
         {id: 'd1', decision: 'reject'},
         {id: 'd2', decision: 'accept'},
@@ -809,10 +819,10 @@ test('resolve duplicate: related links both notes, a merge candidate is released
 
 test('decisions refused before any write: exit 3, nothing sent', async t => {
   const setup = await setUp([...TAG_ROWS, ...EDGE_ROWS], EDGE_FM);
-  const {dir, server, triage, done} = setup;
+  const {dir, server, triage, done, asked} = setup;
   try {
     const worksheet = await claimed(setup);
-    const from = server.requests.length;
+    const from = asked().length;
     const resolve = (kind, decisions, file = worksheet) =>
       triage(['resolve', kind, `--worksheet=${file}`, `--decisions=${decide(dir, decisions)}`]);
     let e = await t.rejects(resolve('tagSuggestion', {s1: 'accept', zz: 'reject'}));
@@ -828,7 +838,9 @@ test('decisions refused before any write: exit 3, nothing sent', async t => {
     e = await t.rejects(resolve('edgeType', {e1: 'cousin-of'}, out));
     t.matchString(e.message, /unknown edge decision "cousin-of"/);
     t.notOk(
-      server.requests.slice(from).some(r => r.method !== 'GET'),
+      asked()
+        .slice(from)
+        .some(r => r.method !== 'GET'),
       'no write reached the server'
     );
   } finally {
@@ -838,13 +850,13 @@ test('decisions refused before any write: exit 3, nothing sent', async t => {
 
 test("release reopens what the worksheet's token still holds", async t => {
   const setup = await setUp(TAG_ROWS);
-  const {store, server, triage, lines, lapse, take, calls, done} = setup;
+  const {store, triage, lines, lapse, take, calls, done, asked} = setup;
   try {
     await claimed(setup);
     lapse('s2');
     take('s2', 'h1');
     take('s3', 'other');
-    const from = server.requests.length;
+    const from = asked().length;
     t.equal(await triage(['release', 'tagSuggestion', '--holder=h1']), 0);
     t.deepEqual(calls(from), [
       'GET /suggestions?kind=tagSuggestion&status=claimed&limit=100',
@@ -865,7 +877,7 @@ test("release reopens what the worksheet's token still holds", async t => {
 });
 
 test('usage errors are TypeErrors, sent before any call; no key is refused too', async t => {
-  const {server, triage, lines, done} = await setUp();
+  const {triage, lines, done, asked} = await setUp();
   try {
     for (const argv of [
       [],
@@ -882,7 +894,7 @@ test('usage errors are TypeErrors, sent before any call; no key is refused too',
     const e = await t.rejects(triage(['prepare', 'newTag'], {PROGRAM_CLERK_KEY: ''}));
     t.notOk(e instanceof TypeError);
     t.matchString(e.message, /^no key/);
-    t.equal(server.requests.length, 0);
+    t.equal(asked().length, 0);
     t.equal(await triage(['--help']), 0);
     t.deepEqual(lines, [USAGE]);
   } finally {
@@ -961,6 +973,21 @@ test('the script runs as a process: exit 0, 1, 2, and 3', async t => {
     );
     t.equal(r.code, 1);
     t.match(JSON.parse(r.stdout), {accepted: 2, failures: [{where: 'resolve:s2'}]});
+  } finally {
+    await done();
+  }
+});
+
+test('prepare claims nothing once the account is at its live reserve', async t => {
+  const {server, store, triage, done} = await setUp(TAG_ROWS);
+  server.routes['GET /system/status'] = {
+    body: {allowance: {liveReserve: 0.25, requests: {available: 45, capacity: 180}, writes: null}}
+  };
+  try {
+    const e = await t.rejects(triage(['prepare', 'tagSuggestion', '--claim', '--holder=h1']));
+    t.equal(e.exitCode, 3);
+    t.matchString(e.message, /^requests 45 of 180 left, at or under the 25% this account keeps/);
+    t.equal(store.get('s1').status, 'pending');
   } finally {
     await done();
   }

@@ -12,6 +12,7 @@ import {
   bodyOf,
   failureOf,
   refused,
+  stopWhenLow,
   thrownFor,
   today,
   writeJson
@@ -205,6 +206,9 @@ export const run = async (
   const prepare = async () => {
     if (opts.scan !== null) {
       if (kind !== 'duplicate') throw new TypeError('--scan only applies to duplicate');
+    }
+    await stopWhenLow(ask);
+    if (opts.scan !== null) {
       const scan = await api('POST', `/maintenance/find-duplicates?maxDistance=${opts.scan}`);
       warn(`scan: ${JSON.stringify(scan)}`);
     }

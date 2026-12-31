@@ -23,6 +23,7 @@ import {piecesSince} from './folder-pieces.mjs';
 import {identityOf, topOf} from './checkout.mjs';
 import {callerOf} from './harness.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
+import {pool} from './pool.mjs';
 import {findProject, isUndecided} from './project.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {agentFolder, dropAgentFolder, isFromAgentFolder} from './sandbox.mjs';
@@ -210,12 +211,15 @@ export const run = async (
     ]);
     const by = summary.byKind ?? {};
     const enrichment = lint.coverage?.enrichment;
-    const stale = (enrichment?.folders ?? []).filter(folder => folder.stale);
-    const waits = await Promise.all(stale.map(waitingOf));
+    const folders = enrichment?.folders ?? [];
+    // The server counts notes alone, and a folder's `_about.md` is none of them.
+    const bare = folders.filter(folder => !folder.summary);
+    const stale = folders.filter(folder => folder.stale);
+    const waits = await pool(stale.map(folder => () => waitingOf(folder)));
     const staleFolders = stale.filter((_, i) => waits[i] === null);
     return {
       counts: {
-        enrichBackfill: enrichment?.unenriched ?? 0,
+        enrichBackfill: (enrichment?.unenriched ?? 0) + bare.length,
         enrichStale: (by.agentEnrichmentStale ?? 0) + staleFolders.length,
         newTag: by.newTag ?? 0,
         tagSuggestion: by.tagSuggestion ?? 0,
@@ -226,7 +230,10 @@ export const run = async (
         enrichOversized: lint.checks?.oversizedSummaries?.count ?? 0
       },
       lists: {
-        backfill: enrichment?.unenrichedRecords ?? [],
+        backfill: [
+          ...(enrichment?.unenrichedRecords ?? []),
+          ...bare.map(({recordId, folder}) => ({recordId, filePath: folder}))
+        ],
         staleFolders: staleFolders.map(({recordId, folder}) => ({recordId, folder})),
         // by record id, which the enrichment reads as the folder a `_about.md` composes
         oversized: (lint.checks?.oversizedSummaries?.samples ?? []).map(item => item.id),
@@ -585,6 +592,55 @@ export const run = async (
   const named = model => (model ? {model} : {});
   const save = (file, state) => writeFileSync(file, JSON.stringify(state, null, 2) + '\n');
 
+  // The one-shots, the counts they leave, and the first plan, which it answers.
+  const firstStep = async (file, leaseToken, model) => {
+    const oneShots = {};
+    // expire-logs is a one-shot, not a kind to triage: a log's expiry is settled policy, with
+    // nothing to judge, and nothing else drains it.
+    [oneShots.cleanupLint, oneShots.embedPending, oneShots.expireLogs, oneShots.gcTags] =
+      await Promise.all([
+        api('POST', '/maintenance/cleanup-lint'),
+        api('POST', '/maintenance/embed-pending'),
+        api('POST', '/maintenance/expire-logs', {optional: true}),
+        api('POST', '/maintenance/gc-tags', {optional: true})
+      ]);
+    // Counted before the passes; the closing lint names what they leave.
+    delete oneShots.cleanupLint.needsReview;
+    // Once expired logs are gone, so that none is archived.
+    oneShots.archiveExpired = await archiveExpired();
+    // After the one-shots, which can close or file what the passes drain.
+    const {counts, lists} = await measure();
+    const state = {
+      scratch: agentFolder(dirname(file), env),
+      started: now().toISOString(),
+      nonce: `${randomBytes(3).toString('hex')}-`,
+      include: opts.include,
+      exclude: opts.exclude,
+      model,
+      maxPasses: opts.maxPasses,
+      maxRounds: opts.maxRounds,
+      round: 1,
+      stage: 0,
+      passes: {},
+      floors: {},
+      holders: {},
+      skipped: {},
+      pending: [],
+      oneShots,
+      leaseToken,
+      trail: [{round: 1, before: {...counts}}]
+    };
+    // The round's counts have not moved, so `endOfRound` always ends it here.
+    const result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
+    if (result.status === 'done') {
+      Object.assign(result, {waitingFolders: lists.waiting}, await closingLint());
+      await dropLease(leaseToken);
+      dropAgentFolder(state.scratch);
+    }
+    save(file, state);
+    return {state: file, elapsedSeconds: elapsed(state), ...result};
+  };
+
   if (command === 'begin') {
     const harness = callerOf([], env);
     const {model} = await modelFor((path, o) => request(conn, path, {...o, env}), {
@@ -621,51 +677,15 @@ export const run = async (
     const file = resolve(opts.state ?? join(readySweepDir(env), 'state.json'));
     // This session's earlier sweep left its token, so beginning again keeps its own lease.
     const leaseToken = await takeLease(jsonOf(readText(file))?.leaseToken);
-    const oneShots = {};
-    // expire-logs is a one-shot, not a kind to triage: a log's expiry is settled policy, with
-    // nothing to judge, and nothing else drains it.
-    [oneShots.cleanupLint, oneShots.embedPending, oneShots.expireLogs, oneShots.gcTags] =
-      await Promise.all([
-        api('POST', '/maintenance/cleanup-lint'),
-        api('POST', '/maintenance/embed-pending'),
-        api('POST', '/maintenance/expire-logs', {optional: true}),
-        api('POST', '/maintenance/gc-tags', {optional: true})
-      ]);
-    // Counted before the passes; the closing lint names what they leave.
-    delete oneShots.cleanupLint.needsReview;
-    // Once expired logs are gone, so that none is archived.
-    oneShots.archiveExpired = await archiveExpired();
-    // After the one-shots, which can close or file what the passes drain.
-    const {counts, lists} = await measure();
-    const state = {
-      scratch: agentFolder(dirname(file), env),
-      started: now().toISOString(),
-      nonce: `${randomBytes(3).toString('hex')}-`,
-      include: opts.include,
-      exclude: opts.exclude,
-      model,
-      maxPasses: opts.maxPasses,
-      maxRounds: opts.maxRounds,
-      round: 1,
-      stage: 0,
-      passes: {},
-      floors: {},
-      holders: {},
-      skipped: {},
-      pending: [],
-      oneShots: oneShots,
-      leaseToken: leaseToken,
-      trail: [{round: 1, before: {...counts}}]
-    };
-    // The round's counts have not moved, so `endOfRound` always ends it here.
-    const result = (await plan(state, counts, lists)) ?? endOfRound(state, counts);
-    if (result.status === 'done') {
-      Object.assign(result, {waitingFolders: lists.waiting}, await closingLint());
-      await dropLease(leaseToken);
-      dropAgentFolder(state.scratch);
+    let begun;
+    try {
+      begun = await firstStep(file, leaseToken, model);
+    } catch (error) {
+      // No file holds its token yet, so it would stay held until it lapses.
+      await dropLease(leaseToken).catch(() => null);
+      throw error;
     }
-    save(file, state);
-    emit({state: file, elapsedSeconds: elapsed(state), ...result});
+    emit(begun);
     return;
   }
 
@@ -676,13 +696,14 @@ export const run = async (
       `[pc] ${file} names a folder that no sweep made, so nothing ran. Run begin again.`
     );
   state.leaseToken = await takeLease(state.leaseToken);
+  // A lapsed lease comes back under a new token, which a step that fails would lose.
+  save(file, state);
   // A lead can run ahead of agents that work in the background, and then counts their work as not done.
   const unreported = (state.pending ?? [])
     .filter(kind => HARNESSED.has(PASS_FOR[kind]))
     .flatMap(kind => passReportsOf(state, kind).filter(report => report.missing))
     .map(({holder}) => holder);
   if (unreported.length > 0 && !opts.answered) {
-    save(file, state);
     emit({
       state: file,
       status: 'waiting',
