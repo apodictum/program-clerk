@@ -8,7 +8,15 @@ import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {readText} from '../../plugins/program-clerk/scripts/lib/common.mjs';
 import {fakeServer} from '../fake-server.mjs';
-import {gitSpecOf, makeSandbox, pluginTree, pointMcpAt, run, saveKey} from './setup.mjs';
+import {
+  gitSpecOf,
+  installPluginPackage,
+  makeSandbox,
+  pluginTree,
+  pointMcpAt,
+  run,
+  saveKey
+} from './setup.mjs';
 import {mcpStandIn} from './stand-in.mjs';
 import {plainOf, standInModel} from './stand-in-model.mjs';
 import {terminal} from './terminal.mjs';
@@ -64,6 +72,7 @@ export const opencodeStage = async (
   const model = await standInModel();
   const config = join(homedir(), '.config', 'opencode');
   mkdirSync(config, {recursive: true});
+  if (FIRST) installPluginPackage(config, BIN);
   const named = real?.model ?? 'openai/stand-in';
   const [provider, ...rest] = named.split('/');
   const options = real ? {apiKey: real.key} : {apiKey: 'made-up', baseURL: model.base};

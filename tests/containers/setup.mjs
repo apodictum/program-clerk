@@ -49,6 +49,16 @@ export const run = (command, args, options = {}) =>
     ...options
   }).trim();
 
+/**
+ * Puts the package that OpenCode 1 installs for plugins in its config folder `dir`, for the program `bin`:
+ * since 2026-12-31 its own installer hangs on a fresh folder, before any plugin loads.
+ */
+export const installPluginPackage = (dir, bin) => {
+  const version = run(bin, ['--version']);
+  const quiet = ['--no-audit', '--no-fund', '--loglevel=error'];
+  run('npm', ['install', ...quiet, '--prefix', dir, `@opencode-ai/plugin@${version}`]);
+};
+
 // The working tree as git sees it: tracked and untracked files, the ignored ones left out.
 const copyTree = into => {
   const files = run('git', ['-C', '/src', 'ls-files', '-co', '--exclude-standard'])

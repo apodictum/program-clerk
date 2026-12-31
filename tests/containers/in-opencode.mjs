@@ -8,6 +8,7 @@ import {fakeServer} from '../fake-server.mjs';
 import {
   GATE_FILE,
   gitSpecOf,
+  installPluginPackage,
   makeSandbox,
   pluginTree,
   pointMcpAt,
@@ -57,6 +58,7 @@ const pluginSpec = () => {
 const configure = spec => {
   const dir = join(HOME, '.config', 'opencode');
   mkdirSync(dir, {recursive: true});
+  if (MAJOR === '1') installPluginPackage(dir, OPENCODE);
   const [provider, ...rest] = MODEL.split('/');
   const model = rest.join('/');
   const config =

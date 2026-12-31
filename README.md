@@ -125,7 +125,13 @@ need OpenCode 1.18 or later, or OpenCode 2.5 or later, and Node.js 22 or later a
      ```
 
      The next start takes about a minute longer, while OpenCode sets up its folder for plugins. A
-     message you send before then waits for it.
+     message you send before then waits for it. Since 2026-12-31, that start hangs in OpenCode
+     1.19.6 with any plugin: the terminal stays blank. If it does, close it, set the folder up with
+     npm, and start OpenCode again:
+
+     ```bash
+     npm install --prefix ~/.config/opencode "@opencode-ai/plugin@$(opencode --version)"
+     ```
 
 2. Give the machine its key. A machine where Claude Code already has it needs nothing more: both
    read the same key file. Otherwise, run the pairing in a terminal of your own, with the plugin's
