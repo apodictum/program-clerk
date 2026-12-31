@@ -278,6 +278,7 @@ test('a dry run measures and writes nothing', async t => {
     world.pending.archiveCandidate = [
       listed('queries/b.md'),
       listed('raw/c.md', {type: 'fleeting'}),
+      listed(undefined),
       listed('logs/a.md', {type: 'log'})
     ];
     const plan = await sweep(['begin', '--dry-run', '--exclude=duplicate']);
@@ -304,7 +305,7 @@ test('a dry run measures and writes nothing', async t => {
   }
 });
 
-test('begin archives each note the retention scan lists, but a log, a raw note, and one an agent filed', async t => {
+test('begin archives each note the retention scan lists, but a log, a raw note, and what an agent filed', async t => {
   const {server, world, sweep, done} = await setUp();
   const listed = (recordId, filePath, more) => ({
     id: `s-${recordId}`,
@@ -323,6 +324,7 @@ test('begin archives each note the retention scan lists, but a log, a raw note, 
       listed('log', 'logs/b.md', {type: 'log', rule: 'log > 90d'}),
       listed('draft', 'raw/c.md', {type: 'fleeting', rule: 'fleeting > 30d'}),
       listed('asked', 'queries/d.md', {rule: undefined}),
+      listed('unnamed'),
       listed('gone', 'queries/e.md'),
       listed('answer', 'queries/f.md', {ageDays: 200})
     ];

@@ -313,10 +313,10 @@ export const run = async (
     return items;
   };
 
-  // The raw inbox is the person's, a log is expire-logs' to delete, and a suggestion with no `rule` is one
-  // that an agent filed, which asks a person.
+  // The raw inbox is the person's, a log is expire-logs' to delete, and a suggestion with no `rule` or no
+  // `filePath` is one that an agent filed, which asks a person.
   const isExpired = ({payload: {rule, type, filePath}}) =>
-    rule && type !== 'log' && !filePath.startsWith('raw/');
+    rule && type !== 'log' && typeof filePath === 'string' && !filePath.startsWith('raw/');
 
   // The scan settles each suggestion of its own whose note no longer qualifies, so it runs before the
   // list is read: one that another note uses as a source, or that the person kept.
