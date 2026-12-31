@@ -201,6 +201,9 @@ Every handler has an explicit `timeout`, except the Agent Plugins package's, who
     `beside`, `{id, idle}`: version 1 says it by `session.status` events, version 2 by a session's
     `time.busy` and `time.idle`. One whose agent works is not idle, and one whose state is unknown
     is left out.
+  - A session that the person deletes lets its lease go, by OpenCode's `session.deleted`: version 1
+    gives it to the `event` hook, and version 2 to `ctx.event.subscribe`, whose stream the plugin's
+    cleanup ends. `STAGE=sessions` of `opencode.sh` deletes one that holds the checkout.
   - Claude Code alone writes out `${CLAUDE_PLUGIN_ROOT}` in a skill's text, so the glue does it
     (`withFolder`) in a skill, in an agent's prompt, and in a file under `skills/` that the read
     tool opens. An agent that reads one by a command still sees it as written.

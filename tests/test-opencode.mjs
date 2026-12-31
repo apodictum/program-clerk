@@ -1,3 +1,4 @@
+import {EventEmitter, on as eventsOf} from 'node:events';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -531,9 +532,18 @@ const fakeContext = ({sessions = {}} = {}) => {
     editors[domain] = items;
     return {dispose: async () => {}};
   };
+  const bus = new EventEmitter();
+  const subscribe = async function* ({types, signal}) {
+    try {
+      for await (const [event] of eventsOf(bus, 'event', {signal}))
+        if (types.includes(event.type)) yield event;
+    } catch (error) {
+      if (error.name !== 'AbortError') throw error;
+    }
+  };
   const ctx = {
     location: {directory: '/loc'},
-    event: {subscribe: () => []},
+    event: {subscribe},
     tool: {hook: on('tool')},
     permission: {hook: on('permission')},
     session: {
@@ -549,7 +559,7 @@ const fakeContext = ({sessions = {}} = {}) => {
     command: {transform: transform('command')},
     mcp: {transform: transform('mcp')}
   };
-  return {ctx, hooks, editors, entries, prompts};
+  return {ctx, hooks, editors, entries, prompts, bus};
 };
 
 test('OpenCode 2: the start lines, the edit gate, a tool result, skills, commands, and MCP', async t => {
@@ -626,6 +636,33 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
     r.named('lease-release').map(call => call.payload),
     [{session_id: S1, cwd: '/loc'}]
   );
+});
+
+test('OpenCode 2: a session that is deleted lets its checkout go', async t => {
+  const r = recorder();
+  const at = {location: {directory: '/loc'}, time: {busy: 1, idle: 2}};
+  const f = fakeContext({
+    sessions: {
+      [S1]: {id: S1, ...at},
+      [S2]: {id: S2, ...at},
+      [CHILD]: {id: CHILD, parentID: S1, ...at}
+    }
+  });
+  const cleanup = await createPlugin({run: r.run}).setup(f.ctx);
+  for (const sessionID of [S1, CHILD, S2])
+    await f.hooks['session.prompt']({sessionID, prompt: {text: 'hi'}});
+  const released = async (type, sessionID) => {
+    f.bus.emit('event', {type, data: {sessionID}});
+    await new Promise(resolve => setImmediate(resolve));
+    return r.named('lease-release').map(({payload}) => payload.session_id);
+  };
+  t.deepEqual(await released('session.deleted', CHILD), [], "an agent's holds none");
+  t.deepEqual(await released('session.renamed', S1), []);
+  t.deepEqual(await released('session.deleted', S1), [S1]);
+  t.deepEqual(await released('session.deleted', S1), [S1], 'once');
+  cleanup();
+  t.deepEqual(await released('session.deleted', 'ses_later'), [S1, S2]);
+  t.equal(f.bus.listenerCount('event'), 0, 'nothing listens after the plugin unloads');
 });
 
 test("OpenCode 2: an agent gets the tools its file names, and the person's own rules stand", async t => {

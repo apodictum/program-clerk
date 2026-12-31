@@ -644,6 +644,17 @@ export const createPlugin = ({
         if (text) event.result = withText(event.result, text);
       })
     );
+    const unloaded = new AbortController();
+    await register('deleted', () => {
+      const events = ctx.event.subscribe({
+        types: ['session.deleted'],
+        signal: unloaded.signal
+      });
+      const listen = async () => {
+        for await (const {data} of events) end(data.sessionID);
+      };
+      listen().catch(error => trace('not listening', {error: String(error?.message ?? error)}));
+    });
     await register('skills', () =>
       ctx.skill.transform(
         editing('skills', editor => {
@@ -699,7 +710,10 @@ export const createPlugin = ({
           })
         )
       );
-    return endAll;
+    return () => {
+      unloaded.abort();
+      endAll();
+    };
   };
 
   return {id: 'program-clerk', server, setup};

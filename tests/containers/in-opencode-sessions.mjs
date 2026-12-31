@@ -5,14 +5,14 @@
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {FIRST, helper, opencodeStage, shell, writes} from './opencode-stage.mjs';
-import {ownFiles} from './setup.mjs';
+import {BIN, FIRST, helper, opencodeStage, shell, writes} from './opencode-stage.mjs';
+import {ownFiles, session} from './setup.mjs';
 import {BRIEF} from './stand-in.mjs';
 import {scripted} from './stand-in-model.mjs';
 
 const WORK_S = 40;
 
-const {cwd, model, tui, api, check, open, go, traced, finish} = await opencodeStage(
+const {cwd, env, model, tui, api, check, open, go, traced, finish} = await opencodeStage(
   'pc-test-sandbox',
   {
     'GET /system/resume-brief': BRIEF
@@ -112,6 +112,33 @@ await sleep(4000);
 await open();
 r = await edits();
 check(r.done, 'a session of the next start edits at once', r.out);
+
+console.log('\n== after the person deletes the session that holds the checkout');
+const deletes = async () => {
+  const {session: id} = traced().findLast(({what}) => what === 'start');
+  await another();
+  const {code, out} = await session(['session', 'delete', id], {
+    ...{cwd, env, command: BIN},
+    cap: 30_000
+  });
+  check(code === 0, `${id} is deleted`, out);
+  await sleep(3000);
+};
+await deletes();
+// Version 1's command is a process of its own, which tells the one on screen nothing.
+if (!FIRST) check(holders() === '', 'its lease is let go', holders());
+r = await edits();
+check(r.done, 'the next session edits at once', r.out);
+if (!FIRST) {
+  model.outputs.delete('slow');
+  await tui.enter('go slow');
+  await sleep(5000);
+  await deletes();
+  check(holders() === '', "so is one's that was at work", holders());
+  r = await edits();
+  check(r.done, 'and the next session edits', r.out);
+  check(isRunning('slow'), 'with its work stopped');
+}
 
 // Version 2 gives each session's parent by itself.
 if (FIRST) {
