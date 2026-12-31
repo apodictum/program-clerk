@@ -272,6 +272,43 @@ test("Antigravity's hooks: one named group, run from the plugin's folder, the ad
   }
 });
 
+test("every harness's start runs the same hooks", t => {
+  const files = {
+    'Claude Code': 'plugins/program-clerk/hooks/claude.json',
+    grok: 'plugins/program-clerk/hooks/grok.json',
+    Codex: 'plugins/program-clerk/hooks/codex.json',
+    Antigravity: 'plugins/program-clerk/hooks.json',
+    Goose: 'hooks/hooks.json',
+    'Agent Plugins': 'agent-plugins/program-clerk/hooks.json',
+    Copilot: 'copilot/program-clerk/com.github.copilot/hooks/hooks.json',
+    Devin: 'devin/program-clerk/hooks.json'
+  };
+  const all = [
+    'lease-claim',
+    'brief',
+    'account-rules',
+    'account-rules',
+    'rules',
+    'session-mark',
+    'key-renew'
+  ];
+  // Goose shows a start's lines to the person alone, whose own rules and team's are for the model.
+  const expected = {Goose: all.filter(name => name !== 'account-rules')};
+  // Claude Code alone runs a hook in the background.
+  const more = {'Claude Code': ['model-seen', 'digest-prepare']};
+  for (const [name, path] of Object.entries(files)) {
+    const file = JSON.parse(readFileSync(join(PLUGIN, '../..', path), 'utf8'));
+    const events = file.hooks ?? file['program-clerk'];
+    const [start] = Object.keys(events).filter(event => /^sessionstart$/i.test(event));
+    const run = [...JSON.stringify(events[start]).matchAll(/hooks\/([a-z-]+)\.mjs/g)];
+    t.deepEqual(
+      run.map(([, script]) => script),
+      [...(expected[name] ?? all), ...(more[name] ?? [])],
+      name
+    );
+  }
+});
+
 test('the manifests name one plugin and version, and both harnesses reach one MCP endpoint', t => {
   const read = path => JSON.parse(readFileSync(join(PLUGIN, path), 'utf8'));
   const claude = read('.claude-plugin/plugin.json');

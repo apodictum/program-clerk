@@ -86,12 +86,12 @@ its own, with nothing before or after it: Copilot asks the person about any othe
 where the person has not answered yet, Antigravity asks them whether Program Clerk's scripts can
 run, and for an agent's command it would not show them that question. After a No, tell them that
 Antigravity asks about every command of the sweep's agents, and go on only when they say so. Tell
-them that in Antigravity's auto mode the sweep still stops for their approval, ctrl+k, each time one
-of its agents runs a script that changes notes, so they stay near. Then start one agent to lead the
-sweep, with `invoke_subagent`, `TypeName: "self"`, and the `Role` `Sweep lead`. Its `Prompt`: read
-this file, at its full path, and lead the sweep by it, with the person's options as typed. Then end
-your turn. One message comes when it and every agent it started are done, with its report: give the
-person that report as it is. Do nothing else of the sweep.
+them that in Antigravity's auto mode a script that changes notes can run with no question, or stop
+one of the sweep's agents for their approval, ctrl+k, so they stay near. Then start one agent to
+lead the sweep, with `invoke_subagent`, `TypeName: "self"`, and the `Role` `Sweep lead`. Its
+`Prompt`: read this file, at its full path, and lead the sweep by it, with the person's options as
+typed. Then end your turn. One message comes when it and every agent it started are done, with its
+report: give the person that report as it is. Do nothing else of the sweep.
 
 **When you are that agent,** lead it by the rest of this file. Start each agent it names with
 `invoke_subagent`, `TypeName: "self"`, and a `Role` of its own, its `Prompt` the `prompt` the driver

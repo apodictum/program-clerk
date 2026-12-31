@@ -1,6 +1,6 @@
 // SessionStart, silent. A compaction or a resume keeps the first mark. It also points the bridge's
-// launcher at this copy, and records whose session Devin's trace is; where a sandbox holds the agent's
-// commands, the scripts' launcher and the checkout it runs in too.
+// launcher at this copy, and records whose session Devin's trace is; where a launcher lets the scripts
+// out of a sandbox, that launcher and the checkout it runs in too.
 
 import {existsSync} from 'node:fs';
 import {HOOK_BUDGET_MS, SESSION_ID, connectionOf, readPayload} from '../lib/common.mjs';
@@ -19,7 +19,7 @@ const main = async () => {
   const harness = harnessOf();
   try {
     keepLauncher('mcp-bridge.mjs');
-    if (harness?.sandbox) keepLauncher(LAUNCHER);
+    if (harness?.sandbox?.launches) keepLauncher(LAUNCHER);
   } catch {
     // the next start writes it
   }
@@ -29,7 +29,7 @@ const main = async () => {
   markModel(sessionId, payload.model);
   if (harness?.tracesSession) markTrace(sessionId);
   const {cwd} = payload;
-  if (harness?.sandbox) {
+  if (harness?.sandbox?.launches) {
     try {
       markCheckout(sessionId, cwd && existsSync(cwd) ? cwd : '');
     } catch {

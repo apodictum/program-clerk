@@ -506,7 +506,8 @@ Antigravity keeps some questions of its own:
   that always allows commands that start the same way, and it asks about those no more. When an
   agent that a skill started runs the script, press Ctrl+K to approve it.
 - **The account's tools:** it asks about each one that an agent calls. Choose the answer that always
-  allows the tool, and it asks about that one no more.
+  allows the tool, and it asks about that one no more. One rule covers them all:
+  [Choices that are yours](#choices-that-are-yours) has it.
 
 What differs there:
 
@@ -930,10 +931,10 @@ it names each log, each note that the server has listed so far, and each unused 
 would settle, and changes nothing.
 
 In Codex, type `$program-clerk:sweep`, and in Copilot CLI, Antigravity CLI, Devin, Goose, and Grok
-Build, `/program-clerk:sweep`. In Antigravity, stay near while it runs: it waits for your approval
-each time an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, where you
-type `/sweep`, and in Devin and Goose, start it in a new session, which leads the sweep itself. In
-Kiro, type `/sweep`, and stay near too: Kiro asks about each of the account's tools, unless you
+Build, `/program-clerk:sweep`. In Antigravity, stay near while it runs: it can wait for your
+approval when an agent changes notes, as [In Antigravity](#in-antigravity) says. In OpenCode, where
+you type `/sweep`, and in Devin and Goose, start it in a new session, which leads the sweep itself.
+In Kiro, type `/sweep`, and stay near too: Kiro asks about each of the account's tools, unless you
 [allow them](#choices-that-are-yours), and about any command that an agent adds of its own. In Grok
 Build, stay near as well: it can ask you about a script, and it asks about each of the account's
 tools that an agent calls, where **Always allow** covers that tool from then on. The report can't
@@ -1451,8 +1452,20 @@ changes, so the plugin leaves each to you:
   It covers the tools that write your notes too. Every version of a note is kept, so you can bring
   an earlier one back.
 
-- **Antigravity: call the account's tools without asking.** When it asks about one, choose the
-  answer that always allows that tool.
+- **Antigravity: call the account's tools without asking.** Add this rule to
+  `~/.gemini/antigravity-cli/settings.json`, in the `allow` list of its `permissions` if it has one:
+
+  ```json
+  {
+    "permissions": {
+      "allow": ["mcp(program-clerk_program-clerk/*)"]
+    }
+  }
+  ```
+
+  Like the rule for Kiro, it covers the tools that write your notes, and no other server's. To allow
+  one tool alone, choose the answer that always allows it when Antigravity asks.
+
 - **Goose: be asked before a command runs.** Type `/mode approve` in the session.
 - **OpenCode: choose when the plugin updates.** OpenCode follows this repository's `main` branch by
   itself. To stay on one version, put a commit's full ID, from the repository's
