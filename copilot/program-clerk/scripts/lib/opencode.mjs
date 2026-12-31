@@ -7,6 +7,7 @@ import {appendFileSync, readFileSync, readdirSync} from 'node:fs';
 import {isAbsolute, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {ON_SCREEN, SCREEN_RPC, toastOf} from './on-screen.mjs';
+import {historyOf, historyTime, withLine} from './opencode-typed.mjs';
 import {patchedPaths} from './patch.mjs';
 import {SWEEP_TOOLS, wholeListAddress} from './skill-tools.mjs';
 
@@ -445,6 +446,8 @@ export const createPlugin = ({
   const working = new Map();
   // OpenCode 2: a session's root and its own folder.
   const places = new Map();
+  // OpenCode 2: when its terminal had kept the line of the last message typed, in whatever folder.
+  let typedAt;
 
   const server = async input => {
     harness = OPENCODE_1;
@@ -529,6 +532,11 @@ export const createPlugin = ({
         const text = await afterTool(i.sessionID, await placeOf(i.sessionID), i.tool);
         if (text && typeof o?.output === 'string') o.output += `\n\n${text}`;
       },
+      'command.execute.before': async (i, o) => {
+        const line = `/${i?.command} ${i?.arguments ?? ''}`.trim();
+        for (const part of o?.parts ?? [])
+          if (part.type === 'text') part.metadata = withLine(part.metadata, line);
+      },
       'shell.env': async (i, o) => {
         if (i?.sessionID && o?.env) o.env.OPENCODE_SESSION_ID = await rootOf(i.sessionID);
       },
@@ -542,6 +550,17 @@ export const createPlugin = ({
     harness = OPENCODE_2;
     const home = unixOf(ctx.location?.directory ?? '');
     const published = new Set();
+    typedAt ??= historyTime(env);
+    // The command that made a message, as typed. The terminal keeps a line before it sends the message, so
+    // one kept since the last message is this one's. An app keeps none, and a program's names no agents.
+    const commandOf = ({text, agents}) => {
+      if (!Array.isArray(agents)) return undefined;
+      const at = historyTime(env);
+      if (at === typedAt) return undefined;
+      typedAt = at;
+      const line = historyOf(env).at(-1);
+      return line?.startsWith('/') && line !== text.trim() ? line : undefined;
+    };
     // A session keeps the start of its last turn and the end of the last one that ended.
     isIdle = async id => {
       const agents = [...places.keys()].filter(
@@ -615,6 +634,8 @@ export const createPlugin = ({
     });
     await register('prompt', () =>
       ctx.session.hook('prompt', async event => {
+        const line = commandOf(event.prompt);
+        if (line) event.metadata = withLine(event.metadata, line);
         await ensure(event.sessionID).catch(() => {});
       })
     );

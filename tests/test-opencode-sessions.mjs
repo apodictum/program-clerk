@@ -171,6 +171,37 @@ test(
   }
 );
 
+// The glue's note in a message that a command made, whose text is the command's own.
+const byCommand = typed => ({metadata: {'program-clerk': {typed}}});
+const TEMPLATE = 'Say the plan back before any edit.';
+
+test(
+  "a command of the person's own is heard by what follows its name, in both versions",
+  SQLITE,
+  t => {
+    const MAKES = {
+      1: ({first}, time, text, typed) =>
+        first('ses_a', time, 'user', [{type: 'text', text, ...byCommand(typed)}]),
+      2: ({second}, time, text, typed) =>
+        second('ses_a', time, 'user', {text, files: [], agents: [], ...byCommand(typed)})
+    };
+    for (const version of [1, 2]) {
+      const home = homeOf([version]);
+      const makes = (...args) => MAKES[version](home, ...args);
+      home.open(version)('ses_a', '09:00:00');
+      makes('09:01:00', `${TEMPLATE} and name the port`, '/hello and name the port');
+      makes('09:02:00', TEMPLATE, '/hello');
+      makes('09:03:00', `${TEMPLATE} in\ntwo lines`, '/team/hello in\ntwo lines');
+      t.deepEqual(
+        wordsOf(home),
+        [['ses_a', ['', 'and name the port'], ['', 'in two lines']]],
+        `OpenCode ${version}`
+      );
+      home.done();
+    }
+  }
+);
+
 test(
   "OpenCode 1: a program's message in a typed session answers nothing for the person",
   SQLITE,
@@ -192,6 +223,13 @@ test(
     t.equal(last(), '1 and 3', "the terminal's says what was typed");
     writeFileSync(history, entry('1 and 3') + entry('all'));
     t.equal(last(), 'all');
+    const text = `${TEMPLATE} for the port`;
+    first('ses_current', '09:03:00', 'user', [
+      {type: 'text', text, ...byCommand('/hello for the port')}
+    ]);
+    t.equal(last(), 'all', "a program's command answers nothing either");
+    writeFileSync(history, entry('all') + entry('/hello for the port'));
+    t.equal(last(), 'for the port', "the person's own is theirs");
     done();
   }
 );

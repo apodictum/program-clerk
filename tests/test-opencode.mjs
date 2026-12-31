@@ -1,5 +1,5 @@
 import {EventEmitter, on as eventsOf} from 'node:events';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -636,6 +636,75 @@ test('OpenCode 2: the start lines, the edit gate, a tool result, skills, command
     r.named('lease-release').map(call => call.payload),
     [{session_id: S1, cwd: '/loc'}]
   );
+});
+
+test("OpenCode 1: a command's message keeps the line that was typed", async t => {
+  const hooks = await createPlugin({run: recorder().run}).server({directory: '/w'});
+  const made = async (args, parts) => {
+    const input = {command: 'hello', sessionID: S1, arguments: args};
+    await hooks['command.execute.before'](input, {parts});
+    return parts;
+  };
+  const file = {type: 'file', url: 'file:///w/a.md'};
+  const text = 'Say it. and name the port';
+  t.deepEqual(
+    await made('and name the port', [{type: 'text', text, metadata: {theirs: 1}}, file]),
+    [
+      {
+        type: 'text',
+        text,
+        metadata: {theirs: 1, 'program-clerk': {typed: '/hello and name the port'}}
+      },
+      file
+    ]
+  );
+  const [{metadata}] = await made('', [{type: 'text', text: 'Say it.'}]);
+  t.deepEqual(metadata, {'program-clerk': {typed: '/hello'}});
+});
+
+test("OpenCode 2: a command's message keeps the line that the terminal kept as it was sent", async t => {
+  const home = scratch();
+  const history = join(home, 'opencode', 'prompt-history.jsonl');
+  mkdirSync(join(home, 'opencode'));
+  let kept = '';
+  let clock = 1_800_000_000;
+  const keeps = text => {
+    kept += JSON.stringify({text, files: [], agents: [], mode: 'normal'}) + '\n';
+    writeFileSync(history, kept);
+    ++clock;
+    utimesSync(history, clock, clock);
+  };
+  const plugin = createPlugin({run: recorder().run, env: {...process.env, XDG_STATE_HOME: home}});
+  try {
+    keeps('/hello from an earlier start');
+    const [here, there] = [fakeContext(), fakeContext()];
+    await plugin.setup(here.ctx);
+    await plugin.setup(there.ctx);
+    const sent = async (text, {f = here, by = {agents: []}, metadata} = {}) => {
+      const event = {sessionID: S1, prompt: {text, files: [], ...by}, metadata};
+      await f.hooks['session.prompt'](event);
+      return event.metadata;
+    };
+    t.equal(await sent('all'), undefined, 'a line of an earlier start is of no message now');
+    keeps('/hello and name the port');
+    t.deepEqual(await sent('Say it. and name the port', {metadata: {theirs: 1}}), {
+      theirs: 1,
+      'program-clerk': {typed: '/hello and name the port'}
+    });
+    t.equal(await sent('all'), undefined, "an app's message, which no history keeps");
+    t.equal(await sent('all', {f: there}), undefined, 'in another folder too');
+    keeps('/usr/bin is on the path');
+    t.equal(await sent('/usr/bin is on the path'), undefined, 'no command');
+    keeps('typed by hand');
+    t.equal(await sent('typed by hand'), undefined);
+    keeps('/hello');
+    t.equal(await sent('by a program', {by: {}}), undefined, 'which names no agents');
+    t.deepEqual(await sent('Say it.'), {'program-clerk': {typed: '/hello'}});
+    rmSync(history);
+    t.equal(await sent('all'), undefined);
+  } finally {
+    removeAll(home);
+  }
 });
 
 test('OpenCode 2: a session that is deleted lets its checkout go', async t => {

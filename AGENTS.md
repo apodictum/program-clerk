@@ -603,15 +603,17 @@ holds the harness's side: the question, whether someone can answer it, and the a
     fail when that changes. Antigravity's log has the same rows for a headless run: its terminal's
     `history.jsonl` says which ones a person typed, and `STAGE=reflect` of `agy.sh` fails when
     either file's form changes. OpenCode's two versions keep theirs in one database
-    (`opencode-home.mjs`), which `STAGE=reflect` of `opencode.sh` reads in each. In Devin's, an id
-    that its terminal gives a message is the one sign that a person typed it, and `STAGE=reflect` of
-    `devin.sh` fails when that changes. In Goose's, a note that its terminal leaves as it opens a
-    session says that a person is there, and after a `/new` the prompt's history alone does
-    (`goose-home.mjs`): `STAGE=reflect` of `goose.sh` fails when either changes. In Kiro's, the
-    history of its terminal's prompt says what was typed. A message typed while Kiro works is in
-    none, and its row differs from Kiro's own notes and an agent's messages in carrying no note of
-    what it is: `STAGE=reflect` of `kiro.sh` fails when either changes. In grok's, the history of
-    its terminal's prompt holds a headless run's prompts too, whose session has a file that says so
+    (`opencode-home.mjs`), and record no command, whose message holds the command's text: the glue
+    adds the line typed to the message's metadata (`opencode-typed.mjs`), which no model gets.
+    `STAGE=reflect` of `opencode.sh` reads both in each. In Devin's, an id that its terminal gives a
+    message is the one sign that a person typed it, and `STAGE=reflect` of `devin.sh` fails when
+    that changes. In Goose's, a note that its terminal leaves as it opens a session says that a
+    person is there, and after a `/new` the prompt's history alone does (`goose-home.mjs`):
+    `STAGE=reflect` of `goose.sh` fails when either changes. In Kiro's, the history of its
+    terminal's prompt says what was typed. A message typed while Kiro works is in none, and its row
+    differs from Kiro's own notes and an agent's messages in carrying no note of what it is:
+    `STAGE=reflect` of `kiro.sh` fails when either changes. In grok's, the history of its terminal's
+    prompt holds a headless run's prompts too, whose session has a file that says so
     (`grok-home.mjs`): `STAGE=reflect` of `grok.sh` fails when either changes. `reflect.mjs` is
     `/pc reflect`; no test or fixture holds a real person's transcript. Where a paste has no mark,
     its `file` lists and files nothing until the person's latest message in the session's own record

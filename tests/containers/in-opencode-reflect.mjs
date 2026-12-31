@@ -16,7 +16,10 @@ const {plugin, cwd, env, model, tui, scriptAt, check, open, go, finish} = await 
   PROJECT,
   routes,
   // What the README tells a person to set for the readers.
-  {own: {'program-clerk:reflect': {model: 'openai/stand-in-reader'}}}
+  {
+    own: {'program-clerk:reflect': {model: 'openai/stand-in-reader'}},
+    commands: {hello: {description: 'Greets', template: 'Say hello before any edit. $ARGUMENTS'}}
+  }
 );
 const say = async (text, ms = 4000) => {
   await tui.enter(text);
@@ -34,6 +37,7 @@ await tui.enter('!echo from-the-shell');
 await sleep(3000);
 tui.press('Escape');
 await sleep(500);
+await say('/hello with the port you use', 6000);
 await say('/new', 2500);
 await say('ask me with the comparison in hand', 6000);
 tui.stop();
@@ -66,7 +70,7 @@ const words = folder
   : [];
 check(
   words.join('|') ===
-    'see what others do before you ask|go slow|and name the account|ask me with the comparison in hand',
+    'see what others do before you ask|go slow|and name the account|with the port you use|ask me with the comparison in hand',
   'they hold what was typed, and no more',
   words.join('|')
 );

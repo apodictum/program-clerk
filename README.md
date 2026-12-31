@@ -1112,6 +1112,11 @@ back.
   a `/new` or a `/clear`, so from then on a run takes a message for yours when it is among the last
   100 entries of the CLI's prompt history. It doesn't read the sessions of Goose Desktop, and
   doesn't run there.
+- **In OpenCode,** a message that one of your own commands makes holds the command's text. So as
+  OpenCode stores such a message, the plugin adds the line you typed to it, from the command's call
+  in OpenCode 1 and from the terminal's prompt history in OpenCode 2, and a run reads what follows
+  the command's name. No model gets that note. The whole text counts as yours in a session from
+  before the plugin did this, and in OpenCode 2's apps.
 - **In Grok Build,** it reads what you typed in the terminal, by `grok`'s own history of your
   prompts. It can't say what its readers used: `grok` counts no agent's tokens.
 - **A program's message in a session you opened** reads as yours in Codex, Goose, Grok Build, and
@@ -1420,6 +1425,8 @@ The plugin changes a few calls in other ways:
 - It gives its own scripts more time: up to ten minutes in OpenCode 1, and 280 seconds in Devin.
 - In Devin, when a command runs one of its scripts by the variable that its skills use for the
   plugin's folder, it writes the folder out before Devin asks you about the command or runs it.
+- In OpenCode, it adds the line you typed to a message that one of your commands makes, for
+  [`/pc reflect`](#what-you-keep-telling-your-agents).
 - In OpenCode, the agents of a sweep get only the tools their work needs, and your own session
   doesn't get the tools that those agents alone use. Your own rules win here too.
 

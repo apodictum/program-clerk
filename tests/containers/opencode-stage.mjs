@@ -48,12 +48,13 @@ export const helper = (name, prompt, more = {}) => {
 /**
  * `own`: the person's own settings of agents, by their names. `real`: a model of a provider's,
  * `{model, key}`, in place of the stand-in. `hasKey`: whether the machine has the plugin's key at first.
- * `fromGit`: the plugin comes from a Git spec, as people install it, in place of its folder.
+ * `fromGit`: the plugin comes from a Git spec, as people install it, in place of its folder. `commands`: the
+ * person's own, `{template, description}` by name.
  */
 export const opencodeStage = async (
   project,
   routes,
-  {own = {}, real, hasKey = true, fromGit = false} = {}
+  {own = {}, real, hasKey = true, fromGit = false, commands = {}} = {}
 ) => {
   console.log('\n== opencode', run(BIN, ['--version']));
   const tree = pluginTree(process.env.REF);
@@ -88,12 +89,14 @@ export const opencodeStage = async (
             small_model: named,
             plugin: [spec],
             agent: own,
+            command: commands,
             provider: {[provider]: {options, models}}
           }
         : {
             model: named,
             plugins: [spec],
             agents: own,
+            commands,
             // A key in place of the sign-in, which needs a person in a browser; none for a real model,
             // since each of these tools answers one meaningless sentence.
             ...(real

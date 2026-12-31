@@ -7,6 +7,7 @@ import {readText, sessionOf} from '../common.mjs';
 import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../call.mjs';
 import {SESSIONS, fromDatabases} from '../opencode-home.mjs';
+import {historyOf, lineIn} from '../opencode-typed.mjs';
 import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
 
@@ -40,7 +41,8 @@ const sessionsFor = (tops, env) => {
   return [...found.values()];
 };
 
-// The plugin's own commands are messages too, a person's words after the line that names the skill.
+// The plugin's own commands, in a session from before the glue noted what was typed: a person's words come
+// after the line that names the skill.
 const COMMAND = /^Load Program Clerk's `[\w-]+` skill with the skill tool, and follow it\.\s*/;
 
 const textIn = parts =>
@@ -68,26 +70,25 @@ const MESSAGES = {
 
 // Of version 2, only a message from a terminal's or an app's prompt has a list of agents, empty or not.
 const typedOf = {
-  1: ({data, parts}, headless) => (data.role === 'user' && !headless ? textIn(parts) : null),
-  2: ({type, data}) => (type === 'user' && Array.isArray(data.agents) ? String(data.text) : null)
+  1: ({data, parts}, headless) =>
+    data.role === 'user' && !headless
+      ? {text: textIn(parts), line: parts.map(part => lineIn(part?.metadata)).find(Boolean)}
+      : null,
+  2: ({type, data}) =>
+    type === 'user' && Array.isArray(data.agents)
+      ? {text: String(data.text), line: lineIn(data.metadata)}
+      : null
 };
+const wordsOf = ({text, line}) =>
+  line === undefined ? text.replace(COMMAND, '') : line.replace(/^\/\S+\s*/, '');
 const repliedOf = {
   1: ({data, parts}) => (data.role === 'assistant' ? textIn(parts) : null),
   2: ({type, data, parts}) =>
     type === 'assistant' ? textIn(parts.length ? parts : listOf(data.content)) : null
 };
 
-// What was typed in version 1's terminal, null where it keeps none, as in its apps. A message that a run
-// added has no other mark.
-const historyOf = env => {
-  const state = env.XDG_STATE_HOME || join(homeFolderOf(env), '.local', 'state');
-  const entries = readText(join(state, 'opencode', 'prompt-history.jsonl'));
-  if (!entries) return null;
-  return new Set(entries.split(/\r?\n/).map(line => String(jsonOf(line)?.input ?? '').trim()));
-};
-
 const read = ({id, created, headless}, env) => {
-  const history = historyOf(env);
+  const history = new Set(historyOf(env));
   const met = new Set();
   const lines = fromDatabases(env, rows =>
     [1, 2].flatMap(version =>
@@ -106,11 +107,13 @@ const read = ({id, created, headless}, env) => {
     .filter(({data}) => data.time?.created >= created)
     .toSorted((a, b) => a.data.time.created - b.data.time.created)
     .flatMap(row => {
-      const said = typedOf[row.version](row, headless);
+      const typed = typedOf[row.version](row, headless);
       const at = new Date(row.data.time.created).toISOString();
-      if (said !== null) {
-        const unsure = row.version === 1 && history?.has(said.trim()) === false;
-        return said.trim() ? [{at, said: said.replace(COMMAND, ''), unsure}] : [];
+      if (typed !== null) {
+        const {text, line = text} = typed;
+        // A message that a run added to version 1's has no other mark.
+        const unsure = row.version === 1 && history.size > 0 && !history.has(line.trim());
+        return text.trim() ? [{at, said: wordsOf(typed), unsure}] : [];
       }
       const replied = repliedOf[row.version](row);
       return replied === null ? [] : [{replied}];
