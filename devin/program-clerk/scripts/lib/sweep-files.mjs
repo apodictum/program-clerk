@@ -26,9 +26,10 @@ export const reportPathFor = (holder, env = process.env) =>
  * command writes the judgments, and run again it finishes a pass that had failures.
  */
 export const endedPass = (holder, env, {writes = false} = {}) => {
-  const report = holder ? readText(reportPathFor(holder, env)) : '';
-  if (!report || (writes && jsonOf(report)?.failures.length > 0)) return '';
-  return `this pass has ended, and its report follows. Reply with it, and run nothing more.\n${report}`;
+  const text = holder ? readText(reportPathFor(holder, env)) : '';
+  const report = jsonOf(text);
+  if (report === null || (writes && report.failures.length > 0)) return '';
+  return `this pass has ended, and its report follows. Reply with it, and run nothing more.\n${text}`;
 };
 
 /**

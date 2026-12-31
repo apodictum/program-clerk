@@ -1,4 +1,4 @@
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {hostname, tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -10,6 +10,39 @@ import {startOf} from '../plugins/program-clerk/scripts/lib/sweep-prompts.mjs';
 import {fakeServer, makeRepo, NO_HOME, removeAll, runHook, scratch} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
+
+const writesLong = async (api, file) => {
+  const {writeJson} = await import(api);
+  writeJson(file, {failures: Array.from({length: 500}, () => 'conflict')});
+};
+
+test(
+  'a file of a sweep is replaced whole or not at all',
+  {skip: process.platform === 'win32'},
+  t => {
+    const dir = scratch();
+    const file = join(dir, 'report.json');
+    const api = new URL('../plugins/program-clerk/scripts/lib/sweep-api.mjs', import.meta.url).href;
+    const code = `(${writesLong})(${JSON.stringify(api)}, ${JSON.stringify(file)})`;
+    // No file past a kilobyte, as on a disk that fills up.
+    const limited = limit => {
+      const {status, signal} = spawnSync('bash', [
+        ...['-c', `ulimit -c 0; ${limit}exec "$0" -e "$1"`],
+        ...[process.execPath, code]
+      ]);
+      return signal ?? status;
+    };
+    try {
+      writeFileSync(file, '{"failures": []}');
+      t.notEqual(limited('ulimit -f 1; '), 0, 'the write fails');
+      t.equal(readFileSync(file, 'utf8'), '{"failures": []}', 'and the old text stands');
+      t.equal(limited(''), 0);
+      t.equal(JSON.parse(readFileSync(file, 'utf8')).failures.length, 500);
+    } finally {
+      removeAll(dir);
+    }
+  }
+);
 
 // The test sets the counts: `by` the suggestion kinds, `unenriched` and `folders` the lint's.
 const setUp = async () => {

@@ -27,6 +27,7 @@ import {pool} from './pool.mjs';
 import {findProject, isUndecided} from './project.mjs';
 import {readerOf} from './sessions/index.mjs';
 import {agentFolder, dropAgentFolder, isFromAgentFolder} from './sandbox.mjs';
+import {writeJson} from './sweep-api.mjs';
 import {readySweepDir, reportPathFor, sweepDir} from './sweep-files.mjs';
 import {startOf} from './sweep-prompts.mjs';
 
@@ -603,7 +604,6 @@ export const run = async (
   const emit = value => out(JSON.stringify(value, null, 2));
   // Left out when none is chosen, so the agents run on the person's own choice, or the lead's model.
   const named = model => (model ? {model} : {});
-  const save = (file, state) => writeFileSync(file, JSON.stringify(state, null, 2) + '\n');
 
   // The one-shots, the counts they leave, and the first plan, which it answers.
   const firstStep = async (file, leaseToken, model) => {
@@ -652,7 +652,7 @@ export const run = async (
       await dropLease(leaseToken);
       dropAgentFolder(state.scratch);
     }
-    save(file, state);
+    writeJson(file, state);
     return {state: file, elapsedSeconds: elapsed(state), ...result};
   };
 
@@ -712,7 +712,7 @@ export const run = async (
     );
   state.leaseToken = await takeLease(state.leaseToken);
   // A lapsed lease comes back under a new token, which a step that fails would lose.
-  save(file, state);
+  writeJson(file, state);
   // A lead can run ahead of agents that work in the background, and then counts their work as not done.
   const unreported = (state.pending ?? [])
     .filter(kind => HARNESSED.has(PASS_FOR[kind]))
@@ -798,6 +798,6 @@ export const run = async (
     await dropLease(state.leaseToken);
     dropAgentFolder(state.scratch);
   }
-  save(file, state);
+  writeJson(file, state);
   emit({state: file, elapsedSeconds: elapsed(state), ...result});
 };

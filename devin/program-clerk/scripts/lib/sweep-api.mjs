@@ -1,9 +1,8 @@
 // What the passes of a sweep share: how each calls the account, gives a lease back, and writes a file.
 
-import {mkdirSync, writeFileSync} from 'node:fs';
 import {STATUS_CODES} from 'node:http';
-import {dirname} from 'node:path';
 import {allowanceOf, lowLine} from './allowance.mjs';
+import {writePrivate} from './common.mjs';
 import {jsonOf, request} from './http.mjs';
 
 export const EDGE_TYPES = [
@@ -88,9 +87,7 @@ export const bodyOf = doc => {
   return end < 0 ? text : text.slice(end + 5);
 };
 
-export const writeJson = (path, value) => {
-  mkdirSync(dirname(path), {recursive: true, mode: 0o700});
-  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
-};
+/** Written whole or not at all: a worksheet has the one copy of its claim's token, and a report ends its pass. */
+export const writeJson = (path, value) => writePrivate(path, JSON.stringify(value, null, 2) + '\n');
 
 export const today = () => new Date().toISOString().slice(0, 10);

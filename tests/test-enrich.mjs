@@ -363,6 +363,14 @@ test('a second apply writes nothing over a pass that ended clean, and finishes o
     t.equal(puts(), 2, 'a third writes nothing');
     t.equal(readFileSync(reportPathFor('h1', env), 'utf8'), kept);
     t.matchString(lines.join('\n'), /^this pass has ended, /);
+
+    writeFileSync(reportPathFor('h1', env), kept.slice(0, -9));
+    t.equal(await apply(), 0);
+    t.deepEqual(
+      JSON.parse(readFileSync(reportPathFor('h1', env), 'utf8')).written,
+      ['projects/a/one.md'],
+      'a report cut short ends no pass, and is written again'
+    );
   } finally {
     await done();
   }
