@@ -418,20 +418,41 @@ const sectionOf = name => {
   return section;
 };
 
+const openItems = async (api, project) => {
+  await readyToFile(api, project);
+  return (await queryAll(api, folderOf(project))).filter(isItem);
+};
+
+/** `fileItem` for several items of one project, one after another, over one read of its queue. */
+export const itemFiler = (api, project) => {
+  let open = null;
+  return async item => {
+    checkItem(item);
+    open ??= await openItems(api, project);
+    return putItem(api, project, open, item);
+  };
+};
+
 // An open item with the same source or the same title is replaced where it stands, so a repeated
 // call files nothing twice, and keeps each field the caller names no value for; a priority of 0 and
 // an empty `blockedBy` clear theirs. `filedFrom`: the project it was filed from, when that is
 // another one. A closed item has no size bound, so filing alone passes on the server's `oversized`.
-export const fileItem = async (
+export const fileItem = async (api, project, item) => itemFiler(api, project)(item);
+
+const checkItem = ({title, section, source, body}) => {
+  sectionOf(section);
+  if (!title || !body?.trim()) throw new TypeError('an item needs a title and a body');
+  if (source && !SOURCE_RE.test(source)) throw new RangeError(`${SOURCE_HELP}; got: ${source}`);
+};
+
+// `notes` are the queue's open items, to which the one written is added.
+const putItem = async (
   api,
   project,
+  notes,
   {title, section, priority, source, blockedBy, filedFrom = null, body}
 ) => {
   const named = sectionOf(section);
-  if (!title || !body?.trim()) throw new TypeError('an item needs a title and a body');
-  if (source && !SOURCE_RE.test(source)) throw new RangeError(`${SOURCE_HELP}; got: ${source}`);
-  await readyToFile(api, project);
-  const notes = (await queryAll(api, folderOf(project))).filter(isItem);
   const same = notes.find(n => (source && n.frontmatter.source === source) || titleOf(n) === title);
   const held = same?.frontmatter ?? {};
   const folder = folderOf(project);
@@ -441,25 +462,25 @@ export const fileItem = async (
   const path =
     same?.path ??
     `${folder}/${uniqueName(slugOf(title), new Set(notes.map(n => n.path.slice(folder.length + 1))))}`;
+  const frontmatter = openFields({
+    title,
+    section: named ?? held.section ?? 'backlog',
+    sequence,
+    filed: held.filed ?? today(),
+    filedFrom: same ? held.filed_from : filedFrom,
+    priority: priority ?? held.priority,
+    source: source ?? held.source,
+    blockedBy: blockedBy ?? held.blocked_by ?? []
+  });
   const {oversized} = expectJson(
     await api(`/notes/${path}`, {
       method: 'PUT',
-      body: {
-        frontmatter: openFields({
-          title,
-          section: named ?? held.section ?? 'backlog',
-          sequence,
-          filed: held.filed ?? today(),
-          filedFrom: same ? held.filed_from : filedFrom,
-          priority: priority ?? held.priority,
-          source: source ?? held.source,
-          blockedBy: blockedBy ?? held.blocked_by ?? []
-        }),
-        body: `${body.trim()}\n`
-      }
+      body: {frontmatter, body: `${body.trim()}\n`}
     }),
     `write ${path}`
   );
+  if (same) same.frontmatter = {...held, ...frontmatter};
+  else notes.push({path, title, frontmatter});
   // A write keeps each stored field that it leaves out.
   const cleared = {
     ...(priority === 0 && held.priority ? {priority: null} : {}),

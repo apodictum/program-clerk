@@ -477,6 +477,40 @@ test('gather asks for a few things at a time, however many notes the project has
   t.ok(most > 1 && most <= 12, `at most ${most} at once`);
 });
 
+test('gather asks for its parts together, and for what cites a decision only where it counts', async t => {
+  const asked = [];
+  const waves = [];
+  let wave = null;
+  // Requests that no answer came between are one wave.
+  const answering = (path, answer) => {
+    asked.push(path);
+    if (wave === null) {
+      wave = [];
+      waves.push(wave);
+      setTimeout(() => (wave = null), 5);
+    }
+    wave.push(path);
+    return new Promise(resolve => setTimeout(() => resolve(answer), 10));
+  };
+  const api = (_, path) => {
+    const {pathname, searchParams} = new URL(path, 'http://h');
+    if (pathname === '/data')
+      return answering(path, {items: [{path: `${searchParams.get('prefix')}2026-12.jsonl`}]});
+    const folder = searchParams.get('filePrefix');
+    return answering(path, {items: [{filePath: `${folder}one.md`, created: TODAY}], total: 1});
+  };
+  const text = path => answering(path, '## One\n');
+  const about = {api, text, project: 'p', today: TODAY, links: false};
+  const whole = await gather(about);
+  t.ok(asked.includes('/notes/projects/p/feedback.md'));
+  t.equal(waves.length, 4, waves.map(paths => paths.join(' ')).join('\n'));
+  asked.length = 0;
+  const {cited, ...counted} = await gather({...about, cites: false});
+  t.deepEqual([...cited], []);
+  t.notOk(asked.some(path => /feedback|plans/.test(path)));
+  t.deepEqual({...counted, cited: whole.cited}, whole, 'the rest is the same');
+});
+
 test('gather reads the notes, the months, and the links; apply writes the marks and moves', async t => {
   const old = `${dayOf(TODAY, -60)}T00:00:00Z`;
   const server = await fakeServer({

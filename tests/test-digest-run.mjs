@@ -12,7 +12,16 @@ import {
 } from '../plugins/program-clerk/scripts/lib/digest-run.mjs';
 import {NO_KEY} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {projectState} from './containers/stand-in.mjs';
-import {fakeServer, git, hookEnv, makeRepo, removeAll, scratch, writeProgram} from './helpers.mjs';
+import {
+  fakeServer,
+  git,
+  hookEnv,
+  makeRepo,
+  removeAll,
+  scratch,
+  waitFor,
+  writeProgram
+} from './helpers.mjs';
 
 test('/pickup with no key anywhere says where to make one, not to type /pickup again', async t => {
   const home = scratch();
@@ -447,6 +456,29 @@ test('GitHub refusing the repository falls back to the stored view, with a line'
   t.deepEqual(writes, [], 'nothing filed or committed');
 });
 
+test('threads filed together resolve and read the queue once, and none takes the name of another', async t => {
+  const {api, writes, bodies} = fakeApi();
+  const events = [2, 3, 4].map(number => ({...event, number, title: 'Same words'}));
+  const result = await githubOf({
+    project: 'p',
+    trackers: NO_TRACKERS,
+    items: [],
+    api,
+    prepared: preparedOf({events})
+  });
+  t.equal(result.problem, undefined);
+  const at = n => `/notes/projects/p/queue/github-o-r-${n}-same-words.md`;
+  t.deepEqual(writes.slice(0, 5), [
+    'POST /resolve',
+    'POST /notes/query',
+    ...[2, 3, 4].map(n => `PUT ${at(n)}`)
+  ]);
+  t.deepEqual(
+    [2, 3, 4].map(n => bodies[at(n)].frontmatter.sequence_key),
+    [1, 2, 3]
+  );
+});
+
 test('a prepared collection is not used once another has moved the baseline it was compared with', async t => {
   const moved = {...STORED, collectedAt: '2026-11-17T09:59:00.000Z'};
   for (const [what, options] of [
@@ -609,6 +641,33 @@ if (process.platform !== 'win32') {
     }
   });
 }
+
+test('the sign-in, the opt-in, and the baseline are asked for together', async t => {
+  const dir = scratch();
+  try {
+    const top = makeRepo(join(dir, 'r'), 'git@github.com:o/r.git');
+    const asked = [];
+    const base = fakeApi().api;
+    const api = (path, opts) => (asked.push(path), base(path, opts));
+    const seen = [];
+    const gh = async args => {
+      if (args[0] === 'auth')
+        seen.push(
+          await waitFor(
+            () =>
+              asked.includes('/notes/query') && asked.includes('/data/projects/p/data/github.json'),
+            500
+          )
+        );
+      return {code: 1, out: '', err: 'not logged in'};
+    };
+    const result = await githubOf({top, project: 'p', trackers: NO_TRACKERS, items: [], api, gh});
+    t.deepEqual(seen, [true], 'while the CLI still answers');
+    t.equal(result.problem, 'gh has no valid login on this machine: run `gh auth login`.');
+  } finally {
+    removeAll(dir);
+  }
+});
 
 test("a CLI's sign-in is asked about once a collection, by whatever needs it", async t => {
   const dir = scratch();
@@ -1107,6 +1166,44 @@ test('a collection is taken once, whole, and only when it is fresh, this project
   }
 });
 
+test('a prepared collection that ran out of time is kept, so /pickup says so with no second wait', async t => {
+  const home = scratch();
+  const server = await fakeServer({
+    'POST /notes/query': {body: {items: []}},
+    'GET /data/*': {status: 404, body: {code: 'notFound'}}
+  });
+  try {
+    const env = hookEnv(home, server.base);
+    const cwd = makeRepo(join(home, 'busy'), 'git@github.com:example/busy.git');
+    const asked = [];
+    const gh = async args => {
+      asked.push(args.join(' '));
+      if (args[0] === 'auth') return {code: 0, out: '', err: ''};
+      if (args.at(-1) === 'user') return {code: 0, out: '{"login":"me"}', err: ''};
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return {code: 1, out: '', err: 'stopped'};
+    };
+    await prepareCollection({cwd, session: 's', env, gh, capMs: 20});
+    asked.length = 0;
+    const prepared = await takePrepared('s', 'busy', {dir: preparedDir(env)});
+    t.deepEqual(prepared, {project: 'busy', stopped: true, kind: 'github'});
+    const result = await githubOf({
+      top: cwd,
+      project: 'busy',
+      trackers: NO_TRACKERS,
+      items: [],
+      api: fakeApi({stored: null}).api,
+      prepared,
+      gh
+    });
+    t.matchString(result.problem, /^GitHub could not be read in the 30 seconds \/pickup waits/);
+    t.deepEqual(asked, []);
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
 test('a brief waits for a running collection and takes it; a pid past the cap or dead means none', async t => {
   const dir = scratch();
   try {
@@ -1319,6 +1416,75 @@ test('/pickup shows what a log left open when the newest one was written by a se
       digest
     );
     t.notOk(digest.includes('The logs beside the last one could not be read'), digest);
+  } finally {
+    await server.close();
+    removeAll(home);
+  }
+});
+
+test('a /pickup asks for each path once, and for all it needs while the forge is still read', async t => {
+  const home = scratch();
+  const cwd = makeRepo(join(home, 'here'));
+  const base = 'projects/shop';
+  const log = `${base}/data/sessions/logs/x.markdown`;
+  const month = `${base}/data/sessions/2026-12.jsonl`;
+  const at = '2026-12-20T11:00:00Z';
+  const {project} = projectState('shop');
+  const item = {
+    path: `${base}/queue/a.md`,
+    title: 'a',
+    frontmatter: {section: 'backlog', blocked_by: 'projects/farm/queue/well.md'}
+  };
+  const server = await fakeServer({
+    ...projectRoutes,
+    'POST /system/resume-project': {
+      body: {
+        project: {...project, found: true, logs: [{title: 't', summary: 's', at, dataPath: log}]}
+      }
+    },
+    'POST /notes/query': ({json}) => ({
+      body: {items: json.folder === `${base}/queue` ? [item] : []}
+    }),
+    'POST /resolve': ({json}) => ({body: {items: json.wikilinks.map(filePath => ({filePath}))}}),
+    [`GET /notes/${base}/plans/`]: {body: {files: ['order.md']}},
+    [`GET /notes/${base}/plans/order.md`]: {body: 'Do a.\n'},
+    [`GET /notes/${base}/learnings.md`]: {body: '## A lesson\n'},
+    'GET /sections': ({url}) => {
+      const isPlans = url.searchParams.get('filePrefix') === `${base}/plans/`;
+      const items = isPlans ? [{filePath: `${base}/plans/order.md`}] : [];
+      return {body: {items, total: items.length}};
+    },
+    'GET /data': ({url}) => ({
+      body: {items: month.startsWith(url.searchParams.get('prefix')) ? [{path: month}] : []}
+    }),
+    [`GET /data/${month}`]: {
+      body: JSON.stringify({kind: 'log', holder: 'h/x', at, title: 't', body: log})
+    },
+    [`GET /data/${log}`]: {body: '## Open\n\n- One.\n'}
+  });
+  server.projects.set('github.com/example/here', 'shop');
+  const reads = () => server.requests.map(({method, url}) => `${method} ${url}`);
+  const needed = [
+    `GET /data/${log}`,
+    `GET /data/${month}`,
+    `GET /notes/${base}/plans/order.md`,
+    'POST /resolve'
+  ];
+  const early = [];
+  const gh = async () => {
+    early.push(await waitFor(() => needed.every(read => reads().includes(read)), 1500));
+    return {code: null, out: '', err: 'x', missing: true};
+  };
+  try {
+    const {digest} = await digestRun({cwd, env: hookEnv(home, server.base), gh, outageMs: 0});
+    t.deepEqual(early, [true], reads().join('\n'));
+    t.ok(digest.includes('- One.') && digest.includes('1 waits for another item'), digest);
+    const gets = reads().filter(read => read.startsWith('GET '));
+    t.deepEqual(gets, [...new Set(gets)]);
+    t.notOk(
+      gets.some(read => read.includes('feedback.md') || /filePrefix=[^&]*plans/.test(read)),
+      'nor what tells a cited decision, which only a retirement run needs'
+    );
   } finally {
     await server.close();
     removeAll(home);

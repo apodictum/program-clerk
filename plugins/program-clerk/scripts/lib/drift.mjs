@@ -105,10 +105,9 @@ const upstreamCounts = async git => {
   if ((await git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])) === null) {
     return {ahead: 0, behind: 0};
   }
-  return {
-    ahead: Number(await git(['rev-list', '--count', '@{u}..HEAD'], {none: false})),
-    behind: Number(await git(['rev-list', '--count', 'HEAD..@{u}'], {none: false}))
-  };
+  const counts = await git(['rev-list', '--left-right', '--count', '@{u}...HEAD'], {none: false});
+  const [behind, ahead] = counts.split('\t').map(Number);
+  return {ahead, behind};
 };
 
 const inSubmodule = (top, {path, as}) => {
@@ -155,20 +154,19 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
   const git = gitIn(top);
   const npmName = npmNameOf(top);
   const submodules = submodulesOf(top);
-  const [remote, head, subject, date, branch, tags, status, stashes, inside, counts, npm] =
-    await allEnded([
-      git(['config', '--get', 'remote.origin.url']),
-      git(['rev-parse', 'HEAD']),
-      git(['log', '-1', '--format=%s']),
-      git(['log', '-1', '--format=%cs']),
-      git(['rev-parse', '--abbrev-ref', 'HEAD']),
-      git(['tag', '-l', '--sort=-creatordate'], {none: false}),
-      git(STATUS, {none: false}),
-      git(['stash', 'list'], {none: false}),
-      readSubmodules(top, git, submodules),
-      upstreamCounts(git),
-      npmName ? npmOf(npmName, versionsOf) : null
-    ]);
+  const [remote, last, branch, tags, status, stashes, inside, counts, npm] = await allEnded([
+    git(['config', '--get', 'remote.origin.url']),
+    // Null with no commit yet.
+    git(['log', '-1', '--format=%H%x00%cs%x00%s']),
+    git(['rev-parse', '--abbrev-ref', 'HEAD']),
+    git(['tag', '-l', '--sort=-creatordate'], {none: false}),
+    git(STATUS, {none: false}),
+    git(['stash', 'list'], {none: false}),
+    readSubmodules(top, git, submodules),
+    upstreamCounts(git),
+    npmName ? npmOf(npmName, versionsOf) : null
+  ]);
+  const [sha = '', date = '', subject = ''] = last?.split('\0') ?? [];
   const unpushed =
     counts.ahead > 0
       ? linesOf(await git(['log', '@{u}..HEAD', '--format=%h %s'], {none: false}))
@@ -180,7 +178,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
       repo: {
         remote: withoutSecret(remote ?? ''),
         branch: branch ?? '',
-        head: {sha: head ?? '', subject: subject ?? '', date: date ?? ''},
+        head: {sha, subject, date},
         tags: linesOf(tags)
       },
       submodules: inside.heads,
@@ -189,6 +187,7 @@ export const currentOf = async ({top, project, now = new Date(), versionsOf = np
       }
     },
     npmFailure: npm?.failure ?? null,
+    submodules,
     ...counts,
     unpushed,
     tree: statusOf(status, inside.changed),
@@ -261,9 +260,8 @@ const driftLines = async (git, baseline, snapshot) => {
   const oldHead = baseline.repo?.head?.sha ?? '';
   const newHead = snapshot.repo.head.sha;
   if (oldHead && oldHead !== newHead) {
-    const commits = linesOf(await git(['log', `${oldHead}..HEAD`, '--oneline'])).slice(
-      0,
-      COMMITS_SHOWN
+    const commits = linesOf(
+      await git(['log', `${oldHead}..HEAD`, '--oneline', '-n', String(COMMITS_SHOWN)])
     );
     if (commits.length > 0) lines.push(...commits.map(line => `commit: ${line}`));
     else {
@@ -291,14 +289,14 @@ const driftLines = async (git, baseline, snapshot) => {
   return lines;
 };
 
-const syncLines = async (top, current) => {
+const syncLines = async (top, {submodules, ...current}) => {
   const lines = [];
   const {ahead, behind} = current;
   if (ahead > 0 || behind > 0) {
     lines.push(`${current.snapshot.repo.branch}: ${ahead} ahead, ${behind} behind upstream`);
     lines.push(...current.unpushed.map(c => `  unpushed: ${c}`));
   }
-  for (const submodule of submodulesOf(top)) {
+  for (const submodule of submodules) {
     if (!submodule.as) continue;
     const counts = await upstreamCounts(inSubmodule(top, submodule));
     if (counts.ahead > 0 || counts.behind > 0) {
@@ -347,7 +345,8 @@ const npmWarning = (current, baseline) => {
   return null;
 };
 
-// `warning` is a line on what could not be compared, or null.
+// `warning` is a line on what could not be compared, or null, and `read` what `refreshBaseline` takes to
+// write the baseline of this report with no second read.
 export const driftReport = async ({top, project, baselineText, now, versionsOf}) => {
   const current = await currentOf({top, project, now, versionsOf});
   const baseline = baselineText === null ? null : baselineOf(baselineText);
@@ -366,12 +365,14 @@ export const driftReport = async ({top, project, baselineText, now, versionsOf})
     )
   ];
   const warning = npmWarning(current, baseline);
-  if (report.length > 0) return {drifted: true, report: report.join('\n'), snapshot, warning};
+  const read = {current, baseline};
+  if (report.length > 0) return {drifted: true, report: report.join('\n'), snapshot, warning, read};
   return {
     drifted: false,
     report: `project "${project}": matches its baseline; tree clean; last checked ${snapshot.lastChecked}`,
     snapshot,
-    warning
+    warning,
+    read
   };
 };
 
@@ -396,14 +397,14 @@ const storedBaseline = async (api, project) => {
 };
 
 // When npm's registry does not answer, the baseline keeps the versions it recorded, and `warning`
-// says so.
-export const refreshBaseline = async ({api, top, project, now, versionsOf}) => {
-  const current = await currentOf({top, project, now, versionsOf});
+// says so. `read` is what a report just read, for a caller that has one.
+export const refreshBaseline = async ({api, top, project, now, versionsOf, read = null}) => {
+  const current = read?.current ?? (await currentOf({top, project, now, versionsOf}));
   const {snapshot} = current;
   let warning = null;
   if (current.npmFailure !== null) {
     const {name} = snapshot.publishable.npm;
-    const baseline = await storedBaseline(api, project);
+    const baseline = read ? read.baseline : await storedBaseline(api, project);
     const kept = recordedNpm(baseline, name);
     if (kept !== null) snapshot.publishable.npm = kept;
     warning = unreadLine(current.npmFailure, baseline, name);

@@ -362,7 +362,7 @@ const rankOf = ({global, project}) => {
 const memory = async (conn, api, picks, env, now, out) => {
   const notes = allMemory(env);
   const elsewhere = claudeCodeElsewhere(env);
-  const {notes: became} = readRecord(env);
+  const {notes: became} = readRecord(env, notes);
   const stands = await standingsOf(api, became);
   const folders = [];
   // A folder, and the working folder its notes name: Codex keeps every project's in one file.
@@ -393,7 +393,7 @@ const memory = async (conn, api, picks, env, now, out) => {
     }
     // The person picked these from the list, so they saw the rest of each folder too.
     const seen = numbers.map(n => listed[n - 1].folder);
-    keepImports(env, seen, new Date(now).toISOString());
+    keepImports(env, seen, new Date(now).toISOString(), notes);
     return 0;
   }
   if (listed.length === 0) out('No agent keeps a memory of its own on this machine');
@@ -500,7 +500,7 @@ const standingsOf = async (api, became) => {
 // index lines; another agent's is removed in that agent.
 const cutMemory = async (api, {all, names}, env, out) => {
   const notes = allMemory(env);
-  const {notes: became} = readRecord(env);
+  const {notes: became} = readRecord(env, notes);
   const stands = await standingsOf(api, became);
   const isReady = note => stands.get(note.file) === 'ready' && !isChanged(note, became[note.file]);
   const picked = all
@@ -530,7 +530,8 @@ const cutMemory = async (api, {all, names}, env, out) => {
   if (own.length === 0) return 0;
   dropRecord(
     env,
-    own.map(note => note.file)
+    own.map(note => note.file),
+    notes
   );
   out(`${plural(own.length, 'note')} cut from Claude Code's memory`);
   return 0;
@@ -551,10 +552,11 @@ const inPlaceOf = async (api, earlier, path, heading) => {
 
 // One note: a rule proposed, a fact appended to a note, or settled with no write.
 const fileMemory = async (conn, api, {file, heading, project, note: target, as}, env, out) => {
-  const note = allMemory(env).find(n => n.file === resolve(file));
+  const notes = allMemory(env);
+  const note = notes.find(n => n.file === resolve(file));
   if (note === undefined)
     throw new RangeError(`${file} is no note of an agent's memory on this machine`);
-  const keep = became => keepRecord(env, note, became);
+  const keep = became => keepRecord(env, note, became, notes);
   if (as) {
     keep({as});
     out(`settled as ${as}: ${note.file}`);
@@ -593,7 +595,7 @@ const fileMemory = async (conn, api, {file, heading, project, note: target, as},
     ({path} = await noteOf(api, 'me'));
     if (path === null) throw new Error(NO_PERSON);
   }
-  const earlier = readRecord(env).notes[note.file];
+  const earlier = readRecord(env, notes).notes[note.file];
   const answer = await api('/proposals', {
     method: 'POST',
     body: {path, heading: head, body, ...(await inPlaceOf(api, earlier, path, head))}

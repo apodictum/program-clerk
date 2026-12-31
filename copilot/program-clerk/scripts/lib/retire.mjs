@@ -9,7 +9,7 @@ import {FRAME_FILES, holderOf, readText, sessionOf} from './common.mjs';
 import {topOf} from './checkout.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
 import {lessonsOf, namerOf} from './lessons.mjs';
-import {pool} from './pool.mjs';
+import {gated, pool} from './pool.mjs';
 import {isUndecided, namedProject, projectAt} from './project.mjs';
 import {logOf} from './wrap.mjs';
 
@@ -276,33 +276,57 @@ const piecesIn = async (api, folder) => (await notesIn(api, folder)).filter(row 
 
 // `api` throws `<status> on <method> <path>` past 299. `text` answers '' for a note not there, and
 // reads the month files, since a month of one line would read as JSON. `links` reads which notes
-// link to a decision, as only a run that moves decisions needs. A project can hold a thousand notes,
-// and past a burst the server refuses the calls of every session on the account, so each list is read
-// a few at a time.
-export const gather = async ({api, text, project, today, agents = '', links = true}) => {
+// link to a decision, as only a run that moves decisions needs, and `cites` the current views, for the
+// decisions they cite, as only one that counts or makes those moves does. A project can hold a thousand
+// notes, and past a burst the server refuses the calls of every session on the account, so one gate holds
+// what is asked for at once.
+export const gather = ({api, text, ...options}) =>
+  gated(READS_AT_ONCE, run =>
+    gathered({
+      api: (...call) => run(() => api(...call)),
+      text: path => run(() => text(path)),
+      ...options
+    })
+  );
+
+const READS_AT_ONCE = 12;
+
+const gathered = async ({api, text, project, today, agents = '', links = true, cites = true}) => {
   const base = `projects/${project}`;
-  const pieces = await piecesIn(api, `${base}/learnings`);
-  const notes = pieces.length ? pieces : [{filePath: `${base}/learnings.md`}];
-  const lessons = (
-    await pool(
+  const readLessons = async () => {
+    const pieces = await piecesIn(api, `${base}/learnings`);
+    const notes = pieces.length ? pieces : [{filePath: `${base}/learnings.md`}];
+    const lessons = await pool(
       notes.map(({filePath, title}) => async () => {
         const own = FRAME_FILES.has(nameOf(filePath)) ? null : (title ?? null);
         return lessonsOf(filePath, await text(`/notes/${filePath}`), own);
       })
-    )
-  ).flat();
-  const decided = await notesIn(api, `${base}/decisions`);
+    );
+    return lessons.flat();
+  };
+  const readStack = async () => {
+    const pieces = await piecesIn(api, `${base}/stack`);
+    const notes = pieces.length ? pieces.map(row => row.filePath) : [`${base}/stack.md`];
+    const texts = await pool(notes.map(note => () => text(`/notes/${note}`)));
+    return {notes: notes.filter((_, i) => texts[i]), text: texts.join('\n')};
+  };
+  const readCited = async () => {
+    if (!cites) return new Set();
+    const plans = await piecesIn(api, `${base}/plans`);
+    const views = await pool(
+      [`${base}/feedback.md`, ...plans.map(row => row.filePath)].map(
+        note => () => text(`/notes/${note}`)
+      )
+    );
+    return citedOf([...views, agents]);
+  };
+  const [lessons, decided, stack] = await Promise.all([
+    readLessons(),
+    notesIn(api, `${base}/decisions`),
+    readStack()
+  ]);
   const rows = decided.filter(row => !FRAME_FILES.has(nameOf(row.filePath)));
   const split = decided.find(isAbout)?.created?.slice(0, 10) ?? null;
-  const stackPieces = await piecesIn(api, `${base}/stack`);
-  const stackNotes = stackPieces.length
-    ? stackPieces.map(row => row.filePath)
-    : [`${base}/stack.md`];
-  const stackTexts = await pool(stackNotes.map(note => () => text(`/notes/${note}`)));
-  const stack = {
-    notes: stackNotes.filter((_, i) => stackTexts[i]),
-    text: stackTexts.join('\n')
-  };
   if (!lessons.length && !rows.length && !stack.notes.length) {
     return {
       project,
@@ -315,19 +339,13 @@ export const gather = async ({api, text, project, today, agents = '', links = tr
       stack
     };
   }
-  const [markTexts, sessionTexts] = await Promise.all([
+  const [markTexts, sessionTexts, cited] = await Promise.all([
     monthTexts(api, text, `${base}/data/notes/marks`),
-    monthTexts(api, text, `${base}/data/sessions`)
+    monthTexts(api, text, `${base}/data/sessions`),
+    readCited()
   ]);
   const marks = linesOf(markTexts);
   const sessions = linesOf(sessionTexts);
-  const plans = await piecesIn(api, `${base}/plans`);
-  const views = await pool(
-    [`${base}/feedback.md`, ...plans.map(row => row.filePath)].map(
-      note => () => text(`/notes/${note}`)
-    )
-  );
-  const cited = citedOf([...views, agents]);
   const backfilled = marks.some(mark => mark.kind === 'backfill');
   const cutoff = daysBefore(today, DECISION_DAYS);
   const {changing, superseded} =

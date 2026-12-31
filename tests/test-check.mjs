@@ -140,7 +140,9 @@ test("npm's registry down: the check says so after the report, and exits as git 
       body: noteText(baselineNote('proj', snapshot))
     };
     const lines = [];
+    let asked = 0;
     const registryDown = async name => {
+      ++asked;
       throw new Error(`npm's registry did not answer for ${name}`);
     };
     const code = await run(['--update'], {
@@ -150,7 +152,12 @@ test("npm's registry down: the check says so after the report, and exits as git 
       versionsOf: registryDown
     });
     t.equal(code, 0, 'no difference git can see');
-    t.equal(lines.length, 3, 'the line once, though the write read the registry again');
+    t.equal(lines.length, 3);
+    t.equal(asked, 1, 'the baseline written is what the report read');
+    t.equal(
+      server.requests.filter(r => r.method === 'GET' && r.path.endsWith('/state.md')).length,
+      1
+    );
     t.matchString(lines[0], /^project "proj": matches its baseline/);
     t.matchString(lines[1], /^npm: cannot get the latest data .+ recorded 1\.0\.0 as the latest/);
     t.equal(lines[2], 'baseline: projects/proj/state.md');

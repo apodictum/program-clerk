@@ -72,8 +72,9 @@ const cwdBeside = dir => {
   const transcripts = namesIn(dir)
     .filter(name => name.endsWith('.jsonl'))
     .map(name => join(dir, name))
-    .sort((a, b) => mtimeOf(b) - mtimeOf(a));
-  for (const file of transcripts) {
+    .map(file => [mtimeOf(file), file])
+    .sort(([a], [b]) => b - a);
+  for (const [, file] of transcripts) {
     const cwd = rowsIn(headOf(file), /"cwd"/).find(row => typeof row.cwd === 'string')?.cwd;
     if (cwd) return cwd;
   }
@@ -256,19 +257,20 @@ const recordFile = env => join(stateDir(env), 'memory.json');
 
 /**
  * What each note taken became, by its file, with the hash of its words then, and when the person was last
- * shown each folder's; kept while they are there.
+ * shown each folder's; kept while they are there, by `held`, the `allMemory` that the caller has. Each scan
+ * reads every agent's memory, so a command makes one.
  */
-export const readRecord = env => {
+export const readRecord = (env, held) => {
   const {notes = {}, imports = {}} = jsonOf(readText(recordFile(env))) ?? {};
   let ids = null;
-  const listed = () => (ids ??= new Set(allMemory(env).map(note => note.file)));
+  const listed = () => (ids ??= new Set((held ?? allMemory(env)).map(note => note.file)));
   const there = entries =>
     Object.fromEntries(Object.entries(entries).filter(([id]) => isThere(id, listed)));
   return {notes: there(notes), imports: there(imports)};
 };
 
-export const keepRecord = (env, {file, body}, became) => {
-  const {notes, imports} = readRecord(env);
+export const keepRecord = (env, {file, body}, became, held) => {
+  const {notes, imports} = readRecord(env, held);
   writePrivate(
     recordFile(env),
     JSON.stringify({notes: {...notes, [file]: {...became, hash: hashOf(body)}}, imports})
@@ -276,8 +278,8 @@ export const keepRecord = (env, {file, body}, became) => {
 };
 
 /** Records that the person was shown the notes of `folders`, and picked from them in `/pc import`. */
-export const keepImports = (env, folders, at) => {
-  const {notes, imports} = readRecord(env);
+export const keepImports = (env, folders, at, held) => {
+  const {notes, imports} = readRecord(env, held);
   const shown = Object.fromEntries(folders.map(folder => [folder, at]));
   writePrivate(recordFile(env), JSON.stringify({notes, imports: {...imports, ...shown}}));
 };
@@ -285,8 +287,8 @@ export const keepImports = (env, folders, at) => {
 /** Whether a note reads otherwise than when it was taken; an earlier version's record doesn't say. */
 export const isChanged = ({body}, {hash} = {}) => hash !== undefined && hash !== hashOf(body);
 
-export const dropRecord = (env, files) => {
-  const {notes, imports} = readRecord(env);
+export const dropRecord = (env, files, held) => {
+  const {notes, imports} = readRecord(env, held);
   for (const file of files) delete notes[file];
   writePrivate(recordFile(env), JSON.stringify({notes, imports}));
 };
@@ -311,8 +313,9 @@ const listed = new Intl.ListFormat('en');
  */
 export const memoryUpkeep = (top, env) => {
   if (!top) return [];
-  const {notes: taken, imports} = readRecord(env);
-  const fresh = allMemory(env).filter(
+  const notes = allMemory(env);
+  const {notes: taken, imports} = readRecord(env, notes);
+  const fresh = notes.filter(
     note =>
       !note.global &&
       isInside(note.cwd, [top]) &&
@@ -322,11 +325,11 @@ export const memoryUpkeep = (top, env) => {
   if (fresh.length === 0) return [];
   const agents = [...new Set(fresh.map(note => note.agent))];
   const one = agents.length === 1;
-  const notes = fresh.length === 1 ? '1 note' : `${fresh.length} notes`;
+  const count = fresh.length === 1 ? '1 note' : `${fresh.length} notes`;
   const newest = Math.max(...fresh.map(note => note.changed));
   return [
     {
-      text: `${listed.format(agents)} ${one ? 'keeps' : 'keep'} ${notes} of ${one ? 'its' : 'their'} own for this project that ${fresh.length === 1 ? 'is' : 'are'} newer than the last \`/pc import\`, which takes them into your notes`,
+      text: `${listed.format(agents)} ${one ? 'keeps' : 'keep'} ${count} of ${one ? 'its' : 'their'} own for this project that ${fresh.length === 1 ? 'is' : 'are'} newer than the last \`/pc import\`, which takes them into your notes`,
       once: ['memory', fresh.length, newest].join('\t')
     }
   ];

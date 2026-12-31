@@ -44,12 +44,13 @@ import {FORGE_KINDS, forgeOf, forgeOfRemote, placeRemote} from './forges/index.m
 import {remoteOf} from './forges/remote.mjs';
 import {addressesAt, teamRulesFor} from './account-rules.mjs';
 import {callerOf} from './harness.mjs';
+import {pool} from './pool.mjs';
 import {appOf, jsonOf, keyedConnection, request, strictly} from './http.mjs';
 import {itemResource, rulesGiven, startRan} from './lease.mjs';
 import {markReflectTold, reflectNotice} from './reflect-notice.mjs';
 import {
   expectJson,
-  fileItem,
+  itemFiler,
   itemsFrom,
   owedFrom,
   queueOf,
@@ -186,21 +187,25 @@ export const collectCheckout = async ({
   const {forge, host, path: repo, server} = target;
   const where = {kind: forge.kind, ...(host === forge.host ? {} : {host})};
   Object.assign(found, where);
-  const login = await forge.signIn(host, cli);
-  if (login.problem !== undefined) return {problem: login.problem, ...where};
   // Only an admin's list opens a private repository: any key can write a project's tracker entry.
-  let optedIn = [];
-  let unread = null;
-  try {
-    optedIn = await optedInOf(api, project);
-  } catch (err) {
-    unread = err.message.split(/\r?\n/)[0];
-  }
+  const [login, {optedIn, unread}, stored] = await Promise.all([
+    forge.signIn(host, cli),
+    optedInOf(api, project).then(
+      optedIn => ({optedIn, unread: null}),
+      err => ({optedIn: [], unread: err.message.split(/\r?\n/)[0]})
+    ),
+    github.readBaseline(api, project, forge.kind).then(
+      baseline => ({baseline}),
+      error => ({error})
+    )
+  ]);
+  if (login.problem !== undefined) return {problem: login.problem, ...where};
   const isOptedIn = path => optedIn.includes(addressOf(`${host}/${path}`));
   let comparedWith = null;
   let entry;
   try {
-    const baseline = await github.readBaseline(api, project, forge.kind);
+    if (stored.error) throw stored.error;
+    const {baseline} = stored;
     comparedWith = baseline?.collectedAt ?? null;
     entry = await forge.collect({
       host,
@@ -255,8 +260,15 @@ const collectCapped = async ({found = {}, capMs = COLLECT_CAP_MS, ...options}) =
 };
 
 // Only reads: advancing the baseline here would spend the movement of a session that never asks for
-// its digest.
-export const prepareCollection = async ({cwd, session, env = process.env, outageMs = 3_000}) => {
+// its digest. One that ran out of time is kept as that, so the /pickup that waited for it says so, and
+// doesn't wait as long again.
+export const prepareCollection = async ({
+  cwd,
+  session,
+  env = process.env,
+  outageMs = 3_000,
+  ...cli
+}) => {
   const conn = connectionOf(env);
   if (conn === null) return;
   const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
@@ -271,8 +283,7 @@ export const prepareCollection = async ({cwd, session, env = process.env, outage
       ? (await projectAt(conn, top, api, env)).name
       : projectNameOf(basename(cwd));
     const {trackers} = await queueOf(api, project);
-    const collected = await collectCapped({top, project, trackers, api, env});
-    if (collected.stopped) return;
+    const collected = await collectCapped({top, project, trackers, api, env, ...cli});
     writeFileSync(`${json}.partial`, JSON.stringify({project, ...collected}));
     renameSync(`${json}.partial`, json);
   } finally {
@@ -360,10 +371,11 @@ const recordedByOthers = async ({api, project, kind, repo, shownOf, lastEnded}) 
 // `recorded` threads come from another collection's run, so a person may have closed an item since.
 const fileThreads = async (api, project, recorded, threads, kind) => {
   const filed = [];
+  const file = itemFiler(api, project);
   for (const thread of [...recorded, ...threads]) {
     try {
       if (recorded.includes(thread) && (await wasArchived(api, project, thread.source))) continue;
-      await fileItem(api, project, thread);
+      await file(thread);
     } catch (err) {
       const why = err.message.split(/\r?\n/)[0];
       return {filed, problem: `Filing ${thread.source} failed: ${why}. ${notAdvanced(kind)}`};
@@ -756,7 +768,17 @@ export const digestRun = async ({
   wait = false
 } = {}) => {
   const conn = keyedConnection(env);
-  const api = (path, opts = {}) => request(conn, path, {...opts, outageMs, env});
+  // Several parts read one path, so each is asked for once a run, until a write to it.
+  const asked = new Map();
+  const api = (path, opts = {}) => {
+    const send = () => request(conn, path, {...opts, outageMs, env});
+    if ((opts.method ?? 'GET') !== 'GET') {
+      asked.delete(path);
+      return send();
+    }
+    if (!asked.has(path)) asked.set(path, send());
+    return asked.get(path);
+  };
   const sure = strictly(api);
   // '' for a note or a file that is not there.
   const raw = async path => {
@@ -860,45 +882,26 @@ export const digestRun = async ({
     () => null
   );
   const githubPromise = Promise.all([queuePromise, preparedPromise]).then(([queue, prepared]) =>
-    !collects
-      ? null
-      : queue === null
-        ? githubOf({
-            top,
-            project,
-            trackers: {trackers: []},
-            items: null,
-            api,
-            prepared,
-            gh,
-            glab,
-            gt,
-            http,
-            env,
-            capMs: wait ? Infinity : undefined,
-            fresh: wait,
-            shownOf,
-            lastEnded,
-            identitiesOf
-          })
-        : githubOf({
-            top,
-            project,
-            trackers: queue.trackers,
-            items: itemsFrom(queue.notes),
-            api,
-            prepared,
-            gh,
-            glab,
-            gt,
-            http,
-            env,
-            capMs: wait ? Infinity : undefined,
-            fresh: wait,
-            shownOf,
-            lastEnded,
-            identitiesOf
-          })
+    collects
+      ? githubOf({
+          top,
+          project,
+          trackers: queue?.trackers ?? {trackers: []},
+          items: queue && itemsFrom(queue.notes),
+          api,
+          prepared,
+          gh,
+          glab,
+          gt,
+          http,
+          env,
+          capMs: wait ? Infinity : undefined,
+          fresh: wait,
+          shownOf,
+          lastEnded,
+          identitiesOf
+        })
+      : null
   );
   // The data model's retirement plan, read-only: its JSON reads throw past 299.
   const json = async (method, path) => {
@@ -913,53 +916,79 @@ export const digestRun = async ({
     .map((n, i) => String(n).padStart(i === 0 ? 4 : 2, '0'))
     .join('-');
   const planPromise = orElse(
-    gather({api: json, text: raw, project, today, links: false}).then(planOf),
+    gather({api: json, text: raw, project, today, links: false, cites: false}).then(planOf),
     null,
     'The retirement plan'
   );
-  const [state, queue, plansFolder, drift, githubPart, draws, notices, pastBound, waiting, plan] =
-    await Promise.all([
-      statePromise,
-      queuePromise,
-      orElse(jsonAt(`/notes/projects/${project}/plans/`), null, 'The plans'),
-      driftOf(api, top, project, named !== undefined),
-      githubPromise,
-      orElse(api(`/draws?limit=${DRAWS_READ}`).then(drawsOf), null, 'The draws'),
-      // A server with no notices answers none.
-      orElse(
-        jsonAt('/system/notices').then(answer => answer?.notices ?? null),
-        null,
-        'The notices'
-      ),
-      orElse(pastBoundOf(api), [], 'The size bounds'),
-      orElse(waitingOf(api, project, conn, env), null, 'The proposed rules'),
-      planPromise
+  // The log that the state names, and the ones that ran beside it, once the state is here.
+  const ofLastLog = read =>
+    statePromise.then(
+      ({project: p}) => (p.logs[0]?.dataPath ? read(p.logs[0]) : undefined),
+      () => undefined
+    );
+  const readPlans = async () => {
+    const folder = await orElse(jsonAt(`/notes/projects/${project}/plans/`), null, 'The plans');
+    const plans = (folder?.files ?? [])
+      .filter(f => f !== 'archive/' && !f.startsWith('.'))
+      .map(f => `projects/${project}/plans/${f.replace(/\/$/, '')}`);
+    // One kept as a folder of pieces is read whole, by the name its note would have.
+    const planTexts = await pool(
+      plans.map(path => () => orElse(raw(`/notes/${path.replace(/\.md$/, '')}.md`), '', 'The plan'))
+    );
+    return {plans, planTexts};
+  };
+  const readItems = async () => {
+    const queue = await queuePromise;
+    if (queue === null) return null;
+    const listed = itemsFrom(queue.notes);
+    const [open, taken] = await Promise.all([
+      orElse(withOpenBlockers(api, listed), listed, "Which items the Backlog's wait for"),
+      takenPromise
     ]);
+    return open.map(i => ({...i, takenBy: taken.get(itemResource(project, i.path))}));
+  };
+  const [
+    state,
+    queue,
+    items,
+    {plans, planTexts},
+    logBody = null,
+    hidden,
+    rules,
+    drift,
+    githubPart,
+    draws,
+    notices,
+    pastBound,
+    waiting,
+    plan
+  ] = await Promise.all([
+    statePromise,
+    queuePromise,
+    readItems(),
+    readPlans(),
+    ofLastLog(({dataPath}) => orElse(raw(`/data/${dataPath}`), null, 'The last log')),
+    ofLastLog(log =>
+      orElse(hiddenLogs(raw, project, log), undefined, 'The logs beside the last one')
+    ),
+    rulesPromise,
+    driftOf(api, top, project, named !== undefined),
+    githubPromise,
+    orElse(api(`/draws?limit=${DRAWS_READ}`).then(drawsOf), null, 'The draws'),
+    // A server with no notices answers none.
+    orElse(
+      jsonAt('/system/notices').then(answer => answer?.notices ?? null),
+      null,
+      'The notices'
+    ),
+    orElse(pastBoundOf(api), [], 'The size bounds'),
+    orElse(waitingOf(api, project, conn, env), null, 'The proposed rules'),
+    planPromise
+  ]);
   const p = state.project;
   const trackers = queue?.trackers ?? {trackers: [], problems: []};
   const bundle = {...state, project: {...p, trackers}};
   const owedItems = owedFrom(queue?.notes ?? [], p.changes?.since.ended ?? null);
-  const logBody = p.logs[0]?.dataPath
-    ? await orElse(raw(`/data/${p.logs[0].dataPath}`), null, 'The last log')
-    : null;
-  const hidden = p.logs[0]?.dataPath
-    ? await orElse(hiddenLogs(raw, project, p.logs[0]), undefined, 'The logs beside the last one')
-    : undefined;
-  const plans = (plansFolder?.files ?? [])
-    .filter(f => f !== 'archive/' && !f.startsWith('.'))
-    .map(f => `projects/${project}/plans/${f.replace(/\/$/, '')}`);
-  // One kept as a folder of pieces is read whole, by the name its note would have.
-  const planTexts = await Promise.all(
-    plans.map(path => orElse(raw(`/notes/${path.replace(/\.md$/, '')}.md`), '', 'The plan'))
-  );
-  const taken = await takenPromise;
-  const listed = queue === null ? null : itemsFrom(queue.notes);
-  const items =
-    listed &&
-    (await orElse(withOpenBlockers(api, listed), listed, "Which items the Backlog's wait for")).map(
-      i => ({...i, takenBy: taken.get(itemResource(project, i.path))})
-    );
-  const rules = await rulesPromise;
   // Of this checkout's own sessions, so not for a project named here.
   const tool =
     named !== undefined || !top

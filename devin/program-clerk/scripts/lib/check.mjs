@@ -26,7 +26,7 @@ export const run = async (
   if (answer === null || (answer.status !== 200 && answer.status !== 404)) {
     throw new Error(`the baseline could not be read: ${answer?.status ?? 'no answer'}`);
   }
-  const {drifted, report, warning} = await driftReport({
+  const {drifted, report, warning, read} = await driftReport({
     top,
     project,
     baselineText: answer.status === 404 ? null : answer.text,
@@ -35,7 +35,7 @@ export const run = async (
   out(report);
   if (warning !== null) out(warning);
   if (updates) {
-    const written = await refreshBaseline({api, top, project, versionsOf});
+    const written = await refreshBaseline({api, top, project, read});
     if (written === null || written.status >= 300) {
       throw new Error(`the baseline could not be written: ${written?.status ?? 'no answer'}`);
     }

@@ -2,7 +2,13 @@ import {createHash} from 'node:crypto';
 import {cpSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'tape-six';
-import {memoryUpkeep} from '../plugins/program-clerk/scripts/lib/memory.mjs';
+import {
+  dropRecord,
+  keepImports,
+  keepRecord,
+  memoryUpkeep,
+  readRecord
+} from '../plugins/program-clerk/scripts/lib/memory.mjs';
 import {run} from '../plugins/program-clerk/scripts/lib/rules-cli.mjs';
 import {isLaunched} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
 import {hasSqlite} from '../plugins/program-clerk/scripts/lib/sqlite.mjs';
@@ -156,6 +162,26 @@ test('memory says when there is none, and when Claude Code keeps it in a folder 
     );
   } finally {
     await w.done();
+  }
+});
+
+test('the record is read by the notes the caller holds, with no scan of its own', t => {
+  const home = scratch();
+  try {
+    const env = hookEnv(home, null);
+    const [here, gone] = ['a', 'b'].map(name => `/none/${name}.txt#entry-0123abcd`);
+    const held = [{file: here, body: 'x'}];
+    // No agent on this machine has either, so a scan would find neither.
+    for (const file of [here, gone])
+      keepRecord(env, {file, body: 'x'}, {as: 'fact'}, [{file: here}, {file: gone}]);
+    t.deepEqual(Object.keys(readRecord(env, held).notes), [here]);
+    keepImports(env, [here], '2026-12-01T00:00:00.000Z', held);
+    t.deepEqual(readRecord(env, held).imports, {[here]: '2026-12-01T00:00:00.000Z'});
+    dropRecord(env, [here], held);
+    t.deepEqual(readRecord(env, held).notes, {});
+    t.deepEqual(readRecord(env).imports, {}, 'and with none held, by a scan');
+  } finally {
+    removeAll(home);
   }
 });
 
