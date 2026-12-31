@@ -1587,6 +1587,14 @@ For help with the plugin or your account, write to
 
 ## Release notes
 
+- 0.10.1 _A server that stops responding no longer slows each edit, a session that is working keeps
+  its checkout, and the hooks take less time at each tool call. It fixes ways for a secret, or a
+  file that an agent named, to reach your account's notes. What a public repository shows to its own
+  people alone, such as an unpublished security advisory, stays out of the notes until an admin opts
+  the repository in. `/pickup` files new threads from GitLab, Forgejo, and Gitea too. `/sweep`
+  archives a decision that a later one supersedes once no live note cites it, and leaves a project's
+  lessons and plans in place. `/wrap` leaves Claude Code's memory files whole until you pick them in
+  `/pc import`, which also reads your agent's rules folders._
 - 0.10.0 _The account's tools work again in the current Devin. In Goose, they now come with the
   plugin, with no sign-in of their own: it needs Goose 1.39, and you turn off a `program-clerk`
   extension that you added by hand. Grok Build runs `/sweep`, `/pc reflect`, and `/pc rules`, and in
