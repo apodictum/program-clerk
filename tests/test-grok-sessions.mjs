@@ -246,9 +246,26 @@ test("grok: the readers' model, the session's, and the person's rules", async t 
     t.equal((await chosen(undefined)).from, 'account', 'one set for another agent, or elsewhere');
     writeFileSync(config, '[subagents.models]\r\n"program-clerk:reflect" = "grok-4.5"\r\n');
     t.deepEqual(await chosen(undefined), {model: '', from: 'person'});
+    const own = {...env, HOME: root, USERPROFILE: root};
+    for (const folder of [root, top].map(at => join(at, '.claude', 'rules'))) {
+      mkdirSync(join(folder, 'inner'), {recursive: true});
+      writeFileSync(join(folder, 'style.md'), 'Single quotes.\n');
+      writeFileSync(join(folder, 'inner', 'css.md'), 'It reads no subfolder.\n');
+    }
+    for (const [tool, name] of [
+      ['.grok', 'own.md'],
+      ['.cursor', 'ui.mdc']
+    ]) {
+      mkdirSync(join(top, tool, 'rules'), {recursive: true});
+      writeFileSync(join(top, tool, 'rules', name), 'x\n');
+    }
     t.deepEqual(
-      grok.ruleFiles(top, env).map(([name]) => name),
-      ['~/.grok/AGENTS.md', '~/.claude/CLAUDE.md', 'AGENTS.md', 'CLAUDE.md']
+      grok.ruleFiles(top, own).map(([name]) => name),
+      [
+        ...['~/.grok/AGENTS.md', '~/.claude/CLAUDE.md', '~/.claude/rules/style.md'],
+        ...['AGENTS.md', 'CLAUDE.md', '.grok/rules/own.md', '.claude/rules/style.md'],
+        '.cursor/rules/ui.mdc'
+      ]
     );
   } finally {
     done();

@@ -2,7 +2,7 @@
 // that started it. A headless run's, and a note that Kiro adds, look like a person's: the history of the
 // terminal's prompt alone says what was typed.
 
-import {existsSync, readdirSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {readText, sessionOf} from '../common.mjs';
 import {jsonOf} from '../call.mjs';
@@ -16,6 +16,7 @@ import {
   sessionsDirOf
 } from '../kiro-home.mjs';
 import {isInside} from './inside.mjs';
+import {markdownIn} from './markdown-in.mjs';
 import {allEnded, filed, headOf, lastEnded, rowsIn, rowsOf} from './rows.mjs';
 
 const aboutOf = folder => jsonOf(readText(join(folder, 'session.json'))) ?? {};
@@ -67,20 +68,6 @@ const read = ({id, file}, _, env) => {
 
 // ── the person's own setup ──────────────────────────────────────────────
 
-const steeringIn = (folder, name) => {
-  let files = [];
-  try {
-    files = readdirSync(folder, {recursive: true});
-  } catch {
-    // none there
-  }
-  return files
-    .map(file => file.replace(/\\/g, '/'))
-    .filter(file => file.endsWith('.md'))
-    .toSorted()
-    .map(file => [name + file, join(folder, file)]);
-};
-
 export const sessions = {
   name: 'Kiro CLI',
   command: '/pc',
@@ -94,8 +81,8 @@ export const sessions = {
   noModelInCall: () =>
     "Kiro runs its agents on the session's model: pick one with `/model`, and run this again without --model",
   ruleFiles: (top, env) => [
-    ...steeringIn(join(kiroHomeOf(env), 'steering'), '~/.kiro/steering/'),
-    ...steeringIn(join(top, '.kiro', 'steering'), '.kiro/steering/'),
+    ...markdownIn(join(kiroHomeOf(env), 'steering'), '~/.kiro/steering/', {deep: true}),
+    ...markdownIn(join(top, '.kiro', 'steering'), '.kiro/steering/', {deep: true}),
     ['AGENTS.md', join(top, 'AGENTS.md')]
   ]
 };

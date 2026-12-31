@@ -134,6 +134,14 @@ test("start: each project's rules as a session is shown them, the person's own w
     t.ok(own.includes(`# SOURCE ${MINE}\n\n## @me/1: Lint first\n\nLint everything`));
     t.ok(own.includes(`# SOURCE ${TEAM}\n\n## @team/1: Ask first`));
     t.ok(own.includes('# SOURCE ~/.claude/CLAUDE.md\n\n# Mine'));
+    t.notOk(own.includes('# SOURCE ~/.claude/rules/'));
+    const rules = join(s.env.CLAUDE_CONFIG_DIR, 'rules');
+    mkdirSync(join(rules, 'program-clerk'), {recursive: true});
+    writeFileSync(join(rules, 'style.md'), 'Single quotes.\n');
+    writeFileSync(join(rules, 'program-clerk', 'me.md'), 'The note.\n');
+    const more = s.page(await s.start(), 'own.md');
+    t.ok(more.includes('# SOURCE ~/.claude/rules/style.md\n\nSingle quotes.'));
+    t.notOk(more.includes('The note.'), "the plugin's copy of the note is no file of theirs");
     t.equal(openRunsOf(SESSION, s.env, NOW).length, 1, 'the account is held');
     await s.start('--model=opus');
     t.equal(openRunsOf(SESSION, s.env, NOW).length, 1, 'a second start ends the first');

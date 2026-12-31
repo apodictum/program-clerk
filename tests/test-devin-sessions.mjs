@@ -1,7 +1,7 @@
 // Devin's sessions, read for `/pc reflect`. The tables and the rows are cut from those the Devin CLI
 // 3000.17.20 wrote.
 
-import {mkdirSync, readFileSync, readdirSync, realpathSync} from 'node:fs';
+import {mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'tape-six';
@@ -237,14 +237,27 @@ test("Devin: no database, a model for one run, and the person's rules", SQLITE, 
     t.deepEqual(await chosen(undefined), {model: '', from: 'person'});
     t.deepEqual(await chosen('current'), {model: '', from: 'person'});
     await t.rejects(chosen('swe-2-high'), /agent\.subagent_model/);
-    t.deepEqual(
-      devin.ruleFiles(top, env).map(([name]) => name),
-      [
-        ...['~/.config/devin/AGENTS.md', '~/.claude/CLAUDE.md'],
-        ...['AGENTS.md', 'AGENTS.local.md', 'AGENT.md', 'CLAUDE.md', '.windsurfrules'],
-        '.devin/global_rules.md'
-      ]
-    );
+    const put = (folder, name) => {
+      mkdirSync(folder, {recursive: true});
+      writeFileSync(join(folder, name), 'x\n');
+    };
+    put(join(home.home, '.devin', 'rules'), 'mine.md');
+    for (const tool of ['.devin', '.windsurf']) {
+      put(join(top, tool), 'global_rules.md');
+      put(join(top, tool, 'rules'), 'api.md');
+    }
+    put(join(top, '.cursor', 'rules'), 'ui.mdc');
+    const own = {...env, HOME: home.home, USERPROFILE: home.home};
+    const names = () => devin.ruleFiles(top, own).map(([name]) => name);
+    t.deepEqual(names(), [
+      ...['~/.config/devin/AGENTS.md', '~/.claude/CLAUDE.md'],
+      ...['~/.devin/global_rules.md', '~/.devin/rules/mine.md'],
+      ...['AGENTS.md', 'AGENTS.local.md', 'AGENT.md', 'CLAUDE.md', '.windsurfrules'],
+      ...['.devin/global_rules.md', '.devin/rules/api.md', '.windsurf/rules/api.md'],
+      '.cursor/rules/ui.mdc'
+    ]);
+    removeAll(join(top, '.devin'));
+    t.ok(names().includes('.windsurf/global_rules.md'), "with none of Devin's own");
   } finally {
     done();
   }

@@ -2,13 +2,14 @@
 // with no one there (`agy -p`) leaves the rows a person's leaves, and the history of the terminal's
 // prompt alone says what was typed, when, and where. Its App and its IDE keep theirs in other folders.
 
-import {existsSync, readdirSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
 import {cliFolderOf} from '../agy-home.mjs';
 import {SESSION_ID, sessionOf} from '../common.mjs';
 import {homeFolderOf} from '../home-folder.mjs';
 import {openSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
+import {markdownIn} from './markdown-in.mjs';
 import {filed, rowsOf} from './rows.mjs';
 
 // The other log beside it cuts a long message.
@@ -147,18 +148,10 @@ export const isIdle = (id, env) => {
 
 const RULES = ['AGENTS.md', 'GEMINI.md'];
 
-const rulesIn = (folder, name) => {
-  let files = [];
-  try {
-    files = readdirSync(join(folder, 'rules')).filter(file => file.endsWith('.md'));
-  } catch {
-    // none there
-  }
-  return [...RULES, ...files.toSorted().map(file => `rules/${file}`)].map(file => [
-    `${name}${file}`,
-    join(folder, file)
-  ]);
-};
+const rulesIn = (folder, name) => [
+  ...RULES.map(file => [name + file, join(folder, file)]),
+  ...markdownIn(join(folder, 'rules'), `${name}rules/`)
+];
 
 export const sessions = {
   name: 'Antigravity CLI',

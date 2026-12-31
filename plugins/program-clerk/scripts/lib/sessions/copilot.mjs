@@ -7,6 +7,7 @@ import {readText, sessionOf} from '../common.mjs';
 import {copilotHomeOf, sessionsDirOf, typedIn} from '../copilot-home.mjs';
 import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
+import {markdownIn} from './markdown-in.mjs';
 import {filed, headOf, rowsIn, rowsOf} from './rows.mjs';
 
 const fileOf = (id, env) => join(sessionsDirOf(env), id, 'events.jsonl');
@@ -140,6 +141,12 @@ const ownModelOf = (env, job) => {
   return typeof model === 'string' ? model : '';
 };
 
+const modularIn = (folder, name) =>
+  markdownIn(join(folder, 'instructions'), `${name}instructions/`, {
+    deep: true,
+    ends: ['.instructions.md']
+  });
+
 export const sessions = {
   name: 'Copilot',
   command: '/program-clerk:pc',
@@ -155,7 +162,12 @@ export const sessions = {
   sweepLead: '',
   ruleFiles: (top, env) => [
     ['~/.copilot/copilot-instructions.md', join(copilotHomeOf(env), 'copilot-instructions.md')],
+    ...modularIn(copilotHomeOf(env), '~/.copilot/'),
     ['.github/copilot-instructions.md', join(top, '.github', 'copilot-instructions.md')],
-    ...['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'].map(name => [name, join(top, name)])
+    ...modularIn(join(top, '.github'), '.github/'),
+    ...['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md', 'GEMINI.md'].map(name => [
+      name,
+      join(top, name)
+    ])
   ]
 };

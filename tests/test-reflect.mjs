@@ -245,6 +245,13 @@ test('start: the unread messages in pages, the rules beside them, and one line o
     });
     for (const name of ['AGENTS.md', 'CLAUDE.md'])
       writeFileSync(join(s.home, 'shop', name), '# Rules\n\nAlways lint.\n');
+    for (const [folder, text] of [
+      [join(s.env.CLAUDE_CONFIG_DIR, 'rules'), 'Single quotes.\n'],
+      [join(s.home, 'shop', '.claude', 'rules', 'web'), 'Name each color.\n']
+    ]) {
+      mkdirSync(folder, {recursive: true});
+      writeFileSync(join(folder, 'style.md'), text);
+    }
     const plan = await s.start();
     t.equal(plan.status, 'read');
     t.matchString(
@@ -265,6 +272,8 @@ test('start: the unread messages in pages, the rules beside them, and one line o
         rules.includes(`# SOURCE ${MINE}`) &&
         rules.split('Always lint.').length === 2
     );
+    t.ok(rules.includes('# SOURCE ~/.claude/rules/style.md\n\nSingle quotes.'));
+    t.ok(rules.includes('# SOURCE .claude/rules/web/style.md\n\nName each color.'));
     s.env.CLAUDE_CODE_SUBAGENT_MODEL = 'their-model';
     const own = await s.start();
     t.deepEqual([own.model, own.modelFrom], ['', "the person's own"], 'over the account');
@@ -682,6 +691,8 @@ test("file: what is the person's own is shown to them alone, whatever the reader
       join(s.env.CLAUDE_CONFIG_DIR, 'CLAUDE.md'),
       `# Mine\n\n## Clients\n\nAlways ${secret}.\n\n## Lint\n\nLint it.\n`
     );
+    mkdirSync(join(s.env.CLAUDE_CONFIG_DIR, 'rules'));
+    writeFileSync(join(s.env.CLAUDE_CONFIG_DIR, 'rules', 'talks.md'), 'Keep the merger quiet.\n');
     writeFileSync(join(s.home, 'shop', 'AGENTS.md'), 'Run the tests.\n');
     s.session('a', exchange('2026-12-10', 'no client names, I said'));
     s.session('b', exchange('2026-12-11', 'again: no client names'));
@@ -698,6 +709,7 @@ test("file: what is the person's own is shown to them alone, whatever the reader
         check: 'no lint run'
       },
       {...broken, source: MINE, existing: 'Compare first', rule: 'Read two others first.'},
+      {...broken, source: '~/.claude/rules/talks.md', existing: 'Talks', rule: 'Say no merger.'},
       {...broken, source: 'notes of mine', existing: 'Secret', rule: 'Hush.'},
       {...broken, source: 'AGENTS.md', existing: 'Run the tests.', rule: 'Run every test.'},
       {...broken, source: 'AGENTS.md', existing: 'Run the tests', rule: `Test, and ${secret}.`},
@@ -713,12 +725,15 @@ test("file: what is the person's own is shown to them alone, whatever the reader
     const sent = JSON.stringify(items.map(r => r.json));
     t.ok(sent.includes('Run every test.'), "the checkout's own file is the team's too");
     t.notOk(
-      /client|Lint|lint|Compare|two others|Secret|Hush/.test(sent.replace(/no client names/g, ''))
+      /client|Lint|lint|Compare|two others|merger|Secret|Hush/.test(
+        sent.replace(/no client names/g, '')
+      )
     );
     for (const words of [
       'Leave clients out.',
       'no lint run',
       'Read two others first.',
+      'Say no merger.',
       'Hush.',
       `Test, and ${secret}.`,
       `In shop, ${secret}.`,

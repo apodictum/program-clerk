@@ -16,6 +16,7 @@ import {
 import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
+import {markdownIn} from './markdown-in.mjs';
 import {allEnded, rowsOf} from './rows.mjs';
 
 // ── a person's words ────────────────────────────────────────────────────
@@ -131,6 +132,10 @@ export const sessions = {
   ruleFiles: (top, env) => [
     ['~/.grok/AGENTS.md', join(grokHomeOf(env), 'AGENTS.md')],
     ['~/.claude/CLAUDE.md', join(homeFolderOf(env), '.claude', 'CLAUDE.md')],
-    ...['AGENTS.md', 'CLAUDE.md'].map(name => [name, join(top, name)])
+    ...markdownIn(join(homeFolderOf(env), '.claude', 'rules'), '~/.claude/rules/'),
+    ...['AGENTS.md', 'CLAUDE.md'].map(name => [name, join(top, name)]),
+    ...markdownIn(join(top, '.grok', 'rules'), '.grok/rules/'),
+    ...markdownIn(join(top, '.claude', 'rules'), '.claude/rules/'),
+    ...markdownIn(join(top, '.cursor', 'rules'), '.cursor/rules/', {ends: ['.md', '.mdc']})
   ]
 };

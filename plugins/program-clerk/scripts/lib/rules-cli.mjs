@@ -141,10 +141,11 @@ const loadedBy = (harness, {path, rules, text = ''}, env) => {
   return byHeading(SESSION_ID.test(session) && rulesGiven(session, env, 'me') ? rules : []);
 };
 
-// Kiro's files can open with settings, such as the files that one applies to.
-const isBound = text => {
+// A file can open with settings, such as the files that it applies to. Claude Code reads `paths` alone.
+const isBound = (text, harness) => {
   const settings = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1].trim() ?? '';
-  return settings !== '' && !/^inclusion: *always$/.test(settings);
+  if (harness.rulesFolder) return /^paths\s*:/m.test(settings);
+  return settings !== '' && !/^(?:inclusion: *always|trigger: *always_on)\s*$/m.test(settings);
 };
 
 const fileState = async (api, env) => {
@@ -163,7 +164,7 @@ const fileState = async (api, env) => {
   );
   const found = own.map(({path, text}) => ({
     ...{file: realpathSync(path), text},
-    sections: sectionsOf(text).map(section => ({...section, isBound: isBound(text)}))
+    sections: sectionsOf(text).map(section => ({...section, isBound: isBound(text, harness)}))
   }));
   const times = new Map();
   for (const {heading} of found.flatMap(({sections}) => sections))
@@ -301,8 +302,7 @@ const answeredIn = (harness, {env, cwd}) => {
   return names;
 };
 
-// Claude Code has one file, and so has Codex.
-const cut = ({harness, files: [{file, text}], sections}, pick, where, out) => {
+const cut = ({harness, files, sections}, pick, where, out) => {
   const stands = harness.rulesFolder ? 'ready' : 'offer';
   if (!sections.some(s => s.stands === stands) && pick.names.length === 0) {
     out('no section is ready to cut');
@@ -310,14 +310,18 @@ const cut = ({harness, files: [{file, text}], sections}, pick, where, out) => {
   }
   const names = harness.rulesFolder ? pick.names : answeredIn(harness, where);
   const picked = chosen(sections, {...pick, names}, [stands]);
-  let left = text;
-  for (const {from, to} of picked.toSorted((a, b) => b.from - a.from)) {
-    left = left.slice(0, from) + left.slice(to);
+  if (picked.length === 0) out(`${counted(0)} cut from ${files[0].file}`);
+  for (const {file, text, sections} of files) {
+    const gone = sections.filter(section => picked.includes(section));
+    if (gone.length === 0) continue;
+    let left = text;
+    for (const {from, to} of gone.toSorted((a, b) => b.from - a.from))
+      left = left.slice(0, from) + left.slice(to);
+    writeFileSync(file, left);
+    for (const {heading} of gone) out(`cut: ${heading}`);
+    out(`${counted(gone.length)} cut from ${file}`);
   }
-  if (picked.length) writeFileSync(file, left);
   rmSync(offerFile(where.env), {force: true});
-  for (const {heading} of picked) out(`cut: ${heading}`);
-  out(`${counted(picked.length)} cut from ${file}`);
   return 0;
 };
 

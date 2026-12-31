@@ -1,5 +1,5 @@
 import {mkdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
+import {basename, dirname, join} from 'node:path';
 import test from 'tape-six';
 import {FULL_RULES_MAX, rulesFileOf} from '../plugins/program-clerk/scripts/lib/account-rules.mjs';
 import {markRulesGiven} from '../plugins/program-clerk/scripts/lib/lease.mjs';
@@ -200,6 +200,51 @@ test('a heading that stands twice, or has no text, is never proposed', async t =
   );
   await t.rejects(w.cli('propose', 'A'), 'by its name either');
   await w.done();
+});
+
+test("the files of Claude Code's rules folder are the person's too, but for the plugin's own", async t => {
+  const w = await world({
+    rules: [LINT, {heading: '## Colors', body: 'Name each one.'}],
+    files: {
+      'claude/rules/style.md': '---\ndescription: my style\n---\n## Quotes\n\nSingle ones.\n',
+      'claude/rules/web/css.md': '# CSS\n\n## Colors\n\nName each one.\n\n## Units\n\nUse rem.\n',
+      'claude/rules/api.md': '---\npaths: "src/api/**"\n---\n\n## Envelopes\n\nOne form.\n',
+      'claude/rules/notes.txt': '## Not a rule\n\nNo.\n'
+    }
+  });
+  try {
+    w.deliver([LINT, {heading: '## Colors', body: 'Name each one.'}]);
+    t.equal(await w.cli('import'), 0);
+    const files = w.lines.filter(line => line.startsWith('file: ')).map(line => basename(line));
+    t.deepEqual(files, ['CLAUDE.md', 'api.md', 'style.md', 'css.md']);
+    const text = w.lines.join('\n');
+    t.matchString(text, /## Quotes .*not proposed/, 'settings that bind it to no file');
+    t.matchString(text, /## Envelopes .*when it applies/, 'and those that do');
+    t.equal(await w.cli('propose', 'Quotes', 'Units'), 0);
+    t.deepEqual(
+      w.posted.map(p => p.heading),
+      ['## Quotes', '## Units']
+    );
+
+    t.equal(await w.cli('cut', '--all'), 0);
+    t.notOk(readFileSync(w.file, 'utf8').includes(LINT.heading));
+    t.equal(
+      readFileSync(w.at('claude/rules/web/css.md'), 'utf8'),
+      '# CSS\n\n## Units\n\nUse rem.\n',
+      'each from its own file'
+    );
+    t.deepEqual(
+      w.lines.map(line => line.replace(/ from .*[\\/]/, ' from ')),
+      [
+        'cut: ## Run lint',
+        '1 section cut from CLAUDE.md',
+        'cut: ## Colors',
+        '1 section cut from css.md'
+      ]
+    );
+  } finally {
+    await w.done();
+  }
 });
 
 test('a file that is a link keeps its link, and the line names the file it changed', async t => {

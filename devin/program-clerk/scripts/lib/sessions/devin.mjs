@@ -2,6 +2,7 @@
 // id, each time it builds the context anew. An agent's messages are in the session that started it, in
 // a chain of their own that its task opens.
 
+import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {sessionOf} from '../common.mjs';
 import {TYPED, devinRows, of} from '../devin-home.mjs';
@@ -9,6 +10,7 @@ import {homeFolderOf} from '../home-folder.mjs';
 import {jsonOf} from '../call.mjs';
 import {hasSqlite} from '../sqlite.mjs';
 import {isInside} from './inside.mjs';
+import {markdownIn} from './markdown-in.mjs';
 import {allEnded} from './rows.mjs';
 
 const sessionsFor = (tops, env) =>
@@ -147,9 +149,19 @@ export const sessions = {
   ruleFiles: (top, env) => [
     ['~/.config/devin/AGENTS.md', join(configDirOf(env), 'AGENTS.md')],
     ['~/.claude/CLAUDE.md', join(homeFolderOf(env), '.claude', 'CLAUDE.md')],
-    ...[
-      ...['AGENTS.md', 'AGENTS.local.md', 'AGENT.md', 'CLAUDE.md', '.windsurfrules'],
-      '.devin/global_rules.md'
-    ].map(name => [name, join(top, name)])
+    ['~/.devin/global_rules.md', join(homeFolderOf(env), '.devin', 'global_rules.md')],
+    ...markdownIn(join(homeFolderOf(env), '.devin', 'rules'), '~/.devin/rules/'),
+    ...['AGENTS.md', 'AGENTS.local.md', 'AGENT.md', 'CLAUDE.md', '.windsurfrules'].map(name => [
+      name,
+      join(top, name)
+    ]),
+    // The first stands in for the second.
+    ...['.devin/global_rules.md', '.windsurf/global_rules.md']
+      .map(name => [name, join(top, name)])
+      .filter(([, path]) => existsSync(path))
+      .slice(0, 1),
+    ...markdownIn(join(top, '.devin', 'rules'), '.devin/rules/'),
+    ...markdownIn(join(top, '.windsurf', 'rules'), '.windsurf/rules/'),
+    ...markdownIn(join(top, '.cursor', 'rules'), '.cursor/rules/', {ends: ['.md', '.mdc']})
   ]
 };

@@ -349,6 +349,14 @@ test('/pc reflect in Copilot: its sessions and rules, its pages in the temp fold
     writeFileSync(join(top, '.github', 'copilot-instructions.md'), 'Use tabs.\n');
     writeFileSync(join(env.COPILOT_HOME, 'copilot-instructions.md'), 'Mine, everywhere.\n');
     writeFileSync(join(top, 'CLAUDE.md'), 'Always lint.\n');
+    for (const [folder, text] of [
+      [env.COPILOT_HOME, 'Mine, by file.\n'],
+      [join(top, '.github'), 'Name each color.\n']
+    ]) {
+      mkdirSync(join(folder, 'instructions', 'web'), {recursive: true});
+      writeFileSync(join(folder, 'instructions', 'web', 'css.instructions.md'), text);
+      writeFileSync(join(folder, 'instructions', 'README.md'), 'No instruction.\n');
+    }
     const notice = await reflectNotice({
       harness: callerOf([], env),
       tops: [top],
@@ -381,7 +389,9 @@ test('/pc reflect in Copilot: its sessions and rules, its pages in the temp fold
         'projects/shop/feedback.md',
         '_rules/people/p1.md',
         '~/.copilot/copilot-instructions.md',
+        '~/.copilot/instructions/web/css.instructions.md',
         '.github/copilot-instructions.md',
+        '.github/instructions/web/css.instructions.md',
         'CLAUDE.md'
       ]
     );

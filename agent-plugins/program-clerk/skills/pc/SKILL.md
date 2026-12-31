@@ -142,10 +142,11 @@ repository is too busy for even this read, and nothing changed.
 
 ## /pc import
 
-Moves the `## ` sections of the person's own file of rules, the one this agent loads in every
-project, such as `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`, into their rules note, which every
-session of theirs gets, in any agent. It takes two runs: only the person accepts a rule, and a
-section leaves the file only once this machine has a copy of the note that the agent loads.
+Moves the `## ` sections of the person's own files of rules, the ones this agent loads in every
+project, such as `~/.claude/CLAUDE.md` with those in `~/.claude/rules/`, or `~/.codex/AGENTS.md`,
+into their rules note, which every session of theirs gets, in any agent. It takes two runs: only the
+person accepts a rule, and a section leaves the file only once this machine has a copy of the note
+that the agent loads.
 
 1. **See where each section stands,** and show the person the list:
 

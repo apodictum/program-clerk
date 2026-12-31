@@ -7,6 +7,7 @@ import {claudeFolderOf} from '../account-rules.mjs';
 import {SESSION_ID, projectsDirOf, readText, sessionOf, transcriptsDirOf} from '../common.mjs';
 import {jsonOf} from '../call.mjs';
 import {isInside} from './inside.mjs';
+import {markdownIn} from './markdown-in.mjs';
 import {filed, headOf, rowsIn, rowsOf} from './rows.mjs';
 
 const namesIn = dir => {
@@ -215,7 +216,14 @@ export const sessions = {
   agentModelOf: model => /sonnet|opus|haiku|fable/.exec(model.toLowerCase())?.[0] ?? '',
   ruleFiles: (top, env) => [
     ['~/.claude/CLAUDE.md', join(claudeFolderOf(env), 'CLAUDE.md')],
-    ['CLAUDE.md', join(top, 'CLAUDE.md')],
-    ['AGENTS.md', join(top, 'AGENTS.md')]
+    // The plugin's own folder there holds the person's note, which each caller reads from the account.
+    ...markdownIn(join(claudeFolderOf(env), 'rules'), '~/.claude/rules/', {deep: true}).filter(
+      ([name]) => !name.startsWith('~/.claude/rules/program-clerk/')
+    ),
+    ...['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md'].map(name => [
+      name,
+      join(top, name)
+    ]),
+    ...markdownIn(join(top, '.claude', 'rules'), '.claude/rules/', {deep: true})
   ]
 };
