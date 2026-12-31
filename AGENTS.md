@@ -28,7 +28,8 @@ What each harness loads:
   `copilot/program-clerk/`, with copies of `scripts/` and `skills/`, by
   `.github/plugin/marketplace.json`, which it reads before `.claude-plugin/`'s. Its hooks are in
   `com.github.copilot/hooks/hooks.json`. Copilot runs a root `hooks.json` beside them, so its
-  package has none, and Kiro's can't be its package.
+  package has none, and Kiro's can't be its package. VS Code carries a build of the runtime of its
+  own, on which `vscode.sh` runs the plugin.
 - **Devin:** `devin/program-clerk/`, with copies of `scripts/` and `skills/`. Devin runs a plugin's
   `hooks.json` and `hooks/hooks.json` both and injects the `AGENTS.md` at its root into every
   session, so neither the repository's root nor another harness's folder can be its plugin.
@@ -249,6 +250,9 @@ Codex and Antigravity run the agent's commands with no network, and let them wri
 and the temp folder alone, Antigravity in the cache too. Antigravity hides the state folder, the key
 in it included. Their hooks run outside.
 
+Copilot CLI's own sandbox, which a person turns on, holds the hooks and the MCP server too, and
+hides the state folder from them, so the plugin does nothing there. The README says so.
+
 - **An adapter's `sandbox` says the harness has one,** and how the agent asks the person to let a
   command out. In such a harness, `request` stops before its first call and says how to run the
   command again (`stopInSandbox`, `lib/sandbox.mjs`), and so does `keyedConnection` before it says
@@ -297,9 +301,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   autopilot, the harness takes a hook's question for a refusal, and Antigravity, set to ask nothing,
   runs the command as if it had a Yes.
   - Copilot documents no sign of a headless run, so the session's log must show two signs that a
-    person is there (`copilot-home.mjs`). The log of the GitHub Copilot app's sessions has neither
-    the terminal's name nor its message ids, so the hook stays silent there, and `/pc reflect` finds
-    no message.
+    person is there (`copilot-home.mjs`). The logs of the GitHub Copilot app's sessions and of VS
+    Code's chats have neither the terminal's name nor its message ids, so the hook stays silent
+    there, and `/pc reflect` finds no message.
   - Antigravity's files say what was typed, and not whether it asks, so `agy-home.mjs` reads the
     CLI's own process above the hook: in the foreground of a terminal, with no flag that prints and
     ends or asks nothing, and no such setting.

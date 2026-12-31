@@ -103,7 +103,8 @@ test('a stage that a script does not have starts nothing', LINUX, t => {
         'goose',
         'grok',
         'kiro',
-        'opencode'
+        'opencode',
+        'vscode'
       ].map(name => [name, {STAGE: 'nonesuch'}]),
       ['codex', {STAGE: 'session'}],
       ...['goose', 'opencode'].map(name => [name, {STAGE: 'skills'}]),

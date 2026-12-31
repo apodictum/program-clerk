@@ -183,8 +183,9 @@ What differs there:
 
 ### In Goose
 
-Goose installs the plugin from this repository, and can keep it current. You need Goose 1.39 or
-later, which starts a plugin's MCP server, and Node.js 22 or later and git on your `PATH`.
+These steps are for Goose's command line, where we test the plugin. We haven't run it in Goose
+Desktop. Goose installs the plugin from this repository, and can keep it current. You need Goose
+1.39 or later, which starts a plugin's MCP server, and Node.js 22 or later and git on your `PATH`.
 
 1. Add the plugin, in a terminal:
 
@@ -336,6 +337,11 @@ What differs there:
 - Your Copilot plan sets how many agents run at once: two on Copilot Free.
 - A `copilot -p` run ends its session after each prompt, so it releases its lease and records its
   end each time.
+- The plugin can't work in Copilot's own sandbox, which `/sandbox enable` turns on. Copilot runs the
+  plugin's hooks and its MCP server inside it, where the key is out of reach. The session then has
+  no lease and no edit gate, and its first `[pc]` line says that the machine has no key.
+- We haven't run the plugin in Copilot's cloud agent. Its machine has no key, and its firewall
+  blocks your account's address unless you allow it.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In the GitHub Copilot app
@@ -380,7 +386,7 @@ What differs there:
 
 GitHub Copilot in VS Code runs the same package as Copilot CLI: its Copilot harness shares Copilot
 CLI's runtime. Copilot Free includes it. You need Node.js 22 or later and git on your `PATH`. These
-steps were checked in VS Code 1.150.
+steps were checked in VS Code 1.150, and the lease and the edit gate in 1.151.
 
 1. Add the marketplace and install the plugin. In the Command Palette, run **Chat: Add Plugin
    Marketplace** and enter `apodictum/program-clerk`. Then run **Chat: Open Customizations**, open
@@ -404,12 +410,18 @@ To update the plugin, run **Chat: Update Plugins** in the Command Palette, then 
 
 What differs there:
 
-- We tested `/pc reflect` and `/sweep` in Copilot CLI alone.
+- `/pc reflect` finds no message of yours in VS Code's chats, since VS Code doesn't note which ones
+  you typed.
+- We haven't tested `/sweep` there.
 - The one question about the plugin's scripts, which Copilot CLI asks, doesn't come there, and a yes
   you gave it in Copilot CLI doesn't count: VS Code asks about each script by its own settings.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 
 ### In Codex
+
+These steps are for Codex's command line, where we test the plugin. It takes a ChatGPT plan from
+Plus up, or an OpenAI API key: the Free and Go plans have Codex in the ChatGPT desktop app alone.
+That app takes plugins too, but we haven't run this one there. Codex's IDE extension takes none.
 
 Codex installs the plugin from the same marketplace as Claude Code. You need Node.js 22 or later and
 git on your `PATH`.
@@ -515,6 +527,10 @@ What differs there:
   and Antigravity offers it.
 - Antigravity has no session end, so a lease that no other session takes lapses within 20 minutes of
   quiet.
+- Antigravity's App and IDE load plugins from the same folder, so they can load this one too. We
+  haven't run it there: don't count on the lease or the edit gate in them.
+- On Windows, the question in step 4 doesn't come, since the plugin can't tell there whether you are
+  at the terminal. Antigravity then treats each script by your settings.
 - `/pc pair` isn't there: pair from a terminal, as in step 2.
 - A free account's quota is small. One `/pc reflect` and most of one small `/sweep` used up what
   ours had left, with more only after about a week. For what they read, see
@@ -534,6 +550,10 @@ your Devin account (`devin auth login`).
 
    Devin lists what the plugin adds and asks before it installs. To update it, run
    `devin plugins update program-clerk`, then start a new session.
+
+   Devin also adds the plugin to your account, so Devin Desktop and your cloud sessions load it too.
+   We haven't run it in either, and a cloud session has no key. To install it on this machine alone,
+   add `--local` to the command.
 
 2. Give the machine its key. A machine where another agent already has it needs nothing more.
    Otherwise, ask the agent for the pairing command its first `[pc]` line names, and run that

@@ -9,12 +9,12 @@ set -euo pipefail
 here=$(dirname "$0")
 names=("$@")
 if ((${#names[@]} == 0)); then
-  names=(base claude agy grok kiro copilot copilot-app codex devin)
+  names=(base claude agy grok kiro copilot copilot-app vscode codex devin)
 fi
 for name in "${names[@]}"; do
   case $name in
     base) flags=(--pull --build-arg "UID=$(id -u)") ;;
-    claude | agy | copilot-app) flags=(--no-cache) ;;
+    claude | agy | copilot-app | vscode) flags=(--no-cache) ;;
     *) flags=() ;;
   esac
   docker build "${flags[@]}" -t "pc-test-$name" -f "$here/$name.Dockerfile" "$here"

@@ -26,6 +26,7 @@ stages=(
   'copilot.sh questions'
   'sessions.sh'
   'copilot.sh sessions'
+  'vscode.sh'
   'agy.sh sessions'
   'opencode.sh sessions 2'
   'codex.sh sessions'
@@ -79,7 +80,7 @@ run() {
 echo "Tests of the Program Clerk plugin in each agent's latest release, on a stand-in model:"
 echo "${#stages[@]} stages, $lanes at a time, each listed when it ends"
 failed=0
-if ! "$here/build.sh" base claude agy codex copilot > "$logs/build.txt" 2>&1 < /dev/null 8>&-; then
+if ! "$here/build.sh" base claude agy codex copilot vscode > "$logs/build.txt" 2>&1 < /dev/null 8>&-; then
   echo "FAILED: the images, whole in $logs/build.txt: the stages go on in the ones that are here"
   failed=1
 fi
