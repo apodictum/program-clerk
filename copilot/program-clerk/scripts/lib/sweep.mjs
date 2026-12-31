@@ -382,17 +382,16 @@ export const run = async (
     }
   };
 
-  // The ones declined, by folder. An answer that refuses leaves them pending, and no agent's.
-  const decline = async (state, kept) => {
+  // The suggestions it rejected of `rows`. An answer that refuses leaves them pending, and no agent's.
+  const reject = async rows => {
+    if (rows.length === 0) return [];
     try {
-      const items = kept.map(({id}) => ({id, decision: 'reject'}));
+      const items = rows.map(({id}) => ({id, decision: 'reject'}));
       const {results} = await api('POST', '/suggestions/resolve-batch', {body: {items}});
       const settled = new Set(results.filter(result => !result.error).map(({id}) => id));
-      const folders = kept.filter(({id}) => settled.has(id)).map(item => item.payload.folderPath);
-      state.declined = [...(state.declined ?? []), ...folders];
-      return folders.length;
+      return rows.filter(({id}) => settled.has(id));
     } catch {
-      return 0;
+      return [];
     }
   };
 
@@ -426,10 +425,15 @@ export const run = async (
       }
     } else if (kind === 'enrichStale') {
       const skipped = skippedIn(state, kind);
-      // An agent can file one that names no note, which no agent of the pass could refresh.
-      const frozen = (await pendingItems('agentEnrichmentStale')).filter(
-        ({created, payload: {recordId}}) =>
-          created <= state.started && typeof recordId === 'string' && !skipped.has(recordId)
+      const pending = await pendingItems('agentEnrichmentStale');
+      const isNamed = ({payload: {recordId}}) => typeof recordId === 'string';
+      // An agent can file one that names no note, which nobody can refresh, and no page of the app clears.
+      const nameless = await reject(pending.filter(item => !isNamed(item)));
+      entry.count -= nameless.length;
+      state.nameless.push(...nameless.map(({id, payload}) => ({id, payload})));
+      const frozen = pending.filter(
+        item =>
+          isNamed(item) && item.created <= state.started && !skipped.has(item.payload.recordId)
       );
       const named = new Set(frozen.map(item => item.payload.recordId));
       shard(state, entry, {mode: 'stale'}, [
@@ -452,8 +456,9 @@ export const run = async (
         '/suggestions?kind=compactionCandidate&status=pending&limit=100'
       );
       const isKept = item => isKeptFolder(item.payload.folderPath);
-      const kept = pending.items.filter(isKept);
-      if (kept.length) entry.count -= await decline(state, kept);
+      const declined = await reject(pending.items.filter(isKept));
+      entry.count -= declined.length;
+      state.declined.push(...declined.map(item => item.payload.folderPath));
       entry.candidates = pending.items
         .filter(item => !isKept(item))
         .map(item => ({...item.payload, id: item.id}));
@@ -553,7 +558,8 @@ export const run = async (
     floors: state.floors,
     skipped: state.skipped ?? {},
     passReports: state.passReports ?? {},
-    declined: state.declined ?? [],
+    declined: state.declined,
+    nameless: state.nameless,
     residue: residueOf(counts),
     oneShots: state.oneShots
   });
@@ -627,6 +633,8 @@ export const run = async (
       floors: {},
       holders: {},
       skipped: {},
+      declined: [],
+      nameless: [],
       pending: [],
       oneShots,
       leaseToken,
@@ -724,6 +732,9 @@ export const run = async (
   // For each kind the last plan dispatched: a pending set the pass released back whole is a floor
   // now, its items named; a count that stopped dropping is a stuck floor; a count above one reopens.
   state.skipped ??= {};
+  // A sweep that an earlier version began has neither.
+  state.declined ??= [];
+  state.nameless ??= [];
   // Each decision by name from the harness's own file, since an agent's reply can drop it.
   state.passReports ??= {};
   for (const kind of state.pending ?? []) {

@@ -870,24 +870,47 @@ test('a folder with no summary is work for the backfill, named by the note it co
   }
 });
 
-test('a stale summary that names no note goes to no agent, and starts none', async t => {
-  const {world, sweep, done} = await setUp();
+test('a stale summary that names no note is closed by the driver, and reported with what it says', async t => {
+  const {server, world, sweep, done} = await setUp();
   const row = (id, payload) => ({id, payload, created: '2000-01-01T00:00:00Z'});
-  const bare = row('s1', {reason: 'an agent filed it'});
+  const said = {reason: 'the deploy note looks old'};
   const listed = rows => {
     world.pending = {agentEnrichmentStale: rows};
     world.by = {agentEnrichmentStale: rows.length};
   };
+  const rejected = [];
+  let refuses = false;
+  server.routes['POST /suggestions/resolve-batch'] = ({json: {items}}) => {
+    if (refuses) return {status: 500, body: {code: 'internalError', error: 'out'}};
+    rejected.push(...items);
+    return {body: {results: items.map(({id}) => ({id, status: 'rejected'}))}};
+  };
   try {
-    listed([bare, row('s2', {recordId: 'r2', filePath: 'a.md'}), row('s3', {recordId: 'r3'})]);
+    listed([
+      row('s1', said),
+      row('s2', {recordId: 'r2', filePath: 'a.md'}),
+      row('s3', {recordId: 'r3'})
+    ]);
     const {dispatch} = await sweep(['begin']);
+    t.deepEqual(rejected, [{id: 's1', decision: 'reject'}]);
+    t.equal(dispatch[0].count, 2, 'the rest are the work');
     t.equal(readFileSync(dispatch[0].agents[0].recordsFile, 'utf8'), 'a.md\nr3\n');
-    listed([bare]);
-    t.match(await sweep(['next', '--answered']), {
-      status: 'done',
-      reason: 'converged',
-      residue: {enrichStale: 1}
-    });
+    listed([]);
+    const nameless = [{id: 's1', payload: said}];
+    t.match(await sweep(['next', '--answered']), {status: 'done', residue: {}, nameless});
+
+    listed([row('s4', said)]);
+    t.match(
+      await sweep(['begin']),
+      {status: 'done', nameless: [{id: 's4', payload: said}], residue: {}},
+      'alone, it starts no agent'
+    );
+    refuses = true;
+    t.match(
+      await sweep(['begin']),
+      {status: 'done', nameless: [], residue: {enrichStale: 1}},
+      'one that could not be closed is left, and no agent goes to it'
+    );
   } finally {
     await done();
   }
