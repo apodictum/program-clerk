@@ -729,7 +729,7 @@ export const run = async (
     const last = state.lastCounts?.[kind] ?? before;
     if (counts[kind] > 0) {
       const reopened = reopenedBy(state, kind);
-      if (reopened.size > 0) {
+      if (counts[kind] <= reopened.size) {
         const pending = await pendingItems(kind);
         if (pending.length > 0 && pending.every(item => reopened.has(item.id))) {
           state.floors[kind] = counts[kind];

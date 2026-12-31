@@ -38,8 +38,8 @@ What each harness loads:
 ### Text and code
 
 - **The plugin's scripts use Node's built-in modules only.** Claude Code copies the plugin's folder
-  and runs no `npm install`. The repository's `devDependencies` serve the tests, the formatter, and
-  the linter.
+  and runs no `npm install`. The repository's `devDependencies` serve the tests, the benchmarks, the
+  formatter, and the linter.
 - **Skills, scripts, and tests hold no quote of a person, no decision, question, or arc number, and
   no prose their reader doesn't act on.** `tests/test-checkout.mjs` checks the quotes and the
   numbers. No shipped text names the product's earlier name or a machine.
@@ -647,6 +647,7 @@ holds the harness's side: the question, whether someone can answer it, and the a
 - `tests/`: tape-six tests. `helpers.mjs` runs a hook as Claude Code does, and `fake-server.mjs`,
   all that the container stages take of the two, serves a fake API that keeps leases by the server's
   rules.
+- `bench/`: the generators that show how a pass's time grows with its input.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no
   host name.
 
@@ -666,6 +667,10 @@ holds the harness's side: the question, whether someone can answer it, and the a
   of days, 5, 37, 400, and 3,000 by default. Run it at a release's prep: it fails where a test
   passes in this month or year alone, so a test pins the date that its data has. CI doesn't run it.
   A program that is not Node, such as git, keeps the real clock (`tests/shift-clock.mjs`).
+- `npm run bench`: every file of `bench/`, one question a file, each timed on generated input at
+  doubling sizes; `npx nano-bench bench/<file>` runs one. Run it before and after a change to what
+  it times, and add a file for a pass whose time could grow faster than its input. CI doesn't run
+  it.
 - `npm run lint`: Prettier, then oxlint for a name that nothing binds, such as a missing import's,
   or that only CommonJS has (`.oxlintrc.json`). `npm run lint:fix`: Prettier alone.
 - `npm run packages`: the packages' copies of the plugin's scripts and skills.

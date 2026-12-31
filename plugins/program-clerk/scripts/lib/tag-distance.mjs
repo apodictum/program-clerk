@@ -9,15 +9,25 @@ const PREFIX = 3;
 
 const round = x => Number(x.toFixed(2));
 
-export const editDistance = (a, b) => {
-  let prev = Array.from({length: b.length + 1}, (_, i) => i);
-  for (let i = 1; i <= a.length; ++i) {
+/** The edits that make `b` of `a`, or `Infinity` when they are more than `max`. */
+export const editDistance = (a, b, max = Infinity) => {
+  if (Math.abs(a.length - b.length) > max) return Infinity;
+  let same = 0;
+  while (same < a.length && a[same] === b[same]) ++same;
+  const [from, to] = [a.slice(same), b.slice(same)];
+  let prev = Array.from({length: to.length + 1}, (_, i) => i);
+  for (let i = 1; i <= from.length; ++i) {
     const row = [i];
-    for (let j = 1; j <= b.length; ++j)
-      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    let least = i;
+    for (let j = 1; j <= to.length; ++j) {
+      const swap = from[i - 1] === to[j - 1] ? 0 : 1;
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + swap);
+      least = Math.min(least, row[j]);
+    }
+    if (least > max) return Infinity;
     prev = row;
   }
-  return prev[b.length];
+  return prev[to.length] > max ? Infinity : prev[to.length];
 };
 
 const tokens = tag => tag.split('-').filter(Boolean);

@@ -29,6 +29,11 @@ test('edit distance', t => {
   t.equal(editDistance('config', 'configuration'), 7);
   t.equal(editDistance('same', 'same'), 0);
   t.equal(editDistance('', 'abc'), 3);
+  t.equal(editDistance('contract', 'contracts', 1), 1);
+  t.equal(editDistance('contract', 'contact', 1), 1);
+  t.equal(editDistance('same', 'same', 0), 0);
+  t.equal(editDistance('config', 'configuration', 2), Infinity, 'too long to be near');
+  t.equal(editDistance('build-vs-buy', 'build-vs-own', 2), Infinity, 'as long, and not near');
 });
 
 test('contract: the rarely used plural ranks first, not tenth', t => {

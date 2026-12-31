@@ -4,6 +4,7 @@ import {allowanceOf, lowLine} from './allowance.mjs';
 import {argsOf, asksHelp} from './args.mjs';
 import {keyedConnection, request} from './http.mjs';
 import {SECTIONS} from './queue.mjs';
+import {editDistance} from './tag-distance.mjs';
 
 export const CATEGORIES = [
   'frontmatter',
@@ -206,20 +207,36 @@ const parseDate = text => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-/** The Levenshtein distance. */
-export const lev = (a, b) => {
-  const m = a.length;
-  const n = b.length;
-  if (!m) return n;
-  if (!n) return m;
-  let prev = Array.from({length: n + 1}, (_, i) => i);
-  for (let i = 1; i <= m; ++i) {
-    const cur = [i];
-    for (let j = 1; j <= n; ++j)
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
+// The pairs of `texts` at most `max` edits apart, in order, as `[i, j, distance]`. Cut one of the two into
+// `max + 1` parts, and the other holds a part whole, at most `max` places off, so only texts that share one
+// are compared. Li, Deng, Wang, and Feng, "Pass-Join", PVLDB 5(3), 2011.
+const nearPairs = (texts, max) => {
+  const holders = new Map();
+  const partsOf = length =>
+    Array.from({length: max + 1}, (_, part) => [
+      Math.floor((length * part) / (max + 1)),
+      Math.floor((length * (part + 1)) / (max + 1))
+    ]);
+  const keyOf = (length, part, text) => [length, part, text].join('\t');
+  const pairs = [];
+  for (const [j, text] of texts.entries()) {
+    const near = new Set();
+    for (let length = Math.max(0, text.length - max); length <= text.length + max; ++length)
+      for (const [part, [from, to]] of partsOf(length).entries())
+        for (let at = Math.max(0, from - max); at <= from + max; ++at)
+          for (const i of holders.get(keyOf(length, part, text.slice(at, at + to - from))) ?? [])
+            near.add(i);
+    for (const i of near) {
+      const distance = editDistance(texts[i], text, max);
+      if (distance <= max) pairs.push([i, j, distance]);
+    }
+    for (const [part, [from, to]] of partsOf(text.length).entries()) {
+      const key = keyOf(text.length, part, text.slice(from, to));
+      if (!holders.has(key)) holders.set(key, []);
+      holders.get(key).push(j);
+    }
   }
-  return prev[n];
+  return pairs.sort(([a, b], [c, d]) => a - c || b - d);
 };
 
 // --- the checks; each takes the active notes, the archived set aside
@@ -332,15 +349,11 @@ export const duplicateFindings = (all, active) => {
   // prefix stay apart.
   const squeezed = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
   const names = [...folders].sort();
-  for (let i = 0, n = names.length; i < n; ++i)
-    for (let j = i + 1; j < n; ++j) {
-      const distance = lev(squeezed(names[i]), squeezed(names[j]));
-      if (distance <= FOLDER_MAX_DISTANCE)
-        found.push({
-          path: `projects/{${names[i]},${names[j]}}`,
-          detail: `near-identical folder names (lev ${distance} ignoring case/separators)`
-        });
-    }
+  for (const [i, j, distance] of nearPairs(names.map(squeezed), FOLDER_MAX_DISTANCE))
+    found.push({
+      path: `projects/{${names[i]},${names[j]}}`,
+      detail: `near-identical folder names (lev ${distance} ignoring case/separators)`
+    });
 
   const byDir = new Map();
   for (const r of active) {
@@ -348,19 +361,14 @@ export const duplicateFindings = (all, active) => {
     if (!r.title || TITLE_DUP_SKIP.has(r.type) || /\d{4}-\d{2}-\d{2}/.test(r.title)) continue;
     const dir = r.filePath.split('/').slice(0, -1).join('/') || '.';
     if (!byDir.has(dir)) byDir.set(dir, []);
-    byDir.get(dir).push(r);
+    byDir.get(dir).push(r.title);
   }
-  for (const [dir, notes] of byDir)
-    for (let i = 0, n = notes.length; i < n; ++i)
-      for (let j = i + 1; j < n; ++j) {
-        const a = notes[i].title.toLowerCase().trim();
-        const b = notes[j].title.toLowerCase().trim();
-        if (a === b || lev(a, b) <= TITLE_MAX_DISTANCE)
-          found.push({
-            path: dir,
-            detail: `near-duplicate titles: "${notes[i].title}" ~ "${notes[j].title}"`
-          });
-      }
+  for (const [path, titles] of byDir)
+    for (const [i, j] of nearPairs(
+      titles.map(title => title.toLowerCase().trim()),
+      TITLE_MAX_DISTANCE
+    ))
+      found.push({path, detail: `near-duplicate titles: "${titles[i]}" ~ "${titles[j]}"`});
   return found;
 };
 

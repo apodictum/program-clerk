@@ -941,6 +941,33 @@ test('a pending set the last pass released back whole is floored at once, its it
   }
 });
 
+test('a pass that put back fewer than still wait has none of them listed to compare', async t => {
+  const {env, server, world, sweep, done} = await setUp();
+  try {
+    world.by = {duplicate: 5};
+    let plan = await sweep(['begin']);
+    const report = reportPathFor(plan.dispatch[0].agents[0].holder, env);
+    mkdirSync(dirname(report), {recursive: true});
+    writeFileSync(
+      report,
+      JSON.stringify({resolvedAt: new Date().toISOString(), reopened: ['d1', 'd2']})
+    );
+    world.by = {duplicate: 3};
+    world.pending = {duplicate: ['d1', 'd2', 'd3'].map(id => ({id, payload: {}, created: 'x'}))};
+    const from = server.requests.length;
+    plan = await sweep(['next', '--answered']);
+    t.match(plan, {status: 'dispatch', dispatch: [{kind: 'duplicate'}]});
+    t.notOk(plan.skipped, 'one is left that no agent put back');
+    t.deepEqual(
+      server.requests.slice(from).filter(({path}) => path === '/suggestions'),
+      [],
+      'the count alone says so'
+    );
+  } finally {
+    await done();
+  }
+});
+
 test('a note an enrichment agent skipped goes to no later pass, and the done report lists it', async t => {
   const {env, world, sweep, done} = await setUp();
   const stale = id => ({

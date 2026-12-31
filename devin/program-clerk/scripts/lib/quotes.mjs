@@ -65,10 +65,14 @@ export const isSentence = quote =>
 export const repeats = (own, shared) => {
   const known = new Set(runsOf(wordsOf(shared)));
   const runs = new Set(runsOf(wordsOf(own)).filter(run => !known.has(run)));
-  const spaced = text => ` ${wordsOf(text).join(' ')} `;
-  const said = spaced(shared);
-  const sentences = [...new Set(sentencesOf(own))].filter(one => !said.includes(` ${one} `));
-  return text =>
-    runsOf(wordsOf(text)).some(run => runs.has(run)) ||
-    sentences.some(one => spaced(text).includes(` ${one} `));
+  const spaced = words => ` ${words.join(' ')} `;
+  const said = spaced(wordsOf(shared));
+  const sentences = [...new Set(sentencesOf(own))]
+    .map(one => ` ${one} `)
+    .filter(one => !said.includes(one));
+  return text => {
+    const words = wordsOf(text);
+    const line = spaced(words);
+    return runsOf(words).some(run => runs.has(run)) || sentences.some(one => line.includes(one));
+  };
 };

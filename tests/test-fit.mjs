@@ -46,3 +46,28 @@ test('a text of short paragraphs alone still ends under the cap', t => {
   const {text} = fit(Array.from({length: 400}, (_, i) => `Line ${i}`).join('\n'));
   t.ok(text.length <= MAX);
 });
+
+test('the longest is cut first, and the first of two as long, whatever stands between them', t => {
+  const list = (what, n) => ['', `## ${what}`, ...bulletsOf(n, what)];
+  const text = ['# p', ...list('one', 60), ...list('two', 60), ...list('six', 20)].join('\n');
+  const {text: cut} = fitted(text, {fits: shown => shown.length <= text.length - 30});
+  const missing = text.split(/\r?\n/).filter(line => !cut.split(/\r?\n/).includes(line));
+  t.deepEqual(missing, [...bulletsOf(60, 'one').slice(55), ...bulletsOf(60, 'two').slice(56)]);
+});
+
+test('a line shorter than the note that would stand for it makes no text longer', t => {
+  const text = Array.from({length: 40}, (_, i) => `## ${i}\nok`).join('\n');
+  t.deepEqual(fitted(text, {fits: () => false}), {text, cut: 0});
+});
+
+test('a text twice as long asks once more or so whether it fits', t => {
+  const asked = [500, 1_000, 2_000, 4_000].map(n => {
+    let count = 0;
+    const {text} = fitted(['# p', ...bulletsOf(n, 'thread')].join('\n'), {
+      fits: shown => (++count, shown.length <= MAX)
+    });
+    t.ok(text.length <= MAX);
+    return count;
+  });
+  t.ok(asked.at(-1) <= asked[0] + 4, asked.join(', '));
+});

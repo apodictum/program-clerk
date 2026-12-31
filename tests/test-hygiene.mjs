@@ -5,9 +5,11 @@ import test from 'tape-six';
 import {
   USAGE,
   completionMarker,
+  duplicateFindings,
   markerFindings,
   run
 } from '../plugins/program-clerk/scripts/lib/hygiene.mjs';
+import {editDistance} from '../plugins/program-clerk/scripts/lib/tag-distance.mjs';
 import {fakeServer, removeAll, scratch} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
@@ -223,6 +225,27 @@ test('duplicates: project folders named alike, and titles alike in one folder', 
     'duplicates\tprojects/{demo-app,demoapp}\tnear-identical folder names (lev 0 ignoring case/separators)',
     'duplicates\ttopics\tnear-duplicate titles: "Retry budgets" ~ "Retry budget"'
   ]);
+});
+
+test('duplicates: every pair of titles at most two edits apart, in order', t => {
+  let seed = 1;
+  const next = below => (seed = (seed * 48_271) % 2_147_483_647) % below;
+  const titles = Array.from({length: 400}, () =>
+    Array.from({length: 1 + next(9)}, () => 'Ab '[next(3)]).join('')
+  );
+  const near = (a, b) => editDistance(a.toLowerCase().trim(), b.toLowerCase().trim()) <= 2;
+  const notes = titles.map((title, i) => note(`topics/${i}.md`, {title}));
+  const want = titles.flatMap((a, i) =>
+    titles
+      .slice(i + 1)
+      .filter(b => near(a, b))
+      .map(b => `near-duplicate titles: "${a}" ~ "${b}"`)
+  );
+  t.ok(want.length > 100);
+  t.deepEqual(
+    duplicateFindings(notes, notes).map(({detail}) => detail),
+    want
+  );
 });
 
 test('queue: an unknown section or type, a finished title, and a real queue.md', async t => {

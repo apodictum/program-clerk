@@ -19,6 +19,7 @@
     "test:crlf": "tests/crlf.sh",
     "test:decoys": "tests/decoys.sh",
     "test:clock": "tests/clock.sh",
+    "bench": "nano-bench-suite 'bench/bench-*.mjs'",
     "lint": "prettier --check . && oxlint",
     "lint:fix": "prettier --write .",
     "packages": "node copy-packages.mjs"
@@ -29,6 +30,7 @@
     ]
   },
   "devDependencies": {
+    "nano-benchmark": "^1.3.0",
     "oxlint": "^1.99.0",
     "prettier": "^3.10.3",
     "tape-six": "^1.19.0"
