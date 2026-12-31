@@ -22,21 +22,42 @@ const namesIn = dir => {
 
 // What the harness, a hook, or another agent put in a person's row. A command's arguments are the
 // person's, so only its name goes.
+const TAG =
+  '(system-reminder|local-command-stdout|local-command-stderr|local-command-caveat|command-message|command-name|task-notification|bash-input|bash-stdout|bash-stderr)';
+// Each kind of block by what opens one and what closes one, which name it alike.
+const BLOCKS = [
+  [new RegExp(`<${TAG}\\b[^<>]*>`, 'g'), new RegExp(`</${TAG}[^<>]*>`, 'g')],
+  [/<(pasted_content id="[^"<>]*">)/g, /<\/(pasted_content id="[^"<>]*">)/g]
+];
 const MACHINE = [
-  /<(system-reminder|local-command-stdout|local-command-stderr|local-command-caveat|command-message|command-name|task-notification|bash-input|bash-stdout|bash-stderr)\b[^>]*>[\s\S]*?<\/\1[^>]*>/g,
-  /<pasted_content id="([^"]*)">[\s\S]*?<\/pasted_content id="\1">/g,
   /<\/?command-args>|<artifact-content-authored-by-others\/>/g,
   /<(?:cross-session-message|agent-message)\b[\s\S]*/g,
   /Another Claude session sent a message:\s*$/,
   /^\s*\[Request interrupted by user[^\]]*\]/,
   /^\s*This session is being continued from a previous conversation[\s\S]*/,
-  /^\s*Base directory for this skill:[\s\S]*/m
+  /^[ \t]*Base directory for this skill:[\s\S]*/m
 ];
 const SIDE_NOTE =
   /^\s*Here is a note offered by a side agent:[ \t]*\r?\n(?:[ \t]*\r?\n|>.*(?:\r?\n|$))*/;
 
+// `text` without its blocks, each to the first mark that closes it. The last of each name is found first, so
+// one that nothing closes costs no search.
+const withoutBlocks = (text, [opening, closing]) => {
+  const last = new Map();
+  for (const {1: name, index} of text.matchAll(closing)) last.set(name, index);
+  let left = '';
+  let past = 0;
+  for (const {0: open, 1: name, index} of text.matchAll(opening)) {
+    const from = index + open.length;
+    if (index < past || !(last.get(name) >= from)) continue;
+    left += text.slice(past, index);
+    past = text.indexOf('>', text.indexOf(`</${name}`, from)) + 1;
+  }
+  return left + text.slice(past);
+};
+
 export const wordsOf = text =>
-  MACHINE.reduce((left, pattern) => left.replace(pattern, ''), text)
+  MACHINE.reduce((left, pattern) => left.replace(pattern, ''), BLOCKS.reduce(withoutBlocks, text))
     .replace(SIDE_NOTE, '')
     .trim();
 

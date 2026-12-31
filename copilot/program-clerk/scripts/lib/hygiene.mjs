@@ -5,6 +5,7 @@ import {argsOf, asksHelp} from './args.mjs';
 import {keyedConnection, request} from './http.mjs';
 import {SECTIONS} from './queue.mjs';
 import {editDistance} from './tag-distance.mjs';
+import {linksIn} from './wikilinks.mjs';
 
 export const CATEGORIES = [
   'frontmatter',
@@ -119,22 +120,17 @@ export const markerFindings = titles =>
 
 // --- links
 
-const WIKILINK_RE = /\[\[([^\]]+?)\]\]/g;
 const ASSET_EXT = /\.(png|jpe?g|gif|svg|webp|pdf|mp4|mov|webm|ico|zip)$/i;
 const norm = path => path.replace(/\.md$/i, '');
 const baseOf = path => path.slice(path.lastIndexOf('/') + 1);
-
-// Notes about code quote `[[x]]` as examples, and one stray `[[` would stretch a match to the next
-// `]]`.
-export const stripCode = text => text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
 
 /** The notes a text links to, without `.md`, a heading, an alias, or an asset. */
 export const linkTargets = text => {
   if (!text) return [];
   const out = [];
-  for (const m of stripCode(text).matchAll(WIKILINK_RE)) {
-    const target = m[1].split('|')[0].split('#')[0].trim();
-    if (!target || target.length > 200 || target.includes('\n') || ASSET_EXT.test(target)) continue;
+  for (const link of linksIn(text)) {
+    const target = link.split('#')[0].trim();
+    if (target.length > 200 || ASSET_EXT.test(target)) continue;
     out.push(norm(target.replace(/^\/+/, '')));
   }
   return out;
@@ -192,6 +188,8 @@ const GLUE_RES = [
   /[.!?][")'\]]?(?:[A-Z][a-z]|[IA] )/g, // a paragraph: `true.I cannot`
   /[.!?:)"']- +\S/g // a list item: `people. And:- Some`; `*` would meet `*emphasis*`
 ];
+
+const stripCode = text => text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
 
 export const glueMarks = line => {
   const text = stripCode(line);

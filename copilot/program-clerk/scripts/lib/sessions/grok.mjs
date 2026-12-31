@@ -50,7 +50,13 @@ const textOf = ({message}) =>
     .map(({text}) => text)
     .join('\n');
 
-const ASKED = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
+const ASKED = '<user_query>';
+
+const askedIn = text => {
+  const from = text.indexOf(ASKED) + ASKED.length;
+  const end = text.indexOf('</user_query>', from);
+  return from < ASKED.length || end < 0 ? null : text.slice(from, end).trim();
+};
 
 // The prompts in their places among the replies, and the rest, where the transcript has none, at its end.
 const linesOf = (id, env) => {
@@ -58,7 +64,7 @@ const linesOf = (id, env) => {
   const rows = rowsOf(transcriptOf(id, env), /"role":"(?:user|assistant)"/);
   const lines = rows.flatMap(row => {
     if (row.role === 'assistant') return [{replied: textOf(row)}];
-    const asked = ASKED.exec(textOf(row))?.[1];
+    const asked = askedIn(textOf(row));
     return left.splice(0, left.findIndex(({said}) => said.trim() === asked) + 1);
   });
   return [...lines, ...left];

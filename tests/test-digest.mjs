@@ -1090,6 +1090,11 @@ test('a Backlog item filed since the plan was written stays in view until the pl
   );
   t.deepEqual(unplacedIn(items, []), [], 'no plan: the queue shows its own order');
   t.deepEqual(unplacedIn(items, ['A plan with no date.']), [], 'nor where no plan says since when');
+  t.deepEqual(
+    unplacedIn(items, ['---\ntitle: Order\n---\nA log:\n\n---\ncreated: 2026-12-13\n']),
+    [],
+    'nor by a date in its text'
+  );
   t.deepEqual(unplacedIn(items, [text, null]), [], 'nor where one could not be read');
 });
 

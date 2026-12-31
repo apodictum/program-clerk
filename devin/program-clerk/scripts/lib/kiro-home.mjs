@@ -139,14 +139,14 @@ const bareOf = text =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const ANSWER = /^\s*(yes|no)\s*[.!]?\s*$/i;
+const ANSWER = /^(yes|no)\s*[.!]?$/i;
 
 /**
  * The person's 'yes' or 'no' to `question`, or null: their prompt is one of the two words, typed, and the
  * last thing that the session said to them asks this and nothing else.
  */
 export const answerInKiro = (id, prompt, question, env = process.env) => {
-  const answer = ANSWER.exec(prompt)?.[1].toLowerCase();
+  const answer = ANSWER.exec(prompt.trim())?.[1].toLowerCase();
   if (answer === undefined || typedIn(id, env).at(-1) !== entryOf(prompt)) return null;
   const said = talkIn(id, env).findLast(({type}) => type === 'assistant')?.content ?? '';
   const [before, after, ...more] = bareOf(said).split(bareOf(question));

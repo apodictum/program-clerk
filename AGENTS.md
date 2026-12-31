@@ -622,6 +622,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
   - `/pc reflect` files a repeated rule of the project's, the team's, or a file of the checkout. One
     of the person's note, or of a file under their home folder in any agent, is printed for them, as
     is each finding whose words `quotes.mjs` finds in those.
+  - `wikilinks.mjs` reads a note's links for the lint and the sweep as the server's parser does
+    (`src/markdown/wikilinks.ts` there): a link that one of them alone sees is a false finding, or
+    one that a sweep's agent types for nothing. Change it with that parser.
   - `alike.mjs` finds the rules of the account's other projects that are near a new wish of
     `/pc reflect`, by the server's search by meaning. `file` proposes nothing until the session has
     named the ones that say the same (`--same`): a step that the prompt alone asks for gets skipped,

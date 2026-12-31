@@ -33,6 +33,8 @@ const reply = (at, text) => ({
   message: {role: 'assistant', content: [{type: 'text', text}]}
 });
 
+const LINUX = {skip: process.platform !== 'linux'};
+
 test('a person is heard in what they typed: no hook, harness, paste, command output, or other agent', t => {
   const heard = text => wordsOf(text);
   t.equal(heard('<system-reminder id="1">never do it</system-reminder>fix it'), 'fix it');
@@ -60,6 +62,42 @@ test('a person is heard in what they typed: no hook, harness, paste, command out
     'yes, always check'
   );
   t.equal(heard('Всегда сначала сравни с другими'), 'Всегда сначала сравни с другими');
+});
+
+test("a tag that nothing closes takes none of a person's words", t => {
+  t.equal(
+    wordsOf('grep <bash-input> in <bash-stdout>x</bash-stdout>it'),
+    'grep <bash-input> in it'
+  );
+  t.equal(
+    wordsOf('<system-reminder>a <bash-input>b</system-reminder> c</bash-input>go'),
+    'c</bash-input>go',
+    'the first block goes whole'
+  );
+  t.equal(
+    wordsOf('<pasted_content id="a">1</pasted_content id="b">2<pasted_content id="b">3'),
+    '<pasted_content id="a">1</pasted_content id="b">2<pasted_content id="b">3',
+    "another paste's end closes none"
+  );
+  t.equal(wordsOf('look\n\n  Base directory for this skill: /a\n\n# A'), 'look');
+  t.equal(wordsOf('the Base directory for this skill: x'), 'the Base directory for this skill: x');
+});
+
+test('the time to read a message grows with its length alone', LINUX, t => {
+  let id = 0;
+  for (const next of [
+    () => '<bash-input a',
+    () => '<bash-input>a',
+    () => '</bash-input <bash-input>',
+    () => '<pasted_content id="a">',
+    () => `<pasted_content id="${++id}">`,
+    () => '\n'
+  ]) {
+    const text = Array.from({length: 65_536}, next).join('') + '.';
+    const from = performance.now();
+    wordsOf(text);
+    t.ok(performance.now() - from < 2000, JSON.stringify(next()));
+  }
 });
 
 test("a turn has the end of the reply before and the start of the next, and the harness's rows have none", t => {

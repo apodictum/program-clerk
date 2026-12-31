@@ -72,6 +72,8 @@ const calls = toolCallId => ({
 });
 const replies = content => ({type: 'assistant', content, operationType: 'Say'});
 
+const LINUX = {skip: process.platform !== 'linux'};
+
 test('someone can answer only for a call of a session whose turn was typed', t => {
   const {env, says, put, typed, done} = homeOf();
   try {
@@ -211,6 +213,17 @@ test('a yes counts when it is typed, and answers that one question', t => {
     t.equal(answer(`Shall I delete it? ${question}`), null, 'or one beside it');
     t.equal(answer(`${question} And delete it?`), null);
     t.equal(answer(question, 'yes', ['yes', 'go']), null, 'a prompt that was not typed now');
+  } finally {
+    done();
+  }
+});
+
+test('a long prompt that starts as an answer is read as fast', LINUX, t => {
+  const {env, done} = homeOf();
+  try {
+    const from = performance.now();
+    t.equal(answerInKiro('sess_1', `no${'\n'.repeat(131_072)}not yet`, 'Run it?', env), null);
+    t.ok(performance.now() - from < 2000);
   } finally {
     done();
   }

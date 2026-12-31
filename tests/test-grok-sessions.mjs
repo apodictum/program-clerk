@@ -79,6 +79,7 @@ const homeOf = () => {
     done: () => removeAll(home)
   };
 };
+const LINUX = {skip: process.platform !== 'linux'};
 const asked = text => ['user', `<user_query>\n${text}\n</user_query>`];
 
 const found = ({top, env}, more = {}) =>
@@ -91,6 +92,37 @@ const wordsOf = home =>
   found(home)
     .sessions.map(({id, turns}) => [id, ...turns.map(({before, words}) => [before, words])])
     .toSorted();
+
+test(
+  'grok: a prompt is found in its place whatever spaces it holds, and one cut short takes little time',
+  LINUX,
+  t => {
+    const home = homeOf();
+    const {open, sent, transcript, done} = home;
+    try {
+      const wide = `a${' '.repeat(65_536)}b`;
+      open(idOf(1), '09:09:00');
+      sent(idOf(1), '09:01:00', `  ${wide}\n`);
+      sent(idOf(1), '09:02:00', 'the second');
+      transcript(idOf(1), [
+        ['user', `<user_query>\n${' '.repeat(4096)}`],
+        ['assistant', 'First.'],
+        asked(`  ${wide}\n`),
+        ['assistant', 'Second.'],
+        asked('the second')
+      ]);
+      const from = performance.now();
+      const [[, ...turns]] = wordsOf(home);
+      t.ok(performance.now() - from < 2000);
+      t.deepEqual(
+        turns.map(([before]) => before),
+        ['First.', 'Second.']
+      );
+    } finally {
+      done();
+    }
+  }
+);
 
 test("grok: a person's words, and none of grok's own, a program's, or an agent's", t => {
   const home = homeOf();

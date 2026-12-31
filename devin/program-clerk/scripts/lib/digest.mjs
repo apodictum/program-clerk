@@ -162,7 +162,7 @@ const plainOf = text =>
     .trim();
 
 const createdOf = text =>
-  /^---\r?\n[\s\S]*?^created: *['"]?(\d{4}-\d\d-\d\d)/m.exec(text ?? '')?.[1] ?? '';
+  /^---\r?\n(?:(?!---).*\r?\n)*?created: *['"]?(\d{4}-\d\d-\d\d)/.exec(text ?? '')?.[1] ?? '';
 
 // Where the texts first name each of `items`, by its title's first words or its path; Infinity for nowhere.
 // Of titles that start alike, a name is the one's that shares the most words with it.

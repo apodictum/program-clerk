@@ -13,6 +13,7 @@ import {jsonOf, keyedConnection, request} from './http.mjs';
 import {pool} from './pool.mjs';
 import {stopInSandbox} from './sandbox.mjs';
 import {endedPass, reportPathFor, sweepDir} from './sweep-files.mjs';
+import {linksIn} from './wikilinks.mjs';
 import {
   PAGE_CHARS,
   holdsRefusal,
@@ -120,20 +121,7 @@ const emptyBody = body => {
   return stripped.length === 0 || stripped === 'null';
 };
 
-// Code is masked first, as the server's link parser does: a stray `[[` in inline code would
-// swallow the text up to the next real link.
-const maskCode = text =>
-  text
-    .replace(/(^|\n)([ \t]*)(```|~~~)[^\n]*\n[\s\S]*?\n\2\3[ \t]*(?=\n|$)/g, s =>
-      s.replace(/[^\n]/g, ' ')
-    )
-    .replace(/`+[^`\n]+?`+/g, s => s.replace(/[^\n]/g, ' '));
-
-const WIKILINK_RE = /\[\[([^\]\n|[]+?)(?:\|[^\]]*)?\]\]/g;
-
-const wikilinks = body => [
-  ...new Set([...maskCode(body).matchAll(WIKILINK_RE)].map(m => `[[${m[1].trim()}]]`))
-];
+const wikilinks = body => [...new Set(linksIn(body).map(target => `[[${target}]]`))];
 
 // A note's shape without its text, for restating a summary it has outgrown: the notes whose
 // summaries pass the lint's bound are the long rolling notes, megabytes of body.
