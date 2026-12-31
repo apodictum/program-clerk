@@ -29,6 +29,8 @@ export const suggestionRoutes = rows => {
         body: {
           claimed: taken.length,
           claimToken: token,
+          claimExpires:
+            token && new Date(Date.now() + 1000 * (json.ttlSeconds ?? 1800)).toISOString(),
           remainingPending: pending.length - taken.length,
           items: taken.map(withContext)
         }
@@ -65,6 +67,7 @@ export const suggestionRoutes = rows => {
     }
   };
   for (const id of rows.keys()) {
+    routes[`GET /suggestions/${id}`] = () => ({body: shown(rows.get(id))});
     routes[`POST /suggestions/${id}/reopen`] = ({json}) => {
       const r = rows.get(id);
       const refusal =
@@ -76,7 +79,7 @@ export const suggestionRoutes = rows => {
             ? 'alreadyPending'
             : null;
       if (refusal) return {status: 409, body: {code: refusal, error: `refused: ${refusal}`}};
-      Object.assign(r, {status: 'pending', claimedBy: null, token: null});
+      Object.assign(r, {status: 'pending', claimedBy: null, token: null, resolvedBy: null});
       return {body: shown(r)};
     };
   }

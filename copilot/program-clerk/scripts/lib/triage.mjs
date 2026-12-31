@@ -1,6 +1,6 @@
 // The agent writes only the judgment, a decisions map over the worksheet `prepare` prints.
 
-import {readFileSync} from 'node:fs';
+import {readFileSync, rmSync} from 'node:fs';
 import {asksHelp, commandOf} from './args.mjs';
 import {removeSpent} from './common.mjs';
 import {keyedConnection} from './http.mjs';
@@ -17,7 +17,7 @@ import {
   today,
   writeJson
 } from './sweep-api.mjs';
-import {endedPass, reportPathFor, worksheetPathFor} from './sweep-files.mjs';
+import {endedPass, reportPathFor, takenPass, worksheetPathFor} from './sweep-files.mjs';
 import {NEIGHBOR_KEEP, NEIGHBOR_WINDOW, nearestTags, neighborPrefixes} from './tag-distance.mjs';
 import {renderTriageIndex, renderTriageItem} from './triage-view.mjs';
 import {showPage} from './worksheet-view.mjs';
@@ -94,6 +94,9 @@ const moved = (payloadPath, briefRecord) =>
   briefRecord.filePath && payloadPath !== briefRecord.filePath
     ? {from: payloadPath, to: briefRecord.filePath}
     : undefined;
+
+/** The suggestions an item of a worksheet stands for: a new tag's has one for each note. */
+const idsOf = ({id, records}) => records?.map(record => record.suggestionId) ?? [id];
 
 const stripWikilink = s => s.replace(/^\[\[/, '').replace(/\]\]$/, '');
 const pathKey = p => p.replace(/\.md$/, '');
@@ -203,11 +206,43 @@ export const run = async (
     return {rows, truncated};
   };
 
+  // Gives back the suggestions of a claim that it still holds, and answers their ids. Each is read first:
+  // reopening one that is settled would undo that.
+  const giveBack = async (ids, {holder, claimToken}) => {
+    const given = await pool(
+      ids.map(id => async () => {
+        try {
+          const {status, claimedBy} = await api('GET', `/suggestions/${id}`);
+          if (status !== 'claimed' || claimedBy !== holder) return false;
+          await api('POST', `/suggestions/${id}/reopen`, {claimToken});
+          return true;
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          return false;
+        }
+      })
+    );
+    return ids.filter((_, i) => given[i]);
+  };
+
+  // What `prepare` has taken and no worksheet holds yet: its file, and its batch.
+  let taken = '';
+  let unsaved = null;
+
   const prepare = async () => {
     if (opts.scan !== null) {
       if (kind !== 'duplicate') throw new TypeError('--scan only applies to duplicate');
     }
     await stopWhenLow(ask);
+    if (opts.claim && opts.holder && !opts.out) {
+      const file = worksheetPathFor(opts.holder, env);
+      const prepared = takenPass(file);
+      if (prepared) {
+        out(prepared);
+        return 0;
+      }
+      taken = file;
+    }
     if (opts.scan !== null) {
       const scan = await api('POST', `/maintenance/find-duplicates?maxDistance=${opts.scan}`);
       warn(`scan: ${JSON.stringify(scan)}`);
@@ -217,6 +252,7 @@ export const run = async (
       holder = null,
       claimed = false,
       claimToken = null,
+      claimExpires = null,
       totalPending;
     if (opts.claim) {
       holder = opts.holder ?? `triage-${kind}-${today()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -229,6 +265,8 @@ export const run = async (
       items = response.items;
       claimed = response.claimed > 0;
       claimToken = response.claimToken ?? null;
+      claimExpires = response.claimExpires ?? null;
+      if (claimed) unsaved = {ids: items.map(item => item.id), claim: {holder, claimToken}};
       totalPending = response.remainingPending + response.claimed;
     } else {
       const response = await api(
@@ -247,9 +285,11 @@ export const run = async (
       kind,
       generatedAt: new Date().toISOString(),
       claimed,
-      holder: claimed ? holder : null,
-      claimToken: claimed ? claimToken : null,
-      totalPending: totalPending,
+      // Its report is named by it, that of a pass that found nothing included.
+      holder,
+      claimToken,
+      claimExpires,
+      totalPending,
       items: []
     };
 
@@ -412,18 +452,13 @@ export const run = async (
 
     if (opts.out) {
       writeJson(opts.out, worksheet);
+      taken = '';
+      unsaved = null;
       out(
         `worksheet: ${opts.out} — ${worksheet.items.length} item(s), ${totalPending} pending total${claimed ? `, claimed by ${holder}` : ''}`
       );
     } else out(JSON.stringify(worksheet, null, 2));
     return 0;
-  };
-
-  const readDecisions = () => {
-    const raw = JSON.parse(readFileSync(opts.decisions, 'utf8'));
-    return raw && typeof raw === 'object' && !Array.isArray(raw) && raw.decisions
-      ? raw.decisions
-      : raw;
   };
 
   const resolve = async () => {
@@ -433,17 +468,21 @@ export const run = async (
     const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
     if (worksheet.kind !== kind)
       throw refused(`worksheet is for kind ${worksheet.kind}, not ${kind}`);
-    const ended = opts.dryRun ? '' : endedPass(worksheet.holder, env, {writes: true});
+    const ended = opts.dryRun ? '' : endedPass(worksheet.holder, env);
     if (ended) {
       out(ended);
       return 0;
     }
-    const decisions = readDecisions();
     const label = worksheet.holder ?? opts.label ?? `triage-${today()}`;
 
     const keys = new Map(
       worksheet.items.map(item => [kind === 'newTag' ? item.tag : item.id, item])
     );
+    const raw = JSON.parse(readFileSync(opts.decisions, 'utf8'));
+    // An agent can wrap its map in one key, `decisions`, which is also a tag's name.
+    const decisions = (!keys.has('decisions') && raw?.decisions) || raw;
+    if (decisions === null || typeof decisions !== 'object')
+      throw refused('the decisions file holds no map');
     const unknown = Object.keys(decisions).filter(key => !keys.has(key));
     if (unknown.length) {
       throw refused(`decisions reference keys not in the worksheet: ${unknown.join(', ')}`);
@@ -493,9 +532,7 @@ export const run = async (
     const skipItem = item => {
       ++plan.report.skipped;
       if (worksheet.claimed) {
-        plan.reopen.push(
-          ...(kind === 'newTag' ? item.records.map(r => r.suggestionId) : [item.id])
-        );
+        plan.reopen.push(...idsOf(item));
       }
     };
 
@@ -578,8 +615,12 @@ export const run = async (
 
     const failure = (where, error) => plan.report.failures.push({where, ...failureOf(error)});
 
+    // The suggestions of what failed, which may be claimed still.
+    const unsettled = [];
+
     for (const op of plan.tagOps) {
-      const ids = op.item.records.map(r => r.suggestionId);
+      const ids = idsOf(op.item);
+      let landed = false;
       try {
         if (op.kind === 'taxonomy' || op.kind === 'alias') {
           try {
@@ -602,6 +643,7 @@ export const run = async (
             // already in the taxonomy, so the add's own accept never fired
             plan.batch.push(...ids.map(id => ({id, decision: 'accept'})));
           }
+          landed = true;
           if (op.kind === 'alias' && op.description) {
             await api('PATCH', `/tags/taxonomy/${encodeURIComponent(op.canonical)}`, {
               description: op.description
@@ -626,6 +668,9 @@ export const run = async (
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         failure(`${op.kind}:${op.tag}`, error);
+        if (landed) continue;
+        ++plan.report.skipped;
+        unsettled.push(...ids);
       }
     }
 
@@ -650,6 +695,25 @@ export const run = async (
       if (worksheet.claimed) plan.reopen.push(id);
     }
 
+    const nameChange = id => {
+      const [list, change] = changeOf.get(id) ?? [];
+      if (list) plan.report[list].push(change);
+    };
+    // Counts and names an item that a run cut short, or a call whose answer was lost, settled as decided.
+    const recover = async ({id, decision}) => {
+      const outcome = `${decision}ed`;
+      try {
+        const {status, resolvedBy} = await api('GET', `/suggestions/${id}`);
+        if (status !== outcome || resolvedBy !== label) return false;
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        return false;
+      }
+      ++plan.report[outcome];
+      nameChange(id);
+      return true;
+    };
+
     for (let i = 0; i < plan.batch.length; i += 100) {
       const items = plan.batch.slice(i, i + 100);
       try {
@@ -660,14 +724,18 @@ export const run = async (
         });
         plan.report.accepted += response.accepted;
         plan.report.rejected += response.rejected;
-        for (const result of response.results) {
-          const [list, change] = changeOf.get(result.id) ?? [];
-          if (result.error) failure(`resolve:${result.id}`, {status: 200, ...result.error});
-          else if (list) plan.report[list].push(change);
+        for (const {id, error} of response.results) {
+          if (!error) nameChange(id);
+          else if (
+            error.code !== 'alreadyResolved' ||
+            !(await recover(items.find(item => item.id === id)))
+          )
+            failure(`resolve:${id}`, {status: 200, ...error});
         }
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         failure('resolve-batch', error);
+        for (const item of items) if (!(await recover(item))) unsettled.push(item.id);
       }
     }
 
@@ -688,6 +756,8 @@ export const run = async (
       }
       plan.report.reopened.push(id);
     }
+
+    if (worksheet.claimed) plan.report.reopened.push(...(await giveBack(unsettled, worksheet)));
 
     plan.report.resolvedAt = new Date().toISOString();
     if (worksheet.holder) {
@@ -710,18 +780,10 @@ export const run = async (
       throw new TypeError(`release: no readable worksheet at ${path}`);
     }
     if (!worksheet.claimToken) throw new TypeError(`release: ${path} records no claim token`);
-    const response = await api('GET', `/suggestions?kind=${kind}&status=claimed&limit=100`);
-    const mine = response.items.filter(item => item.claimedBy === worksheet.holder);
-    let released = 0;
-    for (const item of mine) {
-      try {
-        await api('POST', `/suggestions/${item.id}/reopen`, {claimToken: worksheet.claimToken});
-        ++released;
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error;
-      }
-    }
-    out(`released ${released} of ${mine.length} claimed by ${worksheet.holder}`);
+    const ids = worksheet.items.flatMap(item => idsOf(item));
+    const given = await giveBack(ids, worksheet);
+    writeJson(path, {...worksheet, claimExpires: null});
+    out(`released ${given.length} of the ${ids.length} that ${worksheet.holder} claimed`);
     return 0;
   };
 
@@ -735,6 +797,9 @@ export const run = async (
     }
     return await release();
   } catch (error) {
+    // Else both would stay held until they lapse.
+    if (unsaved) await giveBack(unsaved.ids, unsaved.claim).catch(() => null);
+    if (taken) rmSync(taken, {force: true});
     throw thrownFor(error);
   }
 };

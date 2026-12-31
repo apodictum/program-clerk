@@ -404,7 +404,7 @@ test('renderTriageIndex: a line an item, by what each kind is about', t => {
 
 const decide = (dir, decisions) => {
   const file = join(dir, 'decisions.json');
-  writeFileSync(file, JSON.stringify({decisions}));
+  writeFileSync(file, JSON.stringify(decisions));
   return file;
 };
 
@@ -858,12 +858,11 @@ test("release reopens what the worksheet's token still holds", async t => {
     take('s3', 'other');
     const from = asked().length;
     t.equal(await triage(['release', 'tagSuggestion', '--holder=h1']), 0);
-    t.deepEqual(calls(from), [
-      'GET /suggestions?kind=tagSuggestion&status=claimed&limit=100',
-      'POST /suggestions/s1/reopen',
-      'POST /suggestions/s2/reopen'
-    ]);
-    t.deepEqual(lines.at(-1), 'released 1 of 2 claimed by h1');
+    t.deepEqual(
+      calls(from).filter(call => call.startsWith('POST')),
+      ['POST /suggestions/s1/reopen', 'POST /suggestions/s2/reopen']
+    );
+    t.deepEqual(lines.at(-1), 'released 1 of the 3 that h1 claimed');
     t.deepEqual(
       ['s1', 's2', 's3'].map(id => store.get(id).status),
       ['pending', 'claimed', 'claimed']
@@ -990,5 +989,216 @@ test('prepare claims nothing once the account is at its live reserve', async t =
     t.equal(store.get('s1').status, 'pending');
   } finally {
     await done();
+  }
+});
+
+const manyRows = count =>
+  Array.from({length: count}, (_, i) => ({
+    id: `s${i}`,
+    kind: 'tagSuggestion',
+    status: 'pending',
+    payload: {tag: 'testing', recordId: `r${i}`, filePath: `n/${i}.md`},
+    context: {records: {}, tag: {inTaxonomy: true}}
+  }));
+
+test('release gives back its own claim however many others hold, and undoes nothing settled', async t => {
+  const setup = await setUp(manyRows(102));
+  const {store, triage, lines, done} = setup;
+  try {
+    await triage(['prepare', 'tagSuggestion', '--claim', '--holder=other', '--limit=100']);
+    await claimed(setup);
+    // Its own resolve settled one before it stopped.
+    Object.assign(store.get('s100'), {status: 'accepted', claimedBy: null, resolvedBy: 'h1'});
+    t.equal(await triage(['release', 'tagSuggestion', '--holder=h1']), 0);
+    t.equal(lines.at(-1), 'released 1 of the 2 that h1 claimed');
+    t.deepEqual(
+      ['s0', 's100', 's101'].map(id => store.get(id).status),
+      ['claimed', 'accepted', 'pending']
+    );
+  } finally {
+    await done();
+  }
+});
+
+test('a second prepare of a pass at work claims nothing and leaves its worksheet, begun at once or later', async t => {
+  const setup = await setUp(manyRows(6));
+  const {env, store, triage, lines, done} = setup;
+  const prepare = () => triage(['prepare', 'tagSuggestion', '--claim', '--holder=h1', '--limit=2']);
+  const held = () => [...store.values()].filter(({status}) => status === 'claimed').length;
+  const file = worksheetPathFor('h1', env);
+  try {
+    t.deepEqual(await Promise.all([prepare(), prepare()]), [0, 0]);
+    t.equal(held(), 2, 'two agents started at once');
+    t.ok(lines.some(line => line.startsWith('this pass is being prepared by a command')));
+    const first = readFileSync(file, 'utf8');
+    t.equal(await prepare(), 0);
+    t.deepEqual([held(), readFileSync(file, 'utf8')], [2, first]);
+    t.ok(lines.at(-1).startsWith(`this pass is prepared already, and its worksheet is ${file}.`));
+
+    await triage(['release', 'tagSuggestion', '--holder=h1']);
+    await prepare();
+    t.equal(held(), 2, 'one given back is prepared anew');
+    const sheet = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({...sheet, claimExpires: '2026-01-01T00:00:00Z'}));
+    await prepare();
+    t.equal(held(), 4, 'and one whose claim has lapsed');
+  } finally {
+    await done();
+  }
+});
+
+test('a prepare that fails once it has its claim gives it back, and can run again', async t => {
+  const setup = await setUp(NEW_TAG_ROWS, {'POST /tags/nearest': {status: 500, body: {code: 'x'}}});
+  const {env, server, store, triage, done} = setup;
+  // One at a time, so no other call is on its way when the server closes.
+  const prepare = () => triage(['prepare', 'newTag', '--claim', '--holder=h1', '--limit=1']);
+  try {
+    await t.rejects(prepare(), /^500 x/);
+    t.notOk([...store.values()].some(({status}) => status === 'claimed'));
+    t.notOk(existsSync(worksheetPathFor('h1', env)));
+    server.routes['POST /tags/nearest'] = {body: {queries: [{exact: null, items: []}]}};
+    t.equal(await prepare(), 0);
+  } finally {
+    await done();
+  }
+});
+
+test('a pass that finds nothing to claim still leaves its report', async t => {
+  const {dir, env, triage, done} = await setUp([]);
+  try {
+    await triage(['prepare', 'tagSuggestion', '--claim', '--holder=h1']);
+    const argv = ['resolve', 'tagSuggestion', `--worksheet=${worksheetPathFor('h1', env)}`];
+    const e = await t.rejects(triage([...argv, `--decisions=${decide(dir, null)}`]));
+    t.deepEqual([e.exitCode, e.message], [3, 'the decisions file holds no map']);
+    t.equal(await triage([...argv, `--decisions=${decide(dir, {})}`]), 0);
+    t.match(JSON.parse(readFileSync(reportPathFor('h1', env), 'utf8')), {
+      accepted: 0,
+      failures: []
+    });
+  } finally {
+    await done();
+  }
+});
+
+test('a tag operation that fails gives its suggestions back; one whose tag landed keeps them settled', async t => {
+  const nearest = {body: {queries: [{exact: null, items: []}]}};
+  const setup = await setUp(NEW_TAG_ROWS, {
+    'POST /tags/nearest': nearest,
+    'POST /tags/aliases': ({json}) => {
+      if (json.canonical === 'nope') return {status: 404, body: {code: 'notFound', error: 'none'}};
+      for (const row of setup.store.values())
+        if (row.payload.tag === json.alias)
+          Object.assign(row, {status: 'accepted', claimedBy: null});
+      return {body: {linked: 1, accepted: 1}};
+    },
+    'PATCH /tags/taxonomy/contracts': {status: 500, body: {code: 'internalError', error: 'out'}}
+  });
+  const {dir, env, store, triage, lines, done} = setup;
+  const statusOf = tag =>
+    [...store.values()].filter(({payload}) => payload.tag === tag).map(({status}) => status);
+  try {
+    await triage(['prepare', 'newTag', '--claim', '--holder=h1']);
+    const decisions = decide(dir, {
+      dup: {action: 'alias', canonical: 'nope'},
+      contract: {action: 'alias', canonical: 'contracts', description: 'Deals.'}
+    });
+    const argv = ['resolve', 'newTag', `--worksheet=${worksheetPathFor('h1', env)}`];
+    t.equal(await triage([...argv, `--decisions=${decisions}`]), 1);
+    const report = JSON.parse(lines.at(-1));
+    t.deepEqual(report.failures.map(({where}) => where).toSorted(), [
+      'alias:contract',
+      'alias:dup'
+    ]);
+    t.deepEqual([...new Set(statusOf('dup'))], ['pending']);
+    t.deepEqual([...new Set(statusOf('contract'))], ['accepted']);
+    t.ok(
+      [...store.values()].every(({status}) => status !== 'claimed'),
+      'nothing is left held'
+    );
+  } finally {
+    await done();
+  }
+});
+
+test('a tag named decisions is judged like any other', async t => {
+  const [first] = NEW_TAG_ROWS;
+  const row = {...first, payload: {...first.payload, tag: 'decisions'}};
+  const setup = await setUp([row], {
+    'POST /tags/nearest': {body: {queries: [{exact: null, items: []}]}},
+    [`DELETE /sections/${row.payload.recordId}/tags/decisions`]: {body: {tags: []}}
+  });
+  const {dir, env, store, triage, done} = setup;
+  try {
+    await triage(['prepare', 'newTag', '--claim', '--holder=h1']);
+    const argv = ['resolve', 'newTag', `--worksheet=${worksheetPathFor('h1', env)}`];
+    const file = decide(dir, {decisions: {action: 'reject'}});
+    t.equal(await triage([...argv, `--decisions=${file}`]), 0);
+    t.equal(store.get(row.id).status, 'rejected');
+  } finally {
+    await done();
+  }
+});
+
+test('the report of a pass keeps each change by name, whatever failed or was cut short', async t => {
+  const added = [{tag: 'testing', record: 'projects/a/new.md'}];
+  const start = async () => {
+    const setup = await setUp(TAG_ROWS);
+    const worksheet = await claimed(setup);
+    const argv = ['resolve', 'tagSuggestion', `--worksheet=${worksheet}`];
+    const resolve = decisions =>
+      setup.triage([...argv, `--decisions=${decide(setup.dir, decisions)}`]);
+    const report = () => JSON.parse(readFileSync(reportPathFor('h1', setup.env), 'utf8'));
+    return {...setup, resolve, report};
+  };
+
+  const failed = await start();
+  try {
+    failed.take('s2', 'other');
+    t.equal(await failed.resolve({s1: 'accept', s2: 'reject'}), 1);
+    const first = failed.report();
+    t.match(first, {accepted: 1, tagsAdded: added});
+    const from = failed.calls().length;
+    t.equal(await failed.resolve({s1: 'accept', s2: 'reject'}), 0);
+    t.deepEqual(
+      [failed.calls(from), failed.report()],
+      [[], first],
+      'run again, it answers with it'
+    );
+  } finally {
+    await failed.done();
+  }
+
+  const lost = await start();
+  try {
+    const settle = lost.server.routes['POST /suggestions/resolve-batch'];
+    const out = {status: 500, body: {code: 'internalError', error: 'the answer was lost'}};
+    lost.server.routes['POST /suggestions/resolve-batch'] = request => {
+      // Of three, two land before the server fails.
+      settle({json: {...request.json, items: request.json.items.slice(0, 2)}});
+      return out;
+    };
+    t.equal(await lost.resolve({s1: 'accept', s2: 'reject', s3: 'accept'}), 1);
+    t.match(lost.report(), {accepted: 1, rejected: 1, tagsAdded: added, reopened: ['s3']});
+    t.equal(lost.store.get('s3').status, 'pending', 'and the third goes back to the queue');
+  } finally {
+    await lost.done();
+  }
+
+  const cut = await start();
+  try {
+    const reopen = cut.server.routes['POST /suggestions/s3/reopen'];
+    cut.server.routes['POST /suggestions/s3/reopen'] = {
+      status: 503,
+      body: {error: 'Paused.', code: 'tenantSuspended'}
+    };
+    await t.rejects(cut.resolve({s1: 'accept', s2: 'reject', s3: 'skip'}));
+    cut.server.routes['POST /suggestions/s3/reopen'] = reopen;
+    t.equal(await cut.resolve({s1: 'accept', s2: 'reject', s3: 'skip'}), 0, 'with no report yet');
+    t.match(cut.report(), {
+      ...{accepted: 1, rejected: 1, skipped: 1, reopened: ['s3']},
+      ...{tagsAdded: added, failures: []}
+    });
+  } finally {
+    await cut.done();
   }
 });

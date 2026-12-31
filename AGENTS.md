@@ -642,8 +642,9 @@ holds the harness's side: the question, whether someone can answer it, and the a
     has left no report, since a lead can run ahead of agents in the background, and goes on with
     `--answered`. One can start an agent twice too, and an agent told that its pass has ended can
     judge it again, so `prepare`, `apply`, and `resolve` each answer with the report of a pass that
-    ended (`endedPass`). `sweep-prompts.mjs` holds each agent's whole task, which the plan prints,
-    so the lead opens no reference; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are its passes'
+    ended (`endedPass`), and a second `prepare` claims nothing while the first one's claim is live
+    (`takenPass`). `sweep-prompts.mjs` holds each agent's whole task, which the plan prints, so the
+    lead opens no reference; `enrich.mjs`, `triage.mjs`, and `compact.mjs` are its passes'
     harnesses, and `sweep-api.mjs` what those three share. `worksheet-view.mjs` cuts what an agent
     reads of a command in pages that its harness shows whole: an adapter's `pageBytes` says how
     much, where Claude Code's limit doesn't fit, and its `breakBytes` keeps a page under a limit in

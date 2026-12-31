@@ -1308,3 +1308,25 @@ test('apply marks a summary as of the body its agent read, when the note has cha
     await done();
   }
 });
+
+test('a second prepare of a pass at work leases nothing and leaves its worksheet', async t => {
+  const {w, env, enrich, lines, done} = await setUp();
+  const file = join(sweepDir(env), 'enrich-h1.json');
+  const prepare = () => enrich(['prepare', '--holder=h1']);
+  try {
+    // The stand-in's batch ends on a day that has passed.
+    const claim = {holder: 'h1', claimToken: 'token-1'};
+    await Promise.all([prepare(), prepare()]);
+    t.equal(w.claims.length, 1, 'two agents started at once');
+    const live = {...json(file), claim: {...claim, expiresAt: '2999-01-01T00:00:00Z'}};
+    writeFileSync(file, JSON.stringify(live));
+    t.equal(await prepare(), 0);
+    t.deepEqual([w.claims.length, json(file)], [1, live]);
+    t.ok(lines.at(-1).startsWith(`this pass is prepared already, and its worksheet is ${file}.`));
+    await enrich(['release', `--worksheet=${file}`]);
+    await prepare();
+    t.equal(w.claims.length, 2, 'one given back is prepared anew');
+  } finally {
+    await done();
+  }
+});

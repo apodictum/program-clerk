@@ -24,7 +24,7 @@ import {
   thrownFor,
   writeJson
 } from './sweep-api.mjs';
-import {endedPass, reportPathFor, sweepDir} from './sweep-files.mjs';
+import {endedPass, reportPathFor, sweepDir, takenPass} from './sweep-files.mjs';
 import {linksIn} from './wikilinks.mjs';
 import {
   PAGE_CHARS,
@@ -309,11 +309,22 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     };
   };
 
-  // The batch whose token no file holds yet.
+  // What `prepare` has taken and no worksheet holds yet: its file, and its batch.
+  let taken = '';
   let unsaved = null;
+  const worksheetOf = holder => join(sweepDir(env), `enrich-${fileSafe(holder)}.json`);
 
   const prepare = async () => {
     await stopWhenLow(api);
+    if (opts.holder && !opts.out) {
+      const file = worksheetOf(opts.holder);
+      const prepared = takenPass(file);
+      if (prepared) {
+        out(prepared);
+        return 0;
+      }
+      taken = file;
+    }
     const {data: lint} = await api('GET', '/system/lint');
     const coverage = lint.coverage?.enrichment;
     if (!coverage) throw new Error('the server reports no coverage.enrichment, so no worklist');
@@ -519,10 +530,11 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
       items
     };
     // Sub-agents share the session's folder, so the default file is named by the holder.
-    const file = opts.out || join(sweepDir(env), `enrich-${fileSafe(holder)}.json`);
+    const file = opts.out || worksheetOf(holder);
     rmSync(shownFileOf(file), {force: true});
     writeJson(file, worksheet);
     unsaved = null;
+    taken = '';
     out(
       `worksheet: ${file} — ${items.length} item(s) (${worksheet.mode}${opts.stale ? `, ${deltas} read as a delta` : ''}${outlines ? `, ${outlines} read as an outline` : ''}), ${coverage.unenriched} unenriched total${needsBody.length ? `, ${needsBody.length} need a body` : ''}${unclaimed.length ? `, ${unclaimed.length} not claimed` : ''}${nameless.length ? `, ${nameless.length} suggestion${nameless.length > 1 ? 's name' : ' names'} no note` : ''}${worksheet.claim ? `; claimed as ${holder}` : ''}`
     );
@@ -668,8 +680,10 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
   };
 
   const release = async () => {
-    const {claim} = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
+    const worksheet = JSON.parse(readFileSync(opts.worksheet, 'utf8'));
+    const {claim} = worksheet;
     out(JSON.stringify({claim: claim ? await releaseWork(api, claim) : 'none'}, null, 2));
+    if (claim) writeJson(opts.worksheet, {...worksheet, claim: {...claim, expiresAt: null}});
     return 0;
   };
 
@@ -683,8 +697,9 @@ export const run = async (argv, {env = process.env, out = text => console.log(te
     }
     return await release();
   } catch (error) {
-    // Else it would stay held until it lapses.
+    // Else both would stay held until they lapse.
     if (unsaved) await releaseWork(api, unsaved).catch(() => null);
+    if (taken) rmSync(taken, {force: true});
     // Every usage error is thrown before this point, so a TypeError here is a defect's: exit 1.
     if (error instanceof TypeError) throw new Error(error.message, {cause: error});
     throw thrownFor(error);
