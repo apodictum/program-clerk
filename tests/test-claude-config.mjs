@@ -1,6 +1,6 @@
 // What claude-config's scripts take from the plugin, pinned so a change that breaks them fails
-// before a release: the exports they import, and the command lines its `pc-reorg` and its
-// `apodictum` run, which no export shows.
+// before a release: the exports they import, the fields its `rank-projects` reads of what they answer,
+// and the command lines its `pc-reorg` and its `apodictum` run, which no export shows.
 
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -14,12 +14,21 @@ const SCRIPTS = new URL('../plugins/program-clerk/scripts/', import.meta.url);
 
 // A number is an arity, for a reader that passes arguments by position; a string is a type.
 const MODULES = {
-  'lib/queue.mjs': {SOURCE_RE: 'object', SOURCE_HELP: 'string', queueOf: 2, fileItem: 3},
-  'lib/common.mjs': {NO_KEY: 'string', connectionOf: 0},
+  'lib/queue.mjs': {
+    SOURCE_RE: 'object',
+    SOURCE_HELP: 'string',
+    queueOf: 2,
+    fileItem: 3,
+    listAll: 1
+  },
+  'lib/common.mjs': {NO_KEY: 'string', connectionOf: 0, holderOf: 1, sessionOf: 0},
   'lib/http.mjs': {request: 2, call: 2},
   'lib/checkout.mjs': {identityOf: 2, addressOf: 1},
   'lib/project.mjs': {projectAt: 3, keptProject: 2, findProject: 3},
   'lib/queue-cli.mjs': {run: 1},
+  'lib/digest.mjs': {readyIn: 2},
+  'lib/lease.mjs': {itemResource: 2},
+  'lib/pool.mjs': {pool: 1},
   'lib/github.mjs': {
     collectRepo: 1,
     commitBaseline: 'function',
@@ -43,6 +52,68 @@ for (const [relative, exports] of Object.entries(MODULES)) {
     }
   });
 }
+
+test('rank-projects finds what it reads of an item, and which ones are ready', async t => {
+  const [{connectionOf}, {request}, {listAll}, {readyIn}, {itemResource}] = await Promise.all(
+    ['common', 'http', 'queue', 'digest', 'lease'].map(
+      name => import(new URL(`lib/${name}.mjs`, SCRIPTS).href)
+    )
+  );
+  const note = (project, name, fields = {}) => ({
+    path: `projects/${project}/queue/${name}.md`,
+    title: name,
+    frontmatter: {title: `The ${name} item`, section: 'backlog', ...fields}
+  });
+  const notes = [
+    note('p', 'second'),
+    note('p', 'first'),
+    note('p', 'taken'),
+    note('p', 'blocked', {blocked_by: 'projects/p/queue/first.md'}),
+    note('q', 'other'),
+    note('p', 'watched', {section: 'watching'})
+  ];
+  const dir = scratch();
+  const server = await fakeServer({
+    'GET /notes/projects/': {body: {files: ['p/', 'q/']}},
+    'POST /resolve': ({json}) => ({
+      body: {
+        items: json.wikilinks.map(link => ({
+          filePath: link.replace(/\/queue\.md$/, '/queue/_about.md')
+        }))
+      }
+    }),
+    'POST /notes/query': ({json}) => ({
+      body: {items: notes.filter(n => n.path.startsWith(`${json.folder}/`)).slice(json.offset)}
+    })
+  });
+  try {
+    const conn = connectionOf(hookEnv(dir, server.base));
+    const items = await listAll((route, options = {}) => request(conn, route, options));
+    t.deepEqual(
+      items.map(({project, path, section, title}) => ({project, path, section, title})),
+      notes.map(({path, frontmatter: {section, title}}) => ({
+        project: path.split('/')[1],
+        path,
+        section,
+        title
+      })),
+      'each item with its project, path, section, and title'
+    );
+
+    const takenBy = new Map([['item:p/taken', 'host1/other']]);
+    const own = items
+      .filter(({project}) => project === 'p')
+      .map(item => ({...item, takenBy: takenBy.get(itemResource(item.project, item.path))}));
+    t.deepEqual(
+      readyIn(own, ['## Arcs, in order\n\n"The first item", and then "The second item".\n']),
+      ['The first item', 'The second item'],
+      "the free ones' titles, in the plan's order"
+    );
+  } finally {
+    await server.close();
+    removeAll(dir);
+  }
+});
 
 const runScript = (relative, args, env, signal) =>
   new Promise((resolve, reject) => {
