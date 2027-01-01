@@ -103,7 +103,9 @@ test("Devin: a person's words, and none of a program's, an agent's, or a hook's"
     open('cliff-unicorn', '09:10:00');
     add('cliff-unicorn', '09:00:30', 'system', '[pc] lint ok', {source: 'hooks'});
     const first = typed('cliff-unicorn', '09:01:00', 'compare first', {id: 'one'});
-    const reply = answer('cliff-unicorn', '09:01:01', 'Which port?', undefined, {parent: first});
+    const reply = answer('cliff-unicorn', '09:01:01', 'Which port?', undefined, {
+      ...{parent: first, id: 'two'}
+    });
     const task = add('cliff-unicorn', '09:01:30', 'user', 'Read the pages.', {
       source: 'subagent_task',
       is_user_input: true,
@@ -122,17 +124,19 @@ test("Devin: a person's words, and none of a program's, an agent's, or a hook's"
         {type: 'image'}
       ])
     });
+    answer('cliff-unicorn', '09:02:30', 'Wrapped.');
     add('cliff-unicorn', '09:03:00', 'user', 'echo typed with !', {is_user_input: true});
     add('cliff-unicorn', '09:04:00', 'user', 'added by devin -c -p', {is_user_input: true});
     // Devin stores the context again: the same messages in new nodes.
     const again = typed('cliff-unicorn', '09:01:00', 'compare first', {id: 'one'});
+    const asked = answer('cliff-unicorn', '09:01:01', 'Which port?', undefined, {
+      ...{parent: again, id: 'two'}
+    });
     typed(
       'cliff-unicorn',
       '09:05:00',
       [{type: 'text', text: 'as in this picture'}, {type: 'image'}],
-      {
-        parent: again
-      }
+      {parent: asked}
     );
     open('zany-stove', '09:20:00');
     add('zany-stove', '09:20:00', 'user', 'by a program', {is_user_input: true});
@@ -148,7 +152,7 @@ test("Devin: a person's words, and none of a program's, an agent's, or a hook's"
         'cliff-unicorn',
         ['', 'compare first'],
         ['Which port?', '/program-clerk:wrap keep it short'],
-        ['Which port?', 'as in this picture']
+        ['Wrapped.', 'as in this picture']
       ],
       ['grape-brownie', ['', 'in a folder']]
     ]);

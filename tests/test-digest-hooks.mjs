@@ -131,6 +131,7 @@ test('/pickup shows the digest and puts it in the context behind a random tag', 
       t.ok(context.endsWith(`</${tag}>`));
       t.ok(context.includes('# p\n\n## How we finished\np: the last session\nBuilt a thing.'));
       t.ok(context.includes('Drift:\nDRIFT since last baseline:\n  (no baseline recorded yet)'));
+      t.notOk(/could not be read/.test(context), 'an account that answers everything');
     }
   });
 });

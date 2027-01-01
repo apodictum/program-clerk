@@ -125,10 +125,13 @@ const putGrok = (grok, id, state) => {
     {timestamp: at(2), session_id: id, prompt: 'go', is_bash: false}
   ]);
   const said = {role: 'assistant', message: {content: [{type: 'text', text: 'done'}]}};
-  putRows(join(host, 'projects', 'repo', 'agent-transcripts', id, 'subagents', `${AGENT}.jsonl`), [
-    said,
-    ...(state === 'agent' ? [] : [{type: 'turn_ended', status: 'success'}])
-  ]);
+  // It keeps each in a folder of the agent's too, whose path its hooks get.
+  const agents = join(host, 'projects', 'repo', 'agent-transcripts', id, 'subagents');
+  for (const folder of [agents, join(agents, AGENT)])
+    putRows(join(folder, `${AGENT}.jsonl`), [
+      said,
+      ...(state === 'agent' ? [] : [{type: 'turn_ended', status: 'success'}])
+    ]);
 };
 
 // `edit` is the gate's payload, and `says` writes what the agent keeps of session `id`, by what it does:

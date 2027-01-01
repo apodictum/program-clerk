@@ -673,6 +673,8 @@ holds the harness's side: the question, whether someone can answer it, and the a
     builds an environment by hand: `hookEnv` keeps the tester's own files out.
   - A port gives `checkTwoSessions` its payloads, which checks the claim, the refusal, the holder's
     own edit, and the release.
+  - A stand-in answers as the server does: a list by `pageOf`, a lease by the fake's own routes, a
+    refusal by a code the server sends. `test-fake-server.mjs` holds the leases' rules.
 - `bench/`: the generators that show how a pass's time grows with its input.
 - `tests/containers/`: the container stages, which `npm test` doesn't run. They hold no key and no
   host name.

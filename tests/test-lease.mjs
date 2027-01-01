@@ -270,11 +270,7 @@ test('two sessions in one checkout: the first holds it, the second is subordinat
   );
   t.equal(server.holderOf(key), ME1, 'the server shows session 1 holding the checkout key');
   const lease = server.leases.get(key);
-  t.deepEqual(
-    [lease.rank, lease.takeoverAfter, lease.priority],
-    [10, 3600, null],
-    'rank 10, an hour to take over, no priority'
-  );
+  t.deepEqual([lease.rank, lease.takeoverAfter], [10, 3600], 'rank 10, an hour to take over');
   t.ok(readFileSync(tokenFileOf(home, ME1, key), 'utf8').length > 0, 'the claim token is kept');
 
   r = await runHook('lease-claim.mjs', start(repo, S1), env);

@@ -163,16 +163,7 @@ const routes = w => ({
   [`PUT /notes/${ABOUT}`]: ({json}) => {
     w.put = json;
     return {body: {ok: true}};
-  },
-  'POST /leases/claim': ({json}) => ({
-    body: {
-      claimToken: 'token-1',
-      expiresAt: '2026-11-29T23:00:00.000Z',
-      claimed: json.resources,
-      held: []
-    }
-  }),
-  'POST /leases/release': {body: {released: 1}}
+  }
 });
 
 // A script waits out a failed call for 90 s, so the cap stops a broken run sooner.

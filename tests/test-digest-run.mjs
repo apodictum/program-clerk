@@ -1322,6 +1322,17 @@ test('/pickup with a name is for a project the account has: another name stops, 
   t.matchString(r.message ?? '', /^Nothing was found for "projct42", and the account's projects/);
 });
 
+test('/pickup reads what upkeep the project owes, and says it', async t => {
+  const learnings = 'GET /notes/projects/project42/learnings.md';
+  const {digest} = await pickupIn('srv', 'project42', {
+    ...projectRoutes,
+    [learnings]: {body: '## One lesson\n\nWhat it says.\n'}
+  });
+  t.matchString(digest, /\n## Upkeep\n.*Retirement has not run here, .*`\/sweep retire`\./);
+  const {digest: none} = await pickupIn('srv', 'project42');
+  t.notOk(/## Upkeep|could not be read/.test(none), 'none due, and every read answered');
+});
+
 test("/pickup with no name outside a checkout takes the folder's name when a project has it, else asks for one", async t => {
   let r = await pickupIn('project42');
   t.ok(r.digest?.startsWith('# project42\n'), 'a deployed copy with no git');

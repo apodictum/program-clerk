@@ -92,14 +92,16 @@ test('who: in checkout mode the lease names the checkout, and the role stays the
   }
 });
 
+// A handoff's patch, by its id: `store` holds the last one sent, and in `patches` each one's.
 const artifactRoutes = (store, answerSha = sha256Of) => ({
-  'PUT /handoffs/h1/artifact': ({body, bytes, url}) => {
+  'PUT /handoffs/*': ({body, bytes, url}) => {
     Object.assign(store, {body, bytes, query: url.search});
+    (store.patches ??= {})[url.pathname.split('/')[2]] = body;
     return {
       body: {status: 'ok', artifact: {ext: 'patch', bytes: bytes.length, sha256: answerSha(bytes)}}
     };
   },
-  'GET /handoffs/h1/artifact': () => {
+  'GET /handoffs/*': () => {
     const held = store.bytes ?? Buffer.from(store.body);
     return {
       body: held,
@@ -201,13 +203,14 @@ test('fetch: the patch written to a file, checked against the server sha256', as
   }
 });
 
-// The create answers a key it has met with the handoff it made first, as the server does.
+// The create answers a key it has met with the handoff it made first, and another with one of its own id.
 const handoffRoutes = store => ({
   ...artifactRoutes(store),
   'POST /handoffs': ({json}) => {
-    const known = (store.filed ??= new Map()).get(json.idempotencyKey);
-    if (!known) store.filed.set(json.idempotencyKey, json);
-    const handoff = {id: 'h1', status: 'open', result: null, ...(known ?? json)};
+    const filed = (store.filed ??= new Map());
+    const known = filed.get(json.idempotencyKey);
+    const handoff = known ?? {id: `h${filed.size + 1}`, status: 'open', result: null, ...json};
+    filed.set(json.idempotencyKey, handoff);
     return {body: {status: known ? 'existing' : 'created', handoff}};
   }
 });
@@ -268,7 +271,8 @@ test('send: a handoff filed with its patch, whose fields come from the checkouts
     const other = [...store.filed.values()].at(-1);
     t.equal(other.from.repo, 'github.com/example/demo', "the sender's own checkout");
     t.deepEqual([other.project, other.to, other.kind], ['demo', 'role:qa', 'run-check']);
-    t.equal(store.filed.size, 2, "another role's is its own");
+    t.deepEqual([store.filed.size, s.last().id], [2, 'h2'], "another role's is its own");
+    t.deepEqual(Object.keys(store.patches), ['h1', 'h2'], 'with a patch of its own');
   } finally {
     await s.done();
   }
@@ -283,7 +287,6 @@ test('send: a handoff its owner has answered says so, and what is left to do', a
     const argv = ['send', target, '--from', work, '--base', base, '--body-file', body];
     await s.handoff(argv);
     const [[key, sent]] = store.filed;
-    const taken = s.server.routes['PUT /handoffs/h1/artifact'];
 
     s.server.routes['PUT /handoffs/h1/artifact'] = {status: 409, body: {code: 'handoffResolved'}};
     for (const [status, result, next] of [
@@ -303,7 +306,7 @@ test('send: a handoff its owner has answered says so, and what is left to do', a
     await run(argv, {env: s.env, out: line => lines.push(line)});
     t.ok(lines.includes('result: {"reason":"not wanted"}'), 'the outcome shows as text too');
 
-    s.server.routes['PUT /handoffs/h1/artifact'] = taken;
+    delete s.server.routes['PUT /handoffs/h1/artifact'];
     store.filed.set(key, {...sent, status: 'returned'});
     write();
     await s.handoff(argv);
@@ -341,6 +344,11 @@ test('send: nothing is filed without a patch or a body, and a refused patch name
       /changed patch.*`handoff\.mjs attach h1` with the same --from and --base/s,
       'and a changed patch has a command of its own, since `send` files another handoff for it'
     );
+    delete s.server.routes['PUT /handoffs/h1/artifact'];
+    writeFileSync(join(work, 'a b.txt'), 'hello\n');
+    git(work, 'commit', '-q', '-a', '--amend', '--no-edit');
+    await s.handoff([...argv, '--base', base]);
+    t.deepEqual([s.last().id, Object.keys(store.patches)], ['h2', ['h2']], 'as it does here');
   } finally {
     await s.done();
   }

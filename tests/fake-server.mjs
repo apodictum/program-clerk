@@ -2,102 +2,141 @@ import {randomUUID} from 'node:crypto';
 import http from 'node:http';
 import net from 'node:net';
 
-// The server's rules: a claim by the holder with its token renews, a takeoverAfter lease yields
-// only after that long unrenewed, a side lease yields to rank, and no ttlSeconds takes the default.
-const expiryOf = (at, ttl) => new Date(at + (ttl ?? 3 * 3600 + 60) * 1000).toISOString();
+// What a claim that names no time gets.
+const LEASE_TTL_S = 4 * 3600;
 
-const leaseRoutes = (leases, now) => ({
-  'GET /leases': ({url}) => {
-    const resource = url.searchParams.get('resource');
-    const prefix = url.searchParams.get('prefix');
-    const items = [...leases.values()]
-      .filter(l => (resource ? l.resource === resource : l.resource.startsWith(prefix ?? '')))
-      .map(({token, ...lease}) => lease);
-    return {body: {count: items.length, items}};
-  },
-  'POST /leases/claim': ({json}) => {
-    const current = leases.get(json.resource);
-    const fresh = () => {
-      const lease = {
-        resource: json.resource,
-        holder: json.holder,
-        holderKind: json.kind ?? 'agent',
-        rank: json.rank ?? null,
-        takeoverAfter: json.takeoverAfter ?? null,
-        priority: null,
-        claimedAt: new Date(now()).toISOString(),
-        renewedAt: new Date(now()).toISOString(),
-        expiresAt: expiryOf(now(), json.ttlSeconds),
-        token: randomUUID()
-      };
-      leases.set(json.resource, lease);
-      const {token, ...shown} = lease;
-      return {lease: shown, token};
-    };
-    if (!current) {
-      const {lease, token} = fresh();
-      return {body: {status: 'claimed', lease, claimToken: token}};
-    }
-    const {token, ...shown} = current;
-    if (current.holder === json.holder) {
-      if (json.claimToken !== token)
-        return {status: 409, body: {code: 'claimTokenMismatch', details: {current: shown}}};
-      current.renewedAt = new Date(now()).toISOString();
-      current.expiresAt = expiryOf(now(), json.ttlSeconds);
-      const {renewedAt, expiresAt} = current;
-      return {
-        body: {status: 'renewed', lease: {...shown, renewedAt, expiresAt}, claimToken: token}
-      };
-    }
-    const idle = now() - Date.parse(current.renewedAt);
-    const yields =
-      current.holderKind !== 'human' &&
-      (current.takeoverAfter != null
-        ? idle > current.takeoverAfter * 1000 && (json.rank ?? 0) >= (current.rank ?? 0)
-        : (json.rank ?? 0) > (current.rank ?? 0));
-    if (!yields) return {status: 409, body: {code: 'claimedByOther', details: {current: shown}}};
-    const {lease, token: next} = fresh();
-    return {body: {status: 'preempted', lease, claimToken: next, prior: shown}};
-  },
-  'POST /leases/renew': ({json}) => {
-    const current = leases.get(json.resource);
-    if (!current) return {status: 404, body: {code: 'leaseNotFound'}};
-    if (current.holder !== json.holder || current.token !== json.claimToken)
-      return {status: 409, body: {code: 'claimTokenMismatch'}};
-    current.renewedAt = new Date(now()).toISOString();
-    current.expiresAt = expiryOf(now(), json.ttlSeconds);
-    return {body: {status: 'ok'}};
-  },
-  'POST /leases/transfer': ({json}) => {
-    const current = leases.get(json.resource);
-    if (!current) return {status: 404, body: {code: 'leaseNotFound'}};
-    if (current.holder !== json.holder) return {status: 409, body: {code: 'claimedByOther'}};
-    if (current.token !== json.claimToken) return {status: 409, body: {code: 'claimTokenMismatch'}};
-    const at = new Date(now()).toISOString();
+const refused = (status, code, error, details) => ({status, body: {error, code, details}});
+
+// The server's rules, but that a resource here holds no other: a lease past its time is gone; only its
+// holder's token renews, releases, or hands it over; a person's has no token and no end; a lease with a
+// takeoverAfter yields to an equal rank once it is that long unrenewed, and any other to a higher one.
+const leasing = (leases, now) => {
+  const at = () => new Date(now()).toISOString();
+  const expiryOf = ttl => new Date(now() + (ttl ?? LEASE_TTL_S) * 1000).toISOString();
+  const live = () => {
+    for (const [resource, {expiresAt}] of leases)
+      if (Date.parse(expiresAt) < now()) leases.delete(resource);
+    return leases;
+  };
+  const shown = ({token, ...lease}) => lease;
+  const heldBy = lease =>
+    refused(409, 'claimedByOther', `${lease.resource} is held by ${lease.holder}`, {
+      current: shown(lease)
+    });
+  const fenced = lease =>
+    refused(409, 'claimTokenMismatch', 'its claimToken was not presented', {current: shown(lease)});
+  const NONE = refused(404, 'leaseNotFound', 'no live lease');
+  const NOT_THEIRS = refused(
+    ...[409, 'claimTokenMismatch', 'that claimToken belongs to another holder']
+  );
+  // `kept` is what a renewal keeps, when the claim was made and its token, or what a batch shares.
+  const write = ({resource, holder, kind = 'agent', ...terms}, kept = {}) => {
+    const isPerson = kind === 'human';
     const lease = {
-      ...current,
-      holder: json.toHolder,
-      holderKind: json.toKind ?? 'agent',
-      rank: json.toRank ?? null,
-      takeoverAfter: json.toTakeoverAfter ?? null,
-      claimedAt: at,
-      renewedAt: at,
-      expiresAt: expiryOf(now(), json.ttlSeconds),
-      token: randomUUID()
+      resource,
+      holder,
+      holderKind: kind,
+      rank: terms.rank ?? 0,
+      takeoverAfter: terms.takeoverAfter ?? null,
+      attestation: terms.attestation ?? null,
+      claimedAt: at(),
+      renewedAt: at(),
+      expiresAt: isPerson ? null : expiryOf(terms.ttlSeconds),
+      person: null,
+      token: isPerson ? null : randomUUID(),
+      ...kept
     };
-    leases.set(json.resource, lease);
-    const {token, ...shown} = lease;
-    return {body: {status: 'ok', lease: shown, claimToken: token}};
-  },
-  'POST /leases/release': ({json}) => {
-    const current = leases.get(json.resource);
-    if (!current) return {status: 404, body: {code: 'leaseNotFound'}};
-    if (current.holder !== json.holder || current.token !== json.claimToken)
-      return {status: 409, body: {code: 'notHolder'}};
-    leases.delete(json.resource);
-    return {body: {status: 'released'}};
-  }
-});
+    leases.set(resource, lease);
+    return {lease: shown(lease), ...(isPerson ? {} : {claimToken: lease.token})};
+  };
+  const yields = (lease, {kind, rank = 0}) => {
+    if (lease.holderKind === 'human') return false;
+    if (kind === 'human') return true;
+    if (rank < lease.rank) return false;
+    if (lease.takeoverAfter === null) return rank > lease.rank;
+    return now() - Date.parse(lease.renewedAt) > lease.takeoverAfter * 1000;
+  };
+  // The leases a write acts on: the one it names, or, with a token alone, each of its claim.
+  const written =
+    act =>
+    ({json}) => {
+      const {resource, holder, claimToken} = json;
+      const mine = [...live().values()].filter(lease =>
+        resource === undefined ? lease.token === claimToken : lease.resource === resource
+      );
+      const [first] = mine;
+      if (!first) return NONE;
+      if (first.holder !== holder) return resource === undefined ? NOT_THEIRS : heldBy(first);
+      if (first.holderKind !== 'human' && first.token !== claimToken) return fenced(first);
+      return {body: act(mine, json)};
+    };
+  const claimMany = ({resources, ...terms}) => {
+    const held = resources.filter(resource => live().has(resource));
+    const claimed = resources.filter(resource => !held.includes(resource));
+    const token = claimed.length ? randomUUID() : null;
+    const expiresAt = token && expiryOf(terms.ttlSeconds);
+    for (const resource of claimed) write({...terms, resource}, {token, expiresAt});
+    return {
+      body: {
+        claimToken: token,
+        claimed,
+        held: held.map(resource => {
+          const {holder, holderKind, expiresAt} = leases.get(resource);
+          return {resource, holder, holderKind, expiresAt};
+        }),
+        expiresAt
+      }
+    };
+  };
+
+  const routes = {
+    'GET /leases': ({url}) => {
+      const resource = url.searchParams.get('resource');
+      const prefix = url.searchParams.get('prefix') ?? '';
+      const items = [...live().values()]
+        .filter(l => (resource ? l.resource === resource : l.resource.startsWith(prefix)))
+        .map(shown);
+      return {body: {count: items.length, items}};
+    },
+    'POST /leases/claim': ({json}) => {
+      if (json.resources) return claimMany(json);
+      const current = live().get(json.resource);
+      if (!current) return {body: {status: 'claimed', ...write(json)}};
+      if (current.holder === json.holder && current.holderKind === (json.kind ?? 'agent')) {
+        const {claimedAt, token} = current;
+        if (token !== null && token !== json.claimToken) return fenced(current);
+        return {body: {status: 'renewed', ...write(json, {claimedAt, token})}};
+      }
+      if (!yields(current, json)) return heldBy(current);
+      return {body: {status: 'preempted', ...write(json), prior: shown(current)}};
+    },
+    'POST /leases/renew': written((mine, {resource, ttlSeconds}) => {
+      for (const lease of mine) {
+        lease.renewedAt = at();
+        if (lease.expiresAt !== null) lease.expiresAt = expiryOf(ttlSeconds);
+      }
+      const [{token, ...lease}] = mine;
+      return resource === undefined
+        ? {status: 'ok', expiresAt: lease.expiresAt}
+        : {status: 'ok', lease, ...(token === null ? {} : {claimToken: token})};
+    }),
+    'POST /leases/transfer': written((mine, {resource, ttlSeconds, ...to}) => ({
+      status: 'ok',
+      ...write({
+        ...{resource, ttlSeconds, holder: to.toHolder, kind: to.toKind},
+        ...{rank: to.toRank, takeoverAfter: to.toTakeoverAfter}
+      })
+    })),
+    'POST /leases/release': written((mine, {resource}) => {
+      for (const lease of mine) leases.delete(lease.resource);
+      return {
+        status: 'released',
+        ...(resource === undefined ? {released: mine.length} : {resource})
+      };
+    })
+  };
+  return {live, routes};
+};
 
 /**
  * The page of `items` that a list answers for `asked`, an offset and a limit: at most `pageMax`, which can
@@ -173,9 +212,12 @@ export const fakeServer = async (routes = {}) => {
   const projects = new Map();
   const state = {now: () => Date.now()};
   const requests = [];
+  const {live, routes: leaseRoutes} = leasing(leases, () => state.now());
   const all = {
-    ...leaseRoutes(leases, () => state.now()),
+    ...leaseRoutes,
     ...projectRoutes(projects),
+    'GET /data': {body: {count: 0, items: []}},
+    'GET /sections': {body: {items: [], total: 0}},
     'POST /notes/query': {body: {items: [], total: 0}},
     'POST /search/simple': {body: []},
     ...routes
@@ -219,7 +261,7 @@ export const fakeServer = async (routes = {}) => {
     projects,
     state,
     routes: all,
-    holderOf: resource => leases.get(resource)?.holder ?? '',
+    holderOf: resource => live().get(resource)?.holder ?? '',
     close: () =>
       new Promise(resolve => {
         server.closeAllConnections();

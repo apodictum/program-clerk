@@ -1136,14 +1136,16 @@ test("OpenCode 2: the server's part sends it to the terminal that has the sessio
 test('the start hooks say what the person must act on', async t => {
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
-  let current = {holder: 'elsewhere/0a1b2c3d', holderKind: 'agent'};
   const server = await fakeServer({
-    'GET /system/resume-brief': {status: 401, body: {error: 'no', code: 'unauthorized'}},
-    'POST /leases/claim': () => ({
-      status: 409,
-      body: {error: 'held', code: 'leaseHeld', details: {current}}
-    })
+    'GET /system/resume-brief': {status: 401, body: {error: 'no', code: 'unauthorized'}}
   });
+  const heldBy = async (holder, terms) => {
+    server.leases.clear();
+    const resource = `repo:github.com/example/repo@${host}:${repo}`;
+    const body = JSON.stringify({resource, holder, ...terms});
+    const {ok} = await fetch(`${server.base}/leases/claim`, {method: 'POST', body});
+    t.ok(ok, `${holder} claims the checkout`);
+  };
   const payload = {session_id: S1, cwd: repo};
   const answer = async (name, env, more = {}) => {
     const r = await runHook(`${name}.mjs`, {...payload, ...more}, env, ['--harness=opencode']);
@@ -1161,12 +1163,14 @@ test('the start hooks say what the person must act on', async t => {
     r = await answer('brief', env);
     t.equal(r.screen, ON_SCREEN.refusedKey);
 
+    const asSession = {rank: 10, takeoverAfter: 3600};
+    await heldBy('elsewhere/0a1b2c3d', asSession);
     r = await answer('lease-claim', env);
     t.equal(r.screen, ON_SCREEN.heldBySession('elsewhere/0a1b2c3d'));
     t.ok(r.context.startsWith('[pc] lease: '));
-    current = {holder: 'pat', holderKind: 'human'};
+    await heldBy('pat', {kind: 'human'});
     t.equal((await answer('lease-claim', env)).screen, ON_SCREEN.heldByPerson('pat'));
-    current = {holder: holderOf(S2), holderKind: 'agent'};
+    await heldBy(holderOf(S2), asSession);
     r = await answer('lease-claim', env, {beside: [{id: S2, idle: false}]});
     t.equal(r.screen, ON_SCREEN.atWork);
 

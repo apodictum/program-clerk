@@ -17,12 +17,12 @@ import {fakeAccount, runScript} from './helpers.mjs';
 
 const SESSION = '0123abcd-4567-89ef-0123-456789abcdef';
 
-const setUp = async (rows = [], routes = {}) => {
+const setUp = async (rows = [], routes = {}, pageMax = undefined) => {
   const store = new Map(rows.map(r => [r.id, {claimedBy: null, token: null, ...r}]));
   const {dir, server, env, done} = await fakeAccount(
     {
       'GET /system/status': {body: {ok: true, allowance: null}},
-      ...suggestionRoutes(store),
+      ...suggestionRoutes(store, {pageMax}),
       ...routes
     },
     {CLAUDE_CODE_SESSION_ID: SESSION}
@@ -224,6 +224,24 @@ test('prepare with a claim writes the worksheet to the holder file, with compani
       [['rejected', 'n1']]
     );
     t.equal(s3.companionVerdict, 'pending');
+  } finally {
+    await done();
+  }
+});
+
+test('the settled suggestions of a tag are read whole, whatever a page holds', async t => {
+  const settled = Array.from({length: 5}, (_, i) => ({
+    ...{id: `m${i}`, kind: 'newTag', status: 'rejected'},
+    payload: {tag: 'testing', recordId: `r${i}`}
+  }));
+  const {triage, lines, done} = await setUp([TAG_ROWS[0], ...settled], {}, 2);
+  try {
+    await triage(['prepare', 'tagSuggestion']);
+    const [{companionNewTags}] = JSON.parse(lines[0]).items;
+    t.deepEqual(
+      companionNewTags.map(({suggestionId}) => suggestionId),
+      settled.map(({id}) => id)
+    );
   } finally {
     await done();
   }

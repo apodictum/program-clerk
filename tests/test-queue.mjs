@@ -24,7 +24,7 @@ import {FORGE_KINDS} from '../plugins/program-clerk/scripts/lib/forges/index.mjs
 import {run} from '../plugins/program-clerk/scripts/lib/queue-cli.mjs';
 import {removeSpent} from '../plugins/program-clerk/scripts/lib/common.mjs';
 import {workFolder} from '../plugins/program-clerk/scripts/lib/sandbox.mjs';
-import {fakeAccount, makeRepo, removeAll, scratch, tempAt} from './helpers.mjs';
+import {fakeAccount, makeRepo, pageOf, removeAll, scratch, tempAt} from './helpers.mjs';
 
 // The repositories a declaration names on the forge of `kind`.
 const refsOf = (view, kind) => view.trackers.filter(e => e.kind === kind).map(e => e.ref);
@@ -43,30 +43,87 @@ test('a title as a file name: ASCII kebab-case, and a title with no ASCII letter
 
 const note = (slug, frontmatter) => ({
   path: `projects/p/queue/${slug}.md`,
-  title: slug,
   frontmatter
 });
 
-/** An API holding the notes of `projects/p/queue/`, recording each write. */
-const fakeApi = (notes, {queue = true} = {}) => {
-  const writes = [];
-  const api = async (path, {method = 'GET', body} = {}) => {
-    if (method === 'POST' && path === '/notes/query') {
-      const items = notes.filter(n => n.path.startsWith(`${body.folder}/`));
-      return {status: 200, text: JSON.stringify({items: items.slice(body.offset)})};
+const closed = (slug, frontmatter) => ({
+  path: `projects/p/queue-archive/${slug}.md`,
+  frontmatter: {status: 'archived', ...frontmatter}
+});
+const ABOUT = note('_about', {type: 'meta'});
+
+/**
+ * An API over `notes` that keeps what it is sent, as the server does: a PUT merges its frontmatter over the
+ * stored one. `pageMax` caps a page, and `fails` answers a call in its place, or undefined. It gives the
+ * `calls` made, and what is `stored`: a path's `{recordId, frontmatter, body}`.
+ */
+const keepingApi = (notes, {pageMax = 500, fails = () => undefined} = {}) => {
+  const stored = new Map(
+    notes.map(({path, recordId = path, frontmatter, body = ''}) => [
+      path,
+      {recordId, frontmatter: {...frontmatter}, body}
+    ])
+  );
+  const calls = [];
+  const json = value => ({status: 200, text: JSON.stringify(value)});
+  const NONE = {status: 404, text: '{}'};
+  const posts = {
+    '/notes/query': ({folder, match = {}, sort, order, ...asked}) => {
+      const placeOf = ({frontmatter}) => frontmatter[sort] ?? Infinity;
+      const found = [...stored]
+        .filter(
+          ([path, {frontmatter}]) =>
+            dirname(path) === folder &&
+            Object.entries(match).every(([key, value]) => frontmatter[key] === value)
+        )
+        .map(([path, {recordId, frontmatter}]) => ({
+          ...{path, recordId, frontmatter},
+          title: frontmatter.title ?? null
+        }))
+        .toSorted((a, b) => (order === 'desc' ? placeOf(b) - placeOf(a) : placeOf(a) - placeOf(b)));
+      return pageOf(found, {limit: 100, ...asked}, pageMax);
+    },
+    // A queue kept as one note resolves to it, and one split to its folder's own.
+    '/resolve': ({wikilinks}) => ({
+      items: wikilinks.map(link => ({
+        filePath: [link.replace(/\.md$/, '/_about.md'), link].find(at => stored.has(at)) ?? null
+      }))
+    }),
+    '/notes/edit': ({path, text}) => {
+      stored.get(path).body += `\n${text}`;
+      return {};
+    },
+    '/notes/move': ({from, to}) => {
+      stored.set(to, stored.get(from));
+      stored.delete(from);
+      return {};
     }
-    if (method === 'POST' && path === '/resolve') {
-      const filePath = queue ? 'projects/p/queue/_about.md' : null;
-      return {status: 200, text: JSON.stringify({items: [{filePath}]})};
-    }
-    if (method === 'PUT') {
-      writes.push({path, body});
-      return {status: 200, text: '{}'};
-    }
-    return {status: 404, text: '{}'};
   };
-  return {api, writes};
+  const api = async (path, {method = 'GET', body} = {}) => {
+    calls.push({method, path, body});
+    const failed = fails(path, method);
+    if (failed !== undefined) return failed;
+    if (path in posts) return json(posts[path](body));
+    if (path === '/notes/projects/')
+      return json({files: [...new Set([...stored.keys()].map(at => `${at.split('/')[1]}/`))]});
+    if (method === 'PATCH') {
+      const id = path.slice('/sections/'.length, -'/fm'.length);
+      const {frontmatter} = [...stored.values()].find(({recordId}) => recordId === id);
+      for (const {op, path: key, value} of body.ops)
+        if (op === 'remove') delete frontmatter[key.slice(1)];
+        else frontmatter[key.slice(1)] = value;
+      return json({});
+    }
+    const at = path.slice('/notes/'.length);
+    const held = stored.get(at);
+    if (method !== 'PUT') return held ? {status: 200, text: held.body} : NONE;
+    const frontmatter = {...held?.frontmatter, ...body.frontmatter};
+    stored.set(at, {recordId: held?.recordId ?? at, frontmatter, body: body.body});
+    return json({});
+  };
+  return {api, calls, stored};
 };
+const putsOf = calls => calls.filter(({method}) => method === 'PUT');
 
 test('no declaration: the queue is the primary tracker', t => {
   const view = readTrackers('p', undefined);
@@ -105,7 +162,7 @@ test('a declaration read, its problems named, its GitHub repositories listed', t
 });
 
 test('the queue in one query: its items, and its declaration from the folder note', async t => {
-  const {api} = fakeApi([
+  const {api} = keepingApi([
     note('_about', {trackers: [{kind: 'github', ref: 'o/r', role: 'secondary'}]}),
     note('b', {title: 'Later.', section: 'backlog', priority: 1}),
     note('a', {title: 'Now.', section: 'active'}),
@@ -134,7 +191,7 @@ test("a described tool's entry names its note, and the queue brings its descript
       read: {mcp: 'https://zzz.example/mcp', tools: ['get_ticket']}
     }
   };
-  const {api} = fakeApi([
+  const {api} = keepingApi([
     note('_about', {
       trackers: [
         {kind: 'vault', role: 'primary'},
@@ -249,7 +306,10 @@ test('what the queue owes: tickets mirrored, the Inbox, and the Backlog filed si
 });
 
 test('filing: a new item gets the next sequence and a slug, the same source replaces its item', async t => {
-  const {api, writes} = fakeApi([note('one', {title: 'One.', section: 'active', sequence_key: 4})]);
+  const {api, stored} = keepingApi([
+    ABOUT,
+    note('one', {title: 'One.', section: 'active', sequence_key: 4})
+  ]);
   const made = await fileItem(api, 'p', {
     title: 'GitHub: o/r #7 Fix.',
     section: 'inbox',
@@ -257,17 +317,18 @@ test('filing: a new item gets the next sequence and a slug, the same source repl
     body: 'issue.new #7'
   });
   t.deepEqual(made, {path: 'projects/p/queue/github-o-r-7-fix.md', replaced: false});
-  t.equal(writes[0].path, '/notes/projects/p/queue/github-o-r-7-fix.md');
-  t.match(writes[0].body.frontmatter, {
+  const {frontmatter, body} = stored.get(made.path);
+  t.match(frontmatter, {
     title: 'GitHub: o/r #7 Fix.',
     type: 'queue-item',
     section: 'inbox',
     sequence_key: 5,
     source: 'github o/r#7'
   });
-  t.equal(writes[0].body.body, 'issue.new #7\n');
+  t.equal(body, 'issue.new #7\n');
 
-  const again = fakeApi([
+  const again = keepingApi([
+    ABOUT,
     note('old', {
       title: 'Old title.',
       section: 'active',
@@ -283,7 +344,11 @@ test('filing: a new item gets the next sequence and a slug, the same source repl
     body: 'issue.new #7'
   });
   t.deepEqual(replaced, {path: 'projects/p/queue/old.md', replaced: true});
-  t.match(again.writes[0].body.frontmatter, {sequence_key: 2, filed: '2026-10-01'});
+  t.match(again.stored.get(replaced.path).frontmatter, {
+    title: 'GitHub: o/r #7 Renamed.',
+    sequence_key: 2,
+    filed: '2026-10-01'
+  });
 });
 
 test('each new thread that /pickup finds on a forge is filed, once', async t => {
@@ -311,12 +376,14 @@ test('each new thread that /pickup finds on a forge is filed, once', async t => 
     );
     t.equal(threads.length, found.length, `${kind}: every thread`);
     for (const thread of threads) {
-      const {api, writes} = fakeApi([note('held', {title: 'Held.', source: thread.source})]);
+      const held = note('held', {title: 'Held.', source: thread.source});
+      const {api, stored} = keepingApi([ABOUT, held]);
       const {replaced} = await fileItem(api, 'p', thread).catch(error => ({
         replaced: error.message
       }));
       t.equal(replaced, true, `${thread.source}: again, it replaces its item`);
-      t.equal(writes[0]?.body.frontmatter.source, thread.source);
+      const {title, source} = stored.get(held.path).frontmatter;
+      t.deepEqual([title, source], [thread.title, thread.source]);
     }
   }
 });
@@ -351,9 +418,9 @@ test('filing again keeps what the item held, unless the caller names another', a
     blocked_by: ['Two.']
   };
   const filed = async (item, kept = held) => {
-    const {api, writes} = fakeApi([note('one', kept)]);
+    const {api, calls} = keepingApi([ABOUT, note('one', kept)]);
     await fileItem(api, 'p', {title: 'One.', body: 'again', ...item});
-    return writes[0].body.frontmatter;
+    return putsOf(calls)[0].body.frontmatter;
   };
   t.match(await filed({}), held, 'nothing named, nothing lost');
   t.match(await filed({source: null}), held, 'a null source names none');
@@ -386,12 +453,13 @@ test('the script files again with the section, the priority, and the blocker the
 });
 
 test('filing passes on what the server says of an item past its size bound', async t => {
-  const {api} = fakeApi([]);
   const path = 'projects/p/queue/big.md';
   const oversized = [{path, bytes: 29_990, bound: 20_480, remedy: 'trim it'}];
-  const answering = async (route, o) =>
-    route === `/notes/${path}` ? {status: 200, text: JSON.stringify({oversized})} : api(route, o);
-  t.deepEqual(await fileItem(answering, 'p', {title: 'Big.', body: 'b'}), {
+  const {api} = keepingApi([ABOUT], {
+    fails: route =>
+      route === `/notes/${path}` ? {status: 200, text: JSON.stringify({oversized})} : undefined
+  });
+  t.deepEqual(await fileItem(api, 'p', {title: 'Big.', body: 'b'}), {
     path,
     replaced: false,
     oversized
@@ -399,10 +467,10 @@ test('filing passes on what the server says of an item past its size bound', asy
 });
 
 test('filing starts a queue where there is none, and refuses what is not an item', async t => {
-  const {api, writes} = fakeApi([], {queue: false});
+  const {api, calls} = keepingApi([]);
   await fileItem(api, 'p', {title: 'First.', body: 'b'});
   t.deepEqual(
-    writes.map(w => w.path),
+    putsOf(calls).map(({path}) => path),
     [
       '/notes/projects/p/queue-archive/_about.md',
       '/notes/projects/p/queue/_about.md',
@@ -414,69 +482,15 @@ test('filing starts a queue where there is none, and refuses what is not an item
   await t.rejects(fileItem(api, 'p', {title: 'x', body: 'b', source: 'github o/r'}), RangeError);
 });
 
-/**
- * An API that keeps what it is sent, as the server does: a PUT merges its frontmatter over the stored one.
- * `stored` maps a path to its `{frontmatter, body}`, `pageMax` caps a page, and `fails` answers a call in
- * its place, or undefined.
- */
-const keepingApi = (stored, {pageMax = 500, fails = () => undefined} = {}) => {
-  const json = value => ({status: 200, text: JSON.stringify(value)});
-  const writes = {
-    '/notes/edit': ({path, text}) => (stored.get(path).body += `\n${text}`),
-    '/notes/move': ({from, to}) => {
-      stored.set(to, stored.get(from));
-      stored.delete(from);
-    }
-  };
-  return async (path, {method = 'GET', body} = {}) => {
-    const failed = fails(path, method);
-    if (failed !== undefined) return failed;
-    if (path === '/notes/query') {
-      const all = [...stored]
-        .filter(([at]) => at.startsWith(`${body.folder}/`))
-        .map(([at, {frontmatter}]) => ({path: at, recordId: at, title: null, frontmatter}));
-      const placeOf = ({frontmatter}) => frontmatter[body.sort] ?? Infinity;
-      if (body.order === 'desc') all.sort((a, b) => placeOf(b) - placeOf(a));
-      const items = all.slice(body.offset, body.offset + Math.min(pageMax, body.limit));
-      return json({items, total: all.length});
-    }
-    if (path === '/resolve') {
-      const placeOf = link => link.replace('queue.md', 'queue/_about.md');
-      const items = body.wikilinks.map(placeOf);
-      return json({items: items.map(at => ({filePath: stored.has(at) ? at : null}))});
-    }
-    if (path in writes) {
-      writes[path](body);
-      return json({});
-    }
-    if (method === 'PATCH') {
-      const {frontmatter} = stored.get(path.slice('/sections/'.length, -'/fm'.length));
-      for (const {op, path: key, value} of body.ops)
-        if (op === 'remove') delete frontmatter[key.slice(1)];
-        else frontmatter[key.slice(1)] = value;
-      return json({});
-    }
-    const at = path.slice('/notes/'.length);
-    if (method === 'PUT') {
-      const frontmatter = {...stored.get(at)?.frontmatter, ...body.frontmatter};
-      stored.set(at, {frontmatter, body: body.body});
-      return json({});
-    }
-    return stored.has(at) ? {status: 200, text: stored.get(at).body} : {status: 404, text: '{}'};
-  };
-};
-
 test('an archive that failed on the way writes nothing twice when it is run again', async t => {
   const FROM = 'projects/p/queue/a.md';
   const TO = 'projects/p/queue-archive/a.md';
   const trail = 'In 1.2.\n\nAnd in 1.3.';
   for (const step of ['/notes/edit', '/fm', '/notes/move'])
     for (const answer of [{status: 409, text: '{"code":"conflict"}'}, null]) {
-      const stored = new Map([
-        [FROM, {frontmatter: {title: 'A.', section: 'backlog', sequence_key: 1}, body: 'Why.\n'}]
-      ]);
+      const item = note('a', {title: 'A.', section: 'backlog', sequence_key: 1});
       let failing = true;
-      const api = keepingApi(stored, {
+      const {api, stored} = keepingApi([{...item, body: 'Why.\n'}], {
         fails: path => (failing && path.endsWith(step) ? answer : undefined)
       });
       const archive = () => archiveItem(api, 'p', 'A.', {reason: 'shipped', trail});
@@ -492,15 +506,10 @@ test('an archive that failed on the way writes nothing twice when it is run agai
 });
 
 test('an item that is closed already is named as closed, with its place', async t => {
-  const TO = 'projects/p/queue-archive/a.md';
-  const frontmatter = {title: 'A.', status: 'archived', closed_at: '2026-12-01', sequence_key: 1};
-  const older = {...frontmatter, closed_at: '2026-11-01'};
-  const api = keepingApi(
-    new Map([
-      [TO.replace('a.md', 'a-2.md'), {frontmatter: older, body: ''}],
-      [TO, {frontmatter, body: ''}]
-    ])
-  );
+  const {api} = keepingApi([
+    closed('a-2', {title: 'A.', closed_at: '2026-11-01', sequence_key: 1}),
+    closed('a', {title: 'A.', closed_at: '2026-12-01', sequence_key: 1})
+  ]);
   await t.rejects(
     archiveItem(api, 'p', 'A.', {reason: 'shipped'}),
     /^0 open items of p match "A\.": it is closed since 2026-12-01, at projects\/p\/queue-archive\/a\.md$/
@@ -512,26 +521,18 @@ test('an item that is closed already is named as closed, with its place', async 
 });
 
 test('filing again with a priority of 0 and no blocker takes both off the stored item', async t => {
-  const at = 'projects/p/queue/one.md';
-  const stored = new Map([
-    ['projects/p/queue/_about.md', {frontmatter: {}, body: ''}],
-    [
-      at,
-      {frontmatter: {title: 'One.', sequence_key: 1, priority: 2, blocked_by: ['Two.']}, body: ''}
-    ]
-  ]);
-  const api = keepingApi(stored);
+  const one = note('one', {title: 'One.', sequence_key: 1, priority: 2, blocked_by: ['Two.']});
+  const {api, stored} = keepingApi([ABOUT, one]);
   await fileItem(api, 'p', {title: 'One.', body: 'again', priority: 0, blockedBy: []});
-  const {frontmatter, body} = stored.get(at);
+  const {frontmatter, body} = stored.get(one.path);
   t.notOk('priority' in frontmatter || 'blocked_by' in frontmatter);
   t.equal(body, 'again\n');
 });
 
 test("a queue's first filing that failed between its folder notes writes both when run again", async t => {
   for (const folder of ['queue', 'queue-archive']) {
-    const stored = new Map();
     let failing = true;
-    const api = keepingApi(stored, {
+    const {api, stored} = keepingApi([], {
       fails: path =>
         failing && path === `/notes/projects/p/${folder}/_about.md` ? null : undefined
     });
@@ -548,73 +549,33 @@ test("a queue's first filing that failed between its folder notes writes both wh
 });
 
 test('a folder is read whole, whatever a page holds', async t => {
-  const item = i => ({
-    frontmatter: {title: `N${i}.`, section: 'backlog', sequence_key: i},
-    body: ''
-  });
-  const stored = new Map(
-    Array.from({length: 45}, (_, i) => [`projects/p/queue/n${i}.md`, item(i)])
+  const items = Array.from({length: 45}, (_, i) =>
+    note(`n${i}`, {title: `N${i}.`, section: 'backlog', sequence_key: i})
   );
-  t.equal((await listItems(keepingApi(stored, {pageMax: 20}), 'p')).length, 45);
+  t.equal((await listItems(keepingApi(items, {pageMax: 20}).api, 'p')).length, 45);
 });
 
-/** An API over a few projects' queue notes, with the item writes the commands make. */
-const queueApi = () => {
-  const notes = [
-    {
-      path: 'projects/p/queue/_about.md',
-      title: 'p — Queue',
-      frontmatter: {
-        type: 'meta',
-        trackers: [
-          {kind: 'vault', role: 'primary'},
-          {kind: 'github', ref: 'o/r', intake: 'triage'}
-        ]
-      }
-    },
+/** Two projects' queues, and a third kept as one note. */
+const queueApi = (more = []) =>
+  keepingApi([
+    note('_about', {
+      type: 'meta',
+      trackers: [
+        {kind: 'vault', role: 'primary'},
+        {kind: 'github', ref: 'o/r', intake: 'triage'}
+      ]
+    }),
     {...note('a', {title: 'A.', section: 'backlog', sequence_key: 1}), recordId: 'ra'},
     {...note('b', {title: 'B.', section: 'active', sequence_key: 2, priority: 1}), recordId: 'rb'},
+    closed('old', {title: 'Old.', sequence_key: 7}),
+    {path: 'projects/q/queue/_about.md', frontmatter: {type: 'meta'}},
     {
       path: 'projects/q/queue/c.md',
-      title: 'c',
-      recordId: 'rc',
       frontmatter: {title: 'C.', section: 'inbox', sequence_key: 1}
     },
-    {
-      path: 'projects/p/queue-archive/old.md',
-      title: 'old',
-      frontmatter: {title: 'Old.', status: 'archived', sequence_key: 7}
-    }
-  ];
-  const calls = [];
-  const api = async (path, {method = 'GET', body} = {}) => {
-    calls.push({method, path, body});
-    if (method === 'GET' && path === '/notes/projects/') {
-      return {status: 200, text: JSON.stringify({files: ['_about.md', 'p/', 'q/', 'r/']})};
-    }
-    if (method === 'POST' && path === '/resolve') {
-      const items = body.wikilinks.map(w => ({
-        filePath:
-          w === 'projects/r/queue.md'
-            ? 'projects/r/queue.md'
-            : w.replace('queue.md', 'queue/_about.md')
-      }));
-      return {status: 200, text: JSON.stringify({items})};
-    }
-    if (method === 'POST' && path === '/notes/query') {
-      const items = notes.filter(
-        n =>
-          n.path.startsWith(`${body.folder}/`) &&
-          Object.entries(body.match ?? {}).every(([k, v]) => n.frontmatter[k] === v)
-      );
-      return {status: 200, text: JSON.stringify({items: items.slice(body.offset)})};
-    }
-    if (method === 'GET' && !notes.some(n => path === `/notes/${n.path}`))
-      return {status: 404, text: '{}'};
-    return {status: 200, text: '{}'};
-  };
-  return {api, calls};
-};
+    {path: 'projects/r/queue.md', frontmatter: {type: 'project'}},
+    ...more
+  ]);
 
 test('listing: one project in order, a section alone, and every project with a queue folder', async t => {
   const {api} = queueApi();
@@ -690,7 +651,7 @@ test('moving sets the section and the priority; archiving trails, closes, and mo
   t.deepEqual(calls.at(-1).body.ops[1], {op: 'remove', path: '/priority'});
   t.deepEqual(
     await moveItem(api, 'p', 'A.', {priority: 3}),
-    {path: 'projects/p/queue/a.md', section: 'backlog'},
+    {path: 'projects/p/queue/a.md', section: 'active'},
     'a priority alone keeps the section'
   );
   t.deepEqual(calls.at(-1).body.ops, [{op: 'set', path: '/priority', value: 3}]);
@@ -1161,28 +1122,29 @@ test('every queue is read a few at a time, a section by the server alone', async
 });
 
 test('closing an item reads the open queue once, and of the closed ones the highest place and a name', async t => {
-  const {api, calls} = queueApi();
-  const closing = async taken => {
-    calls.length = 0;
-    const reads = [];
-    const counted = async (path, options = {}) => {
-      const {method = 'GET', body} = options;
-      if (path === '/notes/query') reads.push([body.folder, body.limit, body.order]);
-      if (method === 'GET' && path.startsWith('/notes/projects/p/queue-archive/')) {
-        reads.push(path);
-        return {status: taken.includes(path.split('/').at(-1)) ? 200 : 404, text: ''};
-      }
-      return api(path, options);
-    };
-    const {path, from} = await archiveItem(counted, 'p', 'A.', {reason: 'shipped'});
+  const closing = async (...taken) => {
+    const names = taken.map(slug => closed(slug, {title: 'A.', sequence_key: 2}));
+    const {api, calls} = queueApi(names);
+    const {path, from} = await archiveItem(api, 'p', 'A.', {reason: 'shipped'});
+    const reads = calls.flatMap(({method, path, body}) => {
+      if (path === '/notes/query') return [[body.folder, body.limit, body.order]];
+      return method === 'GET' ? [path] : [];
+    });
     return {path, from, reads};
   };
   const folder = 'projects/p/queue-archive';
-  t.deepEqual(await closing([]), {
-    path: `${folder}/a.md`,
-    from: 'projects/p/queue/a.md',
-    reads: [['projects/p/queue', 500, undefined], [folder, 1, 'desc'], `/notes/${folder}/a.md`]
-  });
-  const again = await closing(['a.md', 'a-2.md']);
+  const from = 'projects/p/queue/a.md';
+  t.deepEqual(
+    await closing(),
+    {
+      ...{path: `${folder}/a.md`, from},
+      reads: [
+        ...[['projects/p/queue', 500, undefined], [folder, 1, 'desc'], `/notes/${folder}/a.md`],
+        `/notes/${from}`
+      ]
+    },
+    'and the text it adds its trail to'
+  );
+  const again = await closing('a', 'a-2');
   t.equal(again.path, `${folder}/a-3.md`, 'the first name that no closed item has');
 });

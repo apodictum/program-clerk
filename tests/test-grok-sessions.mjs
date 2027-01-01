@@ -64,15 +64,16 @@ const homeOf = () => {
           })
           .join('')
       ),
-    // grok files an agent under what started it, the session or another agent.
-    agent: (parent, id, rows) =>
-      put(
-        join(
-          ...[root, 'agent-host', 'projects', 'home-tester-shop', 'agent-transcripts'],
-          ...[parent, 'subagents', `${id}.jsonl`]
-        ),
-        rows.map(row => JSON.stringify(row) + '\n').join('')
-      ),
+    // grok files an agent under what started it, the session or another agent, and in a folder of its own
+    // there, whose path its hooks get.
+    agent: (parent, id, rows) => {
+      const started = join(
+        ...[root, 'agent-host', 'projects', 'home-tester-shop', 'agent-transcripts'],
+        ...[parent, 'subagents']
+      );
+      for (const folder of [started, join(started, id)])
+        put(join(folder, `${id}.jsonl`), rows.map(row => JSON.stringify(row) + '\n').join(''));
+    },
     done: () => removeAll(home)
   };
 };

@@ -1,4 +1,3 @@
-import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join} from 'node:path';
@@ -74,45 +73,9 @@ const BACKLINKS = {
   r3: [linker('n3', 'topics/t3.md', 'T3', 'cites')]
 };
 
-// One token over every resource the batch gets; a resource another lease has is held, never taken.
-const batchLeaseRoutes = leases => ({
-  'POST /leases/claim': ({json}) => {
-    const claimed = [];
-    const held = [];
-    for (const resource of json.resources) {
-      const current = leases.get(resource);
-      if (current) held.push({resource, holder: current.holder, expiresAt: current.expiresAt});
-      else claimed.push(resource);
-    }
-    const token = claimed.length ? randomUUID() : null;
-    for (const resource of claimed) {
-      leases.set(resource, {holder: json.holder, token, expiresAt: EXPIRES});
-    }
-    return {
-      body: {claimToken: token, claimed, held, expiresAt: token ? EXPIRES : null}
-    };
-  },
-  'POST /leases/release': ({json}) => {
-    const mine = [...leases].filter(([, lease]) => lease.token === json.claimToken);
-    if (!mine.length) {
-      return {
-        status: 404,
-        body: {code: 'leaseNotFound', error: 'no live lease holds that token'}
-      };
-    }
-    if (mine.some(([, lease]) => lease.holder !== json.holder)) {
-      return {status: 409, body: {code: 'claimTokenMismatch', error: 'another holder'}};
-    }
-    for (const [resource] of mine) leases.delete(resource);
-    return {body: {status: 'released', released: mine.length}};
-  }
-});
-
 const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
-  const leases = new Map();
   const moved = [];
   const all = {
-    ...batchLeaseRoutes(leases),
     'GET /system/status': {body: {ok: true, allowance: null}},
     // A page holds at most two, as a server may cap a page under the limit asked.
     'GET /sections': ({url}) => {
@@ -124,7 +87,7 @@ const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
       return {body: {items}};
     },
     [`POST /notes/move`]: ({json}) => {
-      const lease = leases.get(`note:${json.from}`);
+      const lease = server.leases.get(`note:${json.from}`);
       if (lease && lease.token !== json.claimToken) {
         return {status: 409, body: {code: 'lease_held', error: `${json.from} is leased`}};
       }
@@ -149,7 +112,7 @@ const setUp = async ({records = RECORDS, texts = TEXTS, routes = {}} = {}) => {
   const compact = (argv, extra = {}) =>
     run(argv, {env: {...env, ...extra}, out: line => lines.push(line), now: () => NOW});
   const calls = (from = 0) => server.requests.slice(from).map(r => `${r.method} ${r.path}`);
-  return {dir, env, server, leases, moved, compact, lines, calls, done};
+  return {dir, env, server, leases: server.leases, moved, compact, lines, calls, done};
 };
 
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -194,7 +157,7 @@ test('plan selects the oldest half, leases it as one batch, and keeps the links 
       truncatedToCap: false,
       summaryPath: `${FOLDER}/_summary-2026-01-05-to-2026-03-15.md`,
       suggestedGroups: {'2026-Q1': [`${FOLDER}/a.md`, `${FOLDER}/b.md`, `${FOLDER}/c.md`]},
-      claim: {holder: 'H', expiresAt: EXPIRES}
+      claim: {holder: 'H', expiresAt: leases.get(`note:${FOLDER}/a.md`).expiresAt}
     });
     t.deepEqual(
       sheet.selected.map(p => [p.recordId, p.created, p.body]),

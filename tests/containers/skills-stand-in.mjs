@@ -275,17 +275,6 @@ const sweepRoutes = {
   ...suggestionRoutes(queue),
   'GET /system/resume-brief': BRIEF,
   'GET /system/lint': () => ({body: lint()}),
-  // A pass leases its notes as one batch, the driver its one name.
-  'POST /leases/claim': ({json}) => ({
-    body: {
-      claimToken: `token-${json.holder}`,
-      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-      ...(json.resources
-        ? {claimed: json.resources, held: []}
-        : {status: 'claimed', lease: {resource: json.resource, holder: json.holder}})
-    }
-  }),
-  'POST /leases/release': {body: {released: 1}},
   'GET /sections': ({url}) => {
     const path = url.searchParams.get('filePath');
     const items = [...toSummarize.values()]

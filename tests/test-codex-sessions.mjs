@@ -220,11 +220,14 @@ test('Codex: what a run cost, by who spent it, and the model a session runs on',
   put(CHILD, [
     meta(CHILD, {cwd: top, session_id: ROOT, parent_thread_id: ROOT, source: {subagent: {}}}),
     spent('2026-12-10T10:00:02.000Z', CHILD, 'gpt-6-luna', [50, 10, 4]),
-    spent('2026-12-10T10:00:03.000Z', CHILD, 'gpt-6-luna', [70, 50, 2])
+    spent('2026-12-10T10:00:03.000Z', CHILD, 'gpt-6-luna', [70, 50, 2]),
+    // the session's own, in the agent's file
+    spent('2026-12-10T10:00:04.000Z', ROOT, 'gpt-6-sol', [1, 0, 1])
   ]);
-  put(ROOT.replace(/.$/, 'b'), [
-    meta(ROOT.replace(/.$/, 'b'), {cwd: top}),
-    spent('2026-12-10T10:00:02.000Z', 'another', 'gpt-6-sol', [7, 0, 7])
+  const another = ROOT.replace(/.$/, 'b');
+  put(another, [
+    meta(another, {cwd: top}),
+    spent('2026-12-10T10:00:02.000Z', another, 'gpt-6-sol', [7, 0, 7])
   ]);
   t.deepEqual(codex.usageSince('2026-12-10T10:00:00.000Z', env), [
     {

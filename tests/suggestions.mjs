@@ -1,22 +1,19 @@
 // The server's queue of suggestions, as a sweep's passes claim and settle it.
 
 import {randomUUID} from 'node:crypto';
+import {askedOf, pageOf} from './fake-server.mjs';
 
 // A live claim yields only to its token; a lapsed one reads as pending, so a resolve takes it and a
-// release answers alreadyPending.
-export const suggestionRoutes = rows => {
+// release answers alreadyPending. A page holds at most `pageMax`, whatever the limit asked.
+export const suggestionRoutes = (rows, {pageMax} = {}) => {
   const shown = ({token, context, ...row}) => row;
   const withContext = row => ({...shown(row), context: row.context});
   const routes = {
     'GET /suggestions': ({url}) => {
-      const p = url.searchParams;
-      const all = [...rows.values()].filter(
-        r => r.kind === p.get('kind') && r.status === p.get('status')
-      );
-      const offset = Number(p.get('offset') ?? 0);
-      const page = all.slice(offset, offset + Number(p.get('limit') ?? 100));
-      const expand = p.get('expand') === 'context';
-      return {body: {items: page.map(expand ? withContext : shown), total: all.length}};
+      const {kind, status, expand, ...asked} = askedOf(url);
+      const all = [...rows.values()].filter(r => r.kind === kind && r.status === status);
+      const {items, total} = pageOf(all, asked, pageMax);
+      return {body: {items: items.map(expand === 'context' ? withContext : shown), total}};
     },
     'POST /suggestions/claim': ({json}) => {
       const pending = [...rows.values()].filter(

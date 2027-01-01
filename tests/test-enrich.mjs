@@ -93,33 +93,6 @@ const routesOf = w => {
     'GET /notes/projects/p/log.md': {
       body: '---\ntype: log\n---\n' + LOG_BODY,
       headers: {'x-program-clerk-composed': 'true', etag: 'W/"log"'}
-    },
-    // A batch claim takes every note no other lease covers, under one token.
-    'POST /leases/claim': ({json}) => {
-      w.claims.push(json);
-      const claimed = json.resources.filter(r => !w.held.has(r));
-      const held = json.resources
-        .filter(r => w.held.has(r))
-        .map(resource => ({resource, holder: 'someone-else'}));
-      return {
-        body: {
-          claimToken: claimed.length ? 'token-1' : null,
-          expiresAt: '2026-11-17T12:30:00.000Z',
-          claimed,
-          held
-        }
-      };
-    },
-    'POST /leases/release': ({json}) => {
-      w.releases.push(json);
-      if (json.claimToken === 'token-x') {
-        return {status: 409, body: {code: 'notHolder', error: 'held by another'}};
-      }
-      if (json.claimToken !== 'token-1' || w.released) {
-        return {status: 404, body: {code: 'leaseNotFound', error: 'no such claim'}};
-      }
-      w.released = true;
-      return {body: {released: 1}};
     }
   };
   for (const id of w.notes.keys()) {
@@ -131,6 +104,9 @@ const routesOf = w => {
   }
   return routes;
 };
+
+// The claim of a worksheet that a test writes by hand.
+const BY_HAND = {holder: 'h1', claimToken: 'token-1'};
 
 /** A world of NOTES, with `more` notes listed as unenriched after the lint's own four. */
 const setUp = async (more = []) => {
@@ -144,15 +120,27 @@ const setUp = async (more = []) => {
     similar: new Map(),
     deltas: new Map(),
     stale: [],
-    folder: {...FOLDER},
-    held: new Set(['note:projects/b/held.md']),
-    claims: [],
-    releases: [],
-    released: false
+    folder: {...FOLDER}
   };
   const {dir, server, env, done} = await fakeAccount(routesOf(w), {
     CLAUDE_CODE_SESSION_ID: SESSION
   });
+  const leased = (path, holder, token) => {
+    const resource = `note:${path}`;
+    server.leases.set(resource, {resource, holder, token, expiresAt: '2099-01-01T00:00:00.000Z'});
+  };
+  leased('projects/b/held.md', 'someone-else', 'theirs');
+  leased('projects/x/by-hand.md', BY_HAND.holder, BY_HAND.claimToken);
+  const sent = act =>
+    server.requests.filter(({path}) => path === `/leases/${act}`).map(({json}) => json);
+  Object.defineProperties(w, {
+    claims: {get: () => sent('claim')},
+    releases: {get: () => sent('release')}
+  });
+  const claimOf = path => {
+    const {holder, token, expiresAt} = server.leases.get(`note:${path}`) ?? {};
+    return {holder, claimToken: token, expiresAt};
+  };
   const lines = [];
   const enrich = (argv, extra = {}) =>
     run(argv, {env: {...env, ...extra}, out: line => lines.push(line)});
@@ -167,13 +155,13 @@ const setUp = async (more = []) => {
     writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value));
     return path;
   };
-  return {dir, w, env, server, enrich, lines, calls, file, done};
+  return {dir, w, env, server, claimOf, enrich, lines, calls, file, done};
 };
 
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 
 test('prepare backfill: the lint worklist, leased as one batch, in the session folder', async t => {
-  const {w, env, enrich, lines, calls, file, done} = await setUp();
+  const {w, server, claimOf, env, enrich, lines, calls, file, done} = await setUp();
   w.fm.set('r1', {tags: ['alpha'], related: ['[[projects/c/known]]']});
   w.similar.set('r1', [
     {filePath: 'projects/c/known.md', title: 'Known', distance: 0.1},
@@ -231,7 +219,7 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       mode: 'missing',
       holder: 'h1',
       coverage: {total: 10, enriched: 4, unenriched: 6, worklistTruncated: true},
-      claim: {holder: 'h1', claimToken: 'token-1', expiresAt: '2026-11-17T12:30:00.000Z'},
+      claim: claimOf('projects/a/one.md'),
       held: [{resource: 'projects/b/held.md', holder: 'someone-else'}],
       unclaimed: ['projects/b/held.md'],
       needsABody: ['projects/b/empty.md']
@@ -273,6 +261,8 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
       body: LOG_BODY
     });
 
+    // The next pass comes once this one gave its notes back.
+    server.leases.clear();
     const limited = file('limited.json', '');
     lines.length = 0;
     t.equal(await enrich(['prepare', '--limit=2', '--holder=h2', `--out=${limited}`]), 0);
@@ -286,6 +276,7 @@ test('prepare backfill: the lint worklist, leased as one batch, in the session f
 
     await enrich(['show', `--worksheet=${limited}`]);
     t.ok(existsSync(`${limited}.shown`));
+    server.leases.clear();
     lines.length = 0;
     t.equal(await enrich(['prepare', '--type=meta', '--holder=h3', `--out=${limited}`]), 0);
     t.notOk(existsSync(`${limited}.shown`), 'no page of the new worksheet counts as read');
@@ -407,6 +398,8 @@ test('prepare --records with no --limit takes the whole list, at most 200', asyn
     t.equal(await enrich(['prepare', `--records=${records}`, '--holder=h1', `--out=${out}`]), 0);
     t.equal(json(out).items.length, 50, 'a shard of 50 is not cut to the default 30');
     t.equal(w.claims[0].resources.length, 50);
+    // The next pass comes once this one gave its notes back.
+    server.leases.clear();
 
     t.equal(
       await enrich([
@@ -436,7 +429,7 @@ test('prepare --records with no --limit takes the whole list, at most 200', asyn
 });
 
 test('prepare --stale: deltas within the threshold, the rest whole, a folder by its pieces', async t => {
-  const {w, enrich, lines, calls, file, done} = await setUp();
+  const {w, claimOf, enrich, lines, calls, file, done} = await setUp();
   w.stale = [
     {
       id: 's1',
@@ -491,7 +484,7 @@ test('prepare --stale: deltas within the threshold, the rest whole, a folder by 
         ]
       ]
     );
-    t.equal(ws.claim.claimToken, 'token-1');
+    t.deepEqual(ws.claim, claimOf('projects/a/one.md'));
     const [one, two, log] = ws.items;
     t.match(one, {
       filePath: 'projects/a/one.md',
@@ -535,7 +528,7 @@ test('prepare --stale: a folder with no piece written since its summary has lost
 });
 
 test('prepare --stale: a note of a page or less that lost a tenth of its text is read whole', async t => {
-  const {w, enrich, file, done} = await setUp();
+  const {w, server, enrich, file, done} = await setUp();
   w.stale = ['r1', 'r2'].map(recordId => ({id: recordId, payload: {recordId, filePath: recordId}}));
   for (const id of ['r1', 'r2']) w.fm.set(id, {agent: {summary: 'It holds.'}});
   const read = async (bodyBytes, removedBytes) => {
@@ -543,6 +536,8 @@ test('prepare --stale: a note of a page or less that lost a tenth of its text is
       ...{baseline: 'b', bodyBytes, removedBytes, addedBytes: 10, changedFraction: 0.2},
       ...{chunks: {total: 5, added: 1, removed: 1}, addedChunks: [{index: 4, text: 'New.'}]}
     };
+    // The next pass comes once this one gave its notes back.
+    server.leases.clear();
     w.deltas.set('r1', delta);
     const out = file('ws.json', '');
     await enrich(['prepare', '--stale', '--holder=h1', `--out=${out}`]);
@@ -589,7 +584,7 @@ test('prepare --stale leaves out a suggestion that names no note, and --refresh 
 });
 
 test('prepare --stale: a folder whose _about.md has a stale suggestion of its own is one item, listed or not', async t => {
-  const {w, enrich, file, done} = await setUp();
+  const {w, server, enrich, file, done} = await setUp();
   // An oversized summary on a folder's _about.md files a stale suggestion for the same note.
   w.stale = [
     {
@@ -607,6 +602,8 @@ test('prepare --stale: a folder whose _about.md has a stale suggestion of its ow
       [['projects/p/log/_about.md', 'oversized']],
       'with no list, and with the reason its suggestion gives'
     );
+    // The next pass comes once this one gave its notes back.
+    server.leases.clear();
     const records = file('stale.txt', 'projects/p/log/_about.md\nprojects/p/log.md\n');
     t.equal(
       await enrich(['prepare', '--stale', `--records=${records}`, '--holder=h2', `--out=${out}`]),
@@ -624,7 +621,7 @@ test('prepare --stale: a folder whose _about.md has a stale suggestion of its ow
 
 test('prepare reads a body past five pages as an outline, in every mode', async t => {
   const big = '# Big\n\n## Part\n\n' + 'line of text\n'.repeat(10000);
-  const {w, enrich, lines, file, done} = await setUp([
+  const {w, server, enrich, lines, file, done} = await setUp([
     note('r6', 'projects/a/big.md', big),
     note('r7', 'projects/a/edge.md', 'y'.repeat(5 * 24000))
   ]);
@@ -642,6 +639,8 @@ test('prepare reads a body past five pages as an outline, in every mode', async 
     t.equal(byPath['projects/a/edge.md'].read, 'full', 'five pages exactly are read whole');
     t.equal(byPath['projects/a/one.md'].read, 'full');
 
+    // The next pass comes once this one gave its notes back.
+    server.leases.clear();
     w.stale = [{id: 's6', payload: {recordId: 'r6', filePath: 'projects/a/big.md'}}];
     w.fm.set('r6', {agent: {summary: 'Big, summarized.'}});
     t.equal(await enrich(['prepare', '--stale', '--holder=h2', `--out=${out}`]), 0);
@@ -768,7 +767,7 @@ test('show: the list and the items that fit, then a page a call, with no key and
 
 const WORKSHEET = {
   mode: 'stale',
-  claim: {holder: 'h1', claimToken: 'token-1', expiresAt: '2026-11-17T12:30:00.000Z'},
+  claim: {...BY_HAND, expiresAt: '2026-11-17T12:30:00.000Z'},
   items: [
     // The worksheet still has r1 at the path it left.
     {
@@ -911,7 +910,7 @@ test('apply: If-Match at the current path, a 412 read again, a composed view ref
       server.requests.filter(r => r.path.endsWith('/summary-checked')).map(r => r.json),
       [{bodyHash: 'hash-r2'}]
     );
-    t.deepEqual(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
+    t.deepEqual(w.releases, [BY_HAND]);
 
     const from = server.requests.length;
     lines.length = 0;
@@ -954,7 +953,7 @@ test('apply: a note gone since prepare is one failure, and the batch is still re
       failures: [{filePath: 'projects/c/view.md', status: 404, code: 'notFound'}],
       claim: 'released'
     });
-    t.deepEqual(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
+    t.deepEqual(w.releases, [BY_HAND]);
     const report = json(reportPathFor('h1', env));
     t.match(report, {kind: 'enrich', holder: 'h1'});
     t.ok(report.resolvedAt <= new Date().toISOString());
@@ -1114,18 +1113,21 @@ test('apply confirms a summary only once show printed every page of its item', a
 
 test('release gives the batch back: released, lapsed, reported, or none', async t => {
   const {w, server, enrich, lines, file, done} = await setUp();
-  const ws = file('ws.json', {claim: {holder: 'h1', claimToken: 'token-1'}, items: []});
+  const ws = file('ws.json', {claim: BY_HAND, items: []});
   try {
     t.equal(await enrich(['release', `--worksheet=${ws}`]), 0);
     t.deepEqual(JSON.parse(lines.at(-1)), {claim: 'released'});
-    t.deepEqual(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
+    t.deepEqual(w.releases, [BY_HAND]);
     t.equal(await enrich(['release', `--worksheet=${ws}`]), 0);
     t.deepEqual(JSON.parse(lines.at(-1)), {claim: 'lapsed'});
 
-    const other = file('other.json', {claim: {holder: 'h1', claimToken: 'token-x'}, items: []});
+    const other = file('other.json', {claim: {holder: 'h1', claimToken: 'theirs'}, items: []});
     t.equal(await enrich(['release', `--worksheet=${other}`]), 0);
     t.deepEqual(JSON.parse(lines.at(-1)), {
-      claim: {status: 409, code: 'notHolder', message: 'held by another'}
+      claim: {
+        ...{status: 409, code: 'claimTokenMismatch'},
+        message: 'that claimToken belongs to another holder'
+      }
     });
 
     const from = server.requests.length;
@@ -1234,7 +1236,7 @@ test('prepare claims nothing once the account is at its live reserve', async t =
 });
 
 test('prepare that fails once it has its notes gives them back', async t => {
-  const {w, server, enrich, file, done} = await setUp();
+  const {w, claimOf, server, enrich, file, done} = await setUp();
   server.routes['GET /sections/r1/fm'] = {status: 500, body: {code: 'internalError', error: 'out'}};
   try {
     // One note, so no other read is on its way when the server closes.
@@ -1243,8 +1245,8 @@ test('prepare that fails once it has its notes gives them back', async t => {
       enrich(['prepare', '--holder=h1', `--records=${records}`]),
       /^500 internalError — out/
     );
-    t.equal(w.claims.length, 1);
-    t.match(w.releases, [{holder: 'h1', claimToken: 'token-1'}]);
+    t.deepEqual([w.claims.length, w.releases.length], [1, 1]);
+    t.equal(claimOf('projects/a/one.md').holder, undefined);
   } finally {
     await done();
   }
@@ -1291,12 +1293,9 @@ test('a second prepare of a pass at work leases nothing and leaves its worksheet
   const file = join(sweepDir(env), 'enrich-h1.json');
   const prepare = () => enrich(['prepare', '--holder=h1']);
   try {
-    // The stand-in's batch ends on a day that has passed.
-    const claim = {holder: 'h1', claimToken: 'token-1'};
     await Promise.all([prepare(), prepare()]);
     t.equal(w.claims.length, 1, 'two agents started at once');
-    const live = {...json(file), claim: {...claim, expiresAt: '2999-01-01T00:00:00Z'}};
-    writeFileSync(file, JSON.stringify(live));
+    const live = json(file);
     t.equal(await prepare(), 0);
     t.deepEqual([w.claims.length, json(file)], [1, live]);
     t.ok(lines.at(-1).startsWith(`this pass is prepared already, and its worksheet is ${file}.`));
@@ -1309,7 +1308,7 @@ test('a second prepare of a pass at work leases nothing and leaves its worksheet
 });
 
 test('prepare --stale reads no more of the queue than its list needs', async t => {
-  const {w, enrich, calls, file, done} = await setUp();
+  const {w, server, enrich, calls, file, done} = await setUp();
   const row = i => ({id: `s${i}`, payload: {recordId: `x${i}`, filePath: `x/${i}.md`}});
   w.stale = [
     {id: 'a', payload: {recordId: 'r1', filePath: 'projects/a/one.md'}},
@@ -1318,6 +1317,7 @@ test('prepare --stale reads no more of the queue than its list needs', async t =
   Object.assign(w.folder, {summary: true, stale: true});
   for (const id of ['r1', 'ra']) w.fm.set(id, {agent: {summary: 'It is.'}});
   const pages = async (...entries) => {
+    server.leases.clear();
     const records = file('records.txt', `${entries.join('\n')}\n`);
     const out = file('ws.json', '');
     await enrich(['prepare', '--stale', `--records=${records}`, `--out=${out}`]);

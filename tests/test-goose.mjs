@@ -143,7 +143,6 @@ test("the project's rules: a start whose lines reach the model marks them given;
   const home = scratch();
   const repo = makeRepo(join(home, 'repo'));
   const server = await fakeServer({
-    'GET /projects/find': {body: {found: true, name: 'repo', identity: 'github.com/example/repo'}},
     'GET /projects/repo/rules': {body: {text: '[pc] the rules'}}
   });
   try {
