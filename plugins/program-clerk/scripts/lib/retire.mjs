@@ -9,7 +9,7 @@ import {FRAME_FILES, holderOf, readText, sessionOf} from './common.mjs';
 import {topOf} from './checkout.mjs';
 import {jsonOf, keyedConnection, request} from './http.mjs';
 import {lessonsOf, namerOf} from './lessons.mjs';
-import {gated, pool} from './pool.mjs';
+import {everyPage, gated, pool} from './pool.mjs';
 import {isUndecided, namedProject, projectAt} from './project.mjs';
 import {logOf} from './wrap.mjs';
 
@@ -372,8 +372,11 @@ const gathered = async ({api, text, project, today, agents = '', links = true, c
 
 // The notes outside any archive that link to a record.
 const liveLinks = async (api, id) => {
-  const page = await api('GET', `/sections/${id}/backlinks?limit=100`);
-  return (page?.items ?? [])
+  const links = await everyPage(
+    (offset, limit) => api('GET', `/sections/${id}/backlinks?limit=${limit}&offset=${offset}`),
+    100
+  );
+  return links
     .map(item => item.fromRecord?.filePath)
     .filter(path => typeof path === 'string' && !`/${path}`.includes('/archive/'));
 };

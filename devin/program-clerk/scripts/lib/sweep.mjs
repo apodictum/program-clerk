@@ -457,15 +457,12 @@ export const run = async (
         lists.oversized.filter(id => !skipped.has(id))
       );
     } else if (kind === 'compactionCandidate') {
-      const pending = await api(
-        'GET',
-        '/suggestions?kind=compactionCandidate&status=pending&limit=100'
-      );
+      const pending = await pendingItems(kind);
       const isKept = item => isKeptFolder(item.payload.folderPath);
-      const declined = await reject(pending.items.filter(isKept));
+      const declined = await reject(pending.filter(isKept));
       entry.count -= declined.length;
       state.declined.push(...declined.map(item => item.payload.folderPath));
-      entry.candidates = pending.items
+      entry.candidates = pending
         .filter(item => !isKept(item))
         .map(item => ({...item.payload, id: item.id}));
     } else {

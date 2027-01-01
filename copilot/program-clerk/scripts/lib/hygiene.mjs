@@ -295,7 +295,10 @@ export const wikilinkFindings = (active, {resolves}) =>
       : [];
   });
 
-/** `linkCountOf(path)` counts a note's links in its whole text, `related:` included, or is null. */
+/**
+ * `linkCountOf(path)` counts a note's links in its whole text, `related:` included, or is null where it reads
+ * none. A note it fails to read is a finding that says so.
+ */
 export const densityFindings = async (active, {inboundOf}, linkCountOf = async () => null) => {
   const sparse = active.flatMap(r => {
     if (DENSITY_SKIP_STATUS.has(r.status)) return [];
@@ -308,7 +311,12 @@ export const densityFindings = async (active, {inboundOf}, linkCountOf = async (
   });
   const found = await pool(
     sparse.map(({path, type, bodyOut}) => async () => {
-      const total = (await linkCountOf(path)) ?? bodyOut;
+      let total;
+      try {
+        total = (await linkCountOf(path)) ?? bodyOut;
+      } catch (error) {
+        return [{path, detail: `links not counted: ${error.message}`}];
+      }
       if (type === 'project')
         return total === 0 ? [{path, detail: 'project: isolated (0 outbound, 0 inbound)'}] : [];
       if (total >= TOPIC_MIN_LINKS) return [];
@@ -458,11 +466,7 @@ export const run = async (
       return null;
     }
     ++fetches;
-    try {
-      return new Set(linkTargets(await api(`/notes/${pathOf(path)}`))).size;
-    } catch {
-      return null;
-    }
+    return new Set(linkTargets(await api(`/notes/${pathOf(path)}`))).size;
   };
   const notesOf = folder =>
     everyPage(

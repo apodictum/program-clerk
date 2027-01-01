@@ -137,12 +137,15 @@ test('density: a topic needs two links, `related:` counted from its text; a proj
     note('topics/thin.md', {body: 'Alone.'}),
     note('topics/done.md', {status: 'done', body: 'Done.'}),
     note('projects/p/alone.md', {type: 'project'}),
+    note('projects/p/related.md', {type: 'project'}),
     note('projects/p/hub.md', {type: 'project', body: 'See [[linked]].'}),
     note('projects/p/linked.md', {type: 'project'})
   ];
   const routes = {
     'GET /notes/topics/related.md': {body: '---\nrelated:\n  - "[[b]]"\n---\nSee [[a]].\n'},
-    'GET /notes/topics/thin.md': {body: '---\ntitle: Thin\n---\nAlone.\n'}
+    'GET /notes/topics/thin.md': {body: '---\ntitle: Thin\n---\nAlone.\n'},
+    'GET /notes/projects/p/alone.md': {body: '---\ntitle: Alone\n---\nText.\n'},
+    'GET /notes/projects/p/related.md': {body: '---\nrelated:\n  - "[[hub]]"\n---\nText.\n'}
   };
   const fetched = await quiet(notes, 'density', {routes});
   t.equal(fetched.code, 1);
@@ -152,7 +155,9 @@ test('density: a topic needs two links, `related:` counted from its text; a proj
   ]);
   t.deepEqual(
     fetched.requests.filter(r => r.path.startsWith('/notes/')).map(r => r.path),
-    ['/notes/topics/related.md', '/notes/topics/thin.md', '/notes/projects/p/alone.md'],
+    ['topics/related', 'topics/thin', 'projects/p/alone', 'projects/p/related'].map(
+      name => `/notes/${name}.md`
+    ),
     'a sparse note alone is read whole'
   );
 
@@ -160,9 +165,22 @@ test('density: a topic needs two links, `related:` counted from its text; a proj
   t.deepEqual(bodies.lines, [
     'density\ttopics/related.md\ttopic: 1 outbound wikilink (< 2)',
     'density\ttopics/thin.md\ttopic: 0 outbound wikilinks (< 2)',
-    'density\tprojects/p/alone.md\tproject: isolated (0 outbound, 0 inbound)'
+    'density\tprojects/p/alone.md\tproject: isolated (0 outbound, 0 inbound)',
+    'density\tprojects/p/related.md\tproject: isolated (0 outbound, 0 inbound)'
   ]);
   t.notOk(bodies.requests.some(r => r.path.startsWith('/notes/')));
+
+  const down = {status: 500, body: {code: 'internalError'}};
+  const unread = await quiet(notes.slice(4, 6), 'density', {
+    routes: {...routes, 'GET /notes/projects/p/alone.md': down}
+  });
+  t.deepEqual(
+    unread.lines,
+    [
+      'density\tprojects/p/alone.md\tlinks not counted: failed to load /notes/projects/p/alone.md: 500 {"code":"internalError"}'
+    ],
+    'a note that was not read is not called isolated'
+  );
 });
 
 test('currency: each type past its retention, a query kept while a note links to it', async t => {

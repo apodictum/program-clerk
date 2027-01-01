@@ -99,6 +99,18 @@ const leaseRoutes = (leases, now) => ({
   }
 });
 
+/**
+ * The page of `items` that a list answers for `asked`, an offset and a limit: at most `pageMax`, which can
+ * be fewer than asked for, with more after it.
+ */
+export const pageOf = (items, {offset = 0, limit = 20}, pageMax = 100) => ({
+  items: items.slice(Number(offset), Number(offset) + Math.min(Number(limit), pageMax)),
+  total: items.length
+});
+
+/** What a `GET` list was asked for. */
+export const askedOf = url => Object.fromEntries(url.searchParams);
+
 // The server's find and record, for the addresses the plugin sends: an address it recorded, else the
 // repository's name, or its owner's and its own when another repository holds that.
 const projectRoutes = projects => {

@@ -19,7 +19,7 @@ import {
   run,
   stackOf
 } from '../plugins/program-clerk/scripts/lib/retire.mjs';
-import {fakeAccount, fakeServer, makeRepo} from './helpers.mjs';
+import {askedOf, fakeAccount, fakeServer, makeRepo, pageOf} from './helpers.mjs';
 
 const TODAY = '2026-12-05';
 const dayOf = (from, n) => new Date(Date.parse(from) + n * 86400000).toISOString().slice(0, 10);
@@ -575,8 +575,13 @@ test('gather reads the notes, the months, and the links; apply writes the marks 
     'GET /sections/r1/backlinks': {
       body: {items: [{fromRecord: {filePath: 'projects/p/archive/x.md'}}]}
     },
-    'GET /sections/r3/backlinks': {
-      body: {items: [{fromRecord: {filePath: 'projects/p/plans/plan.md'}}]}
+    // The one live note that cites it is past the first page.
+    'GET /sections/r3/backlinks': ({url}) => {
+      const paths = Array.from({length: 100}, (_, i) => `projects/p/plans/archive/${i}.md`);
+      const items = [...paths, 'projects/p/plans/plan.md'].map(filePath => ({
+        fromRecord: {filePath}
+      }));
+      return {body: pageOf(items, askedOf(url))};
     },
     'POST /data/projects/p/data/notes/marks/2026-12.jsonl': {body: {}},
     'POST /notes/move': ({json}) =>
@@ -752,11 +757,7 @@ test("every project's pass runs under the sweep's lease, skipping a project with
     'GET /sections': {body: {items: [], total: 0}},
     'GET /notes/projects/a/learnings.md': {body: '## A lesson (2026-11-01)\n'},
     'GET /data': {body: {count: 0, items: []}},
-    'POST /data/projects/a/data/notes/marks/2026-12.jsonl': {body: {}},
-    'POST /leases/release': ({json}) => {
-      server.leases.delete(json.resource);
-      return {body: {status: 'released'}};
-    }
+    'POST /data/projects/a/data/notes/marks/2026-12.jsonl': {body: {}}
   });
   try {
     const {api, text} = clientOf(server);
@@ -826,10 +827,6 @@ test("the whole retirement moves the older decisions of its checkout's own proje
     'POST /notes/move': ({json}) => {
       moves.push(json);
       return {body: {}};
-    },
-    'POST /leases/release': ({json}) => {
-      server.leases.delete(json.resource);
-      return {body: {status: 'released'}};
     }
   });
   const repo = makeRepo(join(dir, 'repo'));

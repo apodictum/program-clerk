@@ -6,7 +6,17 @@ import test from 'tape-six';
 import {ALL_KINDS, optionsOf, run} from '../plugins/program-clerk/scripts/lib/sweep.mjs';
 import {reportPathFor, sweepDir} from '../plugins/program-clerk/scripts/lib/sweep-files.mjs';
 import {startOf} from '../plugins/program-clerk/scripts/lib/sweep-prompts.mjs';
-import {fakeAccount, makeRepo, POSIX, removeAll, runHook, runScript, scratch} from './helpers.mjs';
+import {
+  askedOf,
+  fakeAccount,
+  makeRepo,
+  pageOf,
+  POSIX,
+  removeAll,
+  runHook,
+  runScript,
+  scratch
+} from './helpers.mjs';
 
 const SESSION = '5eed5eed-0000-4000-8000-000000000001';
 
@@ -38,6 +48,9 @@ test('a file of a sweep is replaced whole or not at all', POSIX, t => {
     removeAll(dir);
   }
 });
+
+// The server can cap a page under the limit asked.
+const PAGE_MAX = 2;
 
 // The test sets the counts: `by` the suggestion kinds, `unenriched` and `folders` the lint's.
 const setUp = async () => {
@@ -102,14 +115,12 @@ const setUp = async () => {
           {filePath: `${dir}_about.md`},
           {filePath: `${dir}archive/old.md`}
         ];
-        return {
-          body: {items: items.slice(Number(url.searchParams.get('offset'))), total: items.length}
-        };
+        return {body: pageOf(items, askedOf(url), PAGE_MAX)};
       },
       'GET /suggestions': ({url}) => {
-        const items = world.pending[url.searchParams.get('kind')] ?? [];
-        const offset = Number(url.searchParams.get('offset') ?? 0);
-        return {body: {items: items.slice(offset), total: items.length}};
+        const {kind, status, ...asked} = askedOf(url);
+        const items = (status === 'pending' && world.pending[kind]) || [];
+        return {body: pageOf(items, asked, PAGE_MAX)};
       }
     },
     {CLAUDE_CODE_SESSION_ID: SESSION}
